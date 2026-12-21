@@ -13,6 +13,17 @@
 3. Double click on the entry you want to modify and edit its
 4. Click `OK` and you are all set
 
+## Keymap presets
+
+To use the keyboard shortcuts of another IDE, click `Defaults` in the `Keyboard shortcuts` dialog and choose one
+of: `CodeLite (default)`, `VS Code`, `Visual Studio` or `CLion`. The list is updated, click `OK` to apply it.
+
+- A preset changes only the shortcuts that it knows about. A command whose shortcut is taken by the preset loses
+  its shortcut. Every other command gets its CodeLite default
+- Shortcuts with two key presses (for example ++ctrl+k++ ++ctrl+c++ in Visual Studio) are not supported, so these
+  commands keep their CodeLite shortcut
+- You can still change any shortcut after you load a preset
+
 # Useful keyboard shortcuts
 ---
 

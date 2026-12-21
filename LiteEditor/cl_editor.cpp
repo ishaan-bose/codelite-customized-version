@@ -3514,7 +3514,8 @@ void clEditor::OnFocusLost(wxFocusEvent& event)
 void clEditor::OnMotion(wxMouseEvent& event)
 {
     int mod = GetCodeNavModifier();
-    if (event.GetModifiers() == mod && mod != wxMOD_NONE) {
+    // While the left button is down, let Scintilla handle the drag (for example, a rectangular selection)
+    if (event.GetModifiers() == mod && mod != wxMOD_NONE && !event.LeftIsDown()) {
 
         m_hyperLinkIndicatroStart = wxNOT_FOUND;
         m_hyperLinkIndicatroEnd = wxNOT_FOUND;
@@ -3553,10 +3554,19 @@ void clEditor::OnLeftDown(wxMouseEvent& event)
     }
 
     int mod = GetCodeNavModifier();
+    bool add_caret = false;
     if (m_hyperLinkIndicatroEnd != wxNOT_FOUND && m_hyperLinkIndicatroStart != wxNOT_FOUND &&
         event.GetModifiers() == mod && mod != wxMOD_NONE) {
         ClearSelections();
         SetCaretAt(PositionFromPointClose(event.GetX(), event.GetY()));
+
+    } else if (mod == wxMOD_CONTROL && event.GetModifiers() == wxMOD_ALT) {
+        // Ctrl+Click goes to the definition, so Alt+Click adds a caret (as Ctrl+Click does in Scintilla)
+        int pos = PositionFromPointClose(event.GetX(), event.GetY());
+        if (pos != wxSTC_INVALID_POSITION) {
+            AddSelection(pos, pos);
+            add_caret = true;
+        }
     }
 
     {
@@ -3572,6 +3582,11 @@ void clEditor::OnLeftDown(wxMouseEvent& event)
 
         // Clear any messages from the status bar
         clGetManager()->GetStatusBar()->SetMessage(wxEmptyString);
+    }
+
+    if (add_caret) {
+        // The caret is added: do not let Scintilla replace the selections with a new one
+        return;
     }
     event.Skip();
 }
@@ -4335,7 +4350,9 @@ void clEditor::DoQuickJump(wxMouseEvent& event, bool isMiddle)
     // indicator is highlighted
     long pos = PositionFromPointClose(event.GetX(), event.GetY());
     if (m_hyperLinkIndicatroStart <= pos && pos <= m_hyperLinkIndicatroEnd) {
-        // bool altLink = (isMiddle && event.m_controlDown) || (!isMiddle && event.m_altDown);
+        // Keep a single caret at the clicked position: when Ctrl is the navigation key, Scintilla adds a caret on
+        // Ctrl+Click
+        SetSelection(pos, pos);
 
         // Let the plugins handle it first
         LSP::Manager::GetInstance().FindSymbol(this);
@@ -5127,13 +5144,16 @@ void clEditor::OnKeyUp(wxKeyEvent& event)
 
 size_t clEditor::GetCodeNavModifier()
 {
+    // The mouse modifier for "go to definition": Ctrl+Click (the default), Alt+Click or Ctrl+Alt+Click.
+    // `Opt_NavKey_Shift` is a legacy option that is no longer used: it meant Alt+Click, and it was always on, so
+    // choosing "Control" gave Ctrl+Alt+Click
     size_t mod = wxMOD_NONE;
     if (GetOptions()->HasOption(OptionsConfig::Opt_NavKey_Alt))
         mod |= wxMOD_ALT;
     if (GetOptions()->HasOption(OptionsConfig::Opt_NavKey_Control))
         mod |= wxMOD_CONTROL;
-    if (GetOptions()->HasOption(OptionsConfig::Opt_NavKey_Shift))
-        mod |= wxMOD_ALT;
+    if (mod == wxMOD_NONE)
+        mod = wxMOD_CONTROL;
     return mod;
 }
 

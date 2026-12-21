@@ -53,11 +53,22 @@ EditorSettingsComments::EditorSettingsComments(wxWindow* parent, OptionsConfigPt
                     }
                 });
 
-    AddHeader(_("Code navigation shortcut is: Mouse left button and:"));
+    AddHeader(_("Code navigation"));
+    const std::vector<wxString> nav_choices = {"Ctrl+Click", "Alt+Click", "Ctrl+Alt+Click"};
     bool use_alt = m_options->HasOption(OptionsConfig::Opt_NavKey_Alt);
     bool use_ctrl = m_options->HasOption(OptionsConfig::Opt_NavKey_Control);
-    AddProperty(_("Control Key"), use_ctrl, UPDATE_OPTION_CB(Opt_NavKey_Control));
-    AddProperty(_("Alt Key"), use_alt, UPDATE_OPTION_CB(Opt_NavKey_Alt));
+    // No key at all means the default: Ctrl+Click
+    size_t nav_sel = (use_alt && use_ctrl) ? 2 : (use_alt ? 1 : 0);
+    AddProperty(_("Go to definition with"), nav_choices, nav_sel, [this](const wxString& label, const wxAny& value) {
+        wxUnusedVar(label);
+        wxString value_str;
+        if (value.GetAs(&value_str)) {
+            m_options->EnableOption(OptionsConfig::Opt_NavKey_Control, value_str.StartsWith("Ctrl"));
+            m_options->EnableOption(OptionsConfig::Opt_NavKey_Alt, value_str.Contains("Alt"));
+            // Legacy option, no longer used
+            m_options->EnableOption(OptionsConfig::Opt_NavKey_Shift, false);
+        }
+    });
 
     AddHeader(_("Generated doc comments"));
     AddProperty(

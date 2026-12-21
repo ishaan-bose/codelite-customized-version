@@ -32,6 +32,7 @@
 #include "windowattrmanager.h"
 
 #include <algorithm>
+#include <wx/choicdlg.h>
 #include <wx/ffile.h>
 #include <wx/imaglist.h>
 #include <wx/msgdlg.h>
@@ -118,11 +119,26 @@ void AccelTableDlg::OnButtonOk(wxCommandEvent& e)
 
 void AccelTableDlg::OnButtonDefaults(wxCommandEvent& e)
 {
-    // re-load the default key bindings settings
-    m_accelMap.clear();
+    wxUnusedVar(e);
+
+    // Let the user choose the shortcuts to load: CodeLite's defaults, or a preset that matches another IDE
+    const std::vector<wxString> presets = clKeyboardManager::GetKeymapPresets();
+    wxArrayString choices;
+    for (const wxString& preset : presets) {
+        choices.Add(preset == presets[0] ? wxString::Format(_("%s (default)"), preset) : preset);
+    }
+    int sel = ::wxGetSingleChoiceIndex(_("Load the keyboard shortcuts of:\n(this replaces all the shortcuts in this "
+                                         "list, click OK to apply them)"),
+                                       _("Keymap Presets"),
+                                       choices,
+                                       0,
+                                       this);
+    if (sel == wxNOT_FOUND) {
+        return;
+    }
+
+    m_accelMap = clKeyboardManager::Get()->GetKeymapPresetAccelerators(presets[sel], m_accelMap);
     m_textCtrlFilter->ChangeValue(""); // Clear the filter
-    clKeyboardManager::Get()->RestoreDefaults();
-    clKeyboardManager::Get()->GetAllAccelerators(m_accelMap);
     CallAfter(&AccelTableDlg::PopulateTable, wxString());
 }
 
