@@ -3472,10 +3472,14 @@ void clEditor::OnLeftUp(wxMouseEvent& event)
 {
     __PERF_IF_ENABLED(BlockTimer timer{"OnLeftUp"})
     m_isDragging = false; // We can't still be in D'n'D, so stop disabling callticks
-    DoQuickJump(event, false);
 
     PostCmdEvent(wxEVT_EDITOR_CLICKED);
-    event.Skip();
+    if (m_ignoreLeftUp) {
+        // Scintilla did not get the button down event, so it does not get the button up event either
+        m_ignoreLeftUp = false;
+    } else {
+        event.Skip();
+    }
 
     {
         __PERF_IF_ENABLED(BlockTimer timer_line_numbers{"UpdateLineNumbers"})
@@ -3553,20 +3557,34 @@ void clEditor::OnLeftDown(wxMouseEvent& event)
         ManagerST::Get()->GetDebuggerTip()->HideDialog();
     }
 
+    // Go to the definition now, on the button down. The button down and button up events are not passed to Scintilla,
+    // so it does not add a caret (Ctrl+Click) or start a selection. Waiting for the button up is not reliable: the link
+    // can be cleared in between (for example, by a "leave window" event when Scintilla captures the mouse)
     int mod = GetCodeNavModifier();
-    bool add_caret = false;
-    if (m_hyperLinkIndicatroEnd != wxNOT_FOUND && m_hyperLinkIndicatroStart != wxNOT_FOUND &&
-        event.GetModifiers() == mod && mod != wxMOD_NONE) {
-        ClearSelections();
-        SetCaretAt(PositionFromPointClose(event.GetX(), event.GetY()));
+    bool handled = false;
+    m_ignoreLeftUp = false;
+    int click_pos = PositionFromPointClose(event.GetX(), event.GetY());
+    if (event.GetModifiers() == mod && mod != wxMOD_NONE) {
+        bool on_link = click_pos != wxSTC_INVALID_POSITION && m_hyperLinkIndicatroStart != wxNOT_FOUND &&
+                       m_hyperLinkIndicatroEnd != wxNOT_FOUND && m_hyperLinkIndicatroStart <= click_pos &&
+                       click_pos <= m_hyperLinkIndicatroEnd;
 
-    } else if (mod == wxMOD_CONTROL && event.GetModifiers() == wxMOD_ALT) {
-        // Ctrl+Click goes to the definition, so Alt+Click adds a caret (as Ctrl+Click does in Scintilla)
-        int pos = PositionFromPointClose(event.GetX(), event.GetY());
-        if (pos != wxSTC_INVALID_POSITION) {
-            AddSelection(pos, pos);
-            add_caret = true;
+        // Clear the link
+        m_hyperLinkIndicatroStart = wxNOT_FOUND;
+        m_hyperLinkIndicatroEnd = wxNOT_FOUND;
+        SetIndicatorCurrent(INDICATOR_HYPERLINK);
+        IndicatorClearRange(0, GetLength());
+
+        if (on_link) {
+            // A single caret at the clicked position: the request uses the caret position
+            SetSelection(click_pos, click_pos);
+            handled = true;
         }
+
+    } else if (mod == wxMOD_CONTROL && event.GetModifiers() == wxMOD_ALT && click_pos != wxSTC_INVALID_POSITION) {
+        // Ctrl+Click goes to the definition, so Alt+Click adds a caret (as Ctrl+Click does in Scintilla)
+        AddSelection(click_pos, click_pos);
+        handled = true;
     }
 
     {
@@ -3584,8 +3602,12 @@ void clEditor::OnLeftDown(wxMouseEvent& event)
         clGetManager()->GetStatusBar()->SetMessage(wxEmptyString);
     }
 
-    if (add_caret) {
-        // The caret is added: do not let Scintilla replace the selections with a new one
+    if (handled) {
+        m_ignoreLeftUp = true;
+        // Go to the definition (if the caret was not added by Alt+Click)
+        if (event.GetModifiers() == mod) {
+            LSP::Manager::GetInstance().FindSymbol(this);
+        }
         return;
     }
     event.Skip();
@@ -4339,32 +4361,6 @@ void clEditor::DoMarkHyperlink(wxMouseEvent& event, bool isMiddle)
             }
         }
     }
-}
-
-void clEditor::DoQuickJump(wxMouseEvent& event, bool isMiddle)
-{
-    wxUnusedVar(isMiddle);
-    if (m_hyperLinkIndicatroStart == wxNOT_FOUND || m_hyperLinkIndicatroEnd == wxNOT_FOUND)
-        return;
-
-    // indicator is highlighted
-    long pos = PositionFromPointClose(event.GetX(), event.GetY());
-    if (m_hyperLinkIndicatroStart <= pos && pos <= m_hyperLinkIndicatroEnd) {
-        // Keep a single caret at the clicked position: when Ctrl is the navigation key, Scintilla adds a caret on
-        // Ctrl+Click
-        SetSelection(pos, pos);
-
-        // Let the plugins handle it first
-        LSP::Manager::GetInstance().FindSymbol(this);
-    }
-
-    // clear the hyper link indicators
-    m_hyperLinkIndicatroStart = wxNOT_FOUND;
-    m_hyperLinkIndicatroEnd = wxNOT_FOUND;
-
-    SetIndicatorCurrent(INDICATOR_HYPERLINK);
-    IndicatorClearRange(0, GetLength());
-    event.Skip();
 }
 
 void clEditor::TrimText(size_t flags)
@@ -5144,7 +5140,7 @@ void clEditor::OnKeyUp(wxKeyEvent& event)
 
 size_t clEditor::GetCodeNavModifier()
 {
-    // The mouse modifier for "go to definition": Ctrl+Click (the default), Alt+Click or Ctrl+Alt+Click.
+    // The mouse modifier for "go to definition": Alt+Click (the default), Ctrl+Click or Ctrl+Alt+Click.
     // `Opt_NavKey_Shift` is a legacy option that is no longer used: it meant Alt+Click, and it was always on, so
     // choosing "Control" gave Ctrl+Alt+Click
     size_t mod = wxMOD_NONE;
@@ -5153,7 +5149,7 @@ size_t clEditor::GetCodeNavModifier()
     if (GetOptions()->HasOption(OptionsConfig::Opt_NavKey_Control))
         mod |= wxMOD_CONTROL;
     if (mod == wxMOD_NONE)
-        mod = wxMOD_CONTROL;
+        mod = wxMOD_ALT;
     return mod;
 }
 

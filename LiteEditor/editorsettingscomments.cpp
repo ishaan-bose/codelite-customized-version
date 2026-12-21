@@ -54,11 +54,11 @@ EditorSettingsComments::EditorSettingsComments(wxWindow* parent, OptionsConfigPt
                 });
 
     AddHeader(_("Code navigation"));
-    const std::vector<wxString> nav_choices = {"Ctrl+Click", "Alt+Click", "Ctrl+Alt+Click"};
+    const std::vector<wxString> nav_choices = {"Alt+Click", "Ctrl+Click", "Ctrl+Alt+Click"};
     bool use_alt = m_options->HasOption(OptionsConfig::Opt_NavKey_Alt);
     bool use_ctrl = m_options->HasOption(OptionsConfig::Opt_NavKey_Control);
-    // No key at all means the default: Ctrl+Click
-    size_t nav_sel = (use_alt && use_ctrl) ? 2 : (use_alt ? 1 : 0);
+    // No key at all means the default: Alt+Click
+    size_t nav_sel = (use_alt && use_ctrl) ? 2 : (use_ctrl ? 1 : 0);
     AddProperty(_("Go to definition with"), nav_choices, nav_sel, [this](const wxString& label, const wxAny& value) {
         wxUnusedVar(label);
         wxString value_str;
