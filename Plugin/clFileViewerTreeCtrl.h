@@ -139,6 +139,10 @@ class WXDLLIMPEXP_SDK clFileViewerTreeCtrl : public wxDataViewTreeCtrl, public w
     clTreeCtrlData m_rootData{clTreeCtrlData::kRoot};
 
     bool ShouldComeBefore(clTreeCtrlData* a, clTreeCtrlData* b) const;
+    /// Replace the bitmaps of the items below `parent`: each bitmap of `old_images` by the new one at the same index
+    void UpdateItemIcons(const wxDataViewItem& parent, const wxWithImages::Images& old_images);
+    /// The images of SetBitmaps()
+    wxWithImages::Images m_itemImages;
     wxDataViewItem InsertSorted(const wxDataViewItem& parent,
                                 const wxString& text,
                                 int icon,

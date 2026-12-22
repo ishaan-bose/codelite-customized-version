@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <utility>
 #include <wx/utils.h>
 
 #ifdef __WXGTK__
@@ -479,7 +480,37 @@ void clFileViewerTreeCtrl::SetBitmaps(std::vector<wxBitmap>* bitmaps)
             images.push_back(wxBitmapBundle::FromBitmap(bmp));
         }
     }
+    const wxWithImages::Images old_images = std::exchange(m_itemImages, images);
     SetImages(images);
+    UpdateItemIcons(wxDataViewItem(), old_images);
+}
+
+void clFileViewerTreeCtrl::UpdateItemIcons(const wxDataViewItem& parent, const wxWithImages::Images& old_images)
+{
+    // The items keep the bitmap, not its index. After a change of the colours, give them the new bitmap
+    const auto find_new = [&](const wxBitmapBundle& bundle) -> wxBitmapBundle {
+        for (size_t i = 0; bundle.IsOk() && i < old_images.size() && i < m_itemImages.size(); ++i) {
+            if (old_images[i].IsSameAs(bundle)) {
+                return m_itemImages[i];
+            }
+        }
+        return {};
+    };
+
+    const int count = GetStore()->GetChildCount(parent);
+    for (int i = 0; i < count; ++i) {
+        const wxDataViewItem item = GetStore()->GetNthChild(parent, i);
+        if (const auto icon = find_new(GetStore()->FindNode(item)->GetBitmapBundle()); icon.IsOk()) {
+            SetItemIcon(item, icon);
+        }
+        if (GetStore()->IsContainer(item)) {
+            if (const auto icon = find_new(GetStore()->FindContainerNode(item)->GetExpandedBitmapBundle());
+                icon.IsOk()) {
+                SetItemExpandedIcon(item, icon);
+            }
+            UpdateItemIcons(item, old_images);
+        }
+    }
 }
 
 bool clFileViewerTreeCtrl::ShouldComeBefore(clTreeCtrlData* a, clTreeCtrlData* b) const
