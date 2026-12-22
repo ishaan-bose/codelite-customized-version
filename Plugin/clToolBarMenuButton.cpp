@@ -32,6 +32,7 @@ wxSize clToolBarMenuButton::CalculateSize(wxDC& dc) const
         sz.y = wxMax(sz.GetHeight(), height);
     }
 
+    sz.IncTo(wxSize(GetMinTargetSize(), GetMinTargetSize()));
     sz.x += sz.GetHeight(); // the button width is the as the height of the button
     return sz;
 }

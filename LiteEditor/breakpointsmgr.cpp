@@ -1099,77 +1099,19 @@ void BreakptMgr::LoadSession(const SessionEntry& session)
     RefreshBreakpointMarkers();
 }
 
-void BreakptMgr::DragBreakpoint(clEditor* editor, int line, wxBitmap bitmap)
+bool BreakptMgr::MoveBreakpoint(const wxString& file, int from_line, int to_line)
 {
-    // See if there's a bp marker under the cursor. If so, let the user drag it
-    clDebuggerBreakpoint& bp = GetBreakpoint(FileUtils::RealPath(editor->GetFileName().GetFullPath()), line + 1);
-    if (bp.IsNull()) {
-        return;
+    // A copy: the original is deleted below
+    clDebuggerBreakpoint bp = GetBreakpoint(file, from_line);
+    if (bp.IsNull() || !DelBreakpoint(bp.GetId())) {
+        return false;
     }
-
-    m_dragImage = new myDragImage(editor, bitmap, bp);
-    m_dragImage->StartDrag();
-}
-
-void BreakptMgr::DropBreakpoint(const clDebuggerBreakpoint& bp, int newline)
-{
-    if (DelBreakpoint(bp.GetId())) {
-        clDebuggerBreakpoint new_bp = bp;
-        new_bp.lineno = newline;
-        AddBreakpoint(new_bp);
+    bp.lineno = to_line;
+    if (bp.internal_id == wxNOT_FOUND) {
+        bp.internal_id = GetNextID();
     }
-}
-
-//---------------------------------------------------------
-
-myDragImage::myDragImage(clEditor* ed, const wxBitmap& bitmap, const clDebuggerBreakpoint& bp)
-    : wxDragImage(bitmap, wxCURSOR_POINT_LEFT)
-    , editor(ed)
-    , m_bp(bp)
-{
-    // In theory, we could pass a blank cursor to wxDragImage::BeginDrag
-    // In practice, that doesn't seem to work, so do it here, and undo it in OnEndDrag()
-    oldcursor = editor->GetCursor();
-    editor->SetCursor(wxCursor(wxCURSOR_BLANK));
-}
-
-bool myDragImage::StartDrag()
-{
-    BeginDrag(wxPoint(0, 0), editor, false);
-    wxPoint pt = editor->ScreenToClient(wxGetMousePosition());
-    // Store the initial x position, as we know it must be in the bp margin
-    m_startx = pt.x;
-    Move(pt);
-    Show();
-
-    return false;
-}
-
-void myDragImage::OnMotion(wxMouseEvent& event)
-{
-    Move(event.GetPosition());
-    event.Skip();
-}
-
-void myDragImage::OnEndDrag(wxMouseEvent& event)
-{
-    Hide();
-    EndDrag();
-    editor->SetCursor(oldcursor);
-    editor->Disconnect(wxEVT_MOTION, wxMouseEventHandler(myDragImage::OnMotion), nullptr, this);
-    editor->Disconnect(wxEVT_LEFT_UP, wxMouseEventHandler(myDragImage::OnEndDrag), nullptr, this);
-
-    // If the cursor is within spitting distance of the bp margin, assume it's a genuine drop
-    wxPoint pt = event.GetPosition();
-    if ((pt.x < 0) || ((pt.x - m_startx) > 10)) {
-        return;
-    }
-    // Find the desired new line, and check it's different from the previous
-    long pos = editor->PositionFromPoint(pt);
-    int newline = editor->LineFromPosition(pos);
-    if ((newline + 1) != m_bp.lineno) {
-        ManagerST::Get()->GetBreakpointsMgr()->DropBreakpoint(m_bp, newline);
-    }
+    bp.debugger_id = wxNOT_FOUND;
+    return AddBreakpoint(bp);
 }
 
 void BreakptMgr::RefreshBreakpointsForEditor(clEditor* editor) { DoRefreshFileBreakpoints(editor); }

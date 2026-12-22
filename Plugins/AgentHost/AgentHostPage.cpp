@@ -12,6 +12,7 @@
 #include "bitmap_loader.h"
 #include "clFileSystemEvent.h"
 #include "clStrings.h"
+#include "clThemedSplitterWindow.h"
 #include "cl_config.h"
 #include "codelite_events.h"
 #include "environmentconfig.h"
@@ -119,7 +120,7 @@ AgentHostPage::AgentHostPage(wxBookCtrlBase* parent)
     GetSizer()->Add(m_infoBar, wxSizerFlags().Expand());
 
     // The main agent fills the page. The reviewer, when there is one, opens in a pane next to it.
-    m_splitter = new wxSplitterWindow(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxSP_LIVE_UPDATE | wxSP_3DSASH);
+    m_splitter = new clThemedSplitterWindow(this);
     m_splitter->SetMinimumPaneSize(FromDIP(150));
     m_splitter->SetSashGravity(0.5);
     GetSizer()->Add(m_splitter, wxSizerFlags(1).Expand());

@@ -282,6 +282,9 @@ void clTreeCtrlModel::DeleteItem(const wxTreeItemId& item)
 void clTreeCtrlModel::NodeDeleted(clRowEntry* node)
 {
     // Clear the various caches
+    if (m_anchor == node) {
+        m_anchor = nullptr;
+    }
     {
         clRowEntry::Vec_t::iterator iter =
             std::find_if(m_selectedItems.begin(), m_selectedItems.end(), [&](clRowEntry* n) { return n == node; });
@@ -487,6 +490,15 @@ clRowEntry* clTreeCtrlModel::GetPrevSibling(clRowEntry* item) const
     auto rit = std::find(children.rbegin(), std::prev(children.rend()), item);
     ++rit;
     return rit == children.rend() ? nullptr : *rit;
+}
+
+clRowEntry* clTreeCtrlModel::GetAnchor() const
+{
+    if (m_selectedItems.size() == 1) {
+        // The selection can be changed with the keyboard as well
+        return m_selectedItems.front();
+    }
+    return m_anchor && m_anchor->IsVisible() ? m_anchor : nullptr;
 }
 
 void clTreeCtrlModel::AddSelection(const wxTreeItemId& item)

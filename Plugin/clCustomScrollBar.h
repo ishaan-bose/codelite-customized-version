@@ -36,6 +36,7 @@ class WXDLLIMPEXP_SDK clCustomScrollBar : public wxPanel
     wxPoint m_mouseCapturePoint;
     wxPoint m_thumbCapturePoint;
     bool m_dragging = false;
+    bool m_hovered = false;
     clColours m_colours;
     bool m_notifyScroll = false;
 
@@ -47,6 +48,9 @@ protected:
     void OnMotion(wxMouseEvent& e);
     void OnSize(wxSizeEvent& e);
     void UpdateDrag(const wxPoint& pt);
+    void OnEnterWindow(wxMouseEvent& event);
+    void OnLeaveWindow(wxMouseEvent& event);
+    void OnCaptureLost(wxMouseCaptureLostEvent& event);
     int GetPositionFromPoint(const wxPoint& pt) const;
 
 public:

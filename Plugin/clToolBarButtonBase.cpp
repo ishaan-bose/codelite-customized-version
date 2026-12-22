@@ -95,3 +95,15 @@ void clToolBarButtonBase::SetMenu(wxMenu* menu)
 }
 
 const wxBitmap& clToolBarButtonBase::GetBitmap() const { return m_toolbar->GetBitmap(m_bmpId); }
+
+bool clToolBarButtonBase::Contains(const wxPoint& pt) const
+{
+    if (m_buttonRect.IsEmpty() || !m_toolbar) {
+        return false;
+    }
+    // The button is painted 1 pixel smaller on each side
+    return pt.x >= m_buttonRect.GetLeft() - 1 && pt.x <= m_buttonRect.GetRight() + 1 &&
+           m_toolbar->GetClientRect().Contains(pt);
+}
+
+int clToolBarButtonBase::GetMinTargetSize() const { return m_toolbar->FromDIP(24); }

@@ -183,6 +183,7 @@ FileViewTree::FileViewTree(wxWindow* parent, const wxWindowID id, const wxPoint&
         return (a->GetData().GetDisplayName().CmpNoCase(b->GetData().GetDisplayName()) < 0);
     };
     SetSortFunction(SortFunc);
+    Bind(wxEVT_TREE_DRAG_OVER, &FileViewTree::OnItemDragOver, this);
     m_colourHelper = std::make_unique<clTreeCtrlColourHelper>(this);
 
     // Initialise images map
@@ -1360,6 +1361,56 @@ void FileViewTree::OnItemBeginDrag(wxTreeEvent& event)
     } else if (!m_draggedFiles.IsEmpty() && m_draggedProjects.IsEmpty()) {
         // only files are being dragged
         event.Allow();
+    } else {
+        event.Veto();
+        if (!m_draggedFiles.IsEmpty()) {
+            clMainFrame::Get()->GetStatusBar()->SetMessage(_("Move files or projects, not both"));
+        }
+    }
+}
+
+wxTreeItemId FileViewTree::FindDropTarget(const wxTreeItemId& item) const
+{
+    // Files are moved to a virtual folder, projects to a workspace folder (or to the workspace itself)
+    auto get_kind = [this](const wxTreeItemId& id) {
+        auto* data = static_cast<FilewViewTreeItemData*>(GetItemData(id));
+        return data ? data->GetData().GetKind() : ProjectItem::TypeInvalid;
+    };
+
+    const bool is_files = !m_draggedFiles.IsEmpty();
+    wxTreeItemId where = item;
+    while (where.IsOk()) {
+        const int kind = get_kind(where);
+        if (is_files) {
+            if (kind == ProjectItem::TypeVirtualDirectory) {
+                return where;
+            }
+            if (kind == ProjectItem::TypeProject) {
+                // The nearest folder is the first one of the project
+                wxTreeItemIdValue cookie;
+                for (wxTreeItemId child = GetFirstChild(where, cookie); child.IsOk();
+                     child = GetNextChild(where, cookie)) {
+                    if (get_kind(child) == ProjectItem::TypeVirtualDirectory) {
+                        return child;
+                    }
+                }
+                return wxTreeItemId();
+            }
+        } else if (kind == ProjectItem::TypeWorkspaceFolder || kind == ProjectItem::TypeWorkspace) {
+            return where;
+        }
+        where = GetItemParent(where);
+    }
+    return where;
+}
+
+void FileViewTree::OnItemDragOver(wxTreeEvent& event)
+{
+    const wxTreeItemId target = FindDropTarget(event.GetItem());
+    if (target.IsOk()) {
+        event.SetItem(target);
+    } else {
+        event.Veto();
     }
 }
 
@@ -2792,6 +2843,7 @@ void FileViewTree::DoFilesEndDrag(wxTreeItemId& itemDst)
         return;
     }
 
+    std::vector<wxTreeItemId> moved_items;
     for (size_t n = 0; n < m_draggedFiles.GetCount(); ++n) {
         wxTreeItemId itemSrc = m_draggedFiles.Item(n);
         wxTreeItemId fromItem = GetItemParent(itemSrc);
@@ -2822,15 +2874,24 @@ void FileViewTree::DoFilesEndDrag(wxTreeItemId& itemDst)
         if (ManagerST::Get()->MoveFileToVD(filename, fromVD, targetVD)) {
             // remove the item from its current node, and place it under the
             // new parent node
-            AppendItem(target,                    // parent
-                       itemData.GetDisplayName(), // display name
-                       GetIconIndex(itemData),    // item image index
-                       GetIconIndex(itemData),    // selected item image
-                       new FilewViewTreeItemData(itemData));
+            moved_items.push_back(AppendItem(target,                    // parent
+                                             itemData.GetDisplayName(), // display name
+                                             GetIconIndex(itemData),    // item image index
+                                             GetIconIndex(itemData),    // selected item image
+                                             new FilewViewTreeItemData(itemData)));
             Delete(itemSrc);
             Expand(target);
             SendCmdEvent(wxEVT_FILE_VIEW_REFRESHED);
         }
+    }
+
+    // Keep the moved files selected in their new place
+    if (!moved_items.empty()) {
+        UnselectAll();
+        for (const wxTreeItemId& item : moved_items) {
+            GetModel().SelectItem(item, true, true, false);
+        }
+        Refresh();
     }
 }
 

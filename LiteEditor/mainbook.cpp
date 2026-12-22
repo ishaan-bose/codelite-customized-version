@@ -99,8 +99,13 @@ public:
         MarkerSetAlpha(smt_error, 80);
 
         // The map has no margins, so a marker colours the whole line. Hide the ones that are only margin icons
-        for (int marker_id :
-             {smt_run_main, smt_logpoint, smt_logpoint_disabled, smt_git_added, smt_git_modified, smt_git_deleted}) {
+        for (int marker_id : {smt_run_main,
+                              smt_logpoint,
+                              smt_logpoint_disabled,
+                              smt_hover_breakpoint,
+                              smt_git_added,
+                              smt_git_modified,
+                              smt_git_deleted}) {
             MarkerDefine(marker_id, wxSTC_MARK_EMPTY);
         }
 

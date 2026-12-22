@@ -97,6 +97,7 @@ BuildTabView::BuildTabView(wxWindow* parent)
 
     Bind(wxEVT_LEFT_DOWN, &BuildTabView::OnLeftDown, this);
     Bind(wxEVT_LEFT_UP, &BuildTabView::OnLeftUp, this);
+    Bind(wxEVT_LEFT_DCLICK, &BuildTabView::OnLeftDClick, this);
     Bind(wxEVT_CONTEXT_MENU, &BuildTabView::OnContextMenu, this);
 
     wxTheApp->Bind(wxEVT_MENU, &BuildTabView::OnNextBuildError, this, XRCID("next_build_error"));
@@ -347,6 +348,20 @@ void BuildTabView::OnLeftUp(wxMouseEvent& e)
         IndicatorClearRange(m_indicatorStartPos, m_indicatorEndPos - m_indicatorStartPos);
         m_indicatorStartPos = m_indicatorEndPos = wxNOT_FOUND;
     }
+}
+
+void BuildTabView::OnLeftDClick(wxMouseEvent& e)
+{
+    // A double click anywhere on an error (or warning) line opens its location, also on the empty area after the text
+    const int line = LineFromPosition(PositionFromPoint(e.GetPosition()));
+    const auto iter = m_lineInfo.find(line);
+    if (iter == m_lineInfo.end()) {
+        e.Skip();
+        return;
+    }
+    SetLineMarker(line, false);
+    const auto line_info = iter->second;
+    CallAfter([this, line_info]() { OpenEditor(line_info); });
 }
 
 void BuildTabView::DoPatternClicked(const wxString& pattern, int pattern_line)

@@ -103,8 +103,16 @@ public:
     clToolBarGeneric* GetToolbar() { return m_toolbar; }
     void SetMenu(wxMenu* menu);
     wxMenu* GetMenu() const { return m_menu; }
-    virtual bool Contains(const wxPoint& pt) const { return m_buttonRect.Contains(pt); }
-    bool InsideMenuButton(const wxPoint& pt) const { return IsMenuButton() && (m_dropDownArrowRect.Contains(pt)); }
+    /// The clickable area is the full height of the toolbar, without gaps between the buttons
+    virtual bool Contains(const wxPoint& pt) const;
+    bool InsideMenuButton(const wxPoint& pt) const
+    {
+        return IsMenuButton() && !m_dropDownArrowRect.IsEmpty() && Contains(pt) &&
+               pt.x >= m_dropDownArrowRect.GetLeft();
+    }
+
+    /// The smallest width and height of a button
+    int GetMinTargetSize() const;
 
     void SetRenderFlags(size_t flags) { m_renderFlags = flags; }
     bool IsHover() const { return m_renderFlags & kHover; }

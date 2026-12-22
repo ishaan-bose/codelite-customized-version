@@ -550,12 +550,14 @@ void RunDebugManager::UpdateRunIcon(clEditor* editor)
     editor->MarkerDeleteAll(smt_run_main);
     const Lang lang = GetLanguage(editor->GetFileName().GetFullName());
     if (lang == Lang::NONE) {
+        editor->UpdateRunMargin();
         return;
     }
     const int line = SourceScan::FindMainLine(editor->GetText().ToStdString(wxConvUTF8), lang);
     if (line >= 0) {
         editor->MarkerAdd(line, smt_run_main);
     }
+    editor->UpdateRunMargin();
 }
 
 void RunDebugManager::UpdateRunIconOfActiveEditor() { UpdateRunIcon(GetActiveEditor()); }

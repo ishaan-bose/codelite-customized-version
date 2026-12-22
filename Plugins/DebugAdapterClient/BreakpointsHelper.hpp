@@ -18,6 +18,7 @@ class BreakpointsHelper : public wxEvtHandler
 
 protected:
     void OnToggleBreakpoint(clDebugEvent& event);
+    void OnMoveBreakpoint(clDebugEvent& event);
     wxString NormalisePathForSend(const wxString& path) const;
 
 public:
