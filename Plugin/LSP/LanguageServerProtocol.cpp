@@ -1,9 +1,12 @@
 #include "LanguageServerProtocol.h"
 
 #include "BlockTimer.hpp"
+#include "ClangdChecks.hpp"
+#include "LSP/CallHierarchyRequest.hpp"
 #include "LSP/CodeActionRequest.hpp"
 #include "LSP/CodeActionResolveRequest.hpp"
 #include "LSP/CompletionRequest.h"
+#include "LSP/CompletionResolveRequest.hpp"
 #include "LSP/DidChangeTextDocumentRequest.h"
 #include "LSP/DidCloseTextDocumentRequest.h"
 #include "LSP/DidOpenTextDocumentRequest.h"
@@ -19,12 +22,14 @@
 #include "LSP/HoverRequest.hpp"
 #include "LSP/InitializeRequest.h"
 #include "LSP/InitializedNotification.hpp"
+#include "LSP/InlayHintRequest.hpp"
 #include "LSP/JSONRpcMessage.hpp"
 #include "LSP/LSPEvent.h"
 #include "LSP/LSPManager.hpp"
 #include "LSP/LSPNetworkRemoteSTDIO.hpp"
 #include "LSP/LSPNetworkSTDIO.h"
 #include "LSP/LSPNetworkSocketClient.h"
+#include "LSP/PythonTools.hpp"
 #include "LSP/RenameRequest.hpp"
 #include "LSP/Request.h"
 #include "LSP/ResponseError.h"
@@ -34,6 +39,7 @@
 #include "LSP/SignatureHelpRequest.h"
 #include "LSP/WorkspaceExecuteCommand.hpp"
 #include "LSP/WorkspaceSymbolRequest.hpp"
+#include "StringUtils.h"
 #include "clWorkspaceManager.h"
 #include "cl_exception.h"
 #include "codelite_events.h"
@@ -334,18 +340,29 @@ bool LanguageServerProtocol::SendOpenOrChangeRequest(IEditor& editor,
             LSP_DEBUG() << "textDocument/didChange: using full change request" << endl;
         }
         QueueMessage(req);
+        if (!IsHelper()) {
+            LSP::Manager::GetInstance().SyncHelpers(editor);
+        }
     } else {
         LSP_DEBUG() << "Sending textDocument/didOpen request" << endl;
         // first time opening this file
         LSP::DidOpenTextDocumentRequest::Ptr_t req =
             LSP::MessageWithParams::MakeRequest(new LSP::DidOpenTextDocumentRequest(filename, fileContent, languageId));
         QueueMessage(req);
+        LSP::Manager::GetInstance().FileSent(filename);
     }
 
     // update the content for the file
     m_filesTracker.update_content(filename, fileContent);
     // Send "true" to notify that we did not send a semantic tokens request and we need one
     return true;
+}
+
+void LanguageServerProtocol::SyncEditor(IEditor& editor)
+{
+    if (IsInitialized() && ShouldHandleFile(editor)) {
+        SendOpenOrChangeRequest(editor, editor.GetEditorText(), GetLanguageId(editor));
+    }
 }
 
 void LanguageServerProtocol::SendCloseRequest(const wxString& filename)
@@ -450,12 +467,22 @@ void LanguageServerProtocol::OpenEditor(IEditor& editor)
     }
 
     if (ShouldHandleFile(editor)) {
+        UpdatePythonInterpreter(editor);
         wxString fileContent = editor.GetEditorText();
         if (SendOpenOrChangeRequest(editor, fileContent, GetLanguageId(editor))) {
             SendSemanticTokensRequest(editor);
         }
         // cache symbols
-        DocumentSymbols(editor, LSP::DocumentSymbolsRequest::CONTEXT_OUTLINE_VIEW, nullptr);
+        if (IsDocumentSymbolsSupported()) {
+            DocumentSymbols(editor, LSP::DocumentSymbolsRequest::CONTEXT_OUTLINE_VIEW, nullptr);
+        }
+    }
+}
+
+void LanguageServerProtocol::SendChanges(IEditor& editor)
+{
+    if (IsInitialized() && ShouldHandleFile(editor)) {
+        SendOpenOrChangeRequest(editor, editor.GetEditorText(), GetLanguageId(editor));
     }
 }
 
@@ -594,6 +621,11 @@ void LanguageServerProtocol::OnNetConnected(clCommandEvent& event)
     }
     req->As<LSP::InitializeRequest>()->SetRootUri(root_uri);
     req->As<LSP::InitializeRequest>()->SetInitOptions(m_initOptions);
+    if (IsLanguageSupported("python") && !IsHelper()) {
+        req->As<LSP::InitializeRequest>()->SetConfigurationSupport(true);
+        // without a workspace there is no folder to search for modules, and the temporary folder is not one
+        req->As<LSP::InitializeRequest>()->SetWithWorkspaceFolder(clWorkspaceManager::Get().IsWorkspaceOpened());
+    }
     LSP_DEBUG() << GetLogPrefix() << "Sending initialize request. Root URI:" << root_uri;
 
     // Temporarily set the state to "kInitialized" so we can send out the "initialize" request
@@ -700,6 +732,9 @@ void LanguageServerProtocol::DrainOutputBuffer()
             // the server is requesting us to apply an edit. LSP::Manager::OnApplyEdits sends the reply
             HandleWorkspaceEdit(json_item["params"]["edit"], json_item["id"].toSize_t(0));
 
+        } else if (message_method == "workspace/configuration") {
+            SendConfiguration(json_item);
+
         } else if (message_method == "$/progress") {
             // Progress notifications associated with work-done progress tokens.
             auto progress = LSP::Progress::FromJSON(json_item);
@@ -761,9 +796,14 @@ void LanguageServerProtocol::DrainOutputBuffer()
                     if (res["result"]["capabilities"]["codeActionProvider"]["resolveProvider"].toBool(false)) {
                         m_providers.insert("codeAction/resolve");
                     }
+                    if (res["result"]["capabilities"]["completionProvider"]["resolveProvider"].toBool(false)) {
+                        m_providers.insert("completionItem/resolve");
+                    }
                     CheckCapability(res, "documentLinkProvider", "textDocument/documentLink");
                     CheckCapability(res, "documentHighlightProvider", "textDocument/documentHighlight");
                     CheckCapability(res, "selectionRangeProvider", "textDocument/selectionRange");
+                    CheckCapability(res, "inlayHintProvider", "textDocument/inlayHint");
+                    CheckCapability(res, "callHierarchyProvider", "textDocument/prepareCallHierarchy");
                     if (CheckCapability(res, "documentOnTypeFormattingProvider", "textDocument/onTypeFormatting")) {
                         auto options = res["result"]["capabilities"]["documentOnTypeFormattingProvider"];
                         m_onTypeFormattingTriggers.insert(options["firstTriggerCharacter"].toString());
@@ -939,6 +979,7 @@ void LanguageServerProtocol::HandleResponseError(LSP::ResponseMessage& response,
 
     // finally, call the request handler
     if (msg_ptr->As<LSP::Request>()) {
+        msg_ptr->As<LSP::Request>()->SetServerName(GetName());
         msg_ptr->As<LSP::Request>()->HandleError(response, m_cluster);
     }
 }
@@ -970,7 +1011,11 @@ void LanguageServerProtocol::HandleResponse(LSP::ResponseMessage& response, LSP:
         clGetManager()->SetStatusMessage(
             wxString() << GetLogPrefix() << " parsing of file: " << fn << " is completed", 1);
 
+        // A file can have more than one server: the events always carry the diagnostics of all of them
         std::vector<LSP::Diagnostic> diags = response.GetDiagnostics();
+        if (diags.empty() || IsDisplayDiagnostics()) {
+            diags = LSP::Manager::GetInstance().MergeDiagnostics(GetName(), fn, diags);
+        }
         if (!diags.empty() && IsDisplayDiagnostics()) {
             // report the diagnostics
             LSPEvent eventSetDiags(wxEVT_LSP_SET_DIAGNOSTICS);
@@ -1037,6 +1082,48 @@ void LanguageServerProtocol::SendMethodNotFound(size_t message_id)
     auto str = message.ToString();
     LSP_TRACE() << GetLogPrefix() << "==>" << str << endl;
     m_network->Send(str);
+}
+
+void LanguageServerProtocol::SendConfiguration(const JSONItem& request)
+{
+    if (!m_network) {
+        return;
+    }
+
+    auto result = nlohmann::json::array();
+    auto items = request["params"]["items"];
+    const int count = items.arraySize();
+    for (int i = 0; i < count; ++i) {
+        const wxString section = items[i]["section"].toString();
+        auto answer = PythonTools::GetConfigurationSection(m_initOptions, section);
+        if (section == "python" && !m_pythonInterpreter.empty()) {
+            answer["pythonPath"] = m_pythonInterpreter.ToStdString(wxConvUTF8);
+        }
+        result.push_back(std::move(answer));
+    }
+
+    LSP::JSONRpcMessage message{
+        JSONItem{nlohmann::json{{"jsonrpc", "2.0"}, {"id", request["id"].toSize_t(0)}, {"result", std::move(result)}}}};
+    m_network->Send(message.ToString());
+}
+
+void LanguageServerProtocol::UpdatePythonInterpreter(const IEditor& editor)
+{
+    // The interpreter of a remote file is on the other computer: the server finds it there
+    if (IsHelper() || !IsLanguageSupported("python") || editor.IsRemoteFile()) {
+        return;
+    }
+
+    const wxString interpreter = PythonTools::FindInterpreter(editor.GetFileName().GetPath());
+    if (interpreter == m_pythonInterpreter) {
+        return;
+    }
+    m_pythonInterpreter = interpreter;
+
+    // The server asks for the configuration again
+    LSP::JSONRpcMessage message{JSONItem{nlohmann::json{
+        {"jsonrpc", "2.0"}, {"method", "workspace/didChangeConfiguration"}, {"params", {{"settings", nullptr}}}}}};
+    m_network->Send(message.ToString());
 }
 
 void LanguageServerProtocol::SendApplyEditResult(size_t message_id, bool applied, const wxString& failure_reason)
@@ -1264,6 +1351,13 @@ bool LanguageServerProtocol::IsSelectionRangeSupported() const
     return IsCapabilitySupported("textDocument/selectionRange");
 }
 
+bool LanguageServerProtocol::IsInlayHintSupported() const { return IsCapabilitySupported("textDocument/inlayHint"); }
+
+bool LanguageServerProtocol::IsCallHierarchySupported() const
+{
+    return IsCapabilitySupported("textDocument/prepareCallHierarchy");
+}
+
 bool LanguageServerProtocol::IsIncrementalChangeSupported() const { return m_incrementalChangeSupported; }
 
 void LanguageServerProtocol::SendWorkspaceExecuteCommand(const wxString& filepath, const LSP::Command& command)
@@ -1370,6 +1464,56 @@ bool LanguageServerProtocol::SendDocumentHighlightRequest(IEditor& editor)
     return true;
 }
 
+bool LanguageServerProtocol::SendInlayHintRequest(IEditor& editor)
+{
+    if (!IsInlayHintSupported() || !ShouldHandleFile(editor)) {
+        return false;
+    }
+
+    // make sure that the server has the latest content
+    SendOpenOrChangeRequest(editor, editor.GetEditorText(), GetLanguageId(editor));
+
+    // The whole document: up to the end of the last line
+    const int length = editor.GetCtrl()->GetLength();
+    const LSP::Range range{
+        LSP::Position{0, 0}, LSP::Position{editor.LineFromPos(length), editor.GetColumnInChars(length)}};
+    LSP::InlayHintRequest::Ptr_t req = LSP::MessageWithParams::MakeRequest(
+        new LSP::InlayHintRequest(GetEditorFilePath(editor), range, editor.GetModificationCount()));
+    QueueMessage(req);
+    return true;
+}
+
+bool LanguageServerProtocol::IsClangd() const { return ClangdChecks::IsClangd(m_startupInfo.GetLspServerCommand()); }
+
+wxString LanguageServerProtocol::GetCompileCommandsDir() const
+{
+    for (const wxString& argument : m_startupInfo.GetLspServerCommand()) {
+        wxString folder;
+        if (StringUtils::StripDoubleQuotes(argument).StartsWith("--compile-commands-dir=", &folder)) {
+            return folder;
+        }
+    }
+    return wxEmptyString;
+}
+
+void LanguageServerProtocol::CheckFilesOnDisk(IEditor& editor)
+{
+    const wxString filename = GetEditorFilePath(editor);
+    if (!IsInitialized() || !IsClangd() || !m_filesTracker.exists(filename)) {
+        return;
+    }
+    // clangd ignores `workspace/didChangeWatchedFiles`. After a "save" it checks all the open files, and it does not
+    // use the text
+    QueueMessage(LSP::MessageWithParams::MakeRequest(new LSP::DidSaveTextDocumentRequest(filename, wxEmptyString)));
+}
+
+void LanguageServerProtocol::SendCompletionResolveRequest(const wxString& item)
+{
+    if (IsCapabilitySupported("completionItem/resolve")) {
+        QueueMessage(LSP::MessageWithParams::MakeRequest(new LSP::CompletionResolveRequest(item)));
+    }
+}
+
 bool LanguageServerProtocol::SendSelectionRangeRequest(IEditor& editor, int pos)
 {
     if (!IsSelectionRangeSupported() || !ShouldHandleFile(editor)) {
@@ -1382,6 +1526,54 @@ bool LanguageServerProtocol::SendSelectionRangeRequest(IEditor& editor, int pos)
     LSP::Position position{editor.LineFromPos(pos), editor.GetColumnInChars(pos)};
     LSP::SelectionRangeRequest::Ptr_t req = LSP::MessageWithParams::MakeRequest(
         new LSP::SelectionRangeRequest(GetEditorFilePath(editor), position, editor.GetModificationCount()));
+    QueueMessage(req);
+    return true;
+}
+
+bool LanguageServerProtocol::SendPeekRequest(IEditor& editor, LSP::PeekLocationsRequest::Kind kind)
+{
+    if (!ShouldHandleFile(editor) ||
+        (kind == LSP::PeekLocationsRequest::Kind::References && !IsReferencesSupported())) {
+        return false;
+    }
+
+    // make sure that the server has the latest content
+    SendOpenOrChangeRequest(editor, editor.GetEditorText(), GetLanguageId(editor));
+
+    const int pos = editor.GetSelectionStart();
+    LSP::Position position{editor.LineFromPos(pos), editor.GetColumnInChars(pos)};
+    LSP::PeekLocationsRequest::Ptr_t req =
+        LSP::MessageWithParams::MakeRequest(new LSP::PeekLocationsRequest(kind, GetEditorFilePath(editor), position));
+    QueueMessage(req);
+    return true;
+}
+
+bool LanguageServerProtocol::SendPrepareCallHierarchyRequest(IEditor& editor, size_t token)
+{
+    if (!IsCallHierarchySupported() || !ShouldHandleFile(editor)) {
+        return false;
+    }
+
+    // make sure that the server has the latest content
+    SendOpenOrChangeRequest(editor, editor.GetEditorText(), GetLanguageId(editor));
+
+    const int pos = editor.GetSelectionStart();
+    LSP::Position position{editor.LineFromPos(pos), editor.GetColumnInChars(pos)};
+    LSP::PrepareCallHierarchyRequest::Ptr_t req = LSP::MessageWithParams::MakeRequest(
+        new LSP::PrepareCallHierarchyRequest(GetEditorFilePath(editor), position, token));
+    QueueMessage(req);
+    return true;
+}
+
+bool LanguageServerProtocol::SendCallHierarchyCallsRequest(const LSP::CallHierarchyItem& item,
+                                                           LSP::CallHierarchyDirection direction,
+                                                           size_t token)
+{
+    if (!IsCallHierarchySupported() || !IsRunning()) {
+        return false;
+    }
+    LSP::CallHierarchyCallsRequest::Ptr_t req =
+        LSP::MessageWithParams::MakeRequest(new LSP::CallHierarchyCallsRequest(item, direction, token));
     QueueMessage(req);
     return true;
 }

@@ -955,6 +955,10 @@ clEditor* MainBook::OpenFile(const wxString& file_name,
         }
     }
 
+    if (extra & OF_Background) {
+        return editor;
+    }
+
     if (position != wxNOT_FOUND || lineno != wxNOT_FOUND) {
         // The caller wants to go to a place of the file: it must see the editor (and not the rendered document)
         if (auto* host = clEditorHostFromPage(PageOf(editor))) {

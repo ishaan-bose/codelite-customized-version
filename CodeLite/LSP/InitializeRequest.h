@@ -10,6 +10,8 @@ class WXDLLIMPEXP_CL InitializeRequest : public LSP::Request
     wxString m_rootUri;
     wxString m_initOptions;
     bool m_withTokenTypes = false;
+    bool m_configurationSupport = false;
+    bool m_withWorkspaceFolder = false;
 
 public:
     InitializeRequest(bool withTokenTypes, const wxString& rootUri = "");
@@ -31,5 +33,9 @@ public:
     bool IsPositionDependentRequest() const override { return false; }
     void SetInitOptions(const wxString& initOptions) { this->m_initOptions = initOptions; }
     const wxString& GetInitOptions() const { return m_initOptions; }
+    /// Tell the server that it can ask for its settings with `workspace/configuration`
+    void SetConfigurationSupport(bool support) { m_configurationSupport = support; }
+    /// Send the root folder as a workspace folder too: some servers only look at `workspaceFolders`
+    void SetWithWorkspaceFolder(bool b) { m_withWorkspaceFolder = b; }
 };
 } // namespace LSP

@@ -106,4 +106,24 @@ EditorSettingsComments::EditorSettingsComments(wxWindow* parent, OptionsConfigPt
                 EditorConfigST::Get()->WriteObject(wxT("CommentConfigData"), &m_data);
             }
         });
+
+    // These are applied when the dialog is saved (see LSP::Manager::OnEditorConfigChanged)
+    AddHeader(_("Checks while you type"));
+    AddProperty(_("Show unused code in grey"),
+                clConfig::Get().Read(kConfigGreyUnusedCode, true),
+                UPDATE_CLCONFIG_BOOL_CB(kConfigGreyUnusedCode));
+#ifdef __WXGTK__
+    AddProperty(_("C++: missing includes"),
+                clConfig::Get().Read(kConfigCheckMissingIncludes, false),
+                UPDATE_CLCONFIG_BOOL_CB(kConfigCheckMissingIncludes));
+    AddProperty(_("C++: more possible bugs"),
+                clConfig::Get().Read(kConfigCheckBugs, false),
+                UPDATE_CLCONFIG_BOOL_CB(kConfigCheckBugs));
+    AddProperty(_("C++: slow code"),
+                clConfig::Get().Read(kConfigCheckPerformance, false),
+                UPDATE_CLCONFIG_BOOL_CB(kConfigCheckPerformance));
+    AddProperty(_("C++: modern C++ style"),
+                clConfig::Get().Read(kConfigCheckModernize, false),
+                UPDATE_CLCONFIG_BOOL_CB(kConfigCheckModernize));
+#endif
 }

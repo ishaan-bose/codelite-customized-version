@@ -157,10 +157,12 @@ void clFileSystemWorkspaceView::OnCloseFolder(wxCommandEvent& event)
 
 void clFileSystemWorkspaceView::OnSettings(wxCommandEvent& event)
 {
+    const wxString old_flags = clFileSystemWorkspace::Get().GetCompileFlags();
     clFileSystemWorkspaceDlg dlg(EventNotifier::Get()->TopFrame());
     if (dlg.ShowModal() != wxID_OK) {
         return;
     }
+    clFileSystemWorkspace::Get().UpdateCompileFlagsFile(old_flags);
 }
 
 void clFileSystemWorkspaceView::UpdateConfigs(const wxArrayString& configs, const wxString& selectedConfig)
@@ -178,7 +180,9 @@ void clFileSystemWorkspaceView::OnChoiceConfigSelected(wxCommandEvent& event)
     }
 
     m_choiceConfigs->SetSelection(sel);
+    const wxString old_flags = clFileSystemWorkspace::Get().GetCompileFlags();
     clFileSystemWorkspace::Get().GetSettings().SetSelectedConfig(m_choiceConfigs->GetStringSelection());
+    clFileSystemWorkspace::Get().UpdateCompileFlagsFile(old_flags);
     clFileSystemWorkspace::Get().Save(true);
 }
 

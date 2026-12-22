@@ -7,6 +7,7 @@
 #include "LSP/LSPEvent.h"
 #include "LSP/LSPNetwork.h"
 #include "LSP/MessageWithParams.h"
+#include "LSP/PeekLocationsRequest.hpp"
 #include "SocketAPI/clSocketClientAsync.h"
 #include "cl_command_event.h"
 #include "codelite_events.h"
@@ -80,6 +81,8 @@ class WXDLLIMPEXP_SDK LanguageServerProtocol : public wxEvtHandler
 
     wxStringSet_t m_providers;
     bool m_displayDiagnostics = true;
+    bool m_helper = false;
+    wxString m_pythonInterpreter;
     int m_lastCompletionRequestId = wxNOT_FOUND;
     wxArrayString m_semanticTokensTypes;
     /// the characters that trigger `textDocument/onTypeFormatting`
@@ -169,6 +172,12 @@ public:
         return *this;
     }
     bool IsDisplayDiagnostics() const { return m_displayDiagnostics; }
+
+    /// See LanguageServerEntry::IsHelper()
+    void SetHelper(bool helper) { m_helper = helper; }
+    bool IsHelper() const { return m_helper; }
+    /// Send the text of the editor, when it changed since the last time
+    void SyncEditor(IEditor& editor);
 
     LanguageServerProtocol& SetName(const wxString& name)
     {
@@ -273,6 +282,10 @@ public:
 
     void SendAck(size_t message_id);
     void SendMethodNotFound(size_t message_id);
+    /// Reply to `workspace/configuration`. The answers are in the "initialization options" of the server
+    void SendConfiguration(const JSONItem& request);
+    /// The active file may belong to another virtual environment: tell the Python server
+    void UpdatePythonInterpreter(const IEditor& editor);
 
     /**
      * @brief answer a `workspace/applyEdit` request with an `ApplyWorkspaceEditResult`
@@ -334,11 +347,20 @@ public:
     std::optional<wxUint64> SendDocumentLinkRequest(IEditor& editor, const std::optional<LSP::Position>& openAt);
 
     /**
+     * @brief send the changes of the editor, without asking for anything. The server answers with new diagnostics
+     */
+    void SendChanges(IEditor& editor);
+
+    /**
      * @brief ask the server where the symbol at the caret is used in the editor (`textDocument/documentHighlight`).
      * The reply fires `wxEVT_LSP_DOCUMENT_HIGHLIGHTS`
      * @return false when the request was not sent
      */
     bool SendDocumentHighlightRequest(IEditor& editor);
+
+    /// Ask for the documentation of a completion item, see CompletionItem::GetResolveJson(). The reply is a
+    /// wxEVT_LSP_COMPLETION_RESOLVED event
+    void SendCompletionResolveRequest(const wxString& item);
 
     /**
      * @brief ask the server for the parts of the code around `pos` (`textDocument/selectionRange`). The reply fires
@@ -346,6 +368,54 @@ public:
      * @return false when the request was not sent
      */
     bool SendSelectionRangeRequest(IEditor& editor, int pos);
+
+    /**
+     * @brief ask the server for the parameter names and the deduced types of the editor (`textDocument/inlayHint`).
+     * The reply fires `wxEVT_LSP_INLAY_HINTS`
+     * @return false when the request was not sent
+     */
+    bool SendInlayHintRequest(IEditor& editor);
+
+    /**
+     * @brief is this server clangd?
+     */
+    bool IsClangd() const;
+
+    /**
+     * @brief the value of the clangd option `--compile-commands-dir`, or an empty string
+     */
+    wxString GetCompileCommandsDir() const;
+
+    /**
+     * @brief clangd only: look for files that were added or changed on the disk, for example a header that was missing.
+     * Only the open files that need it are parsed again
+     */
+    void CheckFilesOnDisk(IEditor& editor);
+
+    /**
+     * @brief find the definition or the references of the symbol at the caret, for the peek view. The reply fires
+     * `wxEVT_LSP_PEEK_LOCATIONS`
+     * @return false when the request was not sent
+     */
+    bool SendPeekRequest(IEditor& editor, LSP::PeekLocationsRequest::Kind kind);
+
+    /**
+     * @brief find the function at the caret (`textDocument/prepareCallHierarchy`). The reply fires
+     * `wxEVT_LSP_CALL_HIERARCHY_ITEMS` on the EventNotifier
+     * @param token returned in the event
+     * @return false when the request was not sent
+     */
+    bool SendPrepareCallHierarchyRequest(IEditor& editor, size_t token);
+
+    /**
+     * @brief find the functions that call `item`, or the functions that it calls. The reply fires
+     * `wxEVT_LSP_CALL_HIERARCHY_ITEMS` on the EventNotifier
+     * @param token returned in the event
+     * @return false when the request was not sent
+     */
+    bool SendCallHierarchyCallsRequest(const LSP::CallHierarchyItem& item,
+                                       LSP::CallHierarchyDirection direction,
+                                       size_t token);
 
     /**
      * @brief ask the server for semantic tokens
@@ -372,5 +442,6 @@ public:
     bool IsDocumentLinkSupported() const;
     bool IsDocumentHighlightSupported() const;
     bool IsSelectionRangeSupported() const;
+    bool IsInlayHintSupported() const;
+    bool IsCallHierarchySupported() const;
 };
-

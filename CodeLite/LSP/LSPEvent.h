@@ -1,5 +1,6 @@
 #pragma once
 
+#include "LSP/CallHierarchyItem.hpp"
 #include "LSP/CompletionItem.h"
 #include "LSP/basic_types.h"
 #include "LSP/json_rpc_params.h"
@@ -32,6 +33,7 @@ protected:
     std::vector<LSP::CodeAction> m_codeActions; // used by wxEVT_LSP_CODE_ACTIONS and wxEVT_LSP_CODE_ACTION_RESOLVED
     // used by wxEVT_LSP_EDIT_FILES (applied in order) and wxEVT_LSP_DOCUMENT_FORMATTED
     LSP::WorkspaceEditChangeList m_changes;
+    std::vector<LSP::CallHierarchyItem> m_callHierarchyItems; // used by wxEVT_LSP_CALL_HIERARCHY_ITEMS
     std::optional<size_t> m_requestId; // used by wxEVT_LSP_EDIT_FILES. Set when the edit is a `workspace/applyEdit`
                                        // request from the server, which must be answered
     LSP::Progress m_progress;          // used by wxEVT_LSP_PROGRESS
@@ -42,6 +44,7 @@ protected:
     std::optional<LSP::Position> m_openAt;
     std::vector<LSP::DocumentHighlight> m_documentHighlights; // used by wxEVT_LSP_DOCUMENT_HIGHLIGHTS
     std::vector<LSP::Range> m_selectionRanges;                // used by wxEVT_LSP_SELECTION_RANGES
+    std::vector<LSP::InlayHint> m_inlayHints;                 // used by wxEVT_LSP_INLAY_HINTS
     bool m_incomplete = false; // used by wxEVT_LSP_COMPLETION_READY: more typing may give other completions
     int m_logMessageSeverity = LSP_LOG_INFO;
     LSP::CompletionItem::eTriggerKind m_triggerKind =
@@ -138,6 +141,10 @@ public:
     const std::vector<LSP::DocumentHighlight>& GetDocumentHighlights() const { return m_documentHighlights; }
     void SetSelectionRanges(const std::vector<LSP::Range>& ranges) { this->m_selectionRanges = ranges; }
     const std::vector<LSP::Range>& GetSelectionRanges() const { return m_selectionRanges; }
+    void SetInlayHints(const std::vector<LSP::InlayHint>& hints) { this->m_inlayHints = hints; }
+    const std::vector<LSP::InlayHint>& GetInlayHints() const { return m_inlayHints; }
+    void SetCallHierarchyItems(const std::vector<LSP::CallHierarchyItem>& items) { this->m_callHierarchyItems = items; }
+    const std::vector<LSP::CallHierarchyItem>& GetCallHierarchyItems() const { return m_callHierarchyItems; }
     void SetIncomplete(bool incomplete) { this->m_incomplete = incomplete; }
     bool IsIncomplete() const { return m_incomplete; }
 };
@@ -171,6 +178,7 @@ wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_LSP_REFERENCES, LSPEvent);       
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_LSP_REFERENCES_INPROGRESS, LSPEvent); // EventNotifier
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_LSP_CODE_ACTIONS, LSPEvent);          // EventNotifier
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_LSP_CODE_ACTION_RESOLVED, LSPEvent);  // EventNotifier
+wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_LSP_COMPLETION_RESOLVED, LSPEvent);   // EventNotifier
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_LSP_EDIT_FILES, LSPEvent);
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_LSP_PROGRESS, LSPEvent); // EventNotifier
 // The reply to `textDocument/onTypeFormatting`: GetChanges() has one change with the text edits
@@ -185,3 +193,11 @@ wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_LSP_DOCUMENT_LINKS, LSPEvent);
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_LSP_DOCUMENT_HIGHLIGHTS, LSPEvent);
 // The reply to `textDocument/selectionRange`: GetSelectionRanges() (the smallest one first) and GetModificationCount()
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_LSP_SELECTION_RANGES, LSPEvent);
+// The reply to `textDocument/inlayHint`: GetInlayHints() and GetModificationCount()
+wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_LSP_INLAY_HINTS, LSPEvent);
+// The reply to a request of the peek view: GetLocations(), GetLocation() (the position that was asked for) and GetInt()
+// (LSP::PeekLocationsRequest::Kind)
+wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_LSP_PEEK_LOCATIONS, LSPEvent);
+// The reply to a request of the call hierarchy: GetCallHierarchyItems() and GetRequestId() (the token of the request).
+// On error, GetMessage() is the error and there are no items
+wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_LSP_CALL_HIERARCHY_ITEMS, LSPEvent); // EventNotifier

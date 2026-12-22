@@ -31,6 +31,17 @@ nlohmann::json LSP::InitializeRequest::ToJSON() const
     auto& capabilities = params["capabilities"] = nlohmann::json::object();
     capabilities["window"] = nlohmann::json{{"workDoneProgress", true}};
     capabilities["workspace"]["applyEdit"] = true;
+    if (m_configurationSupport) {
+        capabilities["workspace"]["configuration"] = true;
+    }
+    if (m_withWorkspaceFolder && !GetRootUri().empty()) {
+        capabilities["workspace"]["workspaceFolders"] = true;
+        auto folder = nlohmann::json::object();
+        folder["uri"] = params["rootUri"];
+        folder["name"] = GetRootUri().AfterLast('/').ToStdString(wxConvUTF8);
+        params["workspaceFolders"] = nlohmann::json::array();
+        params["workspaceFolders"].push_back(std::move(folder));
+    }
     // "delete" is not supported: it is not needed by any server we know of
     capabilities["workspace"]["workspaceEdit"] =
         nlohmann::json{{"documentChanges", true}, {"resourceOperations", nlohmann::json::array({"create", "rename"})}};
@@ -48,8 +59,13 @@ nlohmann::json LSP::InitializeRequest::ToJSON() const
     textDocumentCapabilities["completion"]["editsNearCursor"] = true;
     textDocumentCapabilities["documentHighlight"]["dynamicRegistration"] = false;
     textDocumentCapabilities["selectionRange"]["dynamicRegistration"] = false;
+    textDocumentCapabilities["inlayHint"]["dynamicRegistration"] = false;
+    textDocumentCapabilities["callHierarchy"]["dynamicRegistration"] = false;
     textDocumentCapabilities["hover"]["contentFormat"] = {"markdown", "plaintext"};
     textDocumentCapabilities["documentSymbol"]["hierarchicalDocumentSymbolSupport"] = true;
+
+    // 1: unnecessary code. Some servers report unused names only when the client knows this tag
+    textDocumentCapabilities["publishDiagnostics"]["tagSupport"]["valueSet"] = nlohmann::json::array({1});
 
     auto& codeActionCapabilities = textDocumentCapabilities["codeAction"];
     // Only the kinds that have been tested. Add the other "source.*" kinds once they are tested

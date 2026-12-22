@@ -4,15 +4,21 @@
 #include "RunConfigurationDlg.h"
 #include "RunDebug/SourceScan.hpp"
 #include "cl_command_event.h"
+#include "wxTerminalCtrl/clBuiltinTerminalPane.hpp"
 
 #include <map>
 #include <wx/event.h>
 #include <wx/filename.h>
+#include <wx/timer.h>
+#include <wx/weakref.h>
 
 class clEditor;
 
 /// Sent (with ProcessEvent) by an editor when its "run" icon is clicked. GetFileName() and GetLineNumber() are set
 wxDECLARE_EVENT(wxEVT_EDITOR_RUN_ICON_CLICKED, clEditorEvent);
+/// Sent to EventNotifier when the program that was started prints something. GetString() has the last lines of its
+/// terminal. It is empty when a new program starts
+wxDECLARE_EVENT(wxEVT_RUN_OUTPUT_CHANGED, clCommandEvent);
 
 /// Builds, runs and debugs the current C, C++ or Python file, without a project. Also owns the "run" icon next to
 /// main() and the commands that were added for the debugger
@@ -69,6 +75,10 @@ private:
     void OnFileLoaded(clCommandEvent& event);
     void OnActiveEditorChanged(wxCommandEvent& event);
 
+    /// Send the last lines of the program that runs, when they changed
+    void OnCheckRunOutput(wxTimerEvent& event);
+    void SendRunOutput();
+
     // the file that is being built or run
     struct Session {
         wxString filename;
@@ -81,6 +91,9 @@ private:
 
     Session m_session;
     IProcess* m_process = nullptr;
+    wxWeakRef<TerminalHost> m_run_terminal; // the terminal of the last program
+    wxString m_run_output;
+    wxTimer m_run_timer;
     bool m_use_current_file = false;
     std::map<wxString, RunConfiguration> m_configurations; // by file name
 };

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ClangdConfigWatcher.hpp"
 #include "CodeLiteRemoteHelper.hpp"
 #include "LSP/LSPEvent.h"
 #include "LSP/LanguageServerProtocol.h"
@@ -10,10 +11,12 @@
 #include "codelite_exports.h"
 #include "database/entry.h"
 
+#include <map>
 #include <memory>
 #include <unordered_set>
 #include <vector>
 #include <wx/event.h>
+#include <wx/timer.h>
 #include <wx/utils.h>
 #include <wx/weakref.h>
 #include <wx/window.h>
@@ -74,7 +77,23 @@ public:
      * @brief restart language servers associated with a given languages
      */
     void Reload(const std::unordered_set<wxString>& languages = {});
+    /// Return the main server for the file. Helper servers are never returned, see LanguageServerEntry::IsHelper()
     LanguageServerProtocol::Ptr_t GetServerForEditor(const IEditor& editor);
+    /// Return every server for the file, the main one first
+    std::vector<LanguageServerProtocol::Ptr_t> GetServersForEditor(const IEditor& editor);
+    /// Return the server that formats this type of file: a helper wins over the main server
+    LanguageServerProtocol::Ptr_t GetFormattingServer(FileExtManager::FileType file_type);
+    /// Send the text of the editor to the helper servers
+    void SyncHelpers(IEditor& editor);
+
+    /**
+     * @brief a server received this file. A server that starts later receives it too, see OnLSPInitialized()
+     */
+    void FileSent(const wxString& path) { m_sentFiles.insert(path); }
+    /// Remember the diagnostics of one server for a file, and return the ones of all the servers together
+    std::vector<LSP::Diagnostic> MergeDiagnostics(const wxString& server_name,
+                                                  const wxString& path,
+                                                  const std::vector<LSP::Diagnostic>& diagnostics);
     LanguageServerProtocol::Ptr_t GetServerByName(const wxString& name);
     LanguageServerProtocol::Ptr_t GetServerForLanguage(const wxString& lang);
     LanguageServerProtocol::Ptr_t GetServerForFileType(FileExtManager::FileType file_type);
@@ -138,6 +157,17 @@ public:
     void OpenDocumentLink(const LSP::DocumentLink& link);
 
     /**
+     * @brief open the location in an editor, and update the navigation (back / forward)
+     */
+    void OpenLocation(const LSP::Location& location);
+
+    /**
+     * @brief show the definition, or the references, of the symbol at the caret below its line. The view is shown when
+     * the reply of the server arrives, unless the caret moved to another line meanwhile
+     */
+    void Peek(IEditor* editor, LSP::PeekLocationsRequest::Kind kind);
+
+    /**
      * @brief Finds the declaration of a symbol in the given editor.
      *
      * This function attempts to find the declaration of a symbol at the current
@@ -163,6 +193,14 @@ public:
      */
     void CodeComplete(IEditor* editor, LSP::CompletionItem::eTriggerKind kind);
 
+    /// Ask for the documentation of a completion item, see LSP::CompletionItem::GetResolveJson()
+    void ResolveCompletion(IEditor* editor, const wxString& item);
+
+    /**
+     * @brief send the changes of the editor to its servers, so the diagnostics match the text
+     */
+    void SendChanges(IEditor* editor);
+
     /**
      * @brief highlight every use of the symbol at the caret. The highlight is drawn when the reply of the server
      * arrives, unless the caret or the text changed meanwhile. Without a server, the same word is highlighted
@@ -183,6 +221,12 @@ public:
      * @brief go back to the selection before the last ExpandSelection()
      */
     void ShrinkSelection(IEditor* editor);
+
+    /**
+     * @brief get new inlay hints for the editor. They are drawn when the reply of the server arrives, unless the text
+     * changed meanwhile. Does nothing when the hints are disabled
+     */
+    void RequestInlayHints(IEditor* editor);
 
     /**
      * @brief Displays a function call tip (parameter hint) for the specified editor.
@@ -315,6 +359,9 @@ protected:
     void OnCompileCommandsGenerated(clCommandEvent& event);
     void OnSetDiagnostics(LSPEvent& event);
     void OnClearDiagnostics(LSPEvent& event);
+    void OnEditorConfigChanged(wxCommandEvent& event);
+    /// Draw the unused names of the editor in grey
+    void ShowUnusedCode(IEditor* editor);
     void OnShowQuickOutlineDlg(LSPEvent& event);
     void OnOulineViewSymbols(LSPEvent& event);
     void OnSemanticTokens(LSPEvent& event);
@@ -327,6 +374,7 @@ protected:
     void OnWorkspaceScanCompleted(clWorkspaceEvent& event);
     void OnMarginClicked(clEditorEvent& event);
     void OnCodeActionAvailable(LSPEvent& event);
+    void OnCodeActionsTimeout(wxTimerEvent& event);
     void OnCodeActionResolved(LSPEvent& event);
     void OnApplyEdits(LSPEvent& event);
     void OnTypeFormatted(LSPEvent& event);
@@ -335,6 +383,8 @@ protected:
     void ShowSymbolHighlight(IEditor* editor, const std::vector<LSP::DocumentHighlight>& highlights);
     bool HasErrors(IEditor* editor) const;
     void OnSelectionRanges(LSPEvent& event);
+    void OnInlayHints(LSPEvent& event);
+    void OnPeekLocations(LSPEvent& event);
     void OnGoinDown(clCommandEvent& event);
 
     void OnRenameSymbol(wxCommandEvent& event);
@@ -343,11 +393,14 @@ protected:
     void OnOpenDocumentLink(wxCommandEvent& event);
     void OnExpandSelection(wxCommandEvent& event);
     void OnShrinkSelection(wxCommandEvent& event);
+    void OnToggleInlayHints(wxCommandEvent& event);
+    void OnToggleInlayHintsUI(wxUpdateUIEvent& event);
 
-    /**
-     * @brief open the location in an editor, and update the navigation (back / forward)
-     */
-    void OpenLocation(const LSP::Location& location);
+    /// Look for changes on the disk that clangd does not see by itself
+    void OnClangdTimer(wxTimerEvent& event);
+    void OnAppActivated(wxActivateEvent& event);
+    bool HasMissingInclude() const;
+    void OnPeek(wxCommandEvent& event);
 
     /**
      * @brief ask for the document links of the editor
@@ -378,7 +431,16 @@ protected:
     /**
      * @brief apply the edit of a code action, then send its command to the server
      */
-    void ApplyCodeAction(const wxString& filepath, const LSP::CodeAction& action);
+    void ApplyCodeAction(const wxString& server_name, const wxString& filepath, const LSP::CodeAction& action);
+
+    /**
+     * @brief ask every server of the file for code actions. They are shown in one list when all the replies are here
+     */
+    void RequestCodeActions(IEditor* editor,
+                            const LSP::Range& range,
+                            const std::vector<LSP::Diagnostic>& diags,
+                            const wxArrayString& only = {});
+    void ShowCodeActions();
 
     /**
      * @brief apply a workspace edit, in order. Stops at the first change that fails
@@ -410,6 +472,16 @@ protected:
     std::unordered_map<wxString, std::vector<LSP::SymbolInformation>> m_symbols_to_file_cache;
     /// the last diagnostics per file (remote or local path). The editor keeps only one per line
     std::unordered_map<wxString, std::vector<LSP::Diagnostic>> m_diagnostics;
+    /// the last diagnostics per file and per server
+    std::unordered_map<wxString, std::map<wxString, std::vector<LSP::Diagnostic>>> m_serverDiagnostics;
+    /// The code actions that arrived, and the servers that did not reply yet
+    struct PendingCodeActions {
+        wxString path;
+        wxStringSet_t servers;
+        std::vector<std::pair<wxString, LSP::CodeAction>> actions; // server name, action
+    };
+    PendingCodeActions m_pendingCodeActions;
+    wxTimer m_codeActionsTimer;
     /// files that wait for a docblock (remote or local path), with the hash of the text that was sent
     std::unordered_map<wxString, size_t> m_pendingDocBlocks;
     struct DocumentLinks {
@@ -431,7 +503,13 @@ protected:
     SelectionSteps m_selectionSteps;
     /// The quick outline dialog, while it is open (it destroys itself)
     wxWeakRef<wxWindow> m_quick_outline_dlg;
+    /// The peek view, while it is open (it destroys itself)
+    wxWeakRef<wxWindow> m_peek_view;
     std::unique_ptr<CodeLiteRemoteHelper> m_remoteHelper;
+    /// the files of the open tabs that a server knows (remote or local path)
+    std::unordered_set<wxString> m_sentFiles;
+    ClangdConfigWatcher m_clangdConfig;
+    std::unique_ptr<wxTimer> m_clangdTimer;
     bool m_shutdown_in_progress{false};
     std::function<void(const wxString, const wxString&, Manager::LogLevel)> m_logsink{nullptr};
 };

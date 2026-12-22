@@ -1248,6 +1248,7 @@ void clMainFrame::AddKeyboardAccelerators()
 #else
                          {"output_pane", _("Output"), "Ctrl-`"},
 #endif
+                         {"problems_pane", _("Problems")},
                          {"show_terminal_pane", _("Terminal"), "F6"},
                          {"workspace_pane", _("Side Bar"), "Ctrl-Alt-W"},
                          {"debugger_pane", _("Run and Debug"), "Ctrl-Alt-D"},
@@ -2595,6 +2596,8 @@ void clMainFrame::OnAdvanceSettings(wxCommandEvent& event)
                 }
             }
         }
+        // The include paths of a compiler may be different now
+        CodeCompletionManager::Get().RefreshCompileCommands();
     }
     SelectBestEnvSet();
 }

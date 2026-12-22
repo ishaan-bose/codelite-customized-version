@@ -411,4 +411,23 @@ public:
     bool IsInsertSpaces() const { return m_insertSpaces; }
 };
 
+//===----------------------------------------------------------------------------------
+// InlayHintParams
+//===----------------------------------------------------------------------------------
+class WXDLLIMPEXP_CL InlayHintParams : public Params
+{
+    TextDocumentIdentifier m_textDocument;
+    Range m_range;
+
+public:
+    InlayHintParams() = default;
+    ~InlayHintParams() override = default;
+
+    void FromJSON(const JSONItem& json) override;
+    nlohmann::json ToJSON() const override;
+
+    void SetTextDocument(const TextDocumentIdentifier& textDocument) { this->m_textDocument = textDocument; }
+    void SetRange(const Range& range) { this->m_range = range; }
+};
+
 } // namespace LSP

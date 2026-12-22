@@ -391,7 +391,7 @@ public:
     void OnUpdateUI(wxUpdateUIEvent& event);
 
     // Callback function for menu command events
-    void OnMenuCommand(wxCommandEvent& event);
+    void OnMenuCommand(wxCommandEvent& event) override;
 
     // try to match a brace from the current caret pos and select the region
     void MatchBraceAndSelect(bool selRegion);
@@ -1052,6 +1052,9 @@ private:
     void DoHighlightWord();
     // called by a timer: highlight every use of the symbol at the caret, or clear the highlight
     void UpdateSymbolHighlight();
+    void UpdateInlayHints();
+    // called by a timer: send the changes to the language servers when the user stops typing
+    void UpdateLanguageServers();
     bool IsOpenBrace(int position);
     bool IsCloseBrace(int position);
     size_t GetCodeNavModifier();
@@ -1190,6 +1193,19 @@ private:
         bool requested = false; // there may be a highlight to clear
     };
     SymbolHighlightState m_symbolHighlight;
+    // the inlay hints are requested when the user stops typing
+    struct InlayHintsState {
+        wxUint64 modification_count = 0;
+        int ticks = 0;
+    };
+    InlayHintsState m_inlayHints;
+    // the changes for the language servers: they are sent after a pause
+    struct PendingChanges {
+        wxUint64 modification_count = 0;
+        int ticks = 0;
+        bool sent = true;
+    };
+    PendingChanges m_pendingChanges;
     bool m_clearModifiedLines = false;
 
     // track the position between Idle event calls

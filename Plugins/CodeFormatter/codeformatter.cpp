@@ -27,6 +27,7 @@
 #include "JSON.h"
 #include "Keyboard/clKeyboardManager.h"
 #include "LSP/LSPManager.hpp"
+#include "LSP/PythonTools.hpp"
 #include "StringUtils.h"
 #include "clEditorStateLocker.h"
 #include "clFileSystemEvent.h"
@@ -268,7 +269,8 @@ bool CodeFormatter::DoFormatEditor(IEditor* editor, bool selection_only)
 
 bool CodeFormatter::DoFormatEditorWithLSP(IEditor* editor, bool selection_only)
 {
-    auto server = LSP::Manager::GetInstance().GetServerForEditor(*editor);
+    auto server =
+        LSP::Manager::GetInstance().GetFormattingServer(FileExtManager::GetType(editor->GetRemotePathOrLocal()));
     CHECK_PTR_RET_FALSE(server);
 
     std::optional<LSP::Range> range;
@@ -590,13 +592,16 @@ void CodeFormatter::OnFileSaved(clCommandEvent& e)
     auto editor = m_mgr->FindEditor(filepath);
     CHECK_PTR_RET(editor);
 
-    // is format required?
-    if (!f->IsFormatOnSave()) {
+    // did we cause the OnSave event?
+    if (dec_save_count_if_needed(filepath)) {
         return;
     }
 
-    // did we cause the OnSave event?
-    if (dec_save_count_if_needed(filepath)) {
+    // is format required?
+    const auto python = PythonTools::Settings::Load();
+    const bool is_python = FileExtManager::GetType(filepath) == FileExtManager::TypePython;
+    const bool python_on_save = is_python && python.format && f->IsLSPFormatter() && python.format_on_save;
+    if (!f->IsFormatOnSave() && !python_on_save) {
         return;
     }
 
@@ -628,7 +633,7 @@ void CodeFormatter::OnFormatCompleted(clSourceFormatEvent& event)
         editor->GetCtrl()->SetText(event.GetFormattedString());
         editor->NotifyTextUpdated();
         editor->GetCtrl()->EndUndoAction();
-        m_mgr->SetStatusMessage(_("Done"), 0);
+        m_mgr->SetStatusMessage(event.GetString().empty() ? wxString(_("Done")) : event.GetString(), 5);
 
         if (editor->IsEditorModified() /* it should be.. */) {
             // need to set the editor back to "saved" status

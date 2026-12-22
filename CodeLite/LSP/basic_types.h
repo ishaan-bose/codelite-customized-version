@@ -339,6 +339,36 @@ public:
 };
 
 //===----------------------------------------------------------------------------------
+// InlayHint
+//===----------------------------------------------------------------------------------
+/// A parameter name or a deduced type (`textDocument/inlayHint`)
+class WXDLLIMPEXP_CL InlayHint
+{
+    enum eKind {
+        kUnknown = 0,
+        kType = 1,
+        kParameter = 2,
+    };
+
+    Position m_position;
+    wxString m_label;
+    eKind m_kind = kUnknown;
+
+public:
+    InlayHint() = default;
+    ~InlayHint() = default;
+    bool operator==(const InlayHint&) const = default;
+    void FromJSON(const JSONItem& json);
+
+    const Position& GetPosition() const { return m_position; }
+    /// The text of the server, for example ": int" or "count:"
+    const wxString& GetLabel() const { return m_label; }
+    bool IsType() const { return m_kind == kType; }
+    /// Servers have more kinds of hints, that are not in the protocol: they are not used
+    bool IsOk() const { return m_position.IsOk() && !m_label.empty() && m_kind != kUnknown; }
+};
+
+//===----------------------------------------------------------------------------------
 // TextDocumentItem
 //===----------------------------------------------------------------------------------
 class WXDLLIMPEXP_CL TextDocumentItem
@@ -563,6 +593,8 @@ class WXDLLIMPEXP_CL Diagnostic
     Range m_range;
     wxString m_message;
     DiagnosticSeverity m_severity = DiagnosticSeverity::Error;
+    wxString m_source;
+    bool m_unnecessary = false;
     // raw JSON, sent back unchanged in `codeAction`. It keeps the fields that are not parsed above: `code`,
     // `codeDescription`, `source`, `tags`, `relatedInformation` and `data`
     wxString m_json;
@@ -605,6 +637,10 @@ public:
         this->m_json.clear();
     }
     const DiagnosticSeverity& GetSeverity() const { return m_severity; }
+    /// Who found it, for example "clang-tidy". Can be empty
+    const wxString& GetSource() const { return m_source; }
+    /// The code is not needed: an unused name, an unused include...
+    bool IsUnnecessary() const { return m_unnecessary; }
 };
 
 class WXDLLIMPEXP_CL Command

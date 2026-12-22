@@ -316,6 +316,12 @@ public:
     static KeyboardShortcutClash::Vec_t FindClashes(const MenuItemDataMap_t& accels);
 
     /**
+     * @brief return true after the first step of a two-step shortcut (for example Ctrl-K Ctrl-S): the next key belongs
+     * to the shortcut
+     */
+    bool IsWaitingForSecondStep() const;
+
+    /**
      * @brief remove from `label` (the label of a menu item) the shortcut that this class added to it
      */
     static wxString RemoveShortcutFromLabel(const wxString& label);

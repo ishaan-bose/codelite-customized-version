@@ -1,11 +1,13 @@
 #include "GenericFormatter.hpp"
 
+#include "ClangFormatFile.hpp"
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "StringUtils.h"
 #include "clDirChanger.hpp"
 #include "clRemoteHost.hpp"
 #include "clSFTPManager.hpp"
 #include "clTempFile.hpp"
+#include "cl_config.h"
 #include "environmentconfig.h"
 #include "file_logger.h"
 #include "fileutils.h"
@@ -14,6 +16,9 @@
 #include "macromanager.h"
 #include "procutils.h"
 
+#include <algorithm>
+#include <filesystem>
+#include <wx/filename.h>
 #include <wx/msgdlg.h>
 
 namespace
@@ -47,6 +52,33 @@ wxString replace_macros(const wxString& expression, const wxString& filepath)
     wxString expand_stage1 = MacroManager::Instance()->ExpandFileMacros(expression, filepath);
     wxString resolved = MacroManager::Instance()->Expand(expand_stage1, clGetManager(), wxEmptyString, wxEmptyString);
     return resolved;
+}
+
+/// Is this a clang-format command that does not say which style to use? Then clang-format looks for a `.clang-format`
+/// file in the folder of the source file, and in the folders above it
+bool is_clang_format_without_style(const wxArrayString& command)
+{
+    if (command.empty() || !wxFileName(command[0]).GetFullName().StartsWith("clang-format")) {
+        return false;
+    }
+    return std::none_of(command.begin(), command.end(), [](const wxString& arg) {
+        return arg.StartsWith("-style") || arg.StartsWith("--style");
+    });
+}
+
+/// Tell the user which style was used
+wxString get_clang_format_message(const wxString& filepath)
+{
+    std::filesystem::path path;
+    if (clConfig::Get().Read(kConfigUseClangFormatFile, true)) {
+        path = ClangFormatFile::Find(std::filesystem::path{wxFileName(filepath).GetPath().ToStdWstring()});
+    }
+    if (path.empty()) {
+        return _("Formatted, LLVM style");
+    }
+    // The status bar has little space: only the last folder
+    const std::filesystem::path short_path = path.parent_path().filename() / path.filename();
+    return wxString::Format(_("Style: %s"), wxString(short_path.wstring()));
 }
 
 wxString get_command_with_desc(const wxArrayString& command_arr, const wxString& desc)
@@ -130,6 +162,10 @@ bool GenericFormatter::DoFormatFile(const wxString& filepath, wxEvtHandler* sink
 
     // Create a copy
     wxString cmd = GetCommandAsString();
+    if (is_clang_format_without_style(m_command) && !clConfig::Get().Read(kConfigUseClangFormatFile, true)) {
+        // The user does not want the style of the project
+        cmd << " --style=LLVM";
+    }
 
     cmd = replace_macros(cmd, filepath);
     wxString wd = replace_macros(GetWorkingDirectory(), filepath);
@@ -265,6 +301,9 @@ void GenericFormatter::OnAsyncShellProcessTerminated(clShellProcessEvent& event)
                                                                         : wxEVT_FORMAT_COMPELTED};
         format_completed_event.SetFormattedString(IsInplaceFormatter() ? "" : event.GetOutput());
         format_completed_event.SetFileName(command_data.m_filepath);
+        if (is_clang_format_without_style(m_command)) {
+            format_completed_event.SetString(get_clang_format_message(command_data.m_filepath));
+        }
         command_data.m_sink->QueueEvent(format_completed_event.Clone());
     }
 }

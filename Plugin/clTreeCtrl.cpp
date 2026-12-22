@@ -981,11 +981,12 @@ bool clTreeCtrl::DoKeyDown(const wxKeyEvent& event)
 
     if (!m_model.GetRoot()) {
         // we didnt process this event, carry on
-        return true;
+        return false;
     }
     wxTreeItemId selectedItem = GetSelection();
     if (!selectedItem.IsOk()) {
-        return true;
+        // not ours: it can be a keyboard shortcut
+        return false;
     }
 
     clRowEntry* row = m_model.ToPtr(selectedItem);

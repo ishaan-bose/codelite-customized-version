@@ -23,6 +23,8 @@ private:
     wxString m_filterText;
     wxString m_insertText;
     wxString m_sortText;
+    wxString m_resolveJson;
+    wxString m_module;
     eInsertTextFormat m_insertTextFormat = kFormatPlainText;
     std::shared_ptr<LSP::TextEdit> m_textEdit;
     std::vector<std::shared_ptr<TextEdit>> m_vAdditionalText;
@@ -87,6 +89,10 @@ public:
     std::shared_ptr<LSP::TextEdit> GetTextEdit() { return m_textEdit; }
     bool HasTextEdit() const { return m_textEdit != nullptr; }
     bool IsSnippet() const { return m_insertTextFormat == kFormatSnippet; }
+    /// The item as JSON, when the server has more to tell about it: see CompletionResolveRequest. Else empty
+    const wxString& GetResolveJson() const { return m_resolveJson; }
+    /// Where the item comes from, for example "collections". Items with the same label can have different modules
+    const wxString& GetModule() const { return m_module; }
     /// The order of the server: entries are compared by this text
     const wxString& GetSortText() const { return m_sortText; }
     const std::vector<std::shared_ptr<TextEdit>>& GetAdditionalText() const { return m_vAdditionalText; }

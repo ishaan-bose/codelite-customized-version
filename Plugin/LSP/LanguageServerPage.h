@@ -19,4 +19,7 @@ protected:
     void OnBrowseWD(wxCommandEvent& event) override;
     void OnCommandUI(wxUpdateUIEvent& event) override;
     void OnSuggestLanguages(wxCommandEvent& event) override;
+
+private:
+    bool m_isHelper = false; // not shown, but it must not get lost
 };

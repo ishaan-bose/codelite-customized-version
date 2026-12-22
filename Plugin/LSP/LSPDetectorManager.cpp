@@ -7,6 +7,7 @@
 #include "detectors/LSPPHPantomDetector.hpp"
 #include "detectors/LSPPyRightDetector.hpp"
 #include "detectors/LSPPythonDetector.hpp"
+#include "detectors/LSPPythonToolsDetector.hpp"
 #include "detectors/LSPRustAnalyzerDetector.hpp"
 #include "detectors/LSPTypeScriptDetector.hpp"
 #include "environmentconfig.h"
@@ -14,6 +15,9 @@
 LSPDetectorManager::LSPDetectorManager()
 {
     m_detectors.push_back(LSPDetector::Ptr_t(new LSPClangdDetector()));
+    // The first detector that finds a server for Python wins, ruff is a helper
+    m_detectors.push_back(LSPDetector::Ptr_t(new LSPPythonToolsDetector(PythonTools::RUFF)));
+    m_detectors.push_back(LSPDetector::Ptr_t(new LSPPythonToolsDetector(PythonTools::BASEDPYRIGHT)));
     m_detectors.push_back(LSPDetector::Ptr_t(new LSPPythonDetector()));
     m_detectors.push_back(LSPDetector::Ptr_t(new LSPRustAnalyzerDetector()));
     m_detectors.push_back(LSPDetector::Ptr_t(new LSPTypeScriptDetector()));
@@ -29,11 +33,16 @@ size_t LSPDetectorManager::Scan(std::vector<LSPDetector::Ptr_t>& matchers)
     // apply the environment before searching for the binary
     EnvSetter env;
 
+    bool has_basedpyright = false;
     for (LSPDetector::Ptr_t detector : m_detectors) {
+        if (has_basedpyright && (detector->GetName() == "python" || detector->GetName() == "pyright")) {
+            continue;
+        }
         LSP_DEBUG() << "LSP detector: trying" << detector->GetName();
         if (detector->Locate()) {
             LSP_DEBUG() << "  ==> " << detector->GetName() << "found";
             matchers.push_back(detector);
+            has_basedpyright |= detector->GetName() == PythonTools::BASEDPYRIGHT;
         }
     }
     return matchers.size();

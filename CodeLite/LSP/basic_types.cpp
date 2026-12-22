@@ -147,6 +147,24 @@ void DocumentHighlight::FromJSON(const JSONItem& json)
     m_kind = json["kind"].fromNumber(kText);
 }
 
+void InlayHint::FromJSON(const JSONItem& json)
+{
+    m_position.FromJSON(json["position"]);
+    m_kind = json["kind"].fromNumber(kUnknown);
+
+    // The label is a string or a list of parts
+    m_label.clear();
+    auto label = json["label"];
+    if (label.isArray()) {
+        const int count = label.arraySize();
+        for (int i = 0; i < count; ++i) {
+            m_label << label[i]["value"].toString();
+        }
+    } else {
+        m_label = label.toString();
+    }
+}
+
 void TextEdit::FromJSON(const JSONItem& json)
 {
     m_range.FromJSON(json.namedObject("range"));
@@ -260,6 +278,13 @@ void Diagnostic::FromJSON(const JSONItem& json)
     m_range.FromJSON(json.namedObject("range"));
     m_message = json.namedObject("message").toString();
     m_severity = json.namedObject("severity").fromNumber(DiagnosticSeverity::Error);
+    m_source = json.namedObject("source").toString();
+    const JSONItem tags = json.namedObject("tags");
+    m_unnecessary = false;
+    for (int i = 0; i < tags.arraySize(); ++i) {
+        constexpr int kTagUnnecessary = 1;
+        m_unnecessary = m_unnecessary || tags.arrayItem(i).toInt() == kTagUnnecessary;
+    }
     m_json = json.format(false);
 }
 

@@ -1,6 +1,8 @@
 #include "LSP/LSPManager.hpp"
 
 #include "BlockTimer.hpp"
+#include "ClangdChecks.hpp"
+#include "EditorView/clPeekView.hpp"
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "FileSystemWorkspace/clFileSystemWorkspaceView.hpp"
 #include "LSP/DiagnosticsData.hpp"
@@ -14,6 +16,7 @@
 #include "clSelectSymbolDialog.h"
 #include "clWorkspaceManager.h"
 #include "cl_calltip.h"
+#include "cl_config.h"
 #include "cl_standard_paths.h"
 #include "clangd/CompileCommandsGenerator.h"
 #include "codelite_events.h"
@@ -36,6 +39,7 @@
 
 #include <algorithm>
 #include <thread>
+#include <tuple>
 #include <wx/app.h>
 #include <wx/arrstr.h>
 #include <wx/choicdlg.h>
@@ -218,9 +222,11 @@ Manager::Manager()
     EventNotifier::Get()->Bind(wxEVT_WORKSPACE_FILES_SCANNED, &Manager::OnWorkspaceScanCompleted, this);
     EventNotifier::Get()->Bind(wxEVT_LSP_SET_DIAGNOSTICS, &Manager::OnSetDiagnostics, this);
     EventNotifier::Get()->Bind(wxEVT_LSP_CLEAR_DIAGNOSTICS, &Manager::OnClearDiagnostics, this);
+    EventNotifier::Get()->Bind(wxEVT_EDITOR_CONFIG_CHANGED, &Manager::OnEditorConfigChanged, this);
     EventNotifier::Get()->Bind(wxEVT_EDITOR_MARGIN_CLICKED, &Manager::OnMarginClicked, this);
     EventNotifier::Get()->Bind(wxEVT_LSP_CODE_ACTIONS, &Manager::OnCodeActionAvailable, this);
     EventNotifier::Get()->Bind(wxEVT_LSP_CODE_ACTION_RESOLVED, &Manager::OnCodeActionResolved, this);
+    m_codeActionsTimer.Bind(wxEVT_TIMER, &Manager::OnCodeActionsTimeout, this);
 
     Bind(wxEVT_LSP_DEFINITION, &Manager::OnSymbolFound, this);
     Bind(wxEVT_LSP_COMPLETION_READY, &Manager::OnCompletionReady, this);
@@ -239,6 +245,8 @@ Manager::Manager()
     Bind(wxEVT_LSP_DOCUMENT_LINKS, &Manager::OnDocumentLinks, this);
     Bind(wxEVT_LSP_DOCUMENT_HIGHLIGHTS, &Manager::OnDocumentHighlights, this);
     Bind(wxEVT_LSP_SELECTION_RANGES, &Manager::OnSelectionRanges, this);
+    Bind(wxEVT_LSP_INLAY_HINTS, &Manager::OnInlayHints, this);
+    Bind(wxEVT_LSP_PEEK_LOCATIONS, &Manager::OnPeekLocations, this);
 
     // Global accelerators
     wxTheApp->Bind(wxEVT_MENU, &Manager::OnFindReferences, this, XRCID("lsp_find_references"));
@@ -247,8 +255,19 @@ Manager::Manager()
     wxTheApp->Bind(wxEVT_MENU, &Manager::OnOpenDocumentLink, this, XRCID("lsp_open_document_link"));
     wxTheApp->Bind(wxEVT_MENU, &Manager::OnExpandSelection, this, XRCID("expand_selection"));
     wxTheApp->Bind(wxEVT_MENU, &Manager::OnShrinkSelection, this, XRCID("shrink_selection"));
+    wxTheApp->Bind(wxEVT_MENU, &Manager::OnPeek, this, XRCID("peek_definition"));
+    wxTheApp->Bind(wxEVT_MENU, &Manager::OnPeek, this, XRCID("peek_references"));
+
+    wxTheApp->Bind(wxEVT_MENU, &Manager::OnToggleInlayHints, this, XRCID("toggle_inlay_hints"));
+    wxTheApp->Bind(wxEVT_UPDATE_UI, &Manager::OnToggleInlayHintsUI, this, XRCID("toggle_inlay_hints"));
 
     m_remoteHelper.reset(new CodeLiteRemoteHelper);
+
+    constexpr int kClangdTimerInterval = 2000;
+    m_clangdTimer = std::make_unique<wxTimer>(this);
+    Bind(wxEVT_TIMER, &Manager::OnClangdTimer, this, m_clangdTimer->GetId());
+    m_clangdTimer->Start(kClangdTimerInterval);
+    wxTheApp->Bind(wxEVT_ACTIVATE_APP, &Manager::OnAppActivated, this);
 }
 
 Manager::~Manager()
@@ -267,6 +286,7 @@ Manager::~Manager()
     EventNotifier::Get()->Unbind(wxEVT_OPEN_RESOURCE_SHOWING, &Manager::OnOpenResourceShowing, this);
     EventNotifier::Get()->Unbind(wxEVT_LSP_SET_DIAGNOSTICS, &Manager::OnSetDiagnostics, this);
     EventNotifier::Get()->Unbind(wxEVT_LSP_CLEAR_DIAGNOSTICS, &Manager::OnClearDiagnostics, this);
+    EventNotifier::Get()->Unbind(wxEVT_EDITOR_CONFIG_CHANGED, &Manager::OnEditorConfigChanged, this);
     EventNotifier::Get()->Unbind(wxEVT_EDITOR_MARGIN_CLICKED, &Manager::OnMarginClicked, this);
     EventNotifier::Get()->Unbind(wxEVT_LSP_CODE_ACTIONS, &Manager::OnCodeActionAvailable, this);
     EventNotifier::Get()->Unbind(wxEVT_LSP_CODE_ACTION_RESOLVED, &Manager::OnCodeActionResolved, this);
@@ -288,6 +308,8 @@ Manager::~Manager()
     Unbind(wxEVT_LSP_DOCUMENT_LINKS, &Manager::OnDocumentLinks, this);
     Unbind(wxEVT_LSP_DOCUMENT_HIGHLIGHTS, &Manager::OnDocumentHighlights, this);
     Unbind(wxEVT_LSP_SELECTION_RANGES, &Manager::OnSelectionRanges, this);
+    Unbind(wxEVT_LSP_INLAY_HINTS, &Manager::OnInlayHints, this);
+    Unbind(wxEVT_LSP_PEEK_LOCATIONS, &Manager::OnPeekLocations, this);
 
     if (m_quick_outline_dlg) {
         m_quick_outline_dlg->Destroy();
@@ -381,6 +403,14 @@ void Manager::CodeComplete(IEditor* editor, LSP::CompletionItem::eTriggerKind ki
     {
         __PERF_IF_ENABLED(BlockTimer timer_cc{"Calling Code Complete"};)
         server->CodeComplete(*editor, kind == LSP::CompletionItem::kTriggerUser);
+    }
+}
+
+void Manager::ResolveCompletion(IEditor* editor, const wxString& item)
+{
+    CHECK_PTR_RET(editor);
+    if (auto server = GetServerForEditor(*editor)) {
+        server->SendCompletionResolveRequest(item);
     }
 }
 
@@ -551,6 +581,16 @@ void Manager::OnDocumentLinks(LSPEvent& event)
     server->FindDefinition(*editor);
 }
 
+void Manager::SendChanges(IEditor* editor)
+{
+    CHECK_PTR_RET(editor);
+    for (const auto& [_, server] : m_servers) {
+        if (server->CanHandle(*editor)) {
+            server->SendChanges(*editor);
+        }
+    }
+}
+
 void Manager::HighlightSymbolAtCaret(IEditor* editor)
 {
     CHECK_PTR_RET(editor);
@@ -717,6 +757,58 @@ void Manager::OnShrinkSelection(wxCommandEvent& event)
     ShrinkSelection(clGetManager()->GetActiveEditor());
 }
 
+void Manager::OnPeek(wxCommandEvent& event)
+{
+    Peek(clGetManager()->GetActiveEditor(),
+         event.GetId() == XRCID("peek_references") ? LSP::PeekLocationsRequest::Kind::References
+                                                   : LSP::PeekLocationsRequest::Kind::Definition);
+}
+
+void Manager::Peek(IEditor* editor, LSP::PeekLocationsRequest::Kind kind)
+{
+    CHECK_PTR_RET(editor);
+    auto server = GetServerForEditor(*editor);
+    if (!server || !server->IsInitialized() || !server->SendPeekRequest(*editor, kind)) {
+        clGetManager()->SetStatusMessage(_("There is no language server that can do this for this file"), 5);
+    }
+}
+
+void Manager::OnPeekLocations(LSPEvent& event)
+{
+    event.Skip();
+    IEditor* editor = clGetManager()->GetActiveEditor();
+    const int line = event.GetLocation().GetRange().GetStart().GetLine();
+    if (editor == nullptr || editor != FindEditor(event.GetFileName()) ||
+        editor->LineFromPos(editor->GetSelectionStart()) != line) {
+        // The user went to another place
+        return;
+    }
+
+    const wxString current_path = event.GetFileName();
+    std::vector<LSP::Location> locations = event.GetLocations();
+    if (locations.empty()) {
+        editor->ShowTooltip(event.GetInt() == static_cast<int>(LSP::PeekLocationsRequest::Kind::References)
+                                ? _("No references were found")
+                                : _("No definition was found"));
+        return;
+    }
+
+    // This file first, then the others by name. In a file, from top to bottom
+    auto sort_key = [&current_path](const LSP::Location& location) {
+        const auto& start = location.GetRange().GetStart();
+        return std::make_tuple(
+            location.GetPath() != current_path, location.GetPath(), start.GetLine(), start.GetCharacter());
+    };
+    std::ranges::sort(locations, {}, sort_key);
+    const auto duplicates = std::ranges::unique(locations, {}, sort_key);
+    locations.erase(duplicates.begin(), duplicates.end());
+
+    if (auto view = dynamic_cast<clPeekView*>(m_peek_view.get())) {
+        view->CloseView();
+    }
+    m_peek_view = new clPeekView(editor, line, locations);
+}
+
 void Manager::OnOpenDocumentLink(wxCommandEvent& event)
 {
     wxUnusedVar(event);
@@ -841,11 +933,78 @@ void Manager::Reload(const std::unordered_set<wxString>& languages)
 LanguageServerProtocol::Ptr_t Manager::GetServerForEditor(const IEditor& editor)
 {
     for (const auto& [_, server] : m_servers) {
-        if (server->CanHandle(editor)) {
+        if (!server->IsHelper() && server->CanHandle(editor)) {
             return server;
         }
     }
     return LanguageServerProtocol::Ptr_t{nullptr};
+}
+
+std::vector<LanguageServerProtocol::Ptr_t> Manager::GetServersForEditor(const IEditor& editor)
+{
+    std::vector<LanguageServerProtocol::Ptr_t> servers;
+    if (auto server = GetServerForEditor(editor)) {
+        servers.push_back(server);
+    }
+    for (const auto& [_, server] : m_servers) {
+        if (server->IsHelper() && server->CanHandle(editor)) {
+            servers.push_back(server);
+        }
+    }
+    return servers;
+}
+
+LanguageServerProtocol::Ptr_t Manager::GetFormattingServer(FileExtManager::FileType file_type)
+{
+    for (const auto& [_, server] : m_servers) {
+        if (server->IsHelper() && server->CanHandle(file_type) && server->IsDocumentFormattingSupported()) {
+            return server;
+        }
+    }
+    return GetServerForFileType(file_type);
+}
+
+void Manager::SyncHelpers(IEditor& editor)
+{
+    for (const auto& [_, server] : m_servers) {
+        if (server->IsHelper()) {
+            server->SyncEditor(editor);
+        }
+    }
+}
+
+std::vector<LSP::Diagnostic> Manager::MergeDiagnostics(const wxString& server_name,
+                                                       const wxString& path,
+                                                       const std::vector<LSP::Diagnostic>& diagnostics)
+{
+    auto& servers = m_serverDiagnostics[path];
+    if (diagnostics.empty()) {
+        servers.erase(server_name);
+    } else {
+        servers[server_name] = diagnostics;
+    }
+
+    std::vector<LSP::Diagnostic> result;
+    for (const auto& [name, server_diagnostics] : servers) {
+        for (const auto& diagnostic : server_diagnostics) {
+            // Drop the hint of one server ("os" is not accessed) when another one reports a problem at the same place
+            const bool is_duplicate =
+                diagnostic.GetSeverity() == LSP::DiagnosticSeverity::Hint &&
+                std::ranges::any_of(servers, [&, &name = name](const auto& other) {
+                    return other.first != name && std::ranges::any_of(other.second, [&](const auto& d) {
+                               return d.GetSeverity() != LSP::DiagnosticSeverity::Hint &&
+                                      d.GetRange().GetStart() == diagnostic.GetRange().GetStart();
+                           });
+                });
+            if (!is_duplicate) {
+                result.push_back(diagnostic);
+            }
+        }
+    }
+    if (servers.empty()) {
+        m_serverDiagnostics.erase(path);
+    }
+    return result;
 }
 
 void Manager::OnSymbolFound(LSPEvent& event)
@@ -927,8 +1086,18 @@ void Manager::OnLSPInitialized(LSPEvent& event)
     CHECK_PTR_RET(editor);
 
     LanguageServerProtocol::Ptr_t lsp = GetServerByName(event.GetServerName());
-    if (lsp) {
-        lsp->OpenEditor(*editor);
+    if (!lsp) {
+        return;
+    }
+    lsp->OpenEditor(*editor);
+
+    // A server that was started again does not know the other tabs any more, and their old problems would stay
+    IEditor::List_t editors;
+    clGetManager()->GetAllEditors(editors);
+    for (IEditor* other : editors) {
+        if (other != editor && m_sentFiles.contains(other->GetRemotePathOrLocal())) {
+            lsp->SyncEditor(*other);
+        }
     }
 }
 
@@ -1227,6 +1396,7 @@ void Manager::StartServer(const LanguageServerEntry& entry)
 
     LanguageServerProtocol::Ptr_t lsp(new LanguageServerProtocol(entry.GetName(), entry.GetNetType(), this));
     lsp->SetDisplayDiagnostics(entry.IsDisplayDiagnostics());
+    lsp->SetHelper(entry.IsHelper());
 
     bool is_remote = m_remoteHelper->IsRemoteWorkspaceOpened();
     wxString command;
@@ -1281,6 +1451,11 @@ void Manager::StartServer(const LanguageServerEntry& entry)
             LanguageServerConfig::Get().Save();
             return;
         }
+    }
+
+    if (!is_remote && ClangdChecks::IsClangd(lspCommandArray)) {
+        ClangdChecks::WriteConfig();
+        ClangdChecks::AddConfigToCommand(lspCommandArray);
     }
 
     LSP_DEBUG() << "Starting lsp:" << endl;
@@ -1387,10 +1562,15 @@ void Manager::StopAll(const std::unordered_set<wxString>& languages)
     } else {
         for (const auto& lang : languages) {
             LSP_DEBUG() << "Stopping server for language:" << lang << endl;
-            auto server = GetServerForLanguage(lang);
-            if (server) {
+            wxArrayString names;
+            for (const auto& [name, server] : m_servers) {
+                if (server->IsLanguageSupported(lang)) {
+                    names.Add(name);
+                }
+            }
+            for (const auto& name : names) {
                 // this will stop and remove the server from the list
-                StopServer(server->GetName());
+                StopServer(name);
             }
         }
     }
@@ -1455,6 +1635,7 @@ void Manager::OnCompileCommandsGenerated(clCommandEvent& event)
     event.Skip();
     clGetManager()->SetStatusMessage(_("Restarting Language Servers..."));
     this->Reload({"c", "cpp"}); // restart c/c++ the servers
+    m_clangdConfig.Reset();     // do not restart it again for the same change
     clGetManager()->SetStatusMessage(_("Ready"));
 }
 
@@ -1501,8 +1682,18 @@ void Manager::OnSetDiagnostics(LSPEvent& event)
         // always clear old markers
         editor->DelAllCompilerMarkers();
         m_diagnostics[editor->GetRemotePathOrLocal()] = event.GetDiagnostics();
+        ShowUnusedCode(editor);
 
-        for (const LSP::Diagnostic& d : event.GetDiagnostics()) {
+        // The editor keeps one message for each line: the last one. So the errors come last
+        std::vector<LSP::Diagnostic> diagnostics = event.GetDiagnostics();
+        std::ranges::stable_sort(diagnostics, std::ranges::greater{}, [](const LSP::Diagnostic& d) {
+            return static_cast<int>(d.GetSeverity());
+        });
+        for (const LSP::Diagnostic& d : diagnostics) {
+            if (d.IsUnnecessary() && d.GetSeverity() == LSP::DiagnosticSeverity::Hint) {
+                // The grey text is enough
+                continue;
+            }
             // LSP uses 1 based line numbers
             CompilerMessage cm{d.GetMessage(), std::make_unique<DiagnosticsData>(d)};
             switch (d.GetSeverity()) {
@@ -1516,6 +1707,8 @@ void Manager::OnSetDiagnostics(LSPEvent& event)
                 break;
             }
         }
+        // The server parsed the file: the types may be different now
+        RequestInlayHints(editor);
     } else {
         LSP_DEBUG() << "Setting diagnostics: could not locate editor for file:" << event.GetFileName() << endl;
     }
@@ -1528,16 +1721,73 @@ void Manager::OnClearDiagnostics(LSPEvent& event)
     if (editor) {
         editor->DelAllCompilerMarkers();
         m_diagnostics.erase(editor->GetRemotePathOrLocal());
+        RequestInlayHints(editor);
+        ShowUnusedCode(editor);
     }
 }
 
 void Manager::ClearAllDiagnostics()
 {
     m_diagnostics.clear();
+    m_serverDiagnostics.clear();
     IEditor::List_t editors;
     clGetManager()->GetAllEditors(editors);
     for (IEditor* editor : editors) {
         editor->DelAllCompilerMarkers();
+        ShowUnusedCode(editor);
+    }
+
+    // Tell the "Problems" tab. No file name: all the files
+    LSPEvent event{wxEVT_LSP_CLEAR_DIAGNOSTICS};
+    EventNotifier::Get()->AddPendingEvent(event);
+}
+
+void Manager::ShowUnusedCode(IEditor* editor)
+{
+    auto ctrl = editor->GetCtrl();
+    ctrl->SetIndicatorCurrent(INDICATOR_UNUSED_CODE);
+    ctrl->IndicatorClearRange(0, ctrl->GetLength());
+
+    auto iter = m_diagnostics.find(editor->GetRemotePathOrLocal());
+    if (iter == m_diagnostics.end() || !clConfig::Get().Read(kConfigGreyUnusedCode, true)) {
+        return;
+    }
+    for (const LSP::Diagnostic& diagnostic : iter->second) {
+        if (!diagnostic.IsUnnecessary()) {
+            continue;
+        }
+        const int start = clSTCHelper::PositionFromLSP(ctrl, diagnostic.GetRange().GetStart());
+        const int end = clSTCHelper::PositionFromLSP(ctrl, diagnostic.GetRange().GetEnd());
+        if (end > start) {
+            ctrl->IndicatorFillRange(start, end - start);
+        }
+    }
+}
+
+void Manager::OnEditorConfigChanged(wxCommandEvent& event)
+{
+    event.Skip();
+    IEditor::List_t editors;
+    clGetManager()->GetAllEditors(editors);
+    for (IEditor* editor : editors) {
+        ShowUnusedCode(editor);
+    }
+
+    // The checks were switched on or off
+    if (m_remoteHelper->IsRemoteWorkspaceOpened() || !ClangdChecks::WriteConfig()) {
+        return;
+    }
+    std::vector<wxString> names;
+    for (const auto& [name, _] : m_servers) {
+        const auto& servers = LanguageServerConfig::Get().GetServers();
+        auto iter = servers.find(name);
+        if (iter != servers.end() &&
+            ClangdChecks::IsClangd(StringUtils::BuildCommandArrayFromString(iter->second.GetCommand()))) {
+            names.push_back(name);
+        }
+    }
+    for (const wxString& name : names) {
+        RestartServer(name);
     }
 }
 
@@ -1585,7 +1835,7 @@ LanguageServerProtocol::Ptr_t Manager::GetServerForLanguage(const wxString& lang
 {
     for (const auto& vt : m_servers) {
         const auto& s = vt.second;
-        if (s->IsRunning() && s->IsLanguageSupported(lang)) {
+        if (!s->IsHelper() && s->IsRunning() && s->IsLanguageSupported(lang)) {
             return s;
         }
     }
@@ -1750,6 +2000,8 @@ void Manager::OnEditorClosed(clCommandEvent& event)
     // clear the cache for the closed file
     m_symbols_to_file_cache.erase(event.GetFileName());
     m_diagnostics.erase(event.GetFileName());
+    m_serverDiagnostics.erase(event.GetFileName());
+    m_sentFiles.erase(event.GetFileName());
     m_documentLinks.erase(event.GetFileName());
     m_pendingDocumentLinks.erase(event.GetFileName());
 }
@@ -1828,13 +2080,10 @@ void Manager::OnMarginClicked(clEditorEvent& event)
     auto editor = clGetManager()->GetActiveEditor();
 
     CHECK_PTR_RET(editor);
-    auto server = GetServerForEditor(*editor);
-
-    CHECK_PTR_RET(server);
     // only offer fixes for the clicked diagnostic, not refactorings
     wxArrayString only;
     only.Add("quickfix");
-    server->SendCodeActionRequest(*editor, cd->diagnostic.GetRange(), {cd->diagnostic}, only);
+    RequestCodeActions(editor, cd->diagnostic.GetRange(), {cd->diagnostic}, only);
 }
 
 void Manager::OnCodeActions(wxCommandEvent& event)
@@ -1842,9 +2091,6 @@ void Manager::OnCodeActions(wxCommandEvent& event)
     wxUnusedVar(event);
     IEditor* editor = clGetManager()->GetActiveEditor();
     CHECK_PTR_RET(editor);
-
-    auto server = GetServerForEditor(*editor);
-    CHECK_PTR_RET(server);
 
     // the selection, or the caret position when nothing is selected
     auto ctrl = editor->GetCtrl();
@@ -1864,41 +2110,110 @@ void Manager::OnCodeActions(wxCommandEvent& event)
                 diags.push_back(diag);
             }
         }
+
+        // The caret is not on a problem: use the problems of its line
+        if (diags.empty() && start_pos == end_pos) {
+            for (const auto& diag : iter->second) {
+                if (diag.GetRange().GetStart().GetLine() != range.GetStart().GetLine()) {
+                    continue;
+                }
+                // The first problem of the line
+                if (diags.empty() || diag.GetRange().GetStart() < diags[0].GetRange().GetStart()) {
+                    diags = {diag};
+                }
+            }
+            if (!diags.empty()) {
+                range = diags[0].GetRange();
+            }
+        }
     }
-    server->SendCodeActionRequest(*editor, range, diags);
+    RequestCodeActions(editor, range, diags);
+}
+
+void Manager::RequestCodeActions(IEditor* editor,
+                                 const LSP::Range& range,
+                                 const std::vector<LSP::Diagnostic>& diags,
+                                 const wxArrayString& only)
+{
+    constexpr int kTimeoutMs = 3000;
+    m_pendingCodeActions = {};
+    m_pendingCodeActions.path = editor->GetRemotePathOrLocal();
+    for (const auto& server : GetServersForEditor(*editor)) {
+        if (server->IsCodeActionSupported()) {
+            m_pendingCodeActions.servers.insert(server->GetName());
+            server->SendCodeActionRequest(*editor, range, diags, only);
+        }
+    }
+    if (m_pendingCodeActions.servers.size() > 1) {
+        // do not wait forever for a server that hangs
+        m_codeActionsTimer.StartOnce(kTimeoutMs);
+    }
 }
 
 void Manager::OnCodeActionAvailable(LSPEvent& event)
 {
     event.Skip();
-    // disabled actions can not be applied
-    std::vector<const LSP::CodeAction*> actions;
+    if (event.GetFileName() != m_pendingCodeActions.path ||
+        m_pendingCodeActions.servers.erase(event.GetServerName()) == 0) {
+        return; // too late, or the reply to an older request
+    }
+
     for (const auto& action : event.GetCodeActions()) {
+        // disabled actions can not be applied
         if (action.IsDisabled()) {
             LSP_DEBUG() << "Skipping disabled code action:" << action.GetTitle() << "-" << action.GetDisabledReason()
                         << endl;
             continue;
         }
-        actions.push_back(&action);
+        m_pendingCodeActions.actions.emplace_back(event.GetServerName(), action);
     }
 
+    if (m_pendingCodeActions.servers.empty()) {
+        ShowCodeActions();
+    }
+}
+
+void Manager::OnCodeActionsTimeout(wxTimerEvent& event)
+{
+    wxUnusedVar(event);
+    if (!m_pendingCodeActions.servers.empty()) {
+        ShowCodeActions();
+    }
+}
+
+void Manager::ShowCodeActions()
+{
+    m_codeActionsTimer.Stop();
+    PendingCodeActions pending;
+    std::swap(pending, m_pendingCodeActions);
+
     // prompt the user
+    auto& actions = pending.actions;
     if (actions.empty()) {
         clGetManager()->SetStatusMessage(_("No code actions available"), 3);
         return;
     }
 
-    const LSP::CodeAction* action_to_apply = nullptr;
+    // The fixes at the caret first, then the actions for the whole file, and last the comments that hide a problem
+    std::ranges::stable_sort(actions, std::less<>{}, [](const auto& p) {
+        const wxString& title = p.second.GetTitle();
+        if (title.Contains("# pyright: ignore") || title.EndsWith("Disable for this line")) {
+            return 2;
+        }
+        return p.second.GetKind().StartsWith("source.") ? 1 : 0;
+    });
+
+    size_t selected = 0;
     if (actions.size() > 1) {
         // multiple actions available, choose one
         wxArrayString choices;
         choices.reserve(actions.size());
         int preferred = wxNOT_FOUND;
-        for (const auto* action : actions) {
-            if (action->IsPreferred() && preferred == wxNOT_FOUND) {
+        for (const auto& [_, action] : actions) {
+            if (action.IsPreferred() && preferred == wxNOT_FOUND) {
                 preferred = static_cast<int>(choices.size());
             }
-            choices.Add(action->GetTitle());
+            choices.Add(action.GetTitle());
         }
 
         // prompt the user to choose an action
@@ -1910,39 +2225,34 @@ void Manager::OnCodeActionAvailable(LSPEvent& event)
         if (selection == wxNOT_FOUND) {
             return; // user hit cancel
         }
-        action_to_apply = actions[selection];
+        selected = selection;
     } else {
         wxRichMessageDialog dlg(wxTheApp->GetTopWindow(),
                                 _("A code action is available"),
                                 "CodeLite",
                                 wxOK | wxCANCEL | wxOK_DEFAULT | wxCENTER | wxICON_QUESTION);
-        dlg.SetExtendedMessage(actions[0]->GetTitle());
+        dlg.SetExtendedMessage(actions[0].second.GetTitle());
         dlg.SetOKCancelLabels(_("Apply"), _("Cancel"));
         if (dlg.ShowModal() != wxID_OK) {
             return;
         }
-        action_to_apply = actions[0];
     }
 
-    CHECK_PTR_RET(action_to_apply);
-
-    if (action_to_apply->NeedsResolve()) {
-        auto editor = clGetManager()->GetActiveEditor();
-        CHECK_PTR_RET(editor);
-
-        auto server = GetServerForEditor(*editor);
+    const auto& [server_name, action] = actions[selected];
+    if (action.NeedsResolve()) {
+        auto server = GetServerByName(server_name);
         CHECK_PTR_RET(server);
 
         if (server->IsCodeActionResolveSupported()) {
             // the edit is applied when the resolved action arrives, see OnCodeActionResolved
-            server->SendCodeActionResolveRequest(event.GetFileName(), *action_to_apply);
+            server->SendCodeActionResolveRequest(pending.path, action);
             return;
         }
         LSP_WARNING() << "Code action has no edit and the server does not support codeAction/resolve:"
-                      << action_to_apply->GetTitle() << endl;
+                      << action.GetTitle() << endl;
     }
 
-    ApplyCodeAction(event.GetFileName(), *action_to_apply);
+    ApplyCodeAction(server_name, pending.path, action);
 }
 
 void Manager::OnCodeActionResolved(LSPEvent& event)
@@ -1951,10 +2261,10 @@ void Manager::OnCodeActionResolved(LSPEvent& event)
     if (event.GetCodeActions().empty()) {
         return;
     }
-    ApplyCodeAction(event.GetFileName(), event.GetCodeActions()[0]);
+    ApplyCodeAction(event.GetServerName(), event.GetFileName(), event.GetCodeActions()[0]);
 }
 
-void Manager::ApplyCodeAction(const wxString& filepath, const LSP::CodeAction& action)
+void Manager::ApplyCodeAction(const wxString& server_name, const wxString& filepath, const LSP::CodeAction& action)
 {
     // apply the edit first, then run the command
     if (!action.GetEdit().empty()) {
@@ -1968,10 +2278,7 @@ void Manager::ApplyCodeAction(const wxString& filepath, const LSP::CodeAction& a
         return;
     }
 
-    auto editor = clGetManager()->GetActiveEditor();
-    CHECK_PTR_RET(editor);
-
-    auto server = GetServerForEditor(*editor);
+    auto server = GetServerByName(server_name);
     CHECK_PTR_RET(server);
 
     server->SendWorkspaceExecuteCommand(filepath, *action.GetCommand());
@@ -2361,6 +2668,7 @@ void Manager::OnGoinDown(clCommandEvent& event)
 {
     m_shutdown_in_progress = true;
     event.Skip();
+    m_clangdTimer.reset();
     StopAll();
     if (m_quick_outline_dlg) {
         m_quick_outline_dlg->Destroy();
