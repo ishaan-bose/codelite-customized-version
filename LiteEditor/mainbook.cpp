@@ -98,6 +98,12 @@ public:
         MarkerSetBackground(smt_error, wxColor(255, 0, 0));
         MarkerSetAlpha(smt_error, 80);
 
+        // The map has no margins, so a marker colours the whole line. Hide the ones that are only margin icons
+        for (int marker_id :
+             {smt_run_main, smt_logpoint, smt_logpoint_disabled, smt_git_added, smt_git_modified, smt_git_deleted}) {
+            MarkerDefine(marker_id, wxSTC_MARK_EMPTY);
+        }
+
         SetClientData(m_edit);
         Bind(wxEVT_SET_FOCUS, &MyMiniMap::OnSetFocus, this);
         Bind(wxEVT_MOUSEWHEEL, [this](wxMouseEvent& e) {

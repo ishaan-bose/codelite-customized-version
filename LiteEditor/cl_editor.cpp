@@ -1037,9 +1037,10 @@ void clEditor::SetProperties()
     MarkerDefine(smt_logpoint, wxSTC_MARK_ROUNDRECT, breakpointColour, breakpointColour);
     MarkerDefine(smt_logpoint_disabled, wxSTC_MARK_ROUNDRECT, disabledColour, disabledColour);
 
-    // The "run" icon next to main()
+    // The "run" icon next to main(). Without the symbols margin, the marker would colour the whole line
     const wxColour runColour("#2EA043");
-    MarkerDefine(smt_run_main, wxSTC_MARK_ARROW, runColour, runColour);
+    const int runMarker = options->GetDisplayBookmarkMargin() ? wxSTC_MARK_ARROW : wxSTC_MARK_EMPTY;
+    MarkerDefine(smt_run_main, runMarker, runColour, runColour);
     SetMarginMask(NUMBER_MARGIN_ID, GetMarginMask(NUMBER_MARGIN_ID) & ~mmt_run_main);
 
     if (options->HasOption(OptionsConfig::Opt_Mark_Debugger_Line)) {
