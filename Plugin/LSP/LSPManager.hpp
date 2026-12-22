@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ClangdConfigWatcher.hpp"
 #include "CodeLiteRemoteHelper.hpp"
 #include "LSP/LSPEvent.h"
 #include "LSP/LanguageServerProtocol.h"
@@ -14,6 +15,7 @@
 #include <unordered_set>
 #include <vector>
 #include <wx/event.h>
+#include <wx/timer.h>
 #include <wx/utils.h>
 #include <wx/weakref.h>
 #include <wx/window.h>
@@ -185,6 +187,12 @@ public:
     void ShrinkSelection(IEditor* editor);
 
     /**
+     * @brief get new inlay hints for the editor. They are drawn when the reply of the server arrives, unless the text
+     * changed meanwhile. Does nothing when the hints are disabled
+     */
+    void RequestInlayHints(IEditor* editor);
+
+    /**
      * @brief Displays a function call tip (parameter hint) for the specified editor.
      *
      * The method obtains the appropriate language server for the editor. If a server
@@ -335,6 +343,7 @@ protected:
     void ShowSymbolHighlight(IEditor* editor, const std::vector<LSP::DocumentHighlight>& highlights);
     bool HasErrors(IEditor* editor) const;
     void OnSelectionRanges(LSPEvent& event);
+    void OnInlayHints(LSPEvent& event);
     void OnGoinDown(clCommandEvent& event);
 
     void OnRenameSymbol(wxCommandEvent& event);
@@ -343,6 +352,13 @@ protected:
     void OnOpenDocumentLink(wxCommandEvent& event);
     void OnExpandSelection(wxCommandEvent& event);
     void OnShrinkSelection(wxCommandEvent& event);
+    void OnToggleInlayHints(wxCommandEvent& event);
+    void OnToggleInlayHintsUI(wxUpdateUIEvent& event);
+
+    /// Look for changes on the disk that clangd does not see by itself
+    void OnClangdTimer(wxTimerEvent& event);
+    void OnAppActivated(wxActivateEvent& event);
+    bool HasMissingInclude() const;
 
     /**
      * @brief open the location in an editor, and update the navigation (back / forward)
@@ -432,6 +448,8 @@ protected:
     /// The quick outline dialog, while it is open (it destroys itself)
     wxWeakRef<wxWindow> m_quick_outline_dlg;
     std::unique_ptr<CodeLiteRemoteHelper> m_remoteHelper;
+    ClangdConfigWatcher m_clangdConfig;
+    std::unique_ptr<wxTimer> m_clangdTimer;
     bool m_shutdown_in_progress{false};
     std::function<void(const wxString, const wxString&, Manager::LogLevel)> m_logsink{nullptr};
 };

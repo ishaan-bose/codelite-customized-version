@@ -239,6 +239,7 @@ Manager::Manager()
     Bind(wxEVT_LSP_DOCUMENT_LINKS, &Manager::OnDocumentLinks, this);
     Bind(wxEVT_LSP_DOCUMENT_HIGHLIGHTS, &Manager::OnDocumentHighlights, this);
     Bind(wxEVT_LSP_SELECTION_RANGES, &Manager::OnSelectionRanges, this);
+    Bind(wxEVT_LSP_INLAY_HINTS, &Manager::OnInlayHints, this);
 
     // Global accelerators
     wxTheApp->Bind(wxEVT_MENU, &Manager::OnFindReferences, this, XRCID("lsp_find_references"));
@@ -248,7 +249,16 @@ Manager::Manager()
     wxTheApp->Bind(wxEVT_MENU, &Manager::OnExpandSelection, this, XRCID("expand_selection"));
     wxTheApp->Bind(wxEVT_MENU, &Manager::OnShrinkSelection, this, XRCID("shrink_selection"));
 
+    wxTheApp->Bind(wxEVT_MENU, &Manager::OnToggleInlayHints, this, XRCID("toggle_inlay_hints"));
+    wxTheApp->Bind(wxEVT_UPDATE_UI, &Manager::OnToggleInlayHintsUI, this, XRCID("toggle_inlay_hints"));
+
     m_remoteHelper.reset(new CodeLiteRemoteHelper);
+
+    constexpr int kClangdTimerInterval = 2000;
+    m_clangdTimer = std::make_unique<wxTimer>(this);
+    Bind(wxEVT_TIMER, &Manager::OnClangdTimer, this, m_clangdTimer->GetId());
+    m_clangdTimer->Start(kClangdTimerInterval);
+    wxTheApp->Bind(wxEVT_ACTIVATE_APP, &Manager::OnAppActivated, this);
 }
 
 Manager::~Manager()
@@ -288,6 +298,7 @@ Manager::~Manager()
     Unbind(wxEVT_LSP_DOCUMENT_LINKS, &Manager::OnDocumentLinks, this);
     Unbind(wxEVT_LSP_DOCUMENT_HIGHLIGHTS, &Manager::OnDocumentHighlights, this);
     Unbind(wxEVT_LSP_SELECTION_RANGES, &Manager::OnSelectionRanges, this);
+    Unbind(wxEVT_LSP_INLAY_HINTS, &Manager::OnInlayHints, this);
 
     if (m_quick_outline_dlg) {
         m_quick_outline_dlg->Destroy();
@@ -1455,6 +1466,7 @@ void Manager::OnCompileCommandsGenerated(clCommandEvent& event)
     event.Skip();
     clGetManager()->SetStatusMessage(_("Restarting Language Servers..."));
     this->Reload({"c", "cpp"}); // restart c/c++ the servers
+    m_clangdConfig.Reset();     // do not restart it again for the same change
     clGetManager()->SetStatusMessage(_("Ready"));
 }
 
@@ -1516,6 +1528,8 @@ void Manager::OnSetDiagnostics(LSPEvent& event)
                 break;
             }
         }
+        // The server parsed the file: the types may be different now
+        RequestInlayHints(editor);
     } else {
         LSP_DEBUG() << "Setting diagnostics: could not locate editor for file:" << event.GetFileName() << endl;
     }
@@ -1528,6 +1542,7 @@ void Manager::OnClearDiagnostics(LSPEvent& event)
     if (editor) {
         editor->DelAllCompilerMarkers();
         m_diagnostics.erase(editor->GetRemotePathOrLocal());
+        RequestInlayHints(editor);
     }
 }
 
@@ -2361,6 +2376,7 @@ void Manager::OnGoinDown(clCommandEvent& event)
 {
     m_shutdown_in_progress = true;
     event.Skip();
+    m_clangdTimer.reset();
     StopAll();
     if (m_quick_outline_dlg) {
         m_quick_outline_dlg->Destroy();

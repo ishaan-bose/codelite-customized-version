@@ -1142,13 +1142,15 @@ void clFileSystemWorkspace::OnFileSystemUpdated(clFileSystemEvent& event)
     }
 }
 
-void clFileSystemWorkspace::CreateCompileFlagsFile()
+wxString clFileSystemWorkspace::GetCompileFlags()
 {
-    wxBusyCursor bc;
     const wxFileName& filename = clFileSystemWorkspace::Get().GetFileName();
     auto backticks_cache = clFileSystemWorkspace::Get().GetBackticksCache();
 
     auto selectedConfig = m_settings.GetSelectedConfig();
+    if (!selectedConfig) {
+        return wxEmptyString;
+    }
     // Create a compile flags from the following info:
     // - Get list of folders from the current workspace
     // - Any command that is displayed in the text box, expand it
@@ -1157,11 +1159,8 @@ void clFileSystemWorkspace::CreateCompileFlagsFile()
     auto includes = selectedConfig->ExpandUserCompletionFlags(filename.GetPath(), backticks_cache, true);
 
     wxString compile_flags_txt;
-    // Include the workspace path by default
-    wxString workspacePath = filename.GetPath();
-    StringUtils::WrapWithQuotes(workspacePath);
-
-    compile_flags_txt << "-I" << workspacePath << "\n";
+    // Include the workspace path by default. Each line is one argument, so a path with spaces must not have quotes
+    compile_flags_txt << "-I" << filename.GetPath() << "\n";
     for (const auto& s : includes) {
         compile_flags_txt << s << "\n";
     }
@@ -1170,10 +1169,45 @@ void clFileSystemWorkspace::CreateCompileFlagsFile()
         compile_flags_txt << s << "\n";
     }
 
+    // replace any placeholders
+    return MacroManager::Instance()->Expand(compile_flags_txt, nullptr, "", "");
+}
+
+void clFileSystemWorkspace::UpdateCompileFlagsFile(const wxString& old_flags)
+{
+    const wxString new_flags = GetCompileFlags();
+    if (new_flags.empty() || new_flags == old_flags) {
+        return;
+    }
+
+    const wxFileName compile_flags{GetDir(), "compile_flags.txt"};
+    if (compile_flags.FileExists()) {
+        wxString content;
+        if (!FileUtils::ReadFileContent(compile_flags, content) || content != old_flags) {
+            return;
+        }
+    } else {
+        wxFileName compile_commands{GetDir(), "compile_commands.json"};
+        if (compile_commands.FileExists()) {
+            return;
+        }
+        compile_commands.AppendDir("build");
+        if (compile_commands.FileExists()) {
+            return;
+        }
+    }
+
+    // The language server manager finds the change
+    FileUtils::WriteFileContent(compile_flags, new_flags, wxConvUTF8);
+    clGetManager()->SetStatusMessage(_("compile_flags.txt was updated"), 3);
+}
+
+void clFileSystemWorkspace::CreateCompileFlagsFile()
+{
+    wxBusyCursor bc;
+    const wxString compile_flags_txt = GetCompileFlags();
     if (!compile_flags_txt.empty()) {
-        // replace any placeholders
-        compile_flags_txt = MacroManager::Instance()->Expand(compile_flags_txt, nullptr, "", "");
-        wxFileName fnCompileFlags(filename);
+        wxFileName fnCompileFlags(GetFileName());
         fnCompileFlags.SetFullName("compile_flags.txt");
         FileUtils::WriteFileContent(fnCompileFlags, compile_flags_txt, wxConvUTF8);
 

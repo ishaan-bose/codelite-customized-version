@@ -25,6 +25,7 @@
 
 #include "editoroptionsgeneralindentationpanel.h"
 
+#include "cl_config.h"
 #include "globals.h"
 
 EditorOptionsGeneralIndentationPanel::EditorOptionsGeneralIndentationPanel(wxWindow* parent, OptionsConfigPtr options)
@@ -36,4 +37,9 @@ EditorOptionsGeneralIndentationPanel::EditorOptionsGeneralIndentationPanel(wxWin
     AddProperty(_("Use tabs"), m_options->GetIndentUsesTabs(), UPDATE_BOOL_CB(SetIndentUsesTabs));
     AddProperty(_("Columns per indentation level"), m_options->GetIndentWidth(), UPDATE_INT_CB(SetIndentWidth));
     AddProperty(_("Tab width"), m_options->GetTabWidth(), UPDATE_INT_CB(SetTabWidth));
+
+    AddHeader(_("Project style"));
+    AddProperty(_("Use the .clang-format file"),
+                clConfig::Get().Read(kConfigUseClangFormatFile, true),
+                UPDATE_CLCONFIG_BOOL_CB(kConfigUseClangFormatFile));
 }

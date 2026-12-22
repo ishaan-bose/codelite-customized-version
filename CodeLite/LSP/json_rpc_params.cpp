@@ -280,4 +280,19 @@ nlohmann::json DocumentFormattingParams::ToJSON() const
     return json;
 }
 
+//===----------------------------------------------------------------------------------
+// InlayHintParams
+//===----------------------------------------------------------------------------------
+
+void InlayHintParams::FromJSON(const JSONItem& json)
+{
+    m_textDocument.FromJSON(json["textDocument"]);
+    m_range.FromJSON(json["range"]);
+}
+
+nlohmann::json InlayHintParams::ToJSON() const
+{
+    return nlohmann::json{{"textDocument", m_textDocument.ToJSON()}, {"range", m_range.ToJSON()}};
+}
+
 } // namespace LSP

@@ -628,7 +628,7 @@ void CodeFormatter::OnFormatCompleted(clSourceFormatEvent& event)
         editor->GetCtrl()->SetText(event.GetFormattedString());
         editor->NotifyTextUpdated();
         editor->GetCtrl()->EndUndoAction();
-        m_mgr->SetStatusMessage(_("Done"), 0);
+        m_mgr->SetStatusMessage(event.GetString().empty() ? wxString(_("Done")) : event.GetString(), 5);
 
         if (editor->IsEditorModified() /* it should be.. */) {
             // need to set the editor back to "saved" status

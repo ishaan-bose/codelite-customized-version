@@ -344,6 +344,7 @@ inline const std::vector<const char*>& GetOptionalCommands()
         "show_source_control_view",
         "expand_selection",
         "shrink_selection",
+        "toggle_inlay_hints",
         // Reserved for features that are not there yet
         "complete_statement",
         "extract_function",

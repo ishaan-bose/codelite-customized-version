@@ -85,6 +85,8 @@ public:
 #define kConfigStickyScroll "StickyScroll"
 #define kConfigBracketPairColours "BracketPairColours"
 #define kConfigGitChangeMarkers "GitChangeMarkers"
+#define kConfigInlayHints "InlayHints"
+#define kConfigUseClangFormatFile "UseClangFormatFile"
 #define kConfigLocalHistory "LocalHistory"
 #define kConfigToolbarGroupSpacing "ToolbarGroupSpacing"
 #define kConfigAutoDetectCompilerOnStartup "AutoDetectCompilerOnStartup"

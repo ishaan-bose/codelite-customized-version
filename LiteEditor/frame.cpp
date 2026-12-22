@@ -2595,6 +2595,8 @@ void clMainFrame::OnAdvanceSettings(wxCommandEvent& event)
                 }
             }
         }
+        // The include paths of a compiler may be different now
+        CodeCompletionManager::Get().RefreshCompileCommands();
     }
     SelectBestEnvSet();
 }

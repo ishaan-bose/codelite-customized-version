@@ -1,5 +1,6 @@
 #include "InlineValuesView.hpp"
 
+#include "EditorView/InlayHintsView.hpp"
 #include "cl_config.h"
 #include "drawingutils.h"
 #include "lexer_configuration.h"
@@ -67,5 +68,7 @@ void Clear(wxStyledTextCtrl* ctrl)
             ctrl->EOLAnnotationSetText(line, wxEmptyString);
         }
     }
+    // The values were shown in place of the inlay hints
+    InlayHintsView::Redraw(ctrl);
 }
 } // namespace InlineValuesView

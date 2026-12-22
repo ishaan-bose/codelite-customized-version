@@ -40,6 +40,7 @@
 #define ANNOTATION_STYLE_ERROR 211
 #define ANNOTATION_STYLE_CC_ERROR 212
 #define ANNOTATION_STYLE_INLINE_VALUE 213
+#define ANNOTATION_STYLE_INLAY_HINT 214
 
 #define INDICATOR_DEBUGGER 11
 #define INDICATOR_MATCH 10
@@ -283,4 +284,3 @@ public:
      */
     wxTerminalTheme AsTerminalTheme() const;
 };
-

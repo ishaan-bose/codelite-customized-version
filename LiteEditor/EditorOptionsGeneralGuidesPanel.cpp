@@ -28,6 +28,11 @@ EditorOptionsGeneralGuidesPanel::EditorOptionsGeneralGuidesPanel(wxWindow* paren
                 clConfig::Get().Read(kConfigGitChangeMarkers, true),
                 UPDATE_CLCONFIG_BOOL_CB(kConfigGitChangeMarkers));
 
+    AddHeader(_("Inlay hints"));
+    AddProperty(_("Parameter names and types"),
+                clConfig::Get().Read(kConfigInlayHints, true),
+                UPDATE_CLCONFIG_BOOL_CB(kConfigInlayHints));
+
     AddHeader(_("Sticky scroll"));
     AddProperty(_("Keep the current function and blocks at the top"),
                 clConfig::Get().Read(kConfigStickyScroll, true),

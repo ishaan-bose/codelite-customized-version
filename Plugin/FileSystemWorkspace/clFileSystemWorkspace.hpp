@@ -201,6 +201,18 @@ public:
      * and fire generation event
      */
     void CreateCompileFlagsFile();
+
+    /**
+     * @brief the content of compile_flags.txt for the selected configuration
+     */
+    wxString GetCompileFlags();
+
+    /**
+     * @brief the settings were changed: write compile_flags.txt again. A file that the user has edited is not changed,
+     * and a new file is not created when there is a compile_commands.json
+     * @param old_flags the result of GetCompileFlags() before the change
+     */
+    void UpdateCompileFlagsFile(const wxString& old_flags);
 };
 
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_FS_SCAN_COMPLETED, clFileSystemEvent);

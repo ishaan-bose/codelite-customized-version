@@ -48,6 +48,7 @@ nlohmann::json LSP::InitializeRequest::ToJSON() const
     textDocumentCapabilities["completion"]["editsNearCursor"] = true;
     textDocumentCapabilities["documentHighlight"]["dynamicRegistration"] = false;
     textDocumentCapabilities["selectionRange"]["dynamicRegistration"] = false;
+    textDocumentCapabilities["inlayHint"]["dynamicRegistration"] = false;
     textDocumentCapabilities["hover"]["contentFormat"] = {"markdown", "plaintext"};
     textDocumentCapabilities["documentSymbol"]["hierarchicalDocumentSymbolSupport"] = true;
 

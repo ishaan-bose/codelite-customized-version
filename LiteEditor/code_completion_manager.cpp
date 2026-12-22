@@ -82,6 +82,7 @@ CodeCompletionManager::CodeCompletionManager()
         wxEVT_CC_BLOCK_COMMENT_WORD_COMPLETE, &CodeCompletionManager::OnBlockCommentWordComplete, this);
     EventNotifier::Get()->Bind(wxEVT_BUILD_ENDED, &CodeCompletionManager::OnBuildEnded, this);
     EventNotifier::Get()->Bind(wxEVT_PROJ_FILE_ADDED, &CodeCompletionManager::OnFilesAdded, this);
+    EventNotifier::Get()->Bind(wxEVT_PROJ_FILE_REMOVED, &CodeCompletionManager::OnFilesAdded, this);
     EventNotifier::Get()->Bind(wxEVT_WORKSPACE_LOADED, &CodeCompletionManager::OnWorkspaceLoaded, this);
 
     // Start the worker threads
@@ -91,6 +92,7 @@ CodeCompletionManager::CodeCompletionManager()
 CodeCompletionManager::~CodeCompletionManager()
 {
     EventNotifier::Get()->Unbind(wxEVT_PROJ_FILE_ADDED, &CodeCompletionManager::OnFilesAdded, this);
+    EventNotifier::Get()->Unbind(wxEVT_PROJ_FILE_REMOVED, &CodeCompletionManager::OnFilesAdded, this);
     EventNotifier::Get()->Unbind(wxEVT_WORKSPACE_LOADED, &CodeCompletionManager::OnWorkspaceLoaded, this);
     EventNotifier::Get()->Unbind(
         wxEVT_CC_BLOCK_COMMENT_CODE_COMPLETE, &CodeCompletionManager::OnBlockCommentCodeComplete, this);
@@ -165,8 +167,14 @@ void CodeCompletionManager::OnWorkspaceClosed(clWorkspaceEvent& event) { event.S
 void CodeCompletionManager::OnEnvironmentVariablesModified(clCommandEvent& event)
 {
     event.Skip();
+    RefreshCompileCommands();
+}
+
+void CodeCompletionManager::RefreshCompileCommands()
+{
     if (clCxxWorkspaceST::Get()->IsOpen()) {
         clCxxWorkspaceST::Get()->ClearBacktickCache();
+        m_compileCommandsGenerator->GenerateCompileCommands();
     }
 }
 
