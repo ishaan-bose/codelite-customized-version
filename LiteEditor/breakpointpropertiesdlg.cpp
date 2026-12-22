@@ -47,6 +47,9 @@ void BreakptPropertiesDlg::EnterBPData(const clDebuggerBreakpoint& bp)
     // The class clDebuggerBreakpoint& b will become the new bp, so copy the old ids
     b.debugger_id = bp.debugger_id;
     b.internal_id = bp.internal_id;
+    // This dialog does not show these
+    b.log_message = bp.log_message;
+    b.hit_count = bp.hit_count;
 
     if (bp.bp_type == BP_type_watchpt) {
         its_a_breakpt = false; // UpdateUI will then tick the checkbox

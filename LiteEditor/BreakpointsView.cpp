@@ -175,7 +175,11 @@ void BreakpointsListctrl::Initialise(std::vector<clDebuggerBreakpoint>& bps)
         if (bp.is_temp) {
             type = _("Temp. ");
         }
-        type += ((bp.bp_type == BP_type_watchpt) ? _("Watchpoint") : _("Breakpoint"));
+        if (bp.IsLogpoint()) {
+            type += _("Logpoint");
+        } else {
+            type += ((bp.bp_type == BP_type_watchpt) ? _("Watchpoint") : _("Breakpoint"));
+        }
         cols.push_back(type);
 
         wxString disabled;
@@ -189,10 +193,12 @@ void BreakpointsListctrl::Initialise(std::vector<clDebuggerBreakpoint>& bps)
         cols.push_back(bp.at);
         cols.push_back(bp.memory_address);
         cols.push_back(bp.what);
-        cols.push_back((wxString() << bp.ignore_number));
+        cols.push_back((wxString() << bp.GetIgnoreCount()));
 
         wxString extras; // Extras are conditions, or a commandlist. If both (unlikely!) just show the condition
-        if (!bp.conditions.IsEmpty()) {
+        if (bp.IsLogpoint()) {
+            extras = bp.log_message;
+        } else if (!bp.conditions.IsEmpty()) {
             extras = bp.conditions;
         } else if (!bp.commandlist.IsEmpty()) {
             extras = bp.commandlist;

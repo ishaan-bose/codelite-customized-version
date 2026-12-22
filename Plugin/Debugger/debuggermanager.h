@@ -41,6 +41,9 @@ class EnvironmentConfig;
 // sent when a "QueryLocals" command is completed (only for locals - not for function arguments)
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_DEBUGGER_QUERY_LOCALS, clCommandEvent);
 
+// sent by the debugger with the result of a "Debug Console" line: GetString() is the text, GetInt() is 1 for an error
+wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_DEBUGGER_CONSOLE_REPLY, clCommandEvent);
+
 // sent when a variable object creation is completed
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_DEBUGGER_VAROBJECT_CREATED, clCommandEvent);
 

@@ -36,6 +36,7 @@
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "Keyboard/clKeyboardManager.h"
 #include "NewProjectDialog.h"
+#include "RunDebug/InlineValuesView.hpp"
 #include "Scripting/CodeLiteLUA.hpp"
 #include "SideBar.hpp"
 #include "StringUtils.h"
@@ -283,6 +284,7 @@ Manager::Manager()
     EventNotifier::Get()->Bind(wxEVT_DEBUG_ENDING, &Manager::OnDebuggerStopping, this);
     EventNotifier::Get()->Bind(wxEVT_DEBUG_ENDED, &Manager::OnDebuggerStopped, this);
     EventNotifier::Get()->Bind(wxEVT_DEBUG_SET_FILELINE, &Manager::OnDebuggerAtFileLine, this);
+    EventNotifier::Get()->Bind(wxEVT_DEBUGGER_QUERY_LOCALS, &Manager::OnInlineValues, this);
     // Add new workspace type
     clWorkspaceManager::Get().RegisterWorkspace(new clCxxWorkspace());
 
@@ -319,6 +321,7 @@ Manager::~Manager()
     EventNotifier::Get()->Unbind(wxEVT_DEBUG_ENDING, &Manager::OnDebuggerStopping, this);
     EventNotifier::Get()->Unbind(wxEVT_DEBUG_ENDED, &Manager::OnDebuggerStopped, this);
     EventNotifier::Get()->Unbind(wxEVT_DEBUG_SET_FILELINE, &Manager::OnDebuggerAtFileLine, this);
+    EventNotifier::Get()->Unbind(wxEVT_DEBUGGER_QUERY_LOCALS, &Manager::OnInlineValues, this);
 
     // stop background processes
     IDebugger* debugger = DebuggerMgr::Get().GetActiveDebugger();
@@ -2178,14 +2181,46 @@ void Manager::DbgMarkDebuggerLine(const wxString& fileName, int lineno)
         editor->GetCtrl()->ClearSelections();
         editor->HighlightLine(lineno - 1);
         editor->CenterLine(lineno - 1);
+
+        IDebugger* dbgr = DebuggerMgr::Get().GetActiveDebugger();
+        if (InlineValuesView::IsEnabled() && dbgr && dbgr->IsRunning()) {
+            m_inlineValuesFile = editor->GetFileName().GetFullPath();
+            m_inlineValuesLine = lineno - 1;
+            dbgr->QueryInlineValues();
+        }
     };
     clGetManager()->OpenFileAndAsyncExecute(fn.GetFullPath(), callback);
+}
+
+void Manager::OnInlineValues(clCommandEvent& event)
+{
+    event.Skip();
+    auto data = dynamic_cast<DebuggerEventData*>(event.GetClientObject());
+    // An answer that arrives after the program continued is too old
+    if (!data || data->m_userReason != DBG_USERR_LOCALS_INLINE || !m_dbgCanInteract || m_inlineValuesFile.empty()) {
+        return;
+    }
+    clEditor* editor = clMainFrame::Get()->GetMainBook()->FindEditor(m_inlineValuesFile);
+    CHECK_PTR_RET(editor);
+
+    SourceScan::Variables_t variables;
+    for (const auto& local : data->m_locals) {
+        variables.push_back({local.name.ToStdString(wxConvUTF8), local.value.ToStdString(wxConvUTF8)});
+    }
+    InlineValuesView::Show(editor, m_inlineValuesLine, variables);
 }
 
 void Manager::DbgUnMarkDebuggerLine()
 {
     // remove all debugger markers from all editors
     clMainFrame::Get()->GetMainBook()->UnHighlightAll();
+    if (!m_inlineValuesFile.empty()) {
+        clEditor* editor = clMainFrame::Get()->GetMainBook()->FindEditor(m_inlineValuesFile);
+        if (editor) {
+            InlineValuesView::Clear(editor);
+        }
+        m_inlineValuesFile.clear();
+    }
 }
 
 void Manager::DbgDoSimpleCommand(int cmd)

@@ -27,6 +27,7 @@
 #include "dbgcmd.h"
 
 #include "Debugger/debuggermanager.h"
+#include "RunDebug/Logpoint.hpp"
 #include "clFileName.hpp"
 #include "cl_command_event.h"
 #include "codelite_events.h"
@@ -428,6 +429,9 @@ bool DbgCmdHandlerBp::ProcessOutput(const wxString& line)
     case BP_type_condbreak:
         msg = wxString::Format(_("Successfully set conditional breakpoint %ld at: "), breakpointId);
         break;
+    case BP_type_logpoint:
+        msg = wxString::Format(_("Successfully set logpoint %ld at: "), breakpointId);
+        break;
     case BP_type_tempbreak:
         msg = wxString::Format(_("Successfully set temporary breakpoint %ld at: "), breakpointId);
         break;
@@ -480,7 +484,7 @@ bool DbgCmdHandlerLocals::ProcessOutput(const wxString& line)
 
     // sanity
     if (result.line_type != gdbmi::LT_RESULT || result.line_type_context.to_string() != "done") {
-        return false;
+        return WantsErrors();
     }
 
     auto variables = result["variables"].children;
@@ -500,13 +504,15 @@ bool DbgCmdHandlerLocals::ProcessOutput(const wxString& line)
         }
     }
 
-    m_observer->UpdateLocals(locals);
+    if (m_userReason == DBG_USERR_LOCALS) {
+        m_observer->UpdateLocals(locals);
+    }
 
     // The new way of notifying: send a wx's event
     clCommandEvent evtLocals(wxEVT_DEBUGGER_QUERY_LOCALS);
     DebuggerEventData data;
     data.m_updateReason = DBG_UR_LOCALS;
-    data.m_userReason = DBG_USERR_LOCALS;
+    data.m_userReason = m_userReason;
     data.m_locals = locals;
     evtLocals.SetClientObject(new DebuggerEventData(data));
     EventNotifier::Get()->AddPendingEvent(evtLocals);
@@ -653,6 +659,45 @@ DbgCmdResolveTypeHandler::DbgCmdResolveTypeHandler(const wxString& expression, D
 bool DbgCmdCLIHandler::ProcessOutput(const wxString& line)
 {
     // nothing to be done
+    return true;
+}
+
+namespace
+{
+void SendConsoleReply(const wxString& text, bool is_error)
+{
+    clCommandEvent event(wxEVT_DEBUGGER_CONSOLE_REPLY);
+    event.SetString(text);
+    event.SetInt(is_error ? 1 : 0);
+    EventNotifier::Get()->AddPendingEvent(event);
+}
+
+/// The text of `^done,value="..."` or `^error,msg="..."`
+wxString GetConsoleText(const wxString& line)
+{
+    return wxString::FromUTF8(Logpoint::UnquoteMI(line.AfterFirst('=').ToStdString(wxConvUTF8)));
+}
+} // namespace
+
+bool DbgCmdConsoleExpressionHandler::ProcessOutput(const wxString& line)
+{
+    SendConsoleReply(GetConsoleText(line), line.StartsWith("^error"));
+    return true;
+}
+
+bool DbgCmdConsoleCommandHandler::ProcessOutput(const wxString& line)
+{
+    // `line` starts with the command id
+    const wxString reply = line.Mid(GetCommandId().length());
+    if (reply.StartsWith("^error")) {
+        SendConsoleReply(GetConsoleText(reply), true);
+        return true;
+    }
+    SendConsoleReply(GetOutput(), false);
+    if (reply.StartsWith("^running")) {
+        // the command was `continue`, `next`...
+        m_observer->UpdateLostControl();
+    }
     return true;
 }
 

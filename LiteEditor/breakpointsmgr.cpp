@@ -26,15 +26,18 @@
 
 #include "BreakpointsView.hpp"
 #include "Debugger/debuggermanager.h"
+#include "RunDebug/Logpoint.hpp"
 #include "breakpointpropertiesdlg.h"
 #include "event_notifier.h"
 #include "file_logger.h"
 #include "fileutils.h"
 #include "frame.h"
+#include "macros.h"
 #include "manager.h"
 
 #include <wx/numdlg.h>
 #include <wx/regex.h>
+#include <wx/textdlg.h>
 #include <wx/tokenzr.h>
 
 //---------------------------------------------------------
@@ -191,7 +194,9 @@ void BreakptMgr::GetTooltip(const wxString& fileName, int lineno, wxString& tip,
     wxString strike = (bp.is_enabled ? "" : "~~");
     title << "### " << strike << _("Breakpoint# ") << id << strike;
 
-    if (bp.is_temp && !bp.conditions.IsEmpty()) {
+    if (bp.IsLogpoint()) {
+        tip << _("Logpoint");
+    } else if (bp.is_temp && !bp.conditions.IsEmpty()) {
         tip << _("Temporary conditional breakpoint");
     } else if (bp.is_temp) {
         tip << _("Temporary breakpoint");
@@ -208,6 +213,12 @@ void BreakptMgr::GetTooltip(const wxString& fileName, int lineno, wxString& tip,
 
     if (bp.ignore_number > 0) {
         tip << _("Ignore-count: ") << bp.ignore_number << "\n";
+    }
+    if (bp.hit_count > 1) {
+        tip << _("Stops from hit number: ") << bp.hit_count << "\n";
+    }
+    if (bp.IsLogpoint()) {
+        tip << _("Message: ") << "`" << bp.log_message << "`\n";
     }
     if (!bp.conditions.IsEmpty()) {
         tip << _("Condition: ") << "`" << bp.conditions << "`\n";
@@ -302,12 +313,13 @@ void BreakptMgr::DoProvideBestBP_Type(clEditor* editor, const std::vector<clDebu
     }
     // If there's an enabled bp of any sort, it beats all disabled ones
     // Otherwise, BP_type_break > BP_type_tempbreak > BP_type_cmdlistbreak > BP_type_condbreak > BP_type_ignoredbreak
-    int values[BP_LAST_MARKED_ITEM + 1]; // Allow for BP_type_none = 0
+    int values[BP_LAST_ITEM + 1] = {}; // Allow for BP_type_none = 0
     values[BP_type_break] = 100;
     values[BP_type_tempbreak] = 90;
     values[BP_type_cmdlistbreak] = 80;
     values[BP_type_condbreak] = 70;
     values[BP_type_ignoredbreak] = 60;
+    values[BP_type_logpoint] = 50;
     values[BP_type_none] = 0;
 
     BreakpointType best = BP_type_none;
@@ -677,15 +689,7 @@ void BreakptMgr::EditBreakpoint(int index, bool& bpExist)
             }
         } else {
             // If it can't be updated (because gdb wouldn't be able to cope with the change), replace
-            bool contIsNeeded = PauseDebuggerIfNeeded();
-            dbgr->RemoveBreak(bp.debugger_id);
-            dbgr->Break(dlg.b);
-            // dbgr->Break(bp) doesn't set the ignore/disabled/etc states
-            // but we can't do it now, as we don't yet know the debugger_id
-            // However it will happen later, in SetBreakpointDebuggerID
-            if (contIsNeeded) {
-                dbgr->Continue();
-            }
+            ReplaceInDebugger(bp, dlg.b);
         }
     }
 
@@ -693,6 +697,108 @@ void BreakptMgr::EditBreakpoint(int index, bool& bpExist)
     m_bps.at(index) = dlg.b;
     DeleteAllBreakpointMarkers();
     RefreshBreakpointMarkers();
+}
+
+void BreakptMgr::ReplaceInDebugger(const clDebuggerBreakpoint& old_bp, const clDebuggerBreakpoint& new_bp)
+{
+    IDebugger* dbgr = DebuggerMgr::Get().GetActiveDebugger();
+    if (!dbgr || !dbgr->IsRunning()) {
+        // It will be inserted when the debugger starts
+        return;
+    }
+
+    bool contIsNeeded = PauseDebuggerIfNeeded();
+    dbgr->RemoveBreak(old_bp.debugger_id);
+    dbgr->Break(new_bp);
+    // dbgr->Break(bp) doesn't set the ignore/disabled/etc states
+    // but we can't do it now, as we don't yet know the debugger_id
+    // However it will happen later, in SetBreakpointDebuggerID
+    if (contIsNeeded) {
+        dbgr->Continue();
+    }
+}
+
+void BreakptMgr::AddOrReplaceBreakpoint(const wxString& file, int lineno, const clDebuggerBreakpoint& new_bp)
+{
+    clDebuggerBreakpoint& bp = GetBreakpoint(file, lineno);
+    if (bp.IsNull()) {
+        clDebuggerBreakpoint b = new_bp;
+        b.file = file;
+        b.lineno = lineno;
+        b.internal_id = GetNextID();
+        b.origin = BO_Editor;
+        SetBestBPType(b);
+        AddBreakpoint(b);
+        return;
+    }
+
+    clDebuggerBreakpoint b = new_bp;
+    SetBestBPType(b);
+    if (b == bp) {
+        return;
+    }
+    clDebuggerBreakpoint old_bp = bp;
+    bp = b;
+    ReplaceInDebugger(old_bp, b);
+    DeleteAllBreakpointMarkers();
+    RefreshBreakpointMarkers();
+}
+
+bool BreakptMgr::EditLogMessageByLineno(const wxString& file, int lineno)
+{
+    clDebuggerBreakpoint bp = GetBreakpoint(file, lineno);
+    wxTextEntryDialog dlg(clMainFrame::Get(),
+                          _("Print this message when the line is reached, and do not stop.\n"
+                            "Put expressions in braces, for example: i is {i}, size is {v.size()}\n"
+                            "An empty message makes this a normal breakpoint."),
+                          _("Logpoint"),
+                          bp.log_message);
+    while (dlg.ShowModal() == wxID_OK) {
+        wxString message = dlg.GetValue();
+        message.Trim().Trim(false);
+        if (message.empty() && bp.IsNull()) {
+            return false;
+        }
+        if (!message.empty() && !Logpoint::IsValid(message.ToStdString(wxConvUTF8))) {
+            ::wxMessageBox(_("The braces do not match, or an expression is empty.\nUse {{ and }} to print a brace."),
+                           "CodeLite",
+                           wxICON_WARNING | wxOK);
+            continue;
+        }
+        bp.log_message = message;
+        AddOrReplaceBreakpoint(file, lineno, bp);
+        return true;
+    }
+    return false;
+}
+
+bool BreakptMgr::EditHitCountByLineno(const wxString& file, int lineno)
+{
+    clDebuggerBreakpoint bp = GetBreakpoint(file, lineno);
+    long count = ::wxGetNumberFromUser(_("Stop only from this hit on, for example 5 skips the first 4 hits."),
+                                       _("Hit number:"),
+                                       _("Hit Count"),
+                                       std::max<long>(1, bp.hit_count),
+                                       1,
+                                       1000000,
+                                       clMainFrame::Get());
+    if (count < 1) {
+        return false;
+    }
+    bp.hit_count = count > 1 ? count : 0;
+    AddOrReplaceBreakpoint(file, lineno, bp);
+    return true;
+}
+
+void BreakptMgr::ResetHitCounts()
+{
+    IDebugger* dbgr = DebuggerMgr::Get().GetActiveDebugger();
+    CHECK_PTR_RET(dbgr);
+    for (const clDebuggerBreakpoint& bp : m_bps) {
+        if (bp.hit_count > 1 && bp.debugger_id != wxNOT_FOUND) {
+            dbgr->SetIgnoreLevel(bp.debugger_id, bp.GetIgnoreCount());
+        }
+    }
 }
 
 void BreakptMgr::OnReconcileBreakpoints(clDebugEvent& event)
@@ -731,7 +837,10 @@ void BreakptMgr::OnReconcileBreakpoints(clDebugEvent& event)
             // We've match the debugger_id from -break-list with a bp
             // Update the ignore-count, then store it in a new vector
             clDebuggerBreakpoint bpt = m_bps[index];
-            bpt.ignore_number = bp.ignore_number;
+            if (bpt.hit_count <= 1) {
+                // gdb counts down. With a hit count, this is not a number that the user entered
+                bpt.ignore_number = bp.ignore_number;
+            }
             bpt.what = bp.what;
             bpt.at = bp.at;
             bpt.file = bp.file;
@@ -905,12 +1014,17 @@ void BreakptMgr::SetBestBPType(clDebuggerBreakpoint& bp)
         return;
     }
 
+    if (bp.IsLogpoint()) {
+        bp.bp_type = BP_type_logpoint;
+        return;
+    }
+
     if (bp.ignore_number > 0) {
         bp.bp_type = BP_type_ignoredbreak;
         return;
     }
 
-    if (bp.IsConditional()) {
+    if (bp.IsConditional() || bp.hit_count > 1) {
         bp.bp_type = BP_type_condbreak;
         return;
     }

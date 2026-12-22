@@ -106,8 +106,10 @@ void DapLocator::find_debugpy(std::vector<DapEntry>* entries)
         return;
     }
 
-    // we got pip
-    wxString line = ProcUtils::GrepCommandOutput({*python, "-m", "pip", "list"}, "debugpy");
+    // Import it: "pip" is often not installed on Linux. The word is built by Python, so it is not a part of an error
+    // message
+    wxString line =
+        ProcUtils::GrepCommandOutput({*python, "-c", "import debugpy; print('debugpy-' + 'found')"}, "debugpy-found");
     if (line.empty())
         return;
 

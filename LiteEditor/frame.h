@@ -66,6 +66,7 @@
 // forward decls
 class OnSysColoursChanged;
 class DebuggerToolBar;
+class RunDebugManager;
 class WebUpdateJob;
 class CodeLiteApp;
 class clSingleInstanceThread;
@@ -697,5 +698,6 @@ private:
     wxString m_mainFrameTitleTemplate;
     wxWindowID m_lastFocusedWindowID{wxNOT_FOUND};
     std::unique_ptr<UIHangDetector> m_uiHangDetector;
+    std::unique_ptr<RunDebugManager> m_runDebugManager;
 };
 

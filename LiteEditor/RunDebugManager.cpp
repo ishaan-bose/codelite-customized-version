@@ -1,0 +1,642 @@
+#include "RunDebugManager.h"
+
+#include "AsyncProcess/processreaderthread.h"
+#include "BreakpointsView.hpp"
+#include "Debugger/debuggermanager.h"
+#include "JSON.h"
+#include "Keyboard/clKeyboardManager.h"
+#include "Platform/Platform.hpp"
+#include "RunDebug/InlineValuesView.hpp"
+#include "RunDebug/ShellText.hpp"
+#include "StringUtils.h"
+#include "bookmark_manager.h"
+#include "breakpointsmgr.h"
+#include "build_settings_config.h"
+#include "clWorkspaceManager.h"
+#include "cl_editor.h"
+#include "cl_standard_paths.h"
+#include "codelite_events.h"
+#include "debuggerpane.h"
+#include "event_notifier.h"
+#include "fileutils.h"
+#include "frame.h"
+#include "globals.h"
+#include "macros.h"
+#include "manager.h"
+#include "procutils.h"
+#include "terminal_view.h"
+#include "wxTerminalCtrl/clBuiltinTerminalPane.hpp"
+
+#include <functional>
+#include <wx/menu.h>
+#include <wx/msgdlg.h>
+#include <wx/xrc/xmlres.h>
+
+using Lang = SourceScan::Language;
+
+wxDEFINE_EVENT(wxEVT_EDITOR_RUN_ICON_CLICKED, clEditorEvent);
+
+namespace
+{
+const wxString GDB_NAME = "GNU gdb debugger";
+const wxString DEBUGPY_NAME = "debugpy";
+
+wxFileName GetConfigurationsFile()
+{
+    wxFileName fn(clStandardPaths::Get().GetUserDataDir(), "run-configurations.json");
+    fn.AppendDir("config");
+    return fn;
+}
+
+Lang GetLanguage(const wxString& filename)
+{
+    return SourceScan::GetLanguage(wxFileName(filename).GetFullName().ToStdString(wxConvUTF8));
+}
+
+bool IsC(Lang lang) { return lang == Lang::C || lang == Lang::CXX; }
+
+wxString GetDefaultOptions(Lang lang)
+{
+    switch (lang) {
+    case Lang::C:
+        return "-g -O0 -Wall";
+    case Lang::CXX:
+        return "-g -O0 -Wall -std=c++20";
+    default:
+        return wxEmptyString;
+    }
+}
+
+/// The compiler command: the default compiler of CodeLite, or the first one that is found in the PATH
+wxString GetCompilerCommand(Lang lang, wxString* toolchain)
+{
+    auto compiler = BuildSettingsConfigST::Get()->GetDefaultCompiler(wxEmptyString);
+    if (compiler) {
+        *toolchain = compiler->GetName();
+        wxString command = compiler->GetTool(lang == Lang::C ? "CC" : "CXX");
+        command.Trim().Trim(false);
+        if (!command.empty()) {
+            return command;
+        }
+    }
+    wxArrayString names;
+    if (lang == Lang::C) {
+        names.Add("gcc");
+        names.Add("clang");
+    } else {
+        names.Add("g++");
+        names.Add("clang++");
+    }
+    return ThePlatform->AnyWhich(names).value_or(wxString());
+}
+
+wxString GetPython()
+{
+    wxArrayString names;
+    names.Add("python"); // the same order as the search for debugpy
+    names.Add("python3");
+    return ThePlatform->AnyWhich(names).value_or(wxString());
+}
+
+/// Every source file has its own output folder, so two `main.cpp` files do not replace each other
+wxFileName GetExecutable(const wxString& filename)
+{
+    const std::string path = filename.ToStdString(wxConvUTF8);
+    wxFileName fn(clStandardPaths::Get().GetUserDataDir(), wxFileName(filename).GetName());
+    fn.AppendDir("run");
+    fn.AppendDir(wxString::Format("%zx", std::hash<std::string>{}(path)));
+    return fn;
+}
+
+bool IsDebuggerRunning()
+{
+    clDebugEvent event(wxEVT_DBG_IS_RUNNING);
+    EventNotifier::Get()->ProcessEvent(event);
+    IDebugger* dbgr = DebuggerMgr::Get().GetActiveDebugger();
+    return (dbgr && dbgr->IsRunning()) || event.IsAnswer();
+}
+
+clEditor* GetActiveEditor() { return clMainFrame::Get()->GetMainBook()->GetActiveEditor(); }
+
+void ShowError(const wxString& message)
+{
+    ::wxMessageBox(message, "CodeLite", wxICON_WARNING | wxOK | wxCENTRE, clMainFrame::Get());
+}
+
+void SetStatusMessage(const wxString& message) { clGetManager()->SetStatusMessage(message, 5); }
+} // namespace
+
+RunDebugManager::RunDebugManager()
+{
+    Load();
+
+    Bind(wxEVT_ASYNC_PROCESS_OUTPUT, &RunDebugManager::OnBuildOutput, this);
+    Bind(wxEVT_ASYNC_PROCESS_TERMINATED, &RunDebugManager::OnBuildTerminated, this);
+
+    auto notifier = EventNotifier::Get();
+    notifier->Bind(wxEVT_GET_IS_BUILD_IN_PROGRESS, &RunDebugManager::OnIsBuildInProgress, this);
+    notifier->Bind(wxEVT_STOP_BUILD, &RunDebugManager::OnStopBuild, this);
+    notifier->Bind(wxEVT_EDITOR_RUN_ICON_CLICKED, &RunDebugManager::OnRunIconClicked, this);
+    notifier->Bind(wxEVT_FILE_LOADED, &RunDebugManager::OnFileLoaded, this);
+    notifier->Bind(wxEVT_FILE_SAVED, &RunDebugManager::OnFileLoaded, this);
+    notifier->Bind(wxEVT_ACTIVE_EDITOR_CHANGED, &RunDebugManager::OnActiveEditorChanged, this);
+
+    auto frame = clMainFrame::Get();
+    frame->Bind(wxEVT_MENU, &RunDebugManager::OnRunConfigurations, this, XRCID("run_configurations"));
+    frame->Bind(wxEVT_MENU, &RunDebugManager::OnRunFile, this, XRCID("run_current_file"));
+    frame->Bind(wxEVT_MENU, &RunDebugManager::OnDebugFile, this, XRCID("debug_current_file"));
+    frame->Bind(wxEVT_MENU, &RunDebugManager::OnLogpoint, this, XRCID("insert_logpoint"));
+    frame->Bind(wxEVT_MENU, &RunDebugManager::OnHitCount, this, XRCID("set_breakpoint_hit_count"));
+    frame->Bind(wxEVT_MENU, &RunDebugManager::OnToggleStepMyCode, this, XRCID("toggle_step_my_code_only"));
+    frame->Bind(wxEVT_MENU, &RunDebugManager::OnToggleInlineValues, this, XRCID("toggle_inline_values"));
+
+    // No default keys: F5, Ctrl-F5 and F7 already work on the current file when there is no workspace
+    clKeyboardManager::Get()->AddAccelerator(_("Run"),
+                                             {{"run_configurations", _("Run Configurations...")},
+                                              {"run_current_file", _("Run Current File")},
+                                              {"debug_current_file", _("Debug Current File")},
+                                              {"insert_logpoint", _("Add or Edit Logpoint...")},
+                                              {"set_breakpoint_hit_count", _("Set Breakpoint Hit Count...")},
+                                              {"toggle_step_my_code_only", _("Toggle Step Into My Code Only")},
+                                              {"toggle_inline_values", _("Toggle Inline Variable Values")}});
+}
+
+RunDebugManager::~RunDebugManager()
+{
+    auto notifier = EventNotifier::Get();
+    notifier->Unbind(wxEVT_GET_IS_BUILD_IN_PROGRESS, &RunDebugManager::OnIsBuildInProgress, this);
+    notifier->Unbind(wxEVT_STOP_BUILD, &RunDebugManager::OnStopBuild, this);
+    notifier->Unbind(wxEVT_EDITOR_RUN_ICON_CLICKED, &RunDebugManager::OnRunIconClicked, this);
+    notifier->Unbind(wxEVT_FILE_LOADED, &RunDebugManager::OnFileLoaded, this);
+    notifier->Unbind(wxEVT_FILE_SAVED, &RunDebugManager::OnFileLoaded, this);
+    notifier->Unbind(wxEVT_ACTIVE_EDITOR_CHANGED, &RunDebugManager::OnActiveEditorChanged, this);
+
+    auto frame = clMainFrame::Get();
+    frame->Unbind(wxEVT_MENU, &RunDebugManager::OnRunConfigurations, this, XRCID("run_configurations"));
+    frame->Unbind(wxEVT_MENU, &RunDebugManager::OnRunFile, this, XRCID("run_current_file"));
+    frame->Unbind(wxEVT_MENU, &RunDebugManager::OnDebugFile, this, XRCID("debug_current_file"));
+    frame->Unbind(wxEVT_MENU, &RunDebugManager::OnLogpoint, this, XRCID("insert_logpoint"));
+    frame->Unbind(wxEVT_MENU, &RunDebugManager::OnHitCount, this, XRCID("set_breakpoint_hit_count"));
+    frame->Unbind(wxEVT_MENU, &RunDebugManager::OnToggleStepMyCode, this, XRCID("toggle_step_my_code_only"));
+    frame->Unbind(wxEVT_MENU, &RunDebugManager::OnToggleInlineValues, this, XRCID("toggle_inline_values"));
+    wxDELETE(m_process);
+}
+
+// ---------------------------------------------------------------------------
+// Configurations
+// ---------------------------------------------------------------------------
+
+void RunDebugManager::Load()
+{
+    const wxFileName fn = GetConfigurationsFile();
+    if (!fn.FileExists()) {
+        return;
+    }
+    JSON root(fn);
+    if (!root.isOk()) {
+        return;
+    }
+
+    auto json = root.toElement();
+    m_use_current_file = json["use_current_file"].toBool(false);
+    for (const auto& item : json["files"].GetAsVector()) {
+        RunConfiguration config;
+        config.args = item["args"].toString();
+        config.working_dir = item["working_dir"].toString();
+        config.environment = item["environment"].toString();
+        config.compiler_options = item["compiler_options"].toString();
+        m_configurations[item["file"].toString()] = config;
+    }
+}
+
+void RunDebugManager::Save() const
+{
+    JSON root(JsonType::Object);
+    auto json = root.toElement();
+    json.addProperty("use_current_file", m_use_current_file);
+    auto files = json.AddArray("files");
+    for (const auto& [filename, config] : m_configurations) {
+        auto item = JSONItem::createObject();
+        item.addProperty("file", filename);
+        item.addProperty("args", config.args);
+        item.addProperty("working_dir", config.working_dir);
+        item.addProperty("environment", config.environment);
+        item.addProperty("compiler_options", config.compiler_options);
+        files.arrayAppend(std::move(item));
+    }
+    root.save(GetConfigurationsFile());
+}
+
+RunConfiguration RunDebugManager::GetConfiguration(const wxString& filename) const
+{
+    auto iter = m_configurations.find(filename);
+    return iter == m_configurations.end() ? RunConfiguration{} : iter->second;
+}
+
+// ---------------------------------------------------------------------------
+// Build, run and debug
+// ---------------------------------------------------------------------------
+
+bool RunDebugManager::IsCurrentFileMode() const
+{
+    if (!m_use_current_file && clWorkspaceManager::Get().IsWorkspaceOpened()) {
+        return false;
+    }
+    clEditor* editor = GetActiveEditor();
+    return editor && !editor->IsRemoteFile() && GetLanguage(editor->GetFileName().GetFullName()) != Lang::NONE;
+}
+
+bool RunDebugManager::Start(Action action)
+{
+    if (!IsCurrentFileMode()) {
+        return false;
+    }
+    DoStart(GetActiveEditor(), action);
+    return true;
+}
+
+bool RunDebugManager::DoStart(clEditor* editor, Action action)
+{
+    if (!editor || editor->IsRemoteFile()) {
+        return false;
+    }
+    if (GetLanguage(editor->GetFileName().GetFullName()) == Lang::NONE) {
+        SetStatusMessage(_("Only C, C++ and Python files can be started without a project"));
+        return false;
+    }
+    if (ManagerST::Get()->IsBuildInProgress()) {
+        SetStatusMessage(_("A build is already in progress"));
+        return false;
+    }
+    if (action == Action::DEBUG && IsDebuggerRunning()) {
+        SetStatusMessage(_("The debugger is already running"));
+        return false;
+    }
+    if (!editor->SaveFile()) {
+        return false;
+    }
+
+    Session session;
+    session.filename = editor->GetFileName().GetFullPath();
+    session.language = GetLanguage(session.filename);
+    session.action = action;
+    session.config = GetConfiguration(session.filename);
+
+    if (!session.config.working_dir.empty() && !wxFileName::DirExists(session.config.working_dir)) {
+        ShowError(_("The working directory does not exist:\n") + session.config.working_dir);
+        return false;
+    }
+
+    if (session.language == Lang::PYTHON) {
+        session.python = GetPython();
+        if (session.python.empty()) {
+            ShowError(_("Python was not found. Install it with:\n\nsudo apt install python3"));
+            return false;
+        }
+        m_session = session;
+        if (action == Action::RUN) {
+            DoRun();
+        } else if (action == Action::DEBUG) {
+            DoDebug();
+        } else {
+            SetStatusMessage(_("A Python file does not need a build"));
+        }
+        return true;
+    }
+
+    wxString toolchain;
+    wxArrayString command = StringUtils::BuildArgv(GetCompilerCommand(session.language, &toolchain));
+    if (command.empty()) {
+        ShowError(_("No C / C++ compiler was found. Install it with:\n\nsudo apt install build-essential gdb"));
+        return false;
+    }
+
+    const wxFileName executable = GetExecutable(session.filename);
+    executable.Mkdir(wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL);
+    session.executable = executable.GetFullPath();
+    if (executable.FileExists() && !::wxRemoveFile(session.executable)) {
+        ShowError(_("Could not replace the program:\n") + session.executable);
+        return false;
+    }
+
+    // <compiler> <file> -o <program> <options>. The options come last, so they can contain libraries
+    wxString options = session.config.compiler_options;
+    if (options.empty()) {
+        options = GetDefaultOptions(session.language);
+    }
+    command.Add(session.filename);
+    command.Add("-o");
+    command.Add(session.executable);
+    for (const wxString& option : StringUtils::BuildArgv(options)) {
+        command.Add(option);
+    }
+    command.Add("-lm");
+    command.Add("-pthread");
+
+    m_session = session;
+    m_process = ::CreateAsyncProcess(this, command, IProcessCreateDefault, wxFileName(session.filename).GetPath());
+    if (!m_process) {
+        ShowError(_("Could not start the compiler:\n") + command.Item(0));
+        return false;
+    }
+
+    clBuildEvent start_event(wxEVT_BUILD_PROCESS_STARTED);
+    start_event.SetToolchain(toolchain);
+    EventNotifier::Get()->ProcessEvent(start_event);
+
+    clBuildEvent line_event(wxEVT_BUILD_PROCESS_ADDLINE);
+    line_event.SetString(wxJoin(command, ' ', 0) + "\n");
+    EventNotifier::Get()->ProcessEvent(line_event);
+    return true;
+}
+
+void RunDebugManager::OnBuildOutput(clProcessEvent& event)
+{
+    if (event.GetProcess() != m_process) {
+        return;
+    }
+    clBuildEvent line_event(wxEVT_BUILD_PROCESS_ADDLINE);
+    line_event.SetString(event.GetOutput());
+    EventNotifier::Get()->ProcessEvent(line_event);
+}
+
+void RunDebugManager::OnBuildTerminated(clProcessEvent& event)
+{
+    if (event.GetProcess() != m_process) {
+        return;
+    }
+    wxDELETE(m_process);
+
+    clBuildEvent end_event(wxEVT_BUILD_PROCESS_ENDED);
+    EventNotifier::Get()->ProcessEvent(end_event);
+
+    // The old program was deleted before the build, so this file exists only when the build succeeded
+    if (!wxFileName::FileExists(m_session.executable)) {
+        SetStatusMessage(_("The build failed"));
+        return;
+    }
+    if (m_session.action == Action::RUN) {
+        DoRun();
+    } else if (m_session.action == Action::DEBUG) {
+        DoDebug();
+    }
+}
+
+void RunDebugManager::OnIsBuildInProgress(clBuildEvent& event)
+{
+    if (m_process) {
+        event.SetIsRunning(true);
+    } else {
+        event.Skip();
+    }
+}
+
+void RunDebugManager::OnStopBuild(clBuildEvent& event)
+{
+    if (m_process) {
+        m_session.action = Action::BUILD; // do not run it
+        m_process->Terminate();
+    } else {
+        event.Skip();
+    }
+}
+
+wxString RunDebugManager::GetWorkingDirectory() const
+{
+    return m_session.config.working_dir.empty() ? wxFileName(m_session.filename).GetPath()
+                                                : m_session.config.working_dir;
+}
+
+void RunDebugManager::DoRun()
+{
+    std::vector<std::string> program;
+    if (m_session.language == Lang::PYTHON) {
+        program = {m_session.python.ToStdString(wxConvUTF8), m_session.filename.ToStdString(wxConvUTF8)};
+    } else {
+        program = {m_session.executable.ToStdString(wxConvUTF8)};
+    }
+    const auto env = ShellText::ParseEnvironment(m_session.config.environment.ToStdString(wxConvUTF8));
+    const wxString command =
+        wxString::FromUTF8(ShellText::BuildRunCommand(env, program, m_session.config.args.ToStdString(wxConvUTF8)));
+
+    // One terminal for each file. A new shell every time: the previous program could still wait for input
+    const wxString title = _("Run: ") + wxFileName(m_session.filename).GetFullName();
+    auto terminals = clGetManager()->GetTerminalManager();
+    CHECK_PTR_RET(terminals);
+    terminals->CloseTerminalByTitle(title);
+    auto terminal = terminals->AddTerminal(terminals->GetDefaultShell(), GetWorkingDirectory(), std::nullopt, title);
+    if (!terminal) {
+        ShowError(_("Failed to start Terminal!"));
+        return;
+    }
+    terminal->GetCtrl()->SendCommand(command);
+    terminal->GetCtrl()->CallAfter(&wxWindow::SetFocus);
+}
+
+bool RunDebugManager::HasBreakpoints(const wxString& filename) const
+{
+    const wxString real_path = FileUtils::RealPath(filename);
+    for (const auto& bp : ManagerST::Get()->GetBreakpointsMgr()->GetBreakpoints()) {
+        if (bp.is_enabled && !bp.IsLogpoint() && (bp.file == filename || bp.file == real_path)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void RunDebugManager::DoDebug()
+{
+    clDebugEvent event(wxEVT_QUICK_DEBUG);
+    if (m_session.language == Lang::PYTHON) {
+        // the word is built by Python, so it is not a part of an error message
+        const std::vector<wxString> command = {m_session.python, "-c", "import debugpy; print('debugpy-' + 'found')"};
+        if (ProcUtils::GrepCommandOutput(command, "debugpy-found").empty()) {
+            ShowError(_("Debugging Python needs the debugpy package. Install it with:\n\n"
+                        "sudo apt install python3-debugpy"));
+            return;
+        }
+        event.SetDebuggerName(DEBUGPY_NAME);
+        event.SetExecutableName(m_session.filename);
+    } else {
+        event.SetDebuggerName(GDB_NAME);
+        event.SetExecutableName("\"" + m_session.executable + "\"");
+    }
+
+    wxArrayString environment;
+    for (const auto& [name, value] :
+         ShellText::ParseEnvironment(m_session.config.environment.ToStdString(wxConvUTF8))) {
+        environment.Add(wxString::FromUTF8(name + "=" + value));
+    }
+    event.SetEnvironment(environment);
+    event.SetArguments(m_session.config.args);
+    event.SetWorkingDirectory(GetWorkingDirectory());
+    event.SetBreakAtMain(!HasBreakpoints(m_session.filename));
+    EventNotifier::Get()->ProcessEvent(event);
+}
+
+// ---------------------------------------------------------------------------
+// The run icon
+// ---------------------------------------------------------------------------
+
+void RunDebugManager::UpdateRunIcon(clEditor* editor)
+{
+    if (!editor || editor->IsRemoteFile()) {
+        return;
+    }
+    editor->MarkerDeleteAll(smt_run_main);
+    const Lang lang = GetLanguage(editor->GetFileName().GetFullName());
+    if (lang == Lang::NONE) {
+        return;
+    }
+    const int line = SourceScan::FindMainLine(editor->GetText().ToStdString(wxConvUTF8), lang);
+    if (line >= 0) {
+        editor->MarkerAdd(line, smt_run_main);
+    }
+}
+
+void RunDebugManager::UpdateRunIconOfActiveEditor() { UpdateRunIcon(GetActiveEditor()); }
+
+void RunDebugManager::OnFileLoaded(clCommandEvent& event)
+{
+    event.Skip();
+    UpdateRunIcon(clMainFrame::Get()->GetMainBook()->FindEditor(event.GetFileName()));
+}
+
+void RunDebugManager::OnActiveEditorChanged(wxCommandEvent& event)
+{
+    event.Skip();
+    UpdateRunIconOfActiveEditor();
+}
+
+void RunDebugManager::OnRunIconClicked(clEditorEvent& event)
+{
+    clEditor* editor = GetActiveEditor();
+    CHECK_PTR_RET(editor);
+
+    enum { ID_BREAKPOINT = wxID_HIGHEST + 1 };
+    wxMenu menu;
+    menu.Append(XRCID("run_current_file"), _("Run"));
+    menu.Append(XRCID("debug_current_file"), _("Debug"));
+    menu.Append(XRCID("run_configurations"), _("Run Configurations..."));
+    menu.AppendSeparator();
+    menu.Append(ID_BREAKPOINT, _("Toggle Breakpoint"));
+
+    // The commands of this class are bound to the main frame. Start them when the menu is closed
+    const int id = editor->GetPopupMenuSelectionFromUser(menu);
+    if (id == ID_BREAKPOINT) {
+        editor->ToggleBreakpoint(event.GetLineNumber());
+    } else if (id != wxID_NONE) {
+        wxCommandEvent menu_event(wxEVT_MENU, id);
+        clMainFrame::Get()->GetEventHandler()->AddPendingEvent(menu_event);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Commands
+// ---------------------------------------------------------------------------
+
+void RunDebugManager::OnRunFile(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    DoStart(GetActiveEditor(), Action::RUN);
+}
+
+void RunDebugManager::OnDebugFile(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    DoStart(GetActiveEditor(), Action::DEBUG);
+}
+
+void RunDebugManager::OnRunConfigurations(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    RunConfigurationDlg::Data data;
+    clEditor* editor = GetActiveEditor();
+    if (editor && !editor->IsRemoteFile()) {
+        const Lang lang = GetLanguage(editor->GetFileName().GetFullName());
+        if (lang != Lang::NONE) {
+            data.filename = editor->GetFileName().GetFullPath();
+            data.default_options = IsC(lang) ? GetDefaultOptions(lang) : wxString();
+            data.config = GetConfiguration(data.filename);
+        }
+    }
+    data.has_workspace = clWorkspaceManager::Get().IsWorkspaceOpened();
+    data.use_current_file = m_use_current_file;
+    data.step_my_code_only = InlineValuesView::IsStepMyCodeOnly();
+    data.inline_values = InlineValuesView::IsEnabled();
+
+    RunConfigurationDlg dlg(clMainFrame::Get(), data);
+    if (dlg.ShowModal() != wxID_OK) {
+        return;
+    }
+
+    data = dlg.GetData();
+    m_use_current_file = data.use_current_file;
+    if (!data.filename.empty()) {
+        m_configurations[data.filename] = data.config;
+    }
+    Save();
+    SetStepMyCodeOnly(data.step_my_code_only);
+    SetInlineValues(data.inline_values);
+}
+
+void RunDebugManager::OnLogpoint(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    clEditor* editor = GetActiveEditor();
+    CHECK_PTR_RET(editor);
+    auto mgr = ManagerST::Get()->GetBreakpointsMgr();
+    if (mgr->EditLogMessageByLineno(editor->GetRemotePathOrLocal(), editor->GetCurrentLine() + 1)) {
+        clMainFrame::Get()->GetDebuggerPane()->GetBreakpointView()->Initialize();
+    }
+}
+
+void RunDebugManager::OnHitCount(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    clEditor* editor = GetActiveEditor();
+    CHECK_PTR_RET(editor);
+    auto mgr = ManagerST::Get()->GetBreakpointsMgr();
+    if (mgr->EditHitCountByLineno(editor->GetRemotePathOrLocal(), editor->GetCurrentLine() + 1)) {
+        clMainFrame::Get()->GetDebuggerPane()->GetBreakpointView()->Initialize();
+    }
+}
+
+void RunDebugManager::SetStepMyCodeOnly(bool b)
+{
+    if (b == InlineValuesView::IsStepMyCodeOnly()) {
+        return;
+    }
+    InlineValuesView::SetStepMyCodeOnly(b);
+    IDebugger* dbgr = DebuggerMgr::Get().GetActiveDebugger();
+    if (dbgr && dbgr->IsRunning() && ManagerST::Get()->DbgCanInteract()) {
+        dbgr->SetStepIntoMyCodeOnly(b);
+    }
+    SetStatusMessage(b ? _("Step into my code only: on") : _("Step into my code only: off"));
+}
+
+void RunDebugManager::SetInlineValues(bool b)
+{
+    if (b == InlineValuesView::IsEnabled()) {
+        return;
+    }
+    InlineValuesView::SetEnabled(b);
+    if (!b) {
+        for (clEditor* editor : clMainFrame::Get()->GetMainBook()->GetAllEditors()) {
+            InlineValuesView::Clear(editor);
+        }
+    }
+    SetStatusMessage(b ? _("Inline variable values: on") : _("Inline variable values: off"));
+}
+
+void RunDebugManager::OnToggleStepMyCode(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    SetStepMyCodeOnly(!InlineValuesView::IsStepMyCodeOnly());
+}
+
+void RunDebugManager::OnToggleInlineValues(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    SetInlineValues(!InlineValuesView::IsEnabled());
+}

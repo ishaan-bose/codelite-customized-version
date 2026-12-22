@@ -15,6 +15,9 @@ DAPOutputPane::DAPOutputPane(wxWindow* parent)
     m_moduleTab = new DAPModuleView(m_notebook);
     m_notebook->AddPage(m_consoleTab, _("Output"), true);
     m_notebook->AddPage(m_moduleTab, _("Modules"), false);
+
+    m_debugConsole = new DebugConsolePanel(m_notebook, _("Type an expression"));
+    m_notebook->AddPage(m_debugConsole, _("Debug Console"), false);
 }
 
 void DAPOutputPane::AddEvent(dap::ModuleEvent* event) { m_moduleTab->AddModuleEvent(event); }
