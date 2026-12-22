@@ -230,8 +230,6 @@ void FindBar::AddTools()
         m_actions, XRCID("find_bar_close"), _("Close"), images->LoadBitmap("x-close"), _("Close (Esc)"));
     m_actions->Realize();
 
-    // Room for the longest normal text, so that the other controls do not move while the user types
-    m_message->SetMinSize(wxSize(m_message->GetTextExtent("999 of 9999").x, -1));
     UpdateTools();
 }
 
@@ -253,8 +251,24 @@ void FindBar::UpdateTools()
     m_buttonReplaceAll->Enable(can_replace);
 }
 
+void FindBar::UpdateSizes()
+{
+    // The bar is made when CodeLite starts, and is hidden most of the time: measure the texts again, because the zoom
+    // or the font of the desktop can be different now
+    for (wxButton* button : {m_buttonReplace, m_buttonReplaceAll}) {
+        button->InvalidateBestSize();
+    }
+    for (wxTextCtrl* field : {m_textCtrlFind, m_textCtrlReplace}) {
+        field->InvalidateBestSize();
+        field->SetMinSize(wxSize(clTheme::Scale(80), -1));
+    }
+    // Room for the longest normal text, so that the other controls do not move while the user types
+    m_message->SetMinSize(wxSize(m_message->GetTextExtent("999 of 9999").x, -1));
+}
+
 void FindBar::ShowReplaceRow(bool show)
 {
+    UpdateSizes();
     if (m_textCtrlReplace->IsShown() != show) {
         m_replaceRow->ShowItems(show);
         AddTools();
@@ -986,6 +1000,7 @@ void FindBar::OnThemeChanged(clCommandEvent& event)
 {
     event.Skip();
     AddTools();
+    UpdateSizes();
     Place();
     Layout();
     Refresh();

@@ -16,6 +16,7 @@
 #include <wx/aui/auibar.h>
 #include <wx/eventfilter.h>
 #include <wx/settings.h>
+#include <wx/timer.h>
 #include <wx/toplevel.h>
 #include <wx/utils.h>
 #include <wx/window.h>
@@ -208,6 +209,20 @@ void UpdateSizes(wxWindow* window)
     }
     window->Refresh();
 }
+
+void UpdateAllSizes()
+{
+    for (wxWindow* window : wxTopLevelWindows) {
+        UpdateSizes(window);
+        window->SendSizeEvent();
+    }
+}
+
+class SizesTimer : public wxTimer
+{
+public:
+    void Notify() override { UpdateAllSizes(); }
+};
 } // namespace
 
 bool clThemeSettings::operator==(const clThemeSettings& other) const
@@ -438,12 +453,11 @@ void clThemeManager::NotifyChanged(bool editor_changed)
     }
 
     // After all the events above
-    CallAfter([]() {
-        for (wxWindow* window : wxTopLevelWindows) {
-            UpdateSizes(window);
-            window->SendSizeEvent();
-        }
-    });
+    CallAfter(&UpdateAllSizes);
+    // GTK gives the new font to its controls a moment later, and until then they answer with their old size: a button
+    // would be too small for its text
+    static SizesTimer sizes_timer;
+    sizes_timer.StartOnce(200);
 }
 
 void clThemeManager::OnDesktopColoursChanged()

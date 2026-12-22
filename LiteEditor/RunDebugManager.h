@@ -30,9 +30,12 @@ public:
     RunDebugManager();
     ~RunDebugManager() override;
 
-    /// Do Build / Run / Debug work on the current file? True when there is no workspace, or when the user selected
-    /// "Current file" in the run configurations, and the current file has a language that we can run
-    bool IsCurrentFileMode() const;
+    /// Does `action` work on the current file? The file must have a language that we can run, and one of these is true:
+    /// - there is no workspace
+    /// - the workspace is a folder without a program (or a build command)
+    /// - run and debug only: the file is a program that is in no project of the workspace
+    /// - the user selected "Current file" in the run configurations
+    bool IsCurrentFileMode(Action action) const;
 
     /// Is a single file being compiled?
     bool IsBuilding() const { return m_process != nullptr; }

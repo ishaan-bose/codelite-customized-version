@@ -81,6 +81,7 @@ protected:
     // The user interface
     void CreateControls();
     void AddTools();
+    void UpdateSizes();
     void ShowReplaceRow(bool show);
     void UpdateTools();
     /// Move the bar to its place in the editor, or hide it while the editor is not visible

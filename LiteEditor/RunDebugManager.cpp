@@ -3,6 +3,7 @@
 #include "AsyncProcess/processreaderthread.h"
 #include "BreakpointsView.hpp"
 #include "Debugger/debuggermanager.h"
+#include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "JSON.h"
 #include "Keyboard/clKeyboardManager.h"
 #include "LSP/PythonTools.hpp"
@@ -26,6 +27,7 @@
 #include "manager.h"
 #include "procutils.h"
 #include "terminal_view.h"
+#include "workspace.h"
 #include "wxTerminalCtrl/clBuiltinTerminalPane.hpp"
 
 #include <functional>
@@ -169,7 +171,8 @@ RunDebugManager::RunDebugManager()
     frame->Bind(wxEVT_MENU, &RunDebugManager::OnToggleStepMyCode, this, XRCID("toggle_step_my_code_only"));
     frame->Bind(wxEVT_MENU, &RunDebugManager::OnToggleInlineValues, this, XRCID("toggle_inline_values"));
 
-    // No default keys: F5, Ctrl-F5 and F7 already work on the current file when there is no workspace
+    // No default keys: F5, Ctrl-F5 and F7 already work on the current file when there is no
+    // workspace, or only a folder
     clKeyboardManager::Get()->AddAccelerator(_("Run"),
                                              {{"run_configurations", _("Run Configurations...")},
                                               {"run_current_file", _("Run Current File")},
@@ -256,18 +259,32 @@ RunConfiguration RunDebugManager::GetConfiguration(const wxString& filename) con
 // Build, run and debug
 // ---------------------------------------------------------------------------
 
-bool RunDebugManager::IsCurrentFileMode() const
+bool RunDebugManager::IsCurrentFileMode(Action action) const
 {
-    if (!m_use_current_file && clWorkspaceManager::Get().IsWorkspaceOpened()) {
-        return false;
-    }
     clEditor* editor = GetActiveEditor();
+    if (editor && !m_use_current_file && clWorkspaceManager::Get().IsWorkspaceOpened()) {
+        const auto& folder = clFileSystemWorkspace::Get();
+        if (folder.IsOpen()) {
+            // A folder that was only opened has nothing to build or run: use the file, as without a folder
+            if (action == Action::BUILD ? folder.HasBuildCommand() : folder.HasExecutable()) {
+                return false;
+            }
+        } else {
+            // A program that is in no project of the open workspace (it has the run icon next to its main function):
+            // the user wants to start this file, not the active project
+            const bool is_other_program = clCxxWorkspaceST::Get()->IsOpen() && editor->GetProjectName().empty() &&
+                                          editor->MarkerNext(0, 1 << smt_run_main) != wxNOT_FOUND;
+            if (action == Action::BUILD || !is_other_program) {
+                return false;
+            }
+        }
+    }
     return editor && !editor->IsRemoteFile() && GetLanguage(editor->GetFileName().GetFullName()) != Lang::NONE;
 }
 
 bool RunDebugManager::Start(Action action)
 {
-    if (!IsCurrentFileMode()) {
+    if (!IsCurrentFileMode(action)) {
         return false;
     }
     DoStart(GetActiveEditor(), action);

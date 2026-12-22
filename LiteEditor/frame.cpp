@@ -2798,7 +2798,8 @@ void clMainFrame::OnRebuildProject(wxCommandEvent& event)
 void clMainFrame::OnBuildProjectUI(wxUpdateUIEvent& event)
 {
     CHECK_SHUTDOWN();
-    if (event.GetId() == XRCID("build_active_project") && m_runDebugManager->IsCurrentFileMode()) {
+    if (event.GetId() == XRCID("build_active_project") &&
+        m_runDebugManager->IsCurrentFileMode(RunDebugManager::Action::BUILD)) {
         event.Enable(!ManagerST::Get()->IsBuildInProgress());
         return;
     }
@@ -2968,7 +2969,7 @@ void clMainFrame::OnExecuteNoDebug(wxCommandEvent& event)
 void clMainFrame::OnExecuteNoDebugUI(wxUpdateUIEvent& event)
 {
     CHECK_SHUTDOWN();
-    if (m_runDebugManager->IsCurrentFileMode()) {
+    if (m_runDebugManager->IsCurrentFileMode(RunDebugManager::Action::RUN)) {
         event.Enable(!m_runDebugManager->IsBuilding());
         return;
     }
@@ -3229,7 +3230,7 @@ void clMainFrame::OnDebug(wxCommandEvent& e)
     bool isBuiltinDebuggerRunning =
         DebuggerMgr::Get().GetActiveDebugger() && DebuggerMgr::Get().GetActiveDebugger()->IsRunning();
 
-    if (!IsDebuggerRunning() && m_runDebugManager->IsCurrentFileMode()) {
+    if (!IsDebuggerRunning() && m_runDebugManager->IsCurrentFileMode(RunDebugManager::Action::DEBUG)) {
         m_debuggerFeatures = clDebugEvent::kAllFeatures;
         m_runDebugManager->Start(RunDebugManager::Action::DEBUG);
         return;

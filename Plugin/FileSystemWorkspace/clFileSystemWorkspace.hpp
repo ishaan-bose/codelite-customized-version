@@ -174,6 +174,9 @@ public:
      * @brief is this workspace opened?
      */
     bool IsOpen() const { return m_isLoaded; }
+    /// Did the user set the program to run, or the command to build? In a folder that was only opened, both are empty
+    bool HasExecutable() const;
+    bool HasBuildCommand() const;
 
     const std::vector<wxFileName>& GetFiles() const { return m_files.GetFiles(); }
 

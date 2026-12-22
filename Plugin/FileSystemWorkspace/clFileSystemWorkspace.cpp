@@ -1085,6 +1085,23 @@ void clFileSystemWorkspace::OnDebug(clDebugEvent& event)
     }
 }
 
+bool clFileSystemWorkspace::HasExecutable() const
+{
+    const auto config = GetConfig();
+    return config && !config->GetExecutable().empty();
+}
+
+bool clFileSystemWorkspace::HasBuildCommand() const
+{
+    const auto config = GetConfig();
+    if (!config) {
+        return false;
+    }
+    const auto& targets = config->GetBuildTargets();
+    const auto iter = targets.find("build");
+    return iter != targets.end() && !iter->second.empty();
+}
+
 void clFileSystemWorkspace::GetExecutable(wxString& exe, wxString& args, wxString& wd)
 {
     exe = GetConfig()->GetExecutable();
