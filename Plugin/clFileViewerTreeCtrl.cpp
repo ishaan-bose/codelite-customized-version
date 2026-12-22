@@ -372,10 +372,22 @@ void clFileViewerTreeCtrl::StartRename(const wxDataViewItem& item)
     EnsureVisible(item);
     column->GetRenderer()->SetMode(wxDATAVIEW_CELL_EDITABLE);
 #ifdef __WXGTK__
-    g_signal_connect(
-        column->GetRenderer()->GetGtkHandle(), "editing-started", G_CALLBACK(OnNameEditingStarted), nullptr);
+    GtkCellRenderer* renderer = column->GetRenderer()->GetGtkHandle();
+    g_signal_connect(renderer, "editing-started", G_CALLBACK(OnNameEditingStarted), nullptr);
+    // A click on the icon gives the focus to the icon, and that can not be edited: give it to the name
+    gtk_tree_view_column_focus_cell(GTK_TREE_VIEW_COLUMN(column->GetGtkHandle()), renderer);
 #endif
     EditItem(item, column);
+#ifdef __WXGTK__
+    gboolean is_editing = FALSE;
+    g_object_get(renderer, "editing", &is_editing, nullptr);
+    if (!is_editing) {
+        // No event will come: do not wait for the end
+        g_signal_handlers_disconnect_by_func(renderer, reinterpret_cast<gpointer>(OnNameEditingStarted), nullptr);
+        column->GetRenderer()->SetMode(wxDATAVIEW_CELL_INERT);
+        m_editing = false;
+    }
+#endif
 }
 
 void clFileViewerTreeCtrl::OnEditingDone(wxDataViewEvent& event)
