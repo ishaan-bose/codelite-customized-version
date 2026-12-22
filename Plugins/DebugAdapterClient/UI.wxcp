@@ -2213,7 +2213,7 @@
         {
           "type": "string",
           "m_label": "Title:",
-          "m_value": "Debug Adapter Settings"
+          "m_value": "Debug Adapter Client"
         },
         {
           "type": "virtualFolderPicker",

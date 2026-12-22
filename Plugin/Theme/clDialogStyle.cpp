@@ -327,7 +327,12 @@ public:
         if (const auto dialog = dynamic_cast<wxDialog*>(event.GetEventObject())) {
             if (type == wxEVT_INIT_DIALOG) {
                 clDialogStyle::Apply(dialog);
-            } else if (!static_cast<wxShowEvent&>(event).IsShown() && IsStyled(dialog)) {
+            } else if (static_cast<wxShowEvent&>(event).IsShown()) {
+                // A dialog with its own InitDialog() function never sends wxEVT_INIT_DIALOG
+                if (!IsStyled(dialog)) {
+                    clDialogStyle::Apply(dialog);
+                }
+            } else if (IsStyled(dialog)) {
                 SaveSize(dialog);
             }
         }

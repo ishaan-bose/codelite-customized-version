@@ -1,5 +1,7 @@
 #include "editorsettingswindows.h"
 
+#include "frame.h"
+
 #include <wx/xrc/xmlres.h>
 
 wxDEFINE_EVENT(wxEVT_SETTINGS_OPEN_WINDOW, wxCommandEvent);
@@ -28,6 +30,14 @@ EditorSettingsWindows::EditorSettingsWindows(clPropertiesPage* page, OptionsConf
               XRCID("debugger_settings"),
               _("The debugger and how it shows values."),
               _("debugger settings pretty print breakpoints"));
+    // This one comes from a plugin, which can be off
+    const wxMenuBar* menu_bar = clMainFrame::Get()->GetMainMenuBar();
+    if (menu_bar && menu_bar->FindItem(XRCID("lldb_settings"))) {
+        AddWindow(_("Debug Adapter Client"),
+                  XRCID("lldb_settings"),
+                  _("Debuggers for C++, Python and other languages."),
+                  _("dap lldb gdb debugpy debugger settings"));
+    }
     AddWindow(_("Environment Variables"),
               XRCID("add_envvar"),
               _("Values that are passed to the programs you build and run."),
