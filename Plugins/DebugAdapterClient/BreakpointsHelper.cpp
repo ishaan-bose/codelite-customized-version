@@ -1,6 +1,7 @@
 #include "BreakpointsHelper.hpp"
 
 #include "DapLogger.hpp"
+#include "RunDebug/Logpoint.hpp"
 #include "clWorkspaceManager.h"
 #include "codelite_events.h"
 #include "event_notifier.h"
@@ -12,14 +13,27 @@ namespace
 // helper methods converting between clDebuggerBreakpoint and dap::XXXBreakpoint
 bool is_source_breakpoint(const clDebuggerBreakpoint& bp)
 {
-    return bp.bp_type == BreakpointType::BP_type_break && !bp.file.empty() && bp.lineno > 0;
+    if (bp.file.empty() || bp.lineno <= 0 || !bp.is_enabled) {
+        return false;
+    }
+    return bp.bp_type == BreakpointType::BP_type_break || bp.bp_type == BreakpointType::BP_type_condbreak ||
+           bp.bp_type == BreakpointType::BP_type_tempbreak || bp.IsLogpoint();
 }
 
-dap::SourceBreakpoint to_dap_source_bp(const clDebuggerBreakpoint& bp)
+dap::SourceBreakpoint to_dap_source_bp(const clDebuggerBreakpoint& bp, bool is_debugpy)
 {
     dap::SourceBreakpoint d;
     d.line = bp.lineno;
     d.condition = bp.conditions;
+    if (is_debugpy) {
+        // Our DAP library can send only a condition, so the hit count and the message are a part of it
+        const wxString key = wxString() << bp.file << ":" << bp.lineno;
+        const std::string condition = Logpoint::ToPythonCondition(bp.conditions.ToStdString(wxConvUTF8),
+                                                                  bp.hit_count,
+                                                                  bp.log_message.ToStdString(wxConvUTF8),
+                                                                  key.ToStdString(wxConvUTF8));
+        d.condition = wxString::FromUTF8(condition);
+    }
     return d;
 }
 
@@ -49,6 +63,14 @@ BreakpointsHelper::BreakpointsHelper(dap::Client& client, const DebugSession& se
             m_ui_breakpoints.insert({bp.file, {}});
         }
         m_ui_breakpoints[bp.file].push_back(bp);
+    }
+
+    const bool has_special_breakpoints = std::any_of(all_bps.begin(), all_bps.end(), [](const auto& bp) {
+        return bp.is_enabled && (bp.IsLogpoint() || bp.hit_count > 1);
+    });
+    if (has_special_breakpoints && !m_session.IsDebugpy()) {
+        clGetManager()->SetStatusMessage(
+            _("This debugger ignores logpoints and hit counts. Use the GNU gdb debugger for them"), 10);
     }
 
     clGetManager()->DeleteAllBreakpoints();
@@ -124,7 +146,7 @@ void BreakpointsHelper::ApplyBreakpoints(const wxString& path)
 
         } else {
             for (const auto& bp : vt.second) {
-                if (!is_source_breakpoint(bp)) {
+                if (!is_source_breakpoint(bp) || (bp.IsLogpoint() && !m_session.IsDebugpy())) {
                     continue;
                 }
                 if (path.empty() || path == bp.file) {
@@ -132,7 +154,7 @@ void BreakpointsHelper::ApplyBreakpoints(const wxString& path)
                     if (dap_source_breakpoints.count(bp.file) == 0) {
                         dap_source_breakpoints.insert({bp.file, {}});
                     }
-                    dap_source_breakpoints[bp.file].push_back(to_dap_source_bp(bp));
+                    dap_source_breakpoints[bp.file].push_back(to_dap_source_bp(bp, m_session.IsDebugpy()));
                 }
             }
         }

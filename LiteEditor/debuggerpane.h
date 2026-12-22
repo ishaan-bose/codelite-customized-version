@@ -40,6 +40,8 @@ class wxAuiManager;
 class DebuggerAsciiViewer;
 class DebugTab;
 class DebuggerDisassemblyTab;
+class DebugConsolePanel;
+class clCommandEvent;
 
 class DebuggerPaneConfig : public clConfigItem
 {
@@ -100,6 +102,7 @@ public:
     static const wxString ASCII_VIEWER;
     static const wxString DEBUGGER_OUTPUT;
     static const wxString DISASSEMBLY;
+    static const wxString DEBUG_CONSOLE;
 
 private:
     Notebook* m_book;
@@ -114,11 +117,14 @@ private:
     DebuggerDisassemblyTab* m_disassemble;
     bool m_initDone;
     DebugTab* m_outputDebug;
+    DebugConsolePanel* m_console = nullptr;
     wxStringSet_t m_visibleWindows;
 
 private:
     void CreateGUIControls();
     void OnSettingsChanged(wxCommandEvent& event);
+    void OnConsoleExecute(clCommandEvent& event);
+    void OnConsoleReply(clCommandEvent& event);
 
 public:
     DebuggerPane(wxWindow* parent, const wxString& caption, wxAuiManager* mgr, long style);

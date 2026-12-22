@@ -205,11 +205,16 @@ public:
 
 class DbgCmdHandlerLocals : public DbgCmdHandler
 {
+    int m_userReason = DBG_USERR_LOCALS;
+
 public:
-    DbgCmdHandlerLocals(IDebuggerObserver* observer)
+    DbgCmdHandlerLocals(IDebuggerObserver* observer, int userReason = DBG_USERR_LOCALS)
         : DbgCmdHandler(observer)
+        , m_userReason(userReason)
     {
     }
+    // An error for the inline values is not important: do not report it
+    bool WantsErrors() const override { return m_userReason == DBG_USERR_LOCALS_INLINE; }
     ~DbgCmdHandlerLocals() override = default;
     bool ProcessOutput(const wxString& line) override;
 };
@@ -313,6 +318,31 @@ public:
     const wxString& GetCommandId() const { return m_commandId; }
 
     void Append(const wxString& text) { m_output.Append(text + wxT("\n")); }
+};
+
+// Debug Console: the result of an expression
+class DbgCmdConsoleExpressionHandler : public DbgCmdHandler
+{
+public:
+    DbgCmdConsoleExpressionHandler(IDebuggerObserver* observer)
+        : DbgCmdHandler(observer)
+    {
+    }
+    ~DbgCmdConsoleExpressionHandler() override = default;
+    bool WantsErrors() const override { return true; }
+    bool ProcessOutput(const wxString& line) override;
+};
+
+// Debug Console: the output of a gdb command
+class DbgCmdConsoleCommandHandler : public DbgCmdCLIHandler
+{
+public:
+    DbgCmdConsoleCommandHandler(IDebuggerObserver* observer)
+        : DbgCmdCLIHandler(observer)
+    {
+    }
+    ~DbgCmdConsoleCommandHandler() override = default;
+    bool ProcessOutput(const wxString& line) override;
 };
 
 class DbgCmdGetTipHandler : public DbgCmdCLIHandler

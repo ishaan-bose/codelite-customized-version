@@ -38,6 +38,7 @@
 #include "FindAndReplaceDialog.h"
 #include "Keyboard/clKeyboardManager.h"
 #include "LSP/LSPManager.hpp"
+#include "RunDebugManager.h"
 #include "StringUtils.h"
 #include "attribute_style.h"
 #include "bookmark_manager.h"
@@ -702,6 +703,14 @@ void clEditor::FillBPtoMarkerArray()
     bpignm.mask = bpignm.mask_disabled = mmt_bp_ignored; // Enabled/disabled are the same
     m_BPstoMarkers.push_back(bpignm);
 
+    BPtoMarker logpoint;
+    logpoint.bp_type = BP_type_logpoint;
+    logpoint.marker = smt_logpoint;
+    logpoint.mask = mmt_logpoint;
+    logpoint.marker_disabled = smt_logpoint_disabled;
+    logpoint.mask_disabled = mmt_logpoint_disabled;
+    m_BPstoMarkers.push_back(logpoint);
+
     bpm.bp_type = BP_type_tempbreak;
     m_BPstoMarkers.push_back(bpm); // Temp is the same as non-temp
 }
@@ -1024,6 +1033,14 @@ void clEditor::SetProperties()
     MarkerDefine(smt_cond_bp_disabled, wxSTC_MARK_CHARACTER + 63); // ?
     this->MarkerSetForeground(smt_cond_bp_disabled, disabledColour);
     this->MarkerSetBackground(smt_cond_bp_disabled, defaultBgColour);
+
+    MarkerDefine(smt_logpoint, wxSTC_MARK_ROUNDRECT, breakpointColour, breakpointColour);
+    MarkerDefine(smt_logpoint_disabled, wxSTC_MARK_ROUNDRECT, disabledColour, disabledColour);
+
+    // The "run" icon next to main()
+    const wxColour runColour("#2EA043");
+    MarkerDefine(smt_run_main, wxSTC_MARK_ARROW, runColour, runColour);
+    SetMarginMask(NUMBER_MARGIN_ID, GetMarginMask(NUMBER_MARGIN_ID) & ~mmt_run_main);
 
     if (options->HasOption(OptionsConfig::Opt_Mark_Debugger_Line)) {
         MarkerDefine(smt_indicator, wxSTC_MARK_BACKGROUND, wxNullColour, options->GetDebuggerMarkerLine());
@@ -1643,6 +1660,16 @@ void clEditor::OnMarginClick(wxStyledTextEvent& event)
                 event_error_clicked.SetLineNumber(nLine);
                 // use process here and not AddPendingEvent or QueueEvent
                 if (EventNotifier::Get()->ProcessEvent(event_error_clicked)) {
+                    return;
+                }
+            }
+
+            const int line_markers = MarkerGet(nLine);
+            if (!event.GetShift() && (line_markers & mmt_run_main) && !(line_markers & mmt_all_breakpoints)) {
+                clEditorEvent event_run_clicked{wxEVT_EDITOR_RUN_ICON_CLICKED};
+                event_run_clicked.SetFileName(GetRemotePathOrLocal());
+                event_run_clicked.SetLineNumber(nLine + 1);
+                if (EventNotifier::Get()->ProcessEvent(event_run_clicked)) {
                     return;
                 }
             }
@@ -3721,6 +3748,8 @@ void clEditor::DoBreakptContextMenu(wxPoint pt)
     menu.Append(XRCID("insert_temp_breakpoint"), wxString(_("Add a Temporary Breakpoint")));
     menu.Append(XRCID("insert_disabled_breakpoint"), wxString(_("Add a Disabled Breakpoint")));
     menu.Append(XRCID("insert_cond_breakpoint"), wxString(_("Add a Conditional Breakpoint..")));
+    menu.Append(XRCID("insert_logpoint"), _("Add or Edit Logpoint..."));
+    menu.Append(XRCID("set_breakpoint_hit_count"), _("Stop on Hit Count..."));
 
     clDebuggerBreakpoint& bp = ManagerST::Get()->GetBreakpointsMgr()->GetBreakpoint(
         FileUtils::RealPath(GetFileName().GetFullPath()), GetCurrentLine() + 1);
@@ -3994,6 +4023,9 @@ void clEditor::DelAllBreakpointMarkers()
         MarkerDeleteAll(bpm.marker);
         MarkerDeleteAll(bpm.marker_disabled);
     }
+    // A logpoint is not in the range above
+    MarkerDeleteAll(smt_logpoint);
+    MarkerDeleteAll(smt_logpoint_disabled);
     // Notify about marker changes
     NotifyMarkerChanged();
 }

@@ -33,6 +33,7 @@
 #include "RunInTerminalHelper.hpp"
 #include "SessionBreakpoints.hpp"
 #include "clDapSettingsStore.hpp"
+#include "clDebuggerTerminal.h"
 #include "cl_command_event.h"
 #include "dap/Client.hpp"
 #include "dap/DAPEvent.hpp"
@@ -95,6 +96,9 @@ class DebugAdapterClient : public IPlugin
     std::unique_ptr<BreakpointsHelper> m_breakpointsHelper;
     SessionBreakpoints m_sessionBreakpoints;
     DapProcess::Ptr_t m_dap_server;
+    clDebuggerTerminalPOSIX m_script_terminal; // the terminal of a Python file that is debugged without a project
+    wxString m_stopped_file;                   // the file and the line (0 based) of the current frame
+    int m_stopped_line = wxNOT_FOUND;
 
     /// ------------------------------------
     /// UI elements
@@ -108,6 +112,10 @@ class DebugAdapterClient : public IPlugin
 
 private:
     wxString ReplacePlaceholders(const wxString& str) const;
+    wxString CreateScriptCommand();
+    bool FindDebugpy();
+    void ClearInlineValues();
+    void ShowInlineValues(dap::VariablesResponse* response);
     void UpdateWatches();
     void HideDebuggerUI();
     void InitializeUI();
@@ -207,6 +215,7 @@ protected:
     void OnDapVariablesResponse(DAPEvent& event);
     void OnDapOutputEvent(DAPEvent& event);
     void OnDapModuleEvent(DAPEvent& event);
+    void OnDebugConsoleExecute(clCommandEvent& event);
 
 public:
     //--------------------------------------------

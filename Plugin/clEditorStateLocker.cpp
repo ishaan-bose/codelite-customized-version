@@ -139,8 +139,8 @@ void clEditorStateLocker::ApplyBreakpoints(wxStyledTextCtrl* ctrl, const wxArray
 void clEditorStateLocker::SerializeBreakpoints(wxStyledTextCtrl* ctrl, wxArrayString& breakpoints)
 {
     for (int line = 0; (line = ctrl->MarkerNext(line, mmt_all_breakpoints)) >= 0; ++line) {
-        for (int type = smt_FIRST_BP_TYPE; type <= smt_LAST_BP_TYPE; ++type) {
-            int mask = (1 << type);
+        for (int type = smt_logpoint_disabled; type <= smt_LAST_BP_TYPE; ++type) {
+            int mask = (1 << type) & mmt_all_breakpoints;
             if (ctrl->MarkerGet(line) & mask) {
                 // We need to serialise both the line and BM type. To keep things simple in sessionmanager, just merge
                 // their strings

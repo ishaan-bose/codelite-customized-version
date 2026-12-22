@@ -38,6 +38,7 @@
 #include "LSP/LSPManager.hpp"
 #include "Notebook.h"
 #include "NotebookNavigationDlg.h"
+#include "RunDebugManager.h"
 #include "Scripting/CodeLiteLUA.hpp"
 #include "SideBar.hpp"
 #include "SwitchToWorkspaceDlg.h"
@@ -770,6 +771,7 @@ clMainFrame::clMainFrame(
 
 clMainFrame::~clMainFrame()
 {
+    m_runDebugManager.reset();
     wxDELETE(m_singleInstanceThread);
     wxDELETE(m_webUpdate);
 
@@ -900,6 +902,7 @@ void clMainFrame::Construct()
     m_highlightWord = (bool)value;
 
     CreateGUIControls();
+    m_runDebugManager = std::make_unique<RunDebugManager>();
 
     ManagerST::Get(); // Dummy call
 
@@ -1718,6 +1721,7 @@ void clMainFrame::DoCreateToolBar(int toolSize)
     add_main_toolbar_item(m_mainToolbar, "execute_no_debug", _("Run Active Project"), "run", toolSize);
     add_main_toolbar_item(m_mainToolbar, "stop_executed_program", _("Stop Running Program"), "execute_stop", toolSize);
     add_main_toolbar_item(m_mainToolbar, "start_debugger", _("Start or Continue debugger"), "start-debugger", toolSize);
+    add_main_toolbar_item(m_mainToolbar, "run_configurations", _("Run Configurations"), "cog", toolSize);
     m_mainToolbar->Realize();
     UpdateToolbarTooltips();
 }
@@ -2666,6 +2670,9 @@ void clMainFrame::BuildProject(const wxString& projectName)
 void clMainFrame::OnBuildProject(wxCommandEvent& event)
 {
     wxUnusedVar(event);
+    if (m_runDebugManager->Start(RunDebugManager::Action::BUILD)) {
+        return;
+    }
     BuildProject(ManagerST::Get()->GetActiveProjectName());
 }
 
@@ -2738,6 +2745,10 @@ void clMainFrame::OnRebuildProject(wxCommandEvent& event)
 void clMainFrame::OnBuildProjectUI(wxUpdateUIEvent& event)
 {
     CHECK_SHUTDOWN();
+    if (event.GetId() == XRCID("build_active_project") && m_runDebugManager->IsCurrentFileMode()) {
+        event.Enable(!ManagerST::Get()->IsBuildInProgress());
+        return;
+    }
     if (!clWorkspaceManager::Get().GetWorkspace() || !clWorkspaceManager::Get().GetWorkspace()->IsBuildSupported()) {
         event.Enable(false);
     } else {
@@ -2762,7 +2773,10 @@ void clMainFrame::OnStopExecutedProgramUI(wxUpdateUIEvent& event)
 void clMainFrame::OnStopBuildUI(wxUpdateUIEvent& event)
 {
     CHECK_SHUTDOWN();
-    if (!clWorkspaceManager::Get().GetWorkspace() || !clWorkspaceManager::Get().GetWorkspace()->IsBuildSupported()) {
+    if (m_runDebugManager->IsBuilding()) {
+        event.Enable(true);
+    } else if (!clWorkspaceManager::Get().GetWorkspace() ||
+               !clWorkspaceManager::Get().GetWorkspace()->IsBuildSupported()) {
         event.Enable(false);
     } else {
         Manager* mgr = ManagerST::Get();
@@ -2892,12 +2906,19 @@ void clMainFrame::ExecuteNoDebug(bool promptToBuild)
 void clMainFrame::OnExecuteNoDebug(wxCommandEvent& event)
 {
     wxUnusedVar(event);
+    if (m_runDebugManager->Start(RunDebugManager::Action::RUN)) {
+        return;
+    }
     ExecuteNoDebug(true);
 }
 
 void clMainFrame::OnExecuteNoDebugUI(wxUpdateUIEvent& event)
 {
     CHECK_SHUTDOWN();
+    if (m_runDebugManager->IsCurrentFileMode()) {
+        event.Enable(!m_runDebugManager->IsBuilding());
+        return;
+    }
     if (!clWorkspaceManager::Get().GetWorkspace()) {
         event.Enable(false);
         return;
@@ -3155,6 +3176,12 @@ void clMainFrame::OnDebug(wxCommandEvent& e)
     bool isBuiltinDebuggerRunning =
         DebuggerMgr::Get().GetActiveDebugger() && DebuggerMgr::Get().GetActiveDebugger()->IsRunning();
 
+    if (!IsDebuggerRunning() && m_runDebugManager->IsCurrentFileMode()) {
+        m_debuggerFeatures = clDebugEvent::kAllFeatures;
+        m_runDebugManager->Start(RunDebugManager::Action::DEBUG);
+        return;
+    }
+
     if (!clCxxWorkspaceST::Get()->IsOpen()) {
         // We have no workspace opened and yet we got here.
         // this can mean one of two:
@@ -3254,6 +3281,7 @@ void clMainFrame::OnDebugRestart(wxCommandEvent& e)
     IDebugger* dbgr = DebuggerMgr::Get().GetActiveDebugger();
     if (dbgr && dbgr->IsRunning() && ManagerST::Get()->DbgCanInteract()) {
         GetDebuggerPane()->GetLocalsTable()->Clear();
+        ManagerST::Get()->GetBreakpointsMgr()->ResetHitCounts();
         dbgr->Restart();
     }
 }
@@ -4380,7 +4408,10 @@ void clMainFrame::OnStartQuickDebug(clDebugEvent& e)
         // update the debugger information
         DebuggerInformation dinfo;
         DebuggerMgr::Get().GetDebuggerInformation(e.GetDebuggerName(), dinfo);
-        dinfo.breakAtWinMain = true;
+        dinfo.breakAtWinMain = bStartedInDebugMode || e.IsBreakAtMain();
+        for (const wxString& variable : e.GetEnvironment()) {
+            cmds.Add("set environment " + variable);
+        }
 
         // Allow the quick debug to replace the debugger executable
         if (!bStartedInDebugMode && !e.GetAlternateDebuggerPath().IsEmpty()) {
@@ -4407,6 +4438,8 @@ void clMainFrame::OnStartQuickDebug(clDebugEvent& e)
             return;
         }
 
+        // The lines of the breakpoints could change while the files were edited
+        GetMainBook()->UpdateBreakpoints();
         clDebuggerBreakpoint::Vec_t bpList = ManagerST::Get()->GetBreakpointsMgr()->GetBreakpoints();
         if (!eventStarting.GetBreakpoints().empty()) {
             // one or some plugins sent us list of breakpoints, use them instead
@@ -4425,6 +4458,9 @@ void clMainFrame::OnStartQuickDebug(clDebugEvent& e)
 #endif
 
         dbgr->SetIsRemoteDebugging(false);
+
+        // Manager::OnDebuggerStopped restores this layout
+        ManagerST::Get()->GetPerspectiveManager().SavePerspective(NORMAL_LAYOUT);
 
         // Start the debugger
         DebugSessionInfo si;
@@ -4445,7 +4481,11 @@ void clMainFrame::OnStartQuickDebug(clDebugEvent& e)
             eventStarted.SetClientData(&startup_info);
             EventNotifier::Get()->ProcessEvent(eventStarted);
         }
+        GetDebuggerPane()->Clear();
+        GetDebuggerPane()->GetBreakpointView()->Initialize();
+        GetDebuggerPane()->GetLocalsTable()->Initialize();
         dbgr->Run(bStartedInDebugMode ? GetTheApp()->GetDebuggerArgs() : e.GetArguments(), wxEmptyString);
+        ManagerST::Get()->GetPerspectiveManager().LoadPerspective(DEBUG_LAYOUT);
     } else if (!dbgr && !bStartedInDebugMode) {
         e.Skip(false); // let other plugins process this
     }
