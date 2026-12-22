@@ -11,8 +11,10 @@
 #include "event_notifier.h"
 
 #include <algorithm>
+#include <typeinfo>
 #include <wx/app.h>
 #include <wx/aui/auibar.h>
+#include <wx/eventfilter.h>
 #include <wx/settings.h>
 #include <wx/toplevel.h>
 #include <wx/utils.h>
@@ -167,6 +169,30 @@ void UpdateColours(wxWindow* window)
     }
 }
 
+/// The toolbars made by wxCrafter have the default art of wxWidgets: a grey gradient. Replace it when they are created
+class ToolBarFilter : public wxEventFilter
+{
+public:
+    int FilterEvent(wxEvent& event) override
+    {
+        if (event.GetEventType() != wxEVT_CREATE) {
+            return Event_Skip;
+        }
+        if (auto* toolbar = dynamic_cast<wxAuiToolBar*>(event.GetEventObject())) {
+            // It gets its art after this event
+            toolbar->CallAfter([toolbar]() {
+                const wxAuiToolBarArt* art = toolbar->GetArtProvider();
+                if (art != nullptr && typeid(*art) == typeid(wxAuiDefaultToolBarArt)) {
+                    toolbar->SetArtProvider(new clAuiToolBarArt());
+                    toolbar->Realize();
+                    toolbar->Refresh();
+                }
+            });
+        }
+        return Event_Skip;
+    }
+};
+
 /// The controls keep the size that they computed for the old font and icons
 void UpdateSizes(wxWindow* window)
 {
@@ -280,6 +306,8 @@ void clThemeManager::Initialise()
         event.Skip();
         desktop_palette.reset();
     });
+    // Never deleted: it is used until the end of the program, and wxWidgets does not allow to delete a filter in use
+    wxEvtHandler::AddFilter(new ToolBarFilter());
     ApplyColours();
 }
 

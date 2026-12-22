@@ -137,6 +137,7 @@ clStatusBar::clStatusBar(wxWindow* parent, IManager* mgr)
     BitmapLoader* bl = clGetManager()->GetStdIcons();
     m_bmpBuildError = bl->LoadBitmap("error");
     m_bmpBuildWarnings = bl->LoadBitmap("warning");
+    CallAfter(&clStatusBar::DoUpdateWidths);
 }
 
 clStatusBar::~clStatusBar()
@@ -179,7 +180,9 @@ void clStatusBar::DoUpdateWidths()
         }
     };
     // width to include a possible label
-    set_width(STATUSBAR_SCM_IDX, clGetScaledSize(30) + GetTextWidth("_git_source_control_with_long_name"));
+    // (not more than a part of the window: with a big zoom there would be no space for the line number)
+    const int scm_width = clGetScaledSize(30) + GetTextWidth("_git_source_control_with_long_name");
+    set_width(STATUSBAR_SCM_IDX, std::min(scm_width, std::max(GetParent()->GetClientSize().GetWidth() / 6, 100)));
     set_width(STATUSBAR_LINE_COL_IDX,
               GetTextWidth("Ln 123456, Col 123, Lns 123456, Pos 12345678, Len 12345678, Sel 1234567, SelLn 12345"));
     set_width(STATUSBAR_WHITESPACE_INFO_IDX, clGetScaledSize(80));
@@ -188,6 +191,16 @@ void clStatusBar::DoUpdateWidths()
     set_width(STATUSBAR_LANG_COL_IDX, GetTextWidth("_properties_"));
     set_width(STATUSBAR_ENCODING_COL_IDX, clGetScaledSize(80));
     set_width(STATUSBAR_ICON_COL_IDX, clGetScaledSize(30));
+
+    // The height too
+    const int text_height = GetTextExtent("Tp").GetHeight() + clTheme::Get(clThemeSize::kPadding);
+    const int buttons_height = clTheme::Get(clThemeSize::kButton);
+    const int height = std::max(text_height, buttons_height);
+    if (GetSize().GetHeight() != height) {
+        SetMinSize(wxSize(wxDefaultCoord, height));
+        SetSize(wxDefaultCoord, wxDefaultCoord, wxDefaultCoord, height);
+        GetParent()->SendSizeEvent();
+    }
 }
 
 void clStatusBar::DoUpdateColour()
