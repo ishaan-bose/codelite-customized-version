@@ -5772,8 +5772,8 @@ void clMainFrame::OnFileOpenFolder(wxCommandEvent& event)
     if (path.IsEmpty()) {
         return;
     }
-    GetWorkspacePane()->GetFileExplorer()->OpenFolder(path);
     GetWorkspacePane()->SelectTab(GetWorkspacePane()->GetFileExplorer()->GetCaption());
+    GetWorkspacePane()->GetFileExplorer()->OpenFolder(path);
 }
 
 void clMainFrame::OnNewWorkspaceUI(wxUpdateUIEvent& event)
