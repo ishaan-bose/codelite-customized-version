@@ -264,6 +264,17 @@ void FindBar::UpdateSizes()
     }
     // Room for the longest normal text, so that the other controls do not move while the user types
     m_message->SetMinSize(wxSize(m_message->GetTextExtent("999 of 9999").x, -1));
+    m_buttonWidth = MeasureButtons();
+}
+
+int FindBar::MeasureButtons() const
+{
+    int width = 0;
+    for (wxButton* button : {m_buttonReplace, m_buttonReplaceAll}) {
+        button->InvalidateBestSize();
+        width += button->GetBestSize().x;
+    }
+    return width;
 }
 
 void FindBar::ShowReplaceRow(bool show)
@@ -698,6 +709,37 @@ int FindBar::DoReplace(const TargetRange& range)
                                              : m_sci->ReplaceTarget(m_textCtrlReplace->GetValue());
 }
 
+wxString FindBar::GetReplacement(const TargetRange& match) const
+{
+    const wxString text = m_textCtrlReplace->GetValue();
+    if (!(m_searchFlags & wxSTC_FIND_REGEXP)) {
+        return text;
+    }
+
+    // The same rules as wxStyledTextCtrl::ReplaceTargetRE()
+    static const wxString kEscapes = "abfnrtv\\";
+    static const wxString kValues = "\a\b\f\n\r\t\v\\";
+    wxString result;
+    for (size_t i = 0; i < text.length(); ++i) {
+        if (text[i] != '\\' || i + 1 == text.length()) {
+            result << text[i];
+            continue;
+        }
+        const wxUniChar next = text[++i];
+        const size_t escape = kEscapes.find(next);
+        if (next == '0') {
+            result << m_sci->GetTextRange(match.start_pos, match.end_pos);
+        } else if (next >= '1' && next <= '9') {
+            result << m_sci->GetTag(static_cast<int>(next.GetValue() - '0'));
+        } else if (escape != wxString::npos) {
+            result << kValues[escape];
+        } else {
+            result << '\\' << next;
+        }
+    }
+    return result;
+}
+
 void FindBar::OnReplace(wxCommandEvent& WXUNUSED(event))
 {
     if (!m_sci || !m_sci->IsEditable()) {
@@ -728,35 +770,39 @@ void FindBar::DoReplaceAll()
     const int first_line = m_sci->GetFirstVisibleLine();
     const int caret_line = m_sci->GetCurrentLine();
 
-    int count = 0;
-    m_isReplacing = true;
-    m_sci->BeginUndoAction();
+    // Find all the matches before the first change: after a change the text can match again at the same place, for
+    // example "^ " when a line starts with more than one space
+    struct Replacement {
+        TargetRange match;
+        wxString text;
+    };
+    std::vector<Replacement> replacements;
     TargetRange range = GetSearchRange();
-    while (range.start_pos <= range.end_pos) {
+    while (range.start_pos < range.end_pos) {
         const TargetRange match = DoFind(FIND_DEFAULT, range);
         if (!match.IsOk()) {
             break;
         }
-        const int old_length = m_sci->GetLength();
-        const int length = DoReplace(match);
-        ++count;
+        replacements.push_back({match, GetReplacement(match)});
+        // Go on after an empty match, or the same one is found again
+        range.start_pos = match.end_pos > match.start_pos ? match.end_pos : m_sci->PositionAfter(match.end_pos);
+    }
 
-        // The replaced text can be longer or shorter
-        range.end_pos += m_sci->GetLength() - old_length;
-        range.start_pos = match.start_pos + length;
-        if (match.start_pos == match.end_pos) {
-            // An empty match: go on after the next character, or the same one is found again
-            const int next = m_sci->PositionAfter(range.start_pos);
-            if (next == range.start_pos) {
-                break;
-            }
-            range.start_pos = next;
-        }
+    // From the last one to the first one, so that the positions stay correct
+    const int count = static_cast<int>(replacements.size());
+    const int old_length = m_sci->GetLength();
+    m_isReplacing = true;
+    m_sci->BeginUndoAction();
+    for (auto iter = replacements.rbegin(); iter != replacements.rend(); ++iter) {
+        m_sci->SetTargetStart(iter->match.start_pos);
+        m_sci->SetTargetEnd(iter->match.end_pos);
+        m_sci->ReplaceTarget(iter->text);
     }
     m_sci->EndUndoAction();
     m_isReplacing = false;
     if (m_inSelection) {
-        m_selectionRange.end_pos = range.end_pos;
+        // The replaced text can be longer or shorter
+        m_selectionRange.end_pos += m_sci->GetLength() - old_length;
     }
 
     UpdateFindHistory();
@@ -1011,6 +1057,11 @@ void FindBar::OnIdle(wxIdleEvent& event)
     event.Skip();
     if (!m_isActive) {
         return;
+    }
+    if (m_textCtrlReplace->IsShown() && MeasureButtons() != m_buttonWidth) {
+        // After a change of the zoom, GTK gives a control its new font only when it is shown
+        UpdateSizes();
+        Layout();
     }
     Place();
     if (m_sci && !m_timer.IsRunning() &&
