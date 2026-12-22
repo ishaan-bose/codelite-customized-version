@@ -1,7 +1,7 @@
 #pragma once
 
+#include "AsyncProcess/asyncprocess.h"
 #include "Diff/clLineDiff.hpp"
-#include "asyncprocess.h"
 #include "cl_command_event.h"
 
 #include <map>

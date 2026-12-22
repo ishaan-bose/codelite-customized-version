@@ -1,5 +1,6 @@
 #include "GitChangeMarkers.hpp"
 
+#include "AsyncProcess/processreaderthread.h"
 #include "EditorView/clChangeMarkers.hpp"
 #include "GitChangePopup.hpp"
 #include "Keyboard/clKeyboardManager.h"
@@ -11,7 +12,6 @@
 #include "git.h"
 #include "globals.h"
 #include "imanager.h"
-#include "processreaderthread.h"
 
 #include <algorithm>
 #include <wx/app.h>
