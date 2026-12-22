@@ -126,6 +126,15 @@ public:
 
     void NotifyChange(size_t line);
 
+    /// The labels of all the properties
+    wxArrayString GetLabels() const;
+
+    /// The names of all the properties. A name is "header > label": the same label can be below two headers
+    wxArrayString GetPropertyNames() const;
+
+    /// Select the property with this name, and scroll to it. Returns false if it is not in this page
+    bool ShowProperty(const wxString& name);
+
 protected:
     friend class clPropertiesView;
 
@@ -177,6 +186,7 @@ protected:
     }
 
 private:
+    static wxString GetPropertyName(const clPropertiesCell& cell);
     void AppendRow(const wxString& label, std::unique_ptr<clPropertiesCell> cell);
     /// Change the displayed text of the value of a line and repaint it
     void SetCellText(size_t line, const wxString& text);

@@ -783,6 +783,18 @@ void clRowEntry::Render(wxWindow* win, wxDC& dc, const clColours& c, int row_ind
 void clRowEntry::RenderText(
     wxWindow* win, wxDC& dc, const clColours& colours, const wxString& text, int x, int y, size_t col)
 {
+    if (IsHighlight() && !IsSelected()) {
+        // Mark the part of the text that was found
+        const clMatchResult& match = GetHighlightInfo();
+        Str3Arr_t parts;
+        if (match.Get(col, parts) && parts[0] + parts[1] + parts[2] == text) {
+            const int start = dc.GetTextExtent(parts[0]).GetWidth();
+            const wxSize size = dc.GetTextExtent(parts[0] + parts[1]);
+            wxDCPenChanger pen{dc, *wxTRANSPARENT_PEN};
+            wxDCBrushChanger brush{dc, wxBrush(clTheme::Get(clThemeColour::kMatchBg))};
+            dc.DrawRectangle(x + start, y, size.GetWidth() - start, size.GetHeight());
+        }
+    }
     RenderTextSimple(win, dc, colours, text, x, y, col);
 }
 

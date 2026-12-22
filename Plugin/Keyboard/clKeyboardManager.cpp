@@ -3,6 +3,7 @@
 #include "WindowUtils.hpp"
 #include "clKeyboardBindingConfig.h"
 #include "clKeymapPresets.hpp"
+#include "clMenuShortcutText.hpp"
 #include "clStatusBar.h"
 #include "cl_standard_paths.h"
 #include "codelite_events.h"
@@ -45,7 +46,40 @@ wxString AddShortcutToLabel(const wxString& label, const clKeyboardShortcut::Vec
     if (iter != shortcuts.end()) {
         return text + "\t" + iter->ToString();
     }
+    if (clMenuShortcutText::IsUsed()) {
+        return text; // see UpdateLabel()
+    }
     return text + "  (" + shortcuts[0].DisplayString() + ")";
+}
+
+/// Show the shortcuts of a menu item to the user
+void UpdateLabel(wxMenuItem* item, const clKeyboardShortcut::Vec_t& shortcuts)
+{
+    const wxString label = AddShortcutToLabel(item->GetItemLabel(), shortcuts);
+    if (label != item->GetItemLabel()) {
+        item->SetItemLabel(label);
+    }
+    clMenuShortcutText::Set(item, shortcuts.empty() ? wxString() : shortcuts[0].DisplayString());
+}
+
+/// The name of a key, as other editors write it
+wxString GetKeyDisplayName(const wxString& key)
+{
+    static const std::unordered_map<wxString, wxString> NAMES = {
+        {"BACK", "Backspace"},
+        {"DEL", "Delete"},
+        {"INS", "Insert"},
+        {"PGUP", "PageUp"},
+        {"PGDN", "PageDown"},
+        {"CAPITAL", "CapsLock"},
+        {"SCROLL_LOCK", "ScrollLock"},
+    };
+    const auto iter = NAMES.find(key);
+    if (iter != NAMES.end()) {
+        return iter->second;
+    }
+    // "ENTER" is shown as "Enter". "F5" and "A" do not change
+    return key.length() > 1 ? key.Left(1).Upper() + key.Mid(1).Lower() : key;
 }
 
 bool IsModifierKey(int key_code)
@@ -239,10 +273,7 @@ void clKeyboardManager::DoUpdateMenu(wxMenu* menu,
         auto where = accels.find(item->GetId());
         if (where != accels.end()) {
             // Replace the item text (mnemonics + accel + label)
-            const wxString label = AddShortcutToLabel(item->GetItemLabel(), where->second.GetShortcuts());
-            if (label != item->GetItemLabel()) {
-                item->SetItemLabel(label);
-            }
+            UpdateLabel(item, where->second.GetShortcuts());
         }
 #ifdef __WXMAC__
         ApplyMacKeyEquivalent(item);
@@ -253,6 +284,9 @@ void clKeyboardManager::DoUpdateMenu(wxMenu* menu,
             const std::unique_ptr<wxAcceleratorEntry> entry{wxAcceleratorEntry::Create(item->GetItemLabel())};
             if (entry) {
                 table.emplace_back(entry->GetFlags(), entry->GetKeyCode(), item->GetId());
+                clKeyboardShortcut shortcut;
+                shortcut.FromString(item->GetItemLabel().AfterFirst('\t'));
+                clMenuShortcutText::Set(item, shortcut.DisplayString());
             }
         }
     }
@@ -992,45 +1026,45 @@ void clKeyboardShortcut::ParseStep(const wxString& accelString)
 
 wxString clKeyboardShortcut::to_string(bool for_ui) const
 {
-    wxUnusedVar(for_ui);
-
     // An accelerator must contain a key code
     if (!IsOk()) {
         return "";
     }
 
+    // The files and wxWidgets use "Ctrl-Shift-P". The user sees "Ctrl+Shift+P", like in other editors
+    const wxString sep = for_ui ? "+" : "-";
     wxString str;
     if (m_control_type == WXK_CONTROL) {
 #ifdef __WXMAC__
         if (for_ui) {
-            str << "Cmd-";
+            str << "Cmd" << sep;
 
         } else {
-            str << "Ctrl-";
+            str << "Ctrl" << sep;
         }
 #else
-        str << "Ctrl-";
+        str << "Ctrl" << sep;
 #endif
 
     } else if (m_control_type == WXK_RAW_CONTROL) {
 #ifdef __WXMAC__
         if (for_ui) {
-            str << "Ctrl-";
+            str << "Ctrl" << sep;
         } else {
-            str << "RawCtrl-";
+            str << "RawCtrl" << sep;
         }
 #else
-        str << "Ctrl-";
+        str << "Ctrl" << sep;
 #endif
     }
 
     if (m_alt) {
-        str << "Alt-";
+        str << "Alt" << sep;
     }
     if (m_shift) {
-        str << "Shift-";
+        str << "Shift" << sep;
     }
-    str << m_keyCode;
+    str << (for_ui ? GetKeyDisplayName(m_keyCode) : m_keyCode);
     if (IsChord()) {
         str << " " << GetSecondStep().to_string(for_ui);
     }
@@ -1053,10 +1087,7 @@ void clKeyboardManager::DoFixMenuShortcuts(wxMenu* menu, const MenuItemDataIntMa
             continue;
         }
 
-        const wxString label = AddShortcutToLabel(item->GetItemLabel(), where->second.GetShortcuts());
-        if (label != item->GetItemLabel()) {
-            item->SetItemLabel(label);
-        }
+        UpdateLabel(item, where->second.GetShortcuts());
 #ifdef __WXMAC__
         ApplyMacKeyEquivalent(item);
 #endif

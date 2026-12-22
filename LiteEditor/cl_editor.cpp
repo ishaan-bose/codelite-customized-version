@@ -39,7 +39,7 @@
 #include "Debugger/debuggersettings.h"
 #include "EditorView/InlayHintsView.hpp"
 #include "EditorView/clChangeMarkers.hpp"
-#include "FindAndReplaceDialog.h"
+#include "FindBar.h"
 #include "Keyboard/clKeyboardManager.h"
 #include "LSP/LSPManager.hpp"
 #include "RunDebugManager.h"
@@ -1218,11 +1218,12 @@ void clEditor::SetProperties()
     IndicatorSetStyle(INDICATOR_WORD_HIGHLIGHT, indicator_style);
     IndicatorSetAlpha(INDICATOR_WORD_HIGHLIGHT, ALPHA);
 
-    IndicatorSetUnder(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, !isDarkTheme);
-    IndicatorSetStyle(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, indicator_style);
-
-    IndicatorSetForeground(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, isDarkTheme ? "WHITE" : "BLACK");
-    IndicatorSetAlpha(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, ALPHA);
+    // The same orange as in other editors. It is behind the text, so the text stays easy to read
+    IndicatorSetUnder(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, true);
+    IndicatorSetStyle(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, wxSTC_INDIC_STRAIGHTBOX);
+    IndicatorSetForeground(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, wxColour(234, 92, 0));
+    IndicatorSetAlpha(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, 85);
+    IndicatorSetOutlineAlpha(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, 130);
 
     IndicatorSetUnder(INDICATOR_CONTEXT_WORD_HIGHLIGHT, !isDarkTheme);
     IndicatorSetStyle(INDICATOR_CONTEXT_WORD_HIGHLIGHT, indicator_style);

@@ -1,0 +1,11 @@
+# kind<TAB>label<TAB>where it is now. For entries that "compare" would report as lost
+dialog	Find	The find bar: Enter, or the "Next" arrow
+dialog	Find All	The find bar: Alt+Enter, or "Select All Matches" in its "..." menu
+dialog	Find Prev	The find bar: Shift+Enter, or the "Previous" arrow
+dialog	Replace	The find bar: open the replace row with the arrow at the left
+dialog	Replace All	The find bar: in the replace row, or Ctrl+Enter
+code-entry	Log	The Source Control view: "..." menu > Commit History
+code-entry	Reset repository	The Source Control view: "..." menu > Reset Repository
+dialog	OK	The Settings window, now built in the source code: the same button
+dialog	Cancel	The Settings window, now built in the source code: the same button
+dialog	Apply	The Settings window, now built in the source code: the same button

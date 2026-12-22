@@ -206,6 +206,22 @@ public:
         SetCurrent(NextRow(NONE, 1));
     }
 
+    /// Select a line and scroll to it
+    void FocusLine(size_t line, bool additional)
+    {
+        if (additional && !m_additionalOpen) {
+            m_additionalOpen = true;
+            Rebuild();
+        }
+        SetFocus();
+        m_showFocus = true;
+        for (size_t i = 0; i < m_items.size(); ++i) {
+            if (m_items[i].kind == ItemKind::kRow && m_items[i].line == line) {
+                SetCurrent(i);
+            }
+        }
+    }
+
     void RefreshLine(size_t line)
     {
         for (size_t i = 0; i < m_items.size(); ++i) {
@@ -697,6 +713,40 @@ void clPropertiesPage::AppendRow(const wxString& label, std::unique_ptr<clProper
     cell->label = label;
     cell->header = m_header;
     m_cells.push_back(std::move(cell));
+}
+
+wxArrayString clPropertiesPage::GetLabels() const
+{
+    wxArrayString labels;
+    for (const auto& cell : m_cells) {
+        labels.Add(cell->label);
+    }
+    return labels;
+}
+
+wxString clPropertiesPage::GetPropertyName(const clPropertiesCell& cell)
+{
+    return cell.header.empty() ? cell.label : cell.header + " > " + cell.label;
+}
+
+wxArrayString clPropertiesPage::GetPropertyNames() const
+{
+    wxArrayString names;
+    for (const auto& cell : m_cells) {
+        names.Add(GetPropertyName(*cell));
+    }
+    return names;
+}
+
+bool clPropertiesPage::ShowProperty(const wxString& name)
+{
+    for (size_t line = 0; line < m_cells.size(); ++line) {
+        if (GetPropertyName(*m_cells[line]) == name) {
+            m_view->FocusLine(line, m_cells[line]->additional);
+            return true;
+        }
+    }
+    return false;
 }
 
 void clPropertiesPage::SetCellText(size_t line, const wxString& text)

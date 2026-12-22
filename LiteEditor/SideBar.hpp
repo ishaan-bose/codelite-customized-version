@@ -43,6 +43,7 @@
 class FileViewTree;
 class OpenWindowsPanel;
 class FileExplorer;
+class SearchView;
 class WorkspaceTab;
 class wxGauge;
 
@@ -58,6 +59,7 @@ private:
     OpenWindowsPanel* m_openWindowsPane = nullptr;
     FileExplorer* m_explorer = nullptr;
     WorkspaceTab* m_workspaceTab = nullptr;
+    SearchView* m_searchView = nullptr;
     SecondarySideBar* m_secondarySideBar = nullptr;
 
 protected:
@@ -114,6 +116,7 @@ public:
     clSideBarCtrl* GetNotebook() { return m_book; }
     WorkspaceTab* GetWorkspaceTab() { return m_workspaceTab; }
     FileExplorer* GetFileExplorer() { return m_explorer; }
+    SearchView* GetSearchView() { return m_searchView; }
     SideBarToolBar* GetToolBar() { return GetNotebook()->GetToolBar(); }
 
     /**

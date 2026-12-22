@@ -25,7 +25,7 @@
 #pragma once
 
 #include "CustomControls/clStyledTextCtrlMiniMap.hpp"
-#include "FindAndReplaceDialog.h"
+#include "FindBar.h"
 #include "LocalHistory/clLocalHistory.hpp"
 #include "Notebook.h"
 #include "clAuiBook.hpp"
@@ -62,8 +62,8 @@ public:
 
     WelcomePage* GetWelcomePage(bool createIfMissing = true);
 
-    void SetFindBar(FindAndReplaceDialog* findBar);
-    FindAndReplaceDialog* GetFindBar() const { return m_findBar; }
+    void SetFindBar(FindBar* findBar);
+    FindBar* GetFindBar() const { return m_findBar; }
 
     /**
      * @brief create the welcome page
@@ -98,7 +98,6 @@ public:
     void SplitEditor();
     void ShowQuickBarForPlugins();
     void ShowQuickBar(bool s);
-    void ShowQuickBarToolBar(bool s);
     void ShowQuickBar(const wxString& findWhat, bool showReplace);
     void ShowTabBar(bool b);
     void ShowNavBar(bool s = true);
@@ -540,7 +539,7 @@ private:
     std::unique_ptr<clLocalHistory> m_localHistory;
     std::unordered_map<wxString, TagEntryPtr> m_currentNavBarTags;
     WelcomePage* m_welcomePage{nullptr};
-    FindAndReplaceDialog* m_findBar{nullptr};
+    FindBar* m_findBar{nullptr};
     std::unordered_map<wxString, CallbackVec_t> m_callbacksTable;
     bool m_initDone{false};
 

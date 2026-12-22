@@ -28,6 +28,7 @@
 #include "OptionsConfigPage.hpp"
 
 #include <memory>
+#include <utility>
 #include <vector>
 #include <wx/dialog.h>
 #include <wx/simplebook.h>
@@ -43,6 +44,11 @@ public:
     ~PreferencesDialog() override;
 
     bool IsRestartRequired() const;
+
+    /// The name of the page and the name of each option, see clPropertiesPage::GetPropertyNames()
+    std::vector<std::pair<wxString, wxString>> GetOptionNames() const;
+    /// Open the page that has this option, and select the option
+    void ShowOption(const wxString& page, const wxString& name);
 
 private:
     struct Page {

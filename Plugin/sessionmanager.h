@@ -108,7 +108,8 @@ struct WXDLLIMPEXP_SDK FindInFilesSession {
     wxString replace_with;
 
     wxArrayString files_array;
-    wxString files = "*.cpp;*.cc;*.c;*.hpp;*.h;CMakeLists.txt;*.plist;*.rc";
+    wxString files = "*.cpp;*.cc;*.cxx;*.c;*.hpp;*.hxx;*.h;*.inl;*.py;*.rs;*.js;*.ts;*.php;*.java;*.cs;*.go;*.sh;"
+                     "CMakeLists.txt;*.cmake;*.json;*.xml;*.yml;*.yaml;*.html;*.css;*.md;*.txt;*.plist;*.rc";
 
     wxArrayString where_array;
     wxString where = "<Workspace Folder>";
@@ -116,8 +117,8 @@ struct WXDLLIMPEXP_SDK FindInFilesSession {
     wxArrayString exclude_patterns_array;
     wxString exclude_patterns = "build-debug;build-release";
 
-    wxString encoding = "ISO-8859-1";
-    size_t flags = wxFRD_MATCHCASE | wxFRD_MATCHWHOLEWORD | wxFRD_ENABLE_PIPE_SUPPORT;
+    wxString encoding = "UTF-8";
+    size_t flags = wxFRD_ENABLE_PIPE_SUPPORT;
     size_t files_scanner_flags = clFilesScanner::SF_EXCLUDE_HIDDEN_DIRS;
 
     /// construct from a json file

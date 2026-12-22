@@ -67,6 +67,7 @@
 class OnSysColoursChanged;
 class DebuggerToolBar;
 class RunDebugManager;
+class PaletteSettings;
 class WebUpdateJob;
 class CodeLiteApp;
 class clSingleInstanceThread;
@@ -116,6 +117,9 @@ public:
      * @return
      */
     wxMenuBar* GetMainMenuBar() const { return m_mainMenuBar; }
+
+    /// Open the "Settings" window. If `option` is not empty: at this option of this page
+    void ShowSettings(const wxString& page = wxEmptyString, const wxString& option = wxEmptyString);
 
     /**
      * @brief goto anything..
@@ -578,6 +582,7 @@ protected:
     void OnSplitEditorUI(wxUpdateUIEvent& e);
     void OnOpenRecent(wxCommandEvent& e);
     void OnShowExplorerView(wxCommandEvent& e);
+    void OnShowSearchView(wxCommandEvent& e);
     /// Show the "Refactor" or the "Generate" sub-menu of the "Code" menu near the caret
     void OnShowCodeMenu(wxCommandEvent& e);
     void OnKeyboardShortcutsUpdated(clCommandEvent& e);
@@ -724,4 +729,5 @@ private:
     wxWindowID m_lastFocusedWindowID{wxNOT_FOUND};
     std::unique_ptr<UIHangDetector> m_uiHangDetector;
     std::unique_ptr<RunDebugManager> m_runDebugManager;
+    std::unique_ptr<PaletteSettings> m_paletteSettings;
 };

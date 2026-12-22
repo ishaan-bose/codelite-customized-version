@@ -1,11 +1,12 @@
 #include "clGotoAnythingManager.h"
 
-#include "GotoAnythingDlg.h"
 #include "Keyboard/clKeyboardManager.h"
 #include "StringUtils.h"
 #include "bitmap_loader.h"
+#include "clCommandPalette.hpp"
 #include "clWorkspaceManager.h"
 #include "cl_command_event.h"
+#include "cl_config.h"
 #include "codelite_events.h"
 #include "event_notifier.h"
 #include "file_logger.h"
@@ -20,6 +21,54 @@
 #include <wx/menu.h>
 #include <wx/stc/stc.h>
 #include <wx/xrc/xmlres.h>
+
+namespace
+{
+const wxString kConfigRecentCommands = "CommandPalette/Recent";
+constexpr size_t kMaxRecentCommands = 30;
+
+/// The names that a command had before, so that a user who knows the older version still finds it
+wxArrayString GetOldNames(int command_id)
+{
+    static const std::unordered_map<wxString, wxArrayString> OLD_NAMES = {
+        {"ID_GOTO_ANYTHING", {_("Goto Anything")}},
+        {"wxID_PREFERENCES", {_("Preferences"), _("Options"), _("Global Editor Preferences")}},
+        {"syntax_highlight", {_("Colours and Fonts"), _("Colors and Fonts")}},
+        {"advance_settings", {_("Build Settings")}},
+        {"tags_options", {_("Code Completion Settings"), _("Tags Settings")}},
+        {"debugger_settings", {_("Debugger Settings")}},
+        {"add_envvar", {_("Environment Variables")}},
+        {"find_resource", {_("Open Resource"), _("Quick Open")}},
+        {"distraction_free_mode", {_("Distraction Free Mode")}},
+        {"execute_no_debug", {_("Execute"), _("Run")}},
+        {"start_debugger", {_("Continue"), _("Debug")}},
+        {"workspace_pane", {_("Workspace View")}},
+        {"output_pane", {_("Output View")}},
+        {"swap_files", {_("Swap Header Implementation")}},
+        {"find_in_files", {_("Search"), _("Grep")}},
+        {"import_from_msvs", {_("Import Other IDEs Solution or Workspace")}},
+    };
+    const auto iter = OLD_NAMES.find(wxXmlResource::FindXRCIDById(command_id));
+    return iter == OLD_NAMES.end() ? wxArrayString{} : iter->second;
+}
+
+/// "View > Appearance > Zoom In" is shown as "Zoom In", with "View > Appearance" next to it
+clCommandPalette::Entry MakePaletteEntry(const clGotoEntry& entry)
+{
+    clCommandPalette::Entry result;
+    result.entry = entry;
+    result.name = entry.GetDesc();
+    const size_t where = result.name.rfind(" > ");
+    if (where != wxString::npos) {
+        result.path = result.name.Left(where);
+        result.name = result.name.Mid(where + 3);
+    }
+    if (entry.GetResourceID() != wxID_ANY) {
+        result.aliases = GetOldNames(entry.GetResourceID());
+    }
+    return result;
+}
+} // namespace
 
 clGotoAnythingManager::clGotoAnythingManager()
 {
@@ -44,6 +93,18 @@ void clGotoAnythingManager::OnActionSelected(clGotoEvent& e)
     e.Skip();
     // Trigger the action
     const clGotoEntry& entry = e.GetEntry();
+
+    // Remember it: the last commands are at the top of the list
+    wxArrayString recent = clConfig::Get().Read(kConfigRecentCommands, wxArrayString{});
+    if (recent.Index(entry.GetDesc()) != wxNOT_FOUND) {
+        recent.Remove(entry.GetDesc());
+    }
+    recent.Insert(entry.GetDesc(), 0);
+    if (recent.size() > kMaxRecentCommands) {
+        recent.resize(kMaxRecentCommands);
+    }
+    clConfig::Get().Write(kConfigRecentCommands, recent);
+
     if (entry.GetResourceID() != wxID_ANY) {
         wxCommandEvent evtAction(wxEVT_MENU, entry.GetResourceID());
         if (entry.IsCheckable()) {
@@ -53,7 +114,7 @@ void clGotoAnythingManager::OnActionSelected(clGotoEvent& e)
     }
 }
 
-void clGotoAnythingManager::ShowDialog()
+void clGotoAnythingManager::ShowPalette()
 {
     // Let the plugins know that we are about to display the actions
     clGotoEvent evtShowing(wxEVT_GOTO_ANYTHING_SHOWING);
@@ -71,9 +132,24 @@ void clGotoAnythingManager::ShowDialog()
     }
 #endif
 
-    const std::vector<clGotoEntry>& entries = evtSort.GetEntries();
-    GotoAnythingDlg dlg(EventNotifier::Get()->TopFrame(), entries);
-    dlg.ShowModal();
+    // The commands that were used last are first, then the order of the event above
+    const wxArrayString recent = clConfig::Get().Read(kConfigRecentCommands, wxArrayString{});
+    clCommandPalette::Entries_t recent_entries(recent.size());
+    clCommandPalette::Entries_t entries;
+    entries.reserve(evtSort.GetEntries().size());
+    for (const clGotoEntry& entry : evtSort.GetEntries()) {
+        const int where = recent.Index(entry.GetDesc());
+        if (where == wxNOT_FOUND) {
+            entries.push_back(MakePaletteEntry(entry));
+        } else {
+            recent_entries[where] = MakePaletteEntry(entry);
+            recent_entries[where].is_recent = true;
+        }
+    }
+    // A command can be missing now, for example the ones of the current tab
+    std::erase_if(recent_entries, [](const auto& entry) { return entry.name.empty(); });
+    entries.insert(entries.begin(), recent_entries.begin(), recent_entries.end());
+    clCommandPalette::ShowPalette(EventNotifier::Get()->TopFrame(), std::move(entries));
 }
 
 std::vector<clGotoEntry> clGotoAnythingManager::GetActions()

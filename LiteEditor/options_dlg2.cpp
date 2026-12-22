@@ -251,6 +251,27 @@ void PreferencesDialog::SelectPage(size_t index)
     m_book->ChangeSelection(index);
 }
 
+std::vector<std::pair<wxString, wxString>> PreferencesDialog::GetOptionNames() const
+{
+    std::vector<std::pair<wxString, wxString>> names;
+    for (const Page& page : m_pages) {
+        for (const wxString& name : page.window->GetPropertyNames()) {
+            names.emplace_back(page.name, name);
+        }
+    }
+    return names;
+}
+
+void PreferencesDialog::ShowOption(const wxString& page, const wxString& name)
+{
+    const auto where = std::ranges::find(m_pages, page, &Page::name);
+    if (where != m_pages.end()) {
+        SelectPage(where - m_pages.begin());
+        // The rows have a place only once the window is shown
+        CallAfter([window = where->window, name]() { window->ShowProperty(name); });
+    }
+}
+
 void PreferencesDialog::OnPageSelected(wxCommandEvent& event)
 {
     if (event.GetInt() != wxNOT_FOUND) {

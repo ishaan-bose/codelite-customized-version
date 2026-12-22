@@ -60,7 +60,6 @@ protected:
     void DoSearchReplace();
     SearchData DoGetSearchData();
     void DoSaveOpenFiles();
-    void DoAddProjectFiles(const wxString& projectName, wxArrayString& files);
     void DoSelectAll();
 
     // Set new search paths

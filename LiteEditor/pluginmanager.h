@@ -186,6 +186,11 @@ public:
     void LoadWorkspaceSession(const wxFileName& workspaceFile) override;
     void OpenFindInFileForPath(const wxString& path) override;
     void OpenFindInFileForPaths(const wxArrayString& paths) override;
+
+    /// Show the "Search" view of the side bar, ready to search in `paths` (empty: in the usual places)
+    void ShowSearchView(const wxArrayString& paths, bool show_replace);
+    /// Show the "Find in Files" window
+    void ShowFindInFilesWindow();
     void ShowOutputPane(const wxString& selectedWindow = "") override;
     bool IsPaneShown(const wxString& pane_name, const wxString& tab = wxEmptyString) override;
     void ShowManagementWindow(const wxString& selectWindow, bool show) override;
@@ -281,4 +286,3 @@ public:
     virtual void
     UnHookProjectSettingsTab(wxBookCtrlBase* book, const wxString& projectName, const wxString& configName);
 };
-

@@ -32,7 +32,6 @@
 
 class wxBoxSizer;
 
-class FindAndReplaceDialog;
 class OutputTabWindow : public wxPanel
 {
 protected:
