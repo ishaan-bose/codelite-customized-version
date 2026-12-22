@@ -27,73 +27,24 @@
 
 #include "imanager.h"
 
-EditorSettingsDockingWindows::EditorSettingsDockingWindows(wxWindow* parent, OptionsConfigPtr options)
-    : OptionsConfigPage(parent, options)
+EditorSettingsDockingWindows::EditorSettingsDockingWindows(clPropertiesPage* page, OptionsConfigPtr options)
+    : OptionsConfigPage(page, options)
 {
-    AddHeader(_("Tabs"));
-
-    const std::unordered_map<wxString, int> tab_height_map = {{"TALL", OptionsConfig::nbTabHt_Tall},
-                                                              {"MEDIUM", OptionsConfig::nbTabHt_Medium},
-                                                              {"SHORT", OptionsConfig::nbTabHt_Short},
-                                                              {"TINY", OptionsConfig::nbTabHt_Tiny}};
-
-    std::unordered_map<int, wxString> tab_height_map_reverse = {{OptionsConfig::nbTabHt_Tall, "TALL"},
-                                                                {OptionsConfig::nbTabHt_Medium, "MEDIUM"},
-                                                                {OptionsConfig::nbTabHt_Short, "SHORT"},
-                                                                {OptionsConfig::nbTabHt_Tiny, "TINY"}};
-
-    std::vector<wxString> tab_heights = {"TALL", "MEDIUM", "SHORT", "TINY"};
-
-    AddProperty(_("Height"),
-                tab_heights,
-                tab_height_map_reverse.find(m_options->GetNotebookTabHeight())->second,
-                [this, tab_height_map](const wxString& label, const wxAny& value) {
-                    wxString value_str;
-                    if (value.GetAs(&value_str)) {
-                        // The notebooks re-measure their tabs when the preferences are saved: no restart is needed
-                        m_options->SetNotebookTabHeight(tab_height_map.find(value_str)->second);
-                    }
-                });
-
-    std::unordered_map<wxString, wxDirection> orientation_map = {
-        {"UP", wxUP}, {"DOWN", wxDOWN}, {"LEFT", wxLEFT}, {"RIGHT", wxRIGHT}, {"VERTICAL", wxLEFT}};
-
-    std::unordered_map<int, wxString> orientation_map_reverse = {
-        {wxUP, "UP"}, {wxDOWN, "DOWN"}, {wxLEFT, "LEFT"}, {wxRIGHT, "RIGHT"}, {wxLEFT, "VERTICAL"}};
-
-    std::vector<wxString> sidebar_tab_orientation = {"VERTICAL", "UP", "DOWN"};
-    AddProperty(_("Sidebar buttons position"),
-                sidebar_tab_orientation,
-                orientation_map_reverse[m_options->GetWorkspaceTabsDirection()],
-                [this, orientation_map](const wxString&, const wxAny& value) mutable {
-                    wxString str_value;
-                    if (value.GetAs(&str_value)) {
-                        m_options->SetWorkspaceTabsDirection(orientation_map[str_value]);
-                    }
-                });
-    AddProperty(_("Output tabs orientation"),
-                std::vector<wxString>{"UP", "DOWN"},
-                orientation_map_reverse[m_options->GetOutputTabsDirection()],
-                [this, orientation_map](const wxString&, const wxAny& value) mutable {
-                    wxString str_value;
-                    if (value.GetAs(&str_value)) {
-                        m_options->SetOutputTabsDirection(orientation_map[str_value]);
-                    }
-                });
-
-    AddProperty(_("Show close button on tabs"), m_options->IsTabHasXButton(), UPDATE_BOOL_CB(SetTabHasXButton));
-    AddProperty(_("Dir parts in tab label"), m_options->GetTabShowPath(), UPDATE_INT_CB(SetTabShowPath));
+    AddHeader(_("Switching tabs"));
 
 #if !MAINBOOK_AUIBOOK
     AddProperty(_("Mouse scroll switch bewtween tabs"),
                 m_options->IsMouseScrollSwitchTabs(),
                 UPDATE_BOOL_CB(SetMouseScrollSwitchTabs));
+    Describe(_("Turn the mouse wheel over the tabs to go to the next one."), _("wheel"));
     AddProperty(_("Sort tab file list"),
                 m_options->IsSortTabsDropdownAlphabetically(),
                 UPDATE_BOOL_CB(SetSortTabsDropdownAlphabetically));
+    Describe(_("Sort the list of open files by name."));
 #endif
 
     AddProperty(_("Use Ctrl+TAB to switch tabs"), m_options->IsCtrlTabEnabled(), UPDATE_BOOL_CB(SetCtrlTabEnabled));
+    Describe(_("Shows a list of the open files."), _("keyboard"));
 #ifndef __WXGTK__
     AddProperty(
         _("Hide main tab bar"), clConfig::Get().Read("HideTabBar", false), UPDATE_CLCONFIG_BOOL_CB("HideTabBar"));
@@ -102,12 +53,67 @@ EditorSettingsDockingWindows::EditorSettingsDockingWindows(wxWindow* parent, Opt
     AddProperty(_("Don't automatically fold search results"),
                 m_options->GetDontAutoFoldResults(),
                 UPDATE_BOOL_CB(SetDontAutoFoldResults));
+    Describe(_("Show the results of all files at once."), _("find in files"));
     AddProperty(_("When searching, don't override search string with current selection"),
                 m_options->GetDontOverrideSearchStringWithSelection(),
                 UPDATE_BOOL_CB(SetDontOverrideSearchStringWithSelection));
+    Describe(_("Keep the last search text, also when some text is selected."), _("find"));
+    MoveToAdditional();
     AddHeader(_("Find next/Find previous"));
     AddProperty(_("Find next/Find previous actions override search string with current selection (like Find next at "
                   "caret/prev at caret)"),
                 m_options->GetFindNextOrPreviousUseSelection(),
                 UPDATE_BOOL_CB(SetFindNextOrPreviousUseSelection));
+    Describe(_("Find Next searches for the selected text, and not for the last search text."), _("find f3"));
+    MoveToAdditional();
+
+    AddHeader(_("Bottom panel"));
+    AddProperty(_("Hide the bottom panel when I click in the code"),
+                m_options->GetHideOutputPaneOnUserClick(),
+                UPDATE_BOOL_CB(SetHideOutputPaneOnUserClick));
+    Describe(_("More room for the code. Off: it stays open until you close it."), _("output pane auto hide"));
+    AddHeader(_("Bottom panel: keep it open when it shows"));
+    AddProperty(_("Build"), m_options->GetHideOutputPaneNotIfBuild(), UPDATE_BOOL_CB(SetHideOutputPaneNotIfBuild));
+    Describe(wxEmptyString, _("auto hide exception"));
+    MoveToAdditional();
+    AddProperty(
+        _("Search results"), m_options->GetHideOutputPaneNotIfSearch(), UPDATE_BOOL_CB(SetHideOutputPaneNotIfSearch));
+    Describe(wxEmptyString, _("auto hide exception"));
+    MoveToAdditional();
+    AddProperty(_("Replace results"),
+                m_options->GetHideOutputPaneNotIfReplace(),
+                UPDATE_BOOL_CB(SetHideOutputPaneNotIfReplace));
+    Describe(wxEmptyString, _("auto hide exception"));
+    MoveToAdditional();
+    AddProperty(_("References"),
+                m_options->GetHideOutputPaneNotIfReferences(),
+                UPDATE_BOOL_CB(SetHideOutputPaneNotIfReferences));
+    Describe(wxEmptyString, _("auto hide exception"));
+    MoveToAdditional();
+    AddProperty(_("Output"), m_options->GetHideOutputPaneNotIfOutput(), UPDATE_BOOL_CB(SetHideOutputPaneNotIfOutput));
+    Describe(wxEmptyString, _("auto hide exception"));
+    MoveToAdditional();
+    AddProperty(_("Debugger"), m_options->GetHideOutputPaneNotIfDebug(), UPDATE_BOOL_CB(SetHideOutputPaneNotIfDebug));
+    Describe(wxEmptyString, _("auto hide exception"));
+    MoveToAdditional();
+    AddProperty(_("Log"), m_options->GetHideOutputPaneNotIfTrace(), UPDATE_BOOL_CB(SetHideOutputPaneNotIfTrace));
+    Describe(wxEmptyString, _("auto hide exception"));
+    MoveToAdditional();
+    AddProperty(_("Subversion"), m_options->GetHideOutputPaneNotIfSvn(), UPDATE_BOOL_CB(SetHideOutputPaneNotIfSvn));
+    Describe(wxEmptyString, _("auto hide exception"));
+    MoveToAdditional();
+    AddProperty(
+        _("CppCheck"), m_options->GetHideOutputPaneNotIfCppCheck(), UPDATE_BOOL_CB(SetHideOutputPaneNotIfCppCheck));
+    Describe(wxEmptyString, _("auto hide exception"));
+    MoveToAdditional();
+    AddProperty(_("CScope"), m_options->GetHideOutputPaneNotIfCscope(), UPDATE_BOOL_CB(SetHideOutputPaneNotIfCscope));
+    Describe(wxEmptyString, _("auto hide exception"));
+    MoveToAdditional();
+    AddProperty(_("Git"), m_options->GetHideOutputPaneNotIfGit(), UPDATE_BOOL_CB(SetHideOutputPaneNotIfGit));
+    Describe(wxEmptyString, _("auto hide exception"));
+    MoveToAdditional();
+    AddProperty(
+        _("MemCheck"), m_options->GetHideOutputPaneNotIfMemCheck(), UPDATE_BOOL_CB(SetHideOutputPaneNotIfMemCheck));
+    Describe(wxEmptyString, _("auto hide exception"));
+    MoveToAdditional();
 }

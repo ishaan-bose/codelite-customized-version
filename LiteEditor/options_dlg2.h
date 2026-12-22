@@ -26,40 +26,65 @@
 #pragma once
 
 #include "OptionsConfigPage.hpp"
-#include "options_base_dlg2.hpp"
 
-/** Implementing OptionsBaseDlg2 */
-class PreferencesDialog : public OptionsBaseDlg2
+#include <memory>
+#include <vector>
+#include <wx/dialog.h>
+#include <wx/simplebook.h>
+#include <wx/srchctrl.h>
+
+class SettingsPageList;
+
+/// The Settings window: a search field at the top, the list of pages at the left, and the settings of a page
+class PreferencesDialog : public wxDialog
 {
-
 public:
     explicit PreferencesDialog(wxWindow* parent);
-    ~PreferencesDialog() override = default;
+    ~PreferencesDialog() override;
 
-    bool IsRestartRequired() const
-    {
-        for (size_t i = 0; i < m_notebook->GetPageCount(); ++i) {
-            const OptionsConfigPage* p = dynamic_cast<OptionsConfigPage*>(m_notebook->GetPage(i));
-            if (p && p->IsRestartRequired()) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-protected:
-    void OnButtonOK(wxCommandEvent& event) override;
-    void OnButtonCancel(wxCommandEvent& event) override;
-    void OnButtonApply(wxCommandEvent& event) override;
-    void Initialize();
-    void DoSave();
-
-    template <typename T>
-    void AddPage(T* ptr, wxString const& caption, bool selected = false)
-    {
-        m_notebook->AddPage(ptr, caption, selected);
-    }
+    bool IsRestartRequired() const;
 
 private:
+    struct Page {
+        wxString name;
+        clPropertiesPage* window = nullptr;
+        std::vector<std::unique_ptr<OptionsConfigPage>> parts;
+    };
+
+    /// Add a page that is made of one or more parts
+    template <typename... Parts>
+    void AddPage(const wxString& name)
+    {
+        Page page;
+        page.name = name;
+        page.window = new clPropertiesPage(m_book);
+        page.window->SetDeferChanges(true);
+        page.window->Begin();
+        (page.parts.push_back(std::make_unique<Parts>(page.window, m_options)), ...);
+        page.window->Finalize();
+        m_book->AddPage(page.window, name);
+        m_pages.push_back(std::move(page));
+    }
+
+    void AddPages();
+    void SelectPage(size_t index);
+    void DoSave();
+    bool HasChanges() const;
+    /// Ask what to do with the changes that are not saved. Returns false if the window must stay open
+    bool CanClose();
+
+    void OnPageSelected(wxCommandEvent& event);
+    void OnSearch(wxCommandEvent& event);
+    void OnCharHook(wxKeyEvent& event);
+    void OnClose(wxCloseEvent& event);
+    void OnButtonOK(wxCommandEvent& event);
+    void OnButtonCancel(wxCommandEvent& event);
+    void OnButtonApply(wxCommandEvent& event);
+    void OnOpenWindow(wxCommandEvent& event);
+
     OptionsConfigPtr m_options;
+    std::vector<Page> m_pages;
+    wxSearchCtrl* m_search = nullptr;
+    SettingsPageList* m_list = nullptr;
+    wxSimplebook* m_book = nullptr; // the last page says that nothing was found
 };

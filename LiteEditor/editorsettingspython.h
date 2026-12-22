@@ -7,15 +7,17 @@
 class EditorSettingsPython : public OptionsConfigPage
 {
 public:
-    EditorSettingsPython(wxWindow* parent, OptionsConfigPtr options);
+    EditorSettingsPython(clPropertiesPage* page, OptionsConfigPtr options);
     ~EditorSettingsPython() override;
 
 private:
     void Build();
+    static wxString GetInstallText();
     void OnInstall();
     /// The user pressed OK or Apply
     void OnConfigChanged(wxCommandEvent& event);
 
     PythonTools::Settings m_settings;
     PythonTools::Settings m_savedSettings;
+    size_t m_statusLine = 0;
 };

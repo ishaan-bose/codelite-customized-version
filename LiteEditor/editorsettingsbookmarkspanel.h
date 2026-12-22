@@ -30,7 +30,6 @@
 class EditorSettingsBookmarksPanel : public OptionsConfigPage
 {
 public:
-    EditorSettingsBookmarksPanel(wxWindow* parent, OptionsConfigPtr options);
+    EditorSettingsBookmarksPanel(clPropertiesPage* page, OptionsConfigPtr options);
     ~EditorSettingsBookmarksPanel() override = default;
 };
-

@@ -7,12 +7,12 @@
 class EditorSettingsAppearance : public OptionsConfigPage
 {
 public:
-    EditorSettingsAppearance(wxWindow* parent, OptionsConfigPtr options);
+    EditorSettingsAppearance(clPropertiesPage* page, OptionsConfigPtr options);
     ~EditorSettingsAppearance() override;
 
 private:
     void Build();
-    void Rebuild();
+    wxString GetFontText() const;
     void OnChooseFont();
     void OnResetFont();
     /// The user pressed OK or Apply
@@ -20,4 +20,5 @@ private:
 
     clThemeSettings m_settings;
     clThemeSettings m_savedSettings;
+    size_t m_fontLine = 0;
 };

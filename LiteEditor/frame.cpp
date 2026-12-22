@@ -60,6 +60,7 @@
 #include "clGotoAnythingManager.h"
 #include "clInfoBar.h"
 #include "clLocaleManager.hpp"
+#include "clMenuBarButton.hpp"
 #include "clSTCHelper.hpp"
 #include "clSingleChoiceDialog.h"
 #include "clStrings.h"
@@ -1388,6 +1389,8 @@ void clMainFrame::CreateGUIControls()
 #endif
         m_mainMenuBar->Hide();
     }
+    // The same command as File > Preferences > Settings
+    clMenuBarButton::Create(m_mainMenuBar, wxID_PREFERENCES, "settings", _("Settings"));
 #endif
 
     // Layout the main panel ASAP
@@ -1738,6 +1741,10 @@ void clMainFrame::DoCreateToolBar(int toolSize)
     add_main_toolbar_item(m_mainToolbar, "stop_executed_program", _("Stop Running Program"), "execute_stop", toolSize);
     add_main_toolbar_item(m_mainToolbar, "start_debugger", _("Start or Continue debugger"), "start-debugger", toolSize);
     add_main_toolbar_item(m_mainToolbar, "run_configurations", _("Run Configurations"), "cog", toolSize);
+#ifndef __WXGTK__
+    // On Linux it is in the menu bar
+    add_main_toolbar_item(m_mainToolbar, "wxID_PREFERENCES", _("Settings"), "settings", toolSize);
+#endif
     m_mainToolbar->Realize();
     UpdateToolbarTooltips();
 }

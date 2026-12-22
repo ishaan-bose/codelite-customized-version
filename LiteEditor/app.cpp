@@ -48,6 +48,7 @@
 #include "Keyboard/clKeyboardManager.h"
 #include "SideBar.hpp"
 #include "SocketAPI/clSocketClient.h"
+#include "Theme/clDialogStyle.hpp"
 #include "Theme/clTheme.hpp"
 #include "autoversion.h"
 #include "clSystemSettings.h"
@@ -685,6 +686,7 @@ bool CodeLiteApp::OnInit()
     ::wxInitAllImageHandlers();
     // The colour scheme, the zoom and the font of the program
     clThemeManager::Get().Initialise();
+    clDialogStyle::Initialise();
 
 #ifndef CL_DEBUG_BUILD
     // don't show the splash in debug builds

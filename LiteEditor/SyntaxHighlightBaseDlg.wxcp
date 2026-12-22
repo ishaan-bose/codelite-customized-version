@@ -98,7 +98,7 @@
         {
           "type": "string",
           "m_label": "Title:",
-          "m_value": "Colours and Fonts"
+          "m_value": "Theme and Fonts"
         },
         {
           "type": "virtualFolderPicker",

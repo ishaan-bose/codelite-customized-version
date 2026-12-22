@@ -30,7 +30,6 @@
 class EditorSettingsTerminal : public OptionsConfigPage
 {
 public:
-    EditorSettingsTerminal(wxWindow* parent, OptionsConfigPtr options);
+    EditorSettingsTerminal(clPropertiesPage* page, OptionsConfigPtr options);
     ~EditorSettingsTerminal() override = default;
 };
-

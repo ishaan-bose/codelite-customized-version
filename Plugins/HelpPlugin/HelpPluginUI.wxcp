@@ -831,7 +831,7 @@
         {
           "type": "string",
           "m_label": "Title:",
-          "m_value": "Settings"
+          "m_value": "Help Plugin Settings"
         },
         {
           "type": "virtualFolderPicker",

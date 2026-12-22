@@ -98,7 +98,7 @@
         {
           "type": "string",
           "m_label": "Title:",
-          "m_value": "Local Preferences"
+          "m_value": "Workspace Editor Preferences"
         },
         {
           "type": "virtualFolderPicker",

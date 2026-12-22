@@ -27,8 +27,8 @@
 
 #include "commentconfigdata.h"
 
-EditorSettingsComments::EditorSettingsComments(wxWindow* parent, OptionsConfigPtr options)
-    : OptionsConfigPage(parent, options)
+EditorSettingsComments::EditorSettingsComments(clPropertiesPage* page, OptionsConfigPtr options)
+    : OptionsConfigPage(page, options)
 {
     EditorConfigST::Get()->ReadObject(wxT("CommentConfigData"), &m_data);
 
@@ -42,6 +42,7 @@ EditorSettingsComments::EditorSettingsComments(wxWindow* parent, OptionsConfigPt
                         EditorConfigST::Get()->WriteObject(wxT("CommentConfigData"), &m_data);
                     }
                 });
+    Describe(wxEmptyString, _("new line"));
 
     AddProperty(_("Hitting ENTER in C++ comment, adds `//`"),
                 m_data.GetContinueCppComment(),
@@ -52,6 +53,7 @@ EditorSettingsComments::EditorSettingsComments(wxWindow* parent, OptionsConfigPt
                         EditorConfigST::Get()->WriteObject(wxT("CommentConfigData"), &m_data);
                     }
                 });
+    Describe(wxEmptyString, _("new line"));
 
     AddHeader(_("Code navigation"));
     const std::vector<wxString> nav_choices = {"Alt+Click", "Ctrl+Click", "Ctrl+Alt+Click"};
@@ -69,6 +71,7 @@ EditorSettingsComments::EditorSettingsComments(wxWindow* parent, OptionsConfigPt
             m_options->EnableOption(OptionsConfig::Opt_NavKey_Shift, false);
         }
     });
+    Describe(_("Hold the key and click a name to go to the place where it is defined."), _("mouse jump"));
 
     AddHeader(_("Generated doc comments"));
     AddProperty(
@@ -79,6 +82,8 @@ EditorSettingsComments::EditorSettingsComments(wxWindow* parent, OptionsConfigPt
                 EditorConfigST::Get()->WriteObject(wxT("CommentConfigData"), &m_data);
             }
         });
+    Describe(_("The comment that is written above a class."), _("doxygen"));
+    MoveToAdditional();
 
     AddProperty(
         _("Function template"), m_data.GetFunctionPattern(), [this](const wxString& label, const wxAny& value) mutable {
@@ -88,6 +93,8 @@ EditorSettingsComments::EditorSettingsComments(wxWindow* parent, OptionsConfigPt
                 EditorConfigST::Get()->WriteObject(wxT("CommentConfigData"), &m_data);
             }
         });
+    Describe(_("The comment that is written above a function."), _("doxygen"));
+    MoveToAdditional();
 
     AddProperty(
         _("Auto generate on ENTER"), m_data.IsAutoInsert(), [this](const wxString& label, const wxAny& value) mutable {
@@ -97,6 +104,8 @@ EditorSettingsComments::EditorSettingsComments(wxWindow* parent, OptionsConfigPt
                 EditorConfigST::Get()->WriteObject(wxT("CommentConfigData"), &m_data);
             }
         });
+    Describe(_("Type /** above a function and press Enter to get the comment."), _("doxygen"));
+    MoveToAdditional();
 
     AddProperty(
         _("Use Qt style docs"), m_data.IsUseQtStyle(), [this](const wxString& label, const wxAny& value) mutable {
@@ -106,24 +115,35 @@ EditorSettingsComments::EditorSettingsComments(wxWindow* parent, OptionsConfigPt
                 EditorConfigST::Get()->WriteObject(wxT("CommentConfigData"), &m_data);
             }
         });
+    Describe(_("Start with /*! and not with /**."), _("doxygen"));
+    MoveToAdditional();
 
     // These are applied when the dialog is saved (see LSP::Manager::OnEditorConfigChanged)
     AddHeader(_("Checks while you type"));
     AddProperty(_("Show unused code in grey"),
                 clConfig::Get().Read(kConfigGreyUnusedCode, true),
                 UPDATE_CLCONFIG_BOOL_CB(kConfigGreyUnusedCode));
+    Describe(_("Names and includes that nothing uses."), _("gray dead"));
 #ifdef __WXGTK__
     AddProperty(_("C++: missing includes"),
                 clConfig::Get().Read(kConfigCheckMissingIncludes, false),
                 UPDATE_CLCONFIG_BOOL_CB(kConfigCheckMissingIncludes));
+    Describe(_("Warn when a file uses something without its own #include."), _("clangd"));
+    MoveToAdditional();
     AddProperty(_("C++: more possible bugs"),
                 clConfig::Get().Read(kConfigCheckBugs, false),
                 UPDATE_CLCONFIG_BOOL_CB(kConfigCheckBugs));
+    Describe(_("More warnings about code that is probably wrong."), _("clangd clang-tidy"));
+    MoveToAdditional();
     AddProperty(_("C++: slow code"),
                 clConfig::Get().Read(kConfigCheckPerformance, false),
                 UPDATE_CLCONFIG_BOOL_CB(kConfigCheckPerformance));
+    Describe(_("Warnings about needless copies and similar."), _("clangd clang-tidy performance"));
+    MoveToAdditional();
     AddProperty(_("C++: modern C++ style"),
                 clConfig::Get().Read(kConfigCheckModernize, false),
                 UPDATE_CLCONFIG_BOOL_CB(kConfigCheckModernize));
+    Describe(_("Tips to use newer C++ features."), _("clangd clang-tidy"));
+    MoveToAdditional();
 #endif
 }

@@ -30,7 +30,6 @@
 class EditorSettingsDockingWindows : public OptionsConfigPage
 {
 public:
-    EditorSettingsDockingWindows(wxWindow* parent, OptionsConfigPtr options);
+    EditorSettingsDockingWindows(clPropertiesPage* page, OptionsConfigPtr options);
     ~EditorSettingsDockingWindows() override = default;
 };
-

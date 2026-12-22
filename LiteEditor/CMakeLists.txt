@@ -218,12 +218,6 @@ wxcrafter_target(
     "openwindowspanelbase.hpp")
 
 wxcrafter_target(
-    LiteEditorOptionsDialogBase2
-    "${CMAKE_CURRENT_SOURCE_DIR}/optionsdialogbase2.wxcp"
-    "options_base_dlg2.cpp"
-    "options_base_dlg2.hpp")
-
-wxcrafter_target(
     LiteEditorPluginDlgBase
     "${CMAKE_CURRENT_SOURCE_DIR}/plugindlgbase.wxcp"
     "plugindlgbase.cpp"
@@ -328,7 +322,6 @@ add_executable(codelite ${SRCS} ${RES_FILES}
     ${WXCRAFTER_LiteEditorNewWorkspaceDlg_OUTPUTS}
     ${WXCRAFTER_LiteEditorNewQuickWatch_OUTPUTS}
     ${WXCRAFTER_LiteEditorOpenWindowsPanelBase_OUTPUTS}
-    ${WXCRAFTER_LiteEditorOptionsDialogBase2_OUTPUTS}
     ${WXCRAFTER_LiteEditorPluginDlgBase_OUTPUTS}
     ${WXCRAFTER_LiteEditorQuickDebug_OUTPUTS}
     ${WXCRAFTER_LiteEditorProjectSettings_OUTPUTS}

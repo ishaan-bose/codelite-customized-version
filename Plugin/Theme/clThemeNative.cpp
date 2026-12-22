@@ -155,6 +155,8 @@ progressbar progress, scale highlight { background-image: none; background-color
 scale slider { background-image: none; background-color: @cl_accent; border-color: @cl_accent; box-shadow: none; }
 
 frame > border, .frame, scrolledwindow.frame, frame > border:backdrop { border-color: @cl_border; box-shadow: none; }
+frame > border, frame > border:backdrop { border: none; }
+frame > label { font-weight: bold; }
 separator, separator:backdrop { background-image: none; background-color: @cl_border; color: @cl_border; }
 paned > separator, paned > separator:backdrop { background-image: none; background-color: @cl_border; }
 expander arrow, arrow { color: @cl_icon; }

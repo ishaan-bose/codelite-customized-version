@@ -27,15 +27,9 @@
 
 #include "OptionsConfigPage.hpp"
 
-#include <wx/arrstr.h>
-
 class EditorSettingsMiscPanel : public OptionsConfigPage
 {
-private:
-    int FindAvailableLocales(wxArrayString* locales);
-
 public:
-    EditorSettingsMiscPanel(wxWindow* parent, OptionsConfigPtr options);
+    EditorSettingsMiscPanel(clPropertiesPage* page, OptionsConfigPtr options);
     ~EditorSettingsMiscPanel() override = default;
 };
-
