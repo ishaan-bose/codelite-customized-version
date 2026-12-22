@@ -1,6 +1,7 @@
 #include "LanguageServerProtocol.h"
 
 #include "BlockTimer.hpp"
+#include "LSP/CallHierarchyRequest.hpp"
 #include "LSP/CodeActionRequest.hpp"
 #include "LSP/CodeActionResolveRequest.hpp"
 #include "LSP/CompletionRequest.h"
@@ -774,6 +775,7 @@ void LanguageServerProtocol::DrainOutputBuffer()
                     CheckCapability(res, "documentHighlightProvider", "textDocument/documentHighlight");
                     CheckCapability(res, "selectionRangeProvider", "textDocument/selectionRange");
                     CheckCapability(res, "inlayHintProvider", "textDocument/inlayHint");
+                    CheckCapability(res, "callHierarchyProvider", "textDocument/prepareCallHierarchy");
                     if (CheckCapability(res, "documentOnTypeFormattingProvider", "textDocument/onTypeFormatting")) {
                         auto options = res["result"]["capabilities"]["documentOnTypeFormattingProvider"];
                         m_onTypeFormattingTriggers.insert(options["firstTriggerCharacter"].toString());
@@ -1276,6 +1278,11 @@ bool LanguageServerProtocol::IsSelectionRangeSupported() const
 
 bool LanguageServerProtocol::IsInlayHintSupported() const { return IsCapabilitySupported("textDocument/inlayHint"); }
 
+bool LanguageServerProtocol::IsCallHierarchySupported() const
+{
+    return IsCapabilitySupported("textDocument/prepareCallHierarchy");
+}
+
 bool LanguageServerProtocol::IsIncrementalChangeSupported() const { return m_incrementalChangeSupported; }
 
 void LanguageServerProtocol::SendWorkspaceExecuteCommand(const wxString& filepath, const LSP::Command& command)
@@ -1442,6 +1449,54 @@ bool LanguageServerProtocol::SendSelectionRangeRequest(IEditor& editor, int pos)
     LSP::Position position{editor.LineFromPos(pos), editor.GetColumnInChars(pos)};
     LSP::SelectionRangeRequest::Ptr_t req = LSP::MessageWithParams::MakeRequest(
         new LSP::SelectionRangeRequest(GetEditorFilePath(editor), position, editor.GetModificationCount()));
+    QueueMessage(req);
+    return true;
+}
+
+bool LanguageServerProtocol::SendPeekRequest(IEditor& editor, LSP::PeekLocationsRequest::Kind kind)
+{
+    if (!ShouldHandleFile(editor) ||
+        (kind == LSP::PeekLocationsRequest::Kind::References && !IsReferencesSupported())) {
+        return false;
+    }
+
+    // make sure that the server has the latest content
+    SendOpenOrChangeRequest(editor, editor.GetEditorText(), GetLanguageId(editor));
+
+    const int pos = editor.GetSelectionStart();
+    LSP::Position position{editor.LineFromPos(pos), editor.GetColumnInChars(pos)};
+    LSP::PeekLocationsRequest::Ptr_t req =
+        LSP::MessageWithParams::MakeRequest(new LSP::PeekLocationsRequest(kind, GetEditorFilePath(editor), position));
+    QueueMessage(req);
+    return true;
+}
+
+bool LanguageServerProtocol::SendPrepareCallHierarchyRequest(IEditor& editor, size_t token)
+{
+    if (!IsCallHierarchySupported() || !ShouldHandleFile(editor)) {
+        return false;
+    }
+
+    // make sure that the server has the latest content
+    SendOpenOrChangeRequest(editor, editor.GetEditorText(), GetLanguageId(editor));
+
+    const int pos = editor.GetSelectionStart();
+    LSP::Position position{editor.LineFromPos(pos), editor.GetColumnInChars(pos)};
+    LSP::PrepareCallHierarchyRequest::Ptr_t req = LSP::MessageWithParams::MakeRequest(
+        new LSP::PrepareCallHierarchyRequest(GetEditorFilePath(editor), position, token));
+    QueueMessage(req);
+    return true;
+}
+
+bool LanguageServerProtocol::SendCallHierarchyCallsRequest(const LSP::CallHierarchyItem& item,
+                                                           LSP::CallHierarchyDirection direction,
+                                                           size_t token)
+{
+    if (!IsCallHierarchySupported() || !IsRunning()) {
+        return false;
+    }
+    LSP::CallHierarchyCallsRequest::Ptr_t req =
+        LSP::MessageWithParams::MakeRequest(new LSP::CallHierarchyCallsRequest(item, direction, token));
     QueueMessage(req);
     return true;
 }

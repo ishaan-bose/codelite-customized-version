@@ -2,6 +2,7 @@
 
 #include "BlockTimer.hpp"
 #include "ClangdChecks.hpp"
+#include "EditorView/clPeekView.hpp"
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "FileSystemWorkspace/clFileSystemWorkspaceView.hpp"
 #include "LSP/DiagnosticsData.hpp"
@@ -38,6 +39,7 @@
 
 #include <algorithm>
 #include <thread>
+#include <tuple>
 #include <wx/app.h>
 #include <wx/arrstr.h>
 #include <wx/choicdlg.h>
@@ -243,6 +245,7 @@ Manager::Manager()
     Bind(wxEVT_LSP_DOCUMENT_HIGHLIGHTS, &Manager::OnDocumentHighlights, this);
     Bind(wxEVT_LSP_SELECTION_RANGES, &Manager::OnSelectionRanges, this);
     Bind(wxEVT_LSP_INLAY_HINTS, &Manager::OnInlayHints, this);
+    Bind(wxEVT_LSP_PEEK_LOCATIONS, &Manager::OnPeekLocations, this);
 
     // Global accelerators
     wxTheApp->Bind(wxEVT_MENU, &Manager::OnFindReferences, this, XRCID("lsp_find_references"));
@@ -251,6 +254,8 @@ Manager::Manager()
     wxTheApp->Bind(wxEVT_MENU, &Manager::OnOpenDocumentLink, this, XRCID("lsp_open_document_link"));
     wxTheApp->Bind(wxEVT_MENU, &Manager::OnExpandSelection, this, XRCID("expand_selection"));
     wxTheApp->Bind(wxEVT_MENU, &Manager::OnShrinkSelection, this, XRCID("shrink_selection"));
+    wxTheApp->Bind(wxEVT_MENU, &Manager::OnPeek, this, XRCID("peek_definition"));
+    wxTheApp->Bind(wxEVT_MENU, &Manager::OnPeek, this, XRCID("peek_references"));
 
     wxTheApp->Bind(wxEVT_MENU, &Manager::OnToggleInlayHints, this, XRCID("toggle_inlay_hints"));
     wxTheApp->Bind(wxEVT_UPDATE_UI, &Manager::OnToggleInlayHintsUI, this, XRCID("toggle_inlay_hints"));
@@ -303,6 +308,7 @@ Manager::~Manager()
     Unbind(wxEVT_LSP_DOCUMENT_HIGHLIGHTS, &Manager::OnDocumentHighlights, this);
     Unbind(wxEVT_LSP_SELECTION_RANGES, &Manager::OnSelectionRanges, this);
     Unbind(wxEVT_LSP_INLAY_HINTS, &Manager::OnInlayHints, this);
+    Unbind(wxEVT_LSP_PEEK_LOCATIONS, &Manager::OnPeekLocations, this);
 
     if (m_quick_outline_dlg) {
         m_quick_outline_dlg->Destroy();
@@ -740,6 +746,58 @@ void Manager::OnShrinkSelection(wxCommandEvent& event)
 {
     wxUnusedVar(event);
     ShrinkSelection(clGetManager()->GetActiveEditor());
+}
+
+void Manager::OnPeek(wxCommandEvent& event)
+{
+    Peek(clGetManager()->GetActiveEditor(),
+         event.GetId() == XRCID("peek_references") ? LSP::PeekLocationsRequest::Kind::References
+                                                   : LSP::PeekLocationsRequest::Kind::Definition);
+}
+
+void Manager::Peek(IEditor* editor, LSP::PeekLocationsRequest::Kind kind)
+{
+    CHECK_PTR_RET(editor);
+    auto server = GetServerForEditor(*editor);
+    if (!server || !server->IsInitialized() || !server->SendPeekRequest(*editor, kind)) {
+        clGetManager()->SetStatusMessage(_("There is no language server that can do this for this file"), 5);
+    }
+}
+
+void Manager::OnPeekLocations(LSPEvent& event)
+{
+    event.Skip();
+    IEditor* editor = clGetManager()->GetActiveEditor();
+    const int line = event.GetLocation().GetRange().GetStart().GetLine();
+    if (editor == nullptr || editor != FindEditor(event.GetFileName()) ||
+        editor->LineFromPos(editor->GetSelectionStart()) != line) {
+        // The user went to another place
+        return;
+    }
+
+    const wxString current_path = event.GetFileName();
+    std::vector<LSP::Location> locations = event.GetLocations();
+    if (locations.empty()) {
+        editor->ShowTooltip(event.GetInt() == static_cast<int>(LSP::PeekLocationsRequest::Kind::References)
+                                ? _("No references were found")
+                                : _("No definition was found"));
+        return;
+    }
+
+    // This file first, then the others by name. In a file, from top to bottom
+    auto sort_key = [&current_path](const LSP::Location& location) {
+        const auto& start = location.GetRange().GetStart();
+        return std::make_tuple(
+            location.GetPath() != current_path, location.GetPath(), start.GetLine(), start.GetCharacter());
+    };
+    std::ranges::sort(locations, {}, sort_key);
+    const auto duplicates = std::ranges::unique(locations, {}, sort_key);
+    locations.erase(duplicates.begin(), duplicates.end());
+
+    if (auto view = dynamic_cast<clPeekView*>(m_peek_view.get())) {
+        view->CloseView();
+    }
+    m_peek_view = new clPeekView(editor, line, locations);
 }
 
 void Manager::OnOpenDocumentLink(wxCommandEvent& event)

@@ -36,6 +36,7 @@
 #include <string>
 #include <vector>
 #include <wx/colour.h>
+#include <wx/event.h>
 #include <wx/filename.h>
 #include <wx/string.h>
 
@@ -670,4 +671,9 @@ public:
      * @brief notify the control that was updated externally
      */
     virtual void NotifyTextUpdated() = 0;
+
+    /**
+     * @brief run a menu command of the editor (undo, redo...) on this editor, even if it is not the active one
+     */
+    virtual void OnMenuCommand(wxCommandEvent& event) = 0;
 };

@@ -98,7 +98,13 @@ enum TreeType { TreeFileView = 0, TreeFileExplorer };
 
 enum eOutputPaneTab { kOutputTab_Build, kOutputTab_Output };
 
-enum OF_extra { OF_None = 0x00000001, OF_AddJump = 0x00000002, OF_PlaceNextToCurrent = 0x00000004 };
+enum OF_extra {
+    OF_None = 0x00000001,
+    OF_AddJump = 0x00000002,
+    OF_PlaceNextToCurrent = 0x00000004,
+    /// Do not select the tab of the file
+    OF_Background = 0x00000008,
+};
 
 enum class PaneId {
     BOTTOM_BAR,

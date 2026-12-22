@@ -55,6 +55,11 @@ LanguageServerPlugin::LanguageServerPlugin(IManager* manager)
     m_mgr->BookAddPage(PaneId::BOTTOM_BAR, m_logView, _("Language Server"));
     m_tabToggler.reset(new clTabTogglerHelper(_("Language Server"), m_logView, "", nullptr));
 
+    m_callHierarchy = new CallHierarchyPane(m_mgr->BookGet(PaneId::BOTTOM_BAR));
+    m_mgr->BookAddPage(PaneId::BOTTOM_BAR, m_callHierarchy, CallHierarchyPane::GetTabLabel());
+    m_callHierarchyToggler.reset(
+        new clTabTogglerHelper(CallHierarchyPane::GetTabLabel(), m_callHierarchy, "", nullptr));
+
     EventNotifier::Get()->Bind(wxEVT_INIT_DONE, &LanguageServerPlugin::OnInitDone, this);
     EventNotifier::Get()->Bind(wxEVT_CONTEXT_MENU_EDITOR, &LanguageServerPlugin::OnEditorContextMenu, this);
     wxTheApp->Bind(wxEVT_MENU, &LanguageServerPlugin::OnSettings, this, XRCID("language-server-settings"));
@@ -76,6 +81,10 @@ LanguageServerPlugin::LanguageServerPlugin(IManager* manager)
                                              {{"expand_selection", _("Expand Selection"), "Alt-Shift-RIGHT"},
                                               {"shrink_selection", _("Shrink Selection"), "Alt-Shift-LEFT"}});
     clKeyboardManager::Get()->AddAccelerator(_("View"), {{"toggle_inlay_hints", _("Toggle Inlay Hints")}});
+    clKeyboardManager::Get()->AddAccelerator(_("Go"),
+                                             {{"peek_definition", _("Peek Definition")},
+                                              {"peek_references", _("Peek References")},
+                                              {"call_hierarchy", _("Show Call Hierarchy")}});
 
     LSP::Manager::GetInstance().SetLogSink(
         [this](const wxString& server, const wxString& message, LSP::Manager::LogLevel log_level) {
@@ -151,6 +160,10 @@ void LanguageServerPlugin::UnPlug()
         m_logView->Destroy();
     }
     m_logView = nullptr;
+    if (!m_mgr->BookDeletePage(PaneId::BOTTOM_BAR, m_callHierarchy)) {
+        m_callHierarchy->Destroy();
+    }
+    m_callHierarchy = nullptr;
 }
 
 void LanguageServerPlugin::OnSettings(wxCommandEvent& e)
@@ -244,9 +257,14 @@ void LanguageServerPlugin::OnEditorContextMenu(clContextMenuEvent& event)
     LanguageServerProtocol::Ptr_t lsp = LSP::Manager::GetInstance().GetServerForEditor(*editor);
     if (!lsp) {
         remove_command(XRCID("goto_definition"));
+        remove_command(XRCID("peek_definition"));
     }
     if (!lsp || !lsp->IsReferencesSupported()) {
         remove_command(XRCID("lsp_find_references"));
+        remove_command(XRCID("peek_references"));
+    }
+    if (!lsp || !lsp->IsCallHierarchySupported()) {
+        remove_command(XRCID("call_hierarchy"));
     }
     if (!lsp || !lsp->IsRenameSupported()) {
         remove_command(XRCID("lsp_rename_symbol"));
