@@ -1086,8 +1086,18 @@ void Manager::OnLSPInitialized(LSPEvent& event)
     CHECK_PTR_RET(editor);
 
     LanguageServerProtocol::Ptr_t lsp = GetServerByName(event.GetServerName());
-    if (lsp) {
-        lsp->OpenEditor(*editor);
+    if (!lsp) {
+        return;
+    }
+    lsp->OpenEditor(*editor);
+
+    // A server that was started again does not know the other tabs any more, and their old problems would stay
+    IEditor::List_t editors;
+    clGetManager()->GetAllEditors(editors);
+    for (IEditor* other : editors) {
+        if (other != editor && m_sentFiles.contains(other->GetRemotePathOrLocal())) {
+            lsp->SyncEditor(*other);
+        }
     }
 }
 
@@ -1991,6 +2001,7 @@ void Manager::OnEditorClosed(clCommandEvent& event)
     m_symbols_to_file_cache.erase(event.GetFileName());
     m_diagnostics.erase(event.GetFileName());
     m_serverDiagnostics.erase(event.GetFileName());
+    m_sentFiles.erase(event.GetFileName());
     m_documentLinks.erase(event.GetFileName());
     m_pendingDocumentLinks.erase(event.GetFileName());
 }

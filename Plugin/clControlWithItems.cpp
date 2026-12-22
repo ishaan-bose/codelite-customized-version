@@ -453,6 +453,12 @@ bool clControlWithItems::DoKeyDown(const wxKeyEvent& event)
         return false;
     }
 
+    if (m_searchControl) {
+        // it is open already
+        m_searchControl->SetFocusAfter();
+        return true;
+    }
+
     // the search bar is placed at the bottom of the parent
     // we require a sizer to do this
     if (GetParent()->GetSizer() == nullptr) {

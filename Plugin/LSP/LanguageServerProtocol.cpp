@@ -349,6 +349,7 @@ bool LanguageServerProtocol::SendOpenOrChangeRequest(IEditor& editor,
         LSP::DidOpenTextDocumentRequest::Ptr_t req =
             LSP::MessageWithParams::MakeRequest(new LSP::DidOpenTextDocumentRequest(filename, fileContent, languageId));
         QueueMessage(req);
+        LSP::Manager::GetInstance().FileSent(filename);
     }
 
     // update the content for the file

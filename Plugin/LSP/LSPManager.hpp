@@ -85,6 +85,11 @@ public:
     LanguageServerProtocol::Ptr_t GetFormattingServer(FileExtManager::FileType file_type);
     /// Send the text of the editor to the helper servers
     void SyncHelpers(IEditor& editor);
+
+    /**
+     * @brief a server received this file. A server that starts later receives it too, see OnLSPInitialized()
+     */
+    void FileSent(const wxString& path) { m_sentFiles.insert(path); }
     /// Remember the diagnostics of one server for a file, and return the ones of all the servers together
     std::vector<LSP::Diagnostic> MergeDiagnostics(const wxString& server_name,
                                                   const wxString& path,
@@ -501,6 +506,8 @@ protected:
     /// The peek view, while it is open (it destroys itself)
     wxWeakRef<wxWindow> m_peek_view;
     std::unique_ptr<CodeLiteRemoteHelper> m_remoteHelper;
+    /// the files of the open tabs that a server knows (remote or local path)
+    std::unordered_set<wxString> m_sentFiles;
     ClangdConfigWatcher m_clangdConfig;
     std::unique_ptr<wxTimer> m_clangdTimer;
     bool m_shutdown_in_progress{false};
