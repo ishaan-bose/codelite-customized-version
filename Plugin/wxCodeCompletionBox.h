@@ -26,6 +26,7 @@
 #pragma once
 
 #include "LSP/CompletionItem.h"
+#include "LSP/LSPEvent.h"
 #include "database/entry.h"
 #include "wxCodeCompletionBoxBase.hpp"
 #include "wxCodeCompletionBoxEntry.hpp"
@@ -102,6 +103,8 @@ protected:
     wxBitmap m_bmpUpEnabled;
     wxBitmap m_bmpDownEnabled;
     wxTimer* m_tooltipTimer = nullptr;
+    /// The entry that waits for its documentation
+    wxCodeCompletionBoxEntry::Ptr_t m_resolvingEntry;
 
 protected:
     void StcModified(wxStyledTextEvent& event);
@@ -222,6 +225,9 @@ protected:
     /// Starts a tooltip timer
     void StartTooltipWindowTimer();
     void OnTooltipWindowTimer(wxTimerEvent& event);
+    /// The documentation of an entry arrived
+    void OnCompletionResolved(LSPEvent& event);
+    static wxString GetCommentFromLSP(const LSP::CompletionItem& completion);
 
     void DoDestroyTipWindow();
 

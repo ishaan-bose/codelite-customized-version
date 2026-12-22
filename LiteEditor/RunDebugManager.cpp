@@ -5,6 +5,7 @@
 #include "Debugger/debuggermanager.h"
 #include "JSON.h"
 #include "Keyboard/clKeyboardManager.h"
+#include "LSP/PythonTools.hpp"
 #include "Platform/Platform.hpp"
 #include "RunDebug/InlineValuesView.hpp"
 #include "RunDebug/ShellText.hpp"
@@ -298,6 +299,8 @@ bool RunDebugManager::DoStart(clEditor* editor, Action action)
         }
         m_session = session;
         if (action == Action::RUN) {
+            // the same Python as the editor: it knows the packages of a virtual environment
+            m_session.python = PythonTools::FindInterpreter(wxFileName(session.filename).GetPath());
             DoRun();
         } else if (action == Action::DEBUG) {
             DoDebug();

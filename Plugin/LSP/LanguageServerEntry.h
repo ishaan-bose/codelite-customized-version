@@ -19,6 +19,7 @@ class WXDLLIMPEXP_SDK LanguageServerEntry
     wxString m_command;
     wxString m_remoteCommand;
     wxString m_initOptions;
+    bool m_helper = false;
 
 public:
     // use 'map' to keep the items sorted by name
@@ -38,6 +39,11 @@ public:
 
     void SetInitOptions(const wxString& initOptions);
     wxString GetInitOptions() const;
+
+    /// A helper server runs next to the main server of a language. It only adds diagnostics, code actions and
+    /// formatting
+    void SetHelper(bool helper) { m_helper = helper; }
+    bool IsHelper() const { return m_helper; }
 
     LanguageServerEntry& SetDisplayDiagnostics(bool displayDiagnostics)
     {
@@ -78,4 +84,3 @@ public:
     eNetworkType GetNetType() const;
     bool IsAutoRestart() const;
 };
-

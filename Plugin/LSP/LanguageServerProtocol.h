@@ -81,6 +81,8 @@ class WXDLLIMPEXP_SDK LanguageServerProtocol : public wxEvtHandler
 
     wxStringSet_t m_providers;
     bool m_displayDiagnostics = true;
+    bool m_helper = false;
+    wxString m_pythonInterpreter;
     int m_lastCompletionRequestId = wxNOT_FOUND;
     wxArrayString m_semanticTokensTypes;
     /// the characters that trigger `textDocument/onTypeFormatting`
@@ -170,6 +172,12 @@ public:
         return *this;
     }
     bool IsDisplayDiagnostics() const { return m_displayDiagnostics; }
+
+    /// See LanguageServerEntry::IsHelper()
+    void SetHelper(bool helper) { m_helper = helper; }
+    bool IsHelper() const { return m_helper; }
+    /// Send the text of the editor, when it changed since the last time
+    void SyncEditor(IEditor& editor);
 
     LanguageServerProtocol& SetName(const wxString& name)
     {
@@ -274,6 +282,10 @@ public:
 
     void SendAck(size_t message_id);
     void SendMethodNotFound(size_t message_id);
+    /// Reply to `workspace/configuration`. The answers are in the "initialization options" of the server
+    void SendConfiguration(const JSONItem& request);
+    /// The active file may belong to another virtual environment: tell the Python server
+    void UpdatePythonInterpreter(const IEditor& editor);
 
     /**
      * @brief answer a `workspace/applyEdit` request with an `ApplyWorkspaceEditResult`
@@ -345,6 +357,10 @@ public:
      * @return false when the request was not sent
      */
     bool SendDocumentHighlightRequest(IEditor& editor);
+
+    /// Ask for the documentation of a completion item, see CompletionItem::GetResolveJson(). The reply is a
+    /// wxEVT_LSP_COMPLETION_RESOLVED event
+    void SendCompletionResolveRequest(const wxString& item);
 
     /**
      * @brief ask the server for the parts of the code around `pos` (`textDocument/selectionRange`). The reply fires

@@ -37,6 +37,7 @@
 #include "editorsettingsdockingwidows.h"
 #include "editorsettingsfolding.h"
 #include "editorsettingsmiscpanel.h"
+#include "editorsettingspython.h"
 #include "editorsettingsterminal.h"
 #include "frame.h"
 #include "globals.h"
@@ -97,6 +98,7 @@ void PreferencesDialog::Initialize()
     AddPage(new EditorSettingsCaret(m_notebook, m_options), _("Caret / Scrolling"));
     AddPage(new EditorOptionsGeneralSavePanel(m_notebook, m_options), _("Save Options"));
     AddPage(new EditorSettingsComments(m_notebook, m_options), _("Code"));
+    AddPage(new EditorSettingsPython(m_notebook, m_options), _("Python"));
     AddPage(new EditorSettingsFolding(m_notebook, m_options), _("Folding"));
     AddPage(new EditorSettingsDockingWindows(m_notebook, m_options), _("Tabs"));
     AddPage(new EditorSettingsBookmarksPanel(m_notebook, m_options), _("Bookmarks"));
