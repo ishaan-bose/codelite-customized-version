@@ -28,6 +28,9 @@
 #include "OptionsConfigPage.hpp"
 #include "options_base_dlg2.hpp"
 
+#include <utility>
+#include <vector>
+
 /** Implementing OptionsBaseDlg2 */
 class PreferencesDialog : public OptionsBaseDlg2
 {
@@ -46,6 +49,11 @@ public:
         }
         return false;
     }
+
+    /// The name of the page and the label of each option
+    std::vector<std::pair<wxString, wxString>> GetOptionNames() const;
+    /// Open the page that has this option, and select the option
+    void ShowOption(const wxString& page, const wxString& label);
 
 protected:
     void OnButtonOK(wxCommandEvent& event) override;

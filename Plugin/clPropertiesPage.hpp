@@ -102,6 +102,12 @@ public:
 
     void NotifyChange(size_t line);
 
+    /// The labels of all the properties, without the headers
+    wxArrayString GetLabels() const;
+
+    /// Select the property with this label, and scroll to it. Returns false if it is not in this page
+    bool ShowProperty(const wxString& label);
+
 protected:
     void OnItemActivated(wxDataViewEvent& event);
 #ifdef __WXMAC__

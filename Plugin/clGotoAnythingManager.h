@@ -32,13 +32,12 @@ public:
     void Initialise();
 
     /**
-     * @brief show the "Goto Anything" dialog
+     * @brief show the Command Palette
      */
-    void ShowDialog();
+    void ShowPalette();
 
     /**
      * @brief return list of all available actions
      */
     std::vector<clGotoEntry> GetActions();
 };
-

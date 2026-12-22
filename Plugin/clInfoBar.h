@@ -1,23 +1,43 @@
 #pragma once
 
+#include "cl_command_event.h"
 #include "codelite_exports.h"
 
 #include <vector>
-#include <wx/infobar.h>
+#include <wx/panel.h>
+#include <wx/timer.h>
 
-class WXDLLIMPEXP_SDK clInfoBar : public wxInfoBar
+class wxBoxSizer;
+class wxStaticBitmap;
+class wxStaticText;
+
+/// Shows a message, with buttons, in a small box at the bottom right of its parent. It moves away from the text cursor,
+/// so the user can go on typing.
+///
+/// A click on a button sends wxEVT_BUTTON. If nobody handles it, the message is closed
+class WXDLLIMPEXP_SDK clInfoBar : public wxPanel
 {
-    std::vector<std::pair<wxWindowID, wxString>> m_buttons;
-
-protected:
-    void Clear();
-
 public:
     clInfoBar(wxWindow* parent, wxWindowID winid = wxID_ANY);
-    ~clInfoBar() override = default;
+    ~clInfoBar() override;
 
     void DisplayMessage(const wxString& message,
                         int flags = wxICON_INFORMATION,
                         const std::vector<std::pair<wxWindowID, wxString>>& buttons = {});
-};
+    void Dismiss();
 
+private:
+    void Place();
+    void OnPaint(wxPaintEvent& event);
+    void OnParentSize(wxSizeEvent& event);
+    void OnTimer(wxTimerEvent& event);
+    void OnThemeChanged(clCommandEvent& event);
+    void UpdateColours();
+    void UpdateIcon();
+
+    int m_flags = 0;
+    wxStaticBitmap* m_icon = nullptr;
+    wxStaticText* m_text = nullptr;
+    wxBoxSizer* m_buttons = nullptr;
+    wxTimer m_timer; // follows the text cursor while the message is shown
+};

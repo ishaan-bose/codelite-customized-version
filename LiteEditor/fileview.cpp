@@ -400,15 +400,16 @@ void FileViewTree::ShowFileContextMenu()
 void FileViewTree::ShowVirtualFolderContextMenu(FilewViewTreeItemData* itemData)
 {
     wxMenu* menu = clXmlResource::Get().LoadMenu("cpp_tree_view_folder_menu");
-    int where = clFindMenuItemPosition(menu, XRCID("clear_virtual_folder_colour"));
-    if (where != wxNOT_FOUND) {
+    if (const wxMenuItem* clear_item = menu->FindItem(XRCID("clear_virtual_folder_colour"))) {
         // Insert the "Set Custom Background Colour" menu entry. We do it like this
         // instead of using the menu.xrc file cause there is a bug that a bitmap can
         // not be set to an already existing menu item
+        wxMenu* colour_menu = clear_item->GetMenu();
+        const int where = clFindMenuItemPosition(colour_menu, clear_item->GetId());
         wxMenuItem* menuItem =
-            new wxMenuItem(menu, XRCID("colour_virtual_folder"), _("Set Custom Background Colour..."));
+            new wxMenuItem(colour_menu, XRCID("colour_virtual_folder"), _("Set Custom Background Colour..."));
         menuItem->SetBitmap(clGetManager()->GetStdIcons()->LoadBitmap("colour-pallette"));
-        menu->Insert(where + 1, menuItem);
+        colour_menu->Insert(where, menuItem);
     }
 
     if (!ManagerST::Get()->IsBuildInProgress()) {
@@ -2518,8 +2519,7 @@ void FileViewTree::CreateProjectContextMenu(wxMenu& menu, const wxString& projec
         menu.AppendSeparator();
     }
 
-    if (bldConf && bldConf->IsProjectEnabled() && (bldConf->IsCompilerRequired() || bldConf->IsLinkerRequired()))
-    {
+    if (bldConf && bldConf->IsProjectEnabled() && (bldConf->IsCompilerRequired() || bldConf->IsLinkerRequired())) {
         wxMenu* projectOnly = new wxMenu();
         projectOnly->Append(XRCID("build_project_only"), _("Build"));
         projectOnly->Append(XRCID("clean_project_only"), _("Clean"));
@@ -2566,15 +2566,17 @@ void FileViewTree::CreateProjectContextMenu(wxMenu& menu, const wxString& projec
 
     menu.AppendSeparator();
 
-    item = new wxMenuItem(&menu, XRCID("colour_virtual_folder"), _("Set Custom Background Colour..."));
-    item->SetBitmap(bmpColourPallette);
-    menu.Append(item);
-
-    menu.Append(XRCID("clear_virtual_folder_colour"), _("Clear Background Colour"));
-    menu.AppendSeparator();
     item = new wxMenuItem(&menu, XRCID("project_properties"), _("Settings..."), _("Settings..."));
     item->SetBitmap(bmpSettings);
     menu.Append(item);
+    menu.AppendSeparator();
+
+    wxMenu* additional_menu = new wxMenu();
+    item = new wxMenuItem(additional_menu, XRCID("colour_virtual_folder"), _("Set Custom Background Colour..."));
+    item->SetBitmap(bmpColourPallette);
+    additional_menu->Append(item);
+    additional_menu->Append(XRCID("clear_virtual_folder_colour"), _("Clear Background Colour"));
+    menu.Append(wxID_ANY, _("Additional"), additional_menu);
 
     // Add the plugins menu
     if (!ManagerST::Get()->IsBuildInProgress()) {

@@ -116,6 +116,7 @@ FindResultsTab::FindResultsTab(wxWindow* parent, wxWindowID id, const wxString& 
                       wxCommandEventHandler(FindResultsTab::OnFindInFiles),
                       nullptr,
                       this);
+    wxTheApp->Bind(wxEVT_MENU, &FindResultsTab::OnFindInFilesWindow, this, XRCID("find_in_files_window"));
     auto images = clGetManager()->GetStdIcons();
     if (DrawingUtils::IsThemeDark()) {
         m_auiTb->SetWindowStyle(m_auiTb->GetWindowStyle() & ~wxAUI_TB_PLAIN_BACKGROUND);
@@ -162,6 +163,7 @@ FindResultsTab::~FindResultsTab()
                          wxCommandEventHandler(FindResultsTab::OnFindInFiles),
                          nullptr,
                          this);
+    wxTheApp->Unbind(wxEVT_MENU, &FindResultsTab::OnFindInFilesWindow, this, XRCID("find_in_files_window"));
     EventNotifier::Get()->Unbind(wxEVT_WORKSPACE_CLOSED, &FindResultsTab::OnWorkspaceClosed, this);
 }
 
@@ -188,13 +190,19 @@ void FindResultsTab::Clear()
 void FindResultsTab::OnFindInFiles(wxCommandEvent& e)
 {
     wxUnusedVar(e);
+    clGetManager()->OpenFindInFileForPaths({});
+}
+
+void FindResultsTab::OnFindInFilesWindow(wxCommandEvent& e)
+{
+    wxUnusedVar(e);
     if (m_searchInProgress) {
         ::wxMessageBox(_("Another search is currently running, try again later"),
                        wxT("CodeLite"),
                        wxICON_WARNING | wxOK | wxOK_DEFAULT);
         return;
     }
-    clGetManager()->OpenFindInFileForPaths({});
+    PluginManager::Get()->ShowFindInFilesWindow();
 }
 
 void FindResultsTab::InitSearch(wxCommandEvent& event)

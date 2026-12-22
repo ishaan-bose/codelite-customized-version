@@ -24,6 +24,7 @@
 //////////////////////////////////////////////////////////////////////////////
 #include "SideBar.hpp"
 
+#include "SearchView.hpp"
 #include "SecondarySideBar.hpp"
 #include "clWorkspaceView.h"
 #include "cl_config.h"
@@ -132,6 +133,13 @@ void SideBar::CreateGUIControls()
 
     m_tabs.emplace(ExplorerLabel(), Tab(ExplorerLabel(), m_explorer));
     mgr->AddWorkspaceTab(ExplorerLabel());
+
+    // Add the search tab
+    m_searchView = new SearchView(m_book);
+    m_book->AddPage(m_searchView, SearchView::GetViewName(), "find", false);
+
+    m_tabs.emplace(SearchView::GetViewName(), Tab(SearchView::GetViewName(), m_searchView));
+    mgr->AddWorkspaceTab(SearchView::GetViewName());
 
     // Add the "File Explorer" view to the list of files managed by the workspace-view
     m_workspaceTab->GetView()->AddPage(m_explorer, ExplorerLabel(), false);

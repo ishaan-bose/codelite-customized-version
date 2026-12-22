@@ -63,6 +63,32 @@ PreferencesDialog::PreferencesDialog(wxWindow* parent)
     MSWSetWindowDarkTheme(this);
 }
 
+std::vector<std::pair<wxString, wxString>> PreferencesDialog::GetOptionNames() const
+{
+    std::vector<std::pair<wxString, wxString>> names;
+    for (size_t i = 0; i < m_notebook->GetPageCount(); ++i) {
+        if (const auto page = dynamic_cast<const clPropertiesPage*>(m_notebook->GetPage(i))) {
+            for (const wxString& label : page->GetLabels()) {
+                names.emplace_back(m_notebook->GetPageText(i), label);
+            }
+        }
+    }
+    return names;
+}
+
+void PreferencesDialog::ShowOption(const wxString& page, const wxString& label)
+{
+    for (size_t i = 0; i < m_notebook->GetPageCount(); ++i) {
+        if (m_notebook->GetPageText(i) == page) {
+            m_notebook->SetSelection(i);
+            if (auto options = dynamic_cast<clPropertiesPage*>(m_notebook->GetPage(i))) {
+                options->ShowProperty(label);
+            }
+            return;
+        }
+    }
+}
+
 void PreferencesDialog::OnButtonOK(wxCommandEvent&)
 {
     DoSave();

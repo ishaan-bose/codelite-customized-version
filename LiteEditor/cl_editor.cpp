@@ -32,13 +32,13 @@
 #define __PERF_IF_ENABLED __PERF_DISABLE
 
 #include "BreakpointsView.hpp"
-#include "clSystemSettings.h"
 #include "ClangFormatFile.hpp"
 #include "ColoursAndFontsManager.h"
 #include "CompletionHelper.hpp"
 #include "Debugger/debuggersettings.h"
 #include "EditorView/InlayHintsView.hpp"
-#include "FindAndReplaceDialog.h"
+#include "EditorView/clChangeMarkers.hpp"
+#include "FindBar.h"
 #include "Keyboard/clKeyboardManager.h"
 #include "LSP/LSPManager.hpp"
 #include "RunDebugManager.h"
@@ -57,6 +57,7 @@
 #include "clSTCHelper.hpp"
 #include "clSTCLineKeeper.h"
 #include "clSnippetManager.hpp"
+#include "clSystemSettings.h"
 #include "clWorkspaceManager.h"
 #include "cl_command_event.h"
 #include "cl_editor_tip_window.h"
@@ -66,7 +67,6 @@
 #include "debuggerconfigtool.h"
 #include "debuggerpane.h"
 #include "drawingutils.h"
-#include "EditorView/clChangeMarkers.hpp"
 #include "editor_config.h"
 #include "event_notifier.h"
 #include "file_logger.h"
@@ -867,10 +867,9 @@ void clEditor::SetProperties()
     }
 
     // line number margin displays every thing but folding, bookmarks and breakpoint
-    SetMarginMask(
-        NUMBER_MARGIN_ID,
-        ~(mmt_folds | mmt_all_bookmarks | mmt_indicator | mmt_compiler | mmt_all_breakpoints | mmt_line_marker |
-          mmt_all_git));
+    SetMarginMask(NUMBER_MARGIN_ID,
+                  ~(mmt_folds | mmt_all_bookmarks | mmt_indicator | mmt_compiler | mmt_all_breakpoints |
+                    mmt_line_marker | mmt_all_git));
 
     // The changes since the last commit. The git plugin adds the markers
     SetupChangesMargin();
@@ -1129,8 +1128,8 @@ void clEditor::SetProperties()
     }
 
     SetIndentationGuides(options->GetShowIndentationGuidelines() ? 3 : 0);
-    // Many themes draw the guides with the background colour, so they can not be seen. Use a colour that is close to it,
-    // and a stronger one for the guide of the matching braces (it is drawn with the "brace light" style)
+    // Many themes draw the guides with the background colour, so they can not be seen. Use a colour that is close to
+    // it, and a stronger one for the guide of the matching braces (it is drawn with the "brace light" style)
     {
         const wxColour text_bg_colour = StyleGetBackground(wxSTC_STYLE_DEFAULT);
         const bool is_dark = DrawingUtils::IsDark(text_bg_colour);
@@ -1205,11 +1204,12 @@ void clEditor::SetProperties()
     IndicatorSetStyle(INDICATOR_WORD_HIGHLIGHT, indicator_style);
     IndicatorSetAlpha(INDICATOR_WORD_HIGHLIGHT, ALPHA);
 
-    IndicatorSetUnder(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, !isDarkTheme);
-    IndicatorSetStyle(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, indicator_style);
-
-    IndicatorSetForeground(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, isDarkTheme ? "WHITE" : "BLACK");
-    IndicatorSetAlpha(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, ALPHA);
+    // The same orange as in other editors. It is behind the text, so the text stays easy to read
+    IndicatorSetUnder(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, true);
+    IndicatorSetStyle(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, wxSTC_INDIC_STRAIGHTBOX);
+    IndicatorSetForeground(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, wxColour(234, 92, 0));
+    IndicatorSetAlpha(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, 85);
+    IndicatorSetOutlineAlpha(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, 130);
 
     IndicatorSetUnder(INDICATOR_CONTEXT_WORD_HIGHLIGHT, !isDarkTheme);
     IndicatorSetStyle(INDICATOR_CONTEXT_WORD_HIGHLIGHT, indicator_style);
@@ -1280,11 +1280,12 @@ void clEditor::OnSavePoint(wxStyledTextEvent& event)
         DoUpdateLineNumbers(GetOptions()->GetRelativeLineNumbers(), false);
     }
 
-    // This event is sent while the text is being inserted. A new title paints the window at once, and at this moment the
-    // positions of the bracket colours do not match the text yet: the paint could loop forever. So do it later
+    // This event is sent while the text is being inserted. A new title paints the window at once, and at this moment
+    // the positions of the bracket colours do not match the text yet: the paint could loop forever. So do it later
     CallAfter([this]() {
         clMainFrame::Get()->GetMainBook()->SetPageTitle(this, GetFileName(), GetModify());
-        // A tab in the background can change too, for example from the peek view. The window title is for the active one
+        // A tab in the background can change too, for example from the peek view. The window title is for the active
+        // one
         if (IsDetached() || clMainFrame::Get()->GetMainBook()->GetActiveEditor() == this) {
             DoUpdateTLWTitle(false);
         }

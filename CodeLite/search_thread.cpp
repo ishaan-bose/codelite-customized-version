@@ -284,7 +284,9 @@ void SearchThread::DoSearchFile(const wxString& fileName, const SearchData* data
     // support for other encoding
     wxFontEncoding enc = wxFontMapper::GetEncodingFromName(data->GetEncoding().c_str());
     wxCSConv fontEncConv(enc);
-    if (!FileUtils::ReadFileContent(fileName, fileData, fontEncConv)) {
+    if (!FileUtils::ReadFileContent(fileName, fileData, fontEncConv) &&
+        // One wrong byte is enough to refuse a file in UTF-8. This encoding accepts every file
+        !(enc == wxFONTENCODING_UTF8 && FileUtils::ReadFileContent(fileName, fileData, wxConvISO8859_1))) {
         m_summary.GetFailedFiles().Add(fileName);
         return;
     }
@@ -356,6 +358,16 @@ void SearchThread::DoSearchLineRE(
         while (re.Matches(modLine)) {
             size_t start, len;
             re.GetMatch(&start, &len);
+            if (len == 0) {
+                // An empty match, for example "x*": there is nothing to show. Go on after the next character, or the
+                // same match is found again without end
+                if (start + 1 >= modLine.length()) {
+                    break;
+                }
+                col += start + 1;
+                modLine = modLine.Mid(start + 1);
+                continue;
+            }
             col += start;
 
             // Notify our match

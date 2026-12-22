@@ -30,16 +30,20 @@
 #include "BlockTimer.hpp"
 #include "BreakpointsView.hpp"
 #include "ColoursAndFontsManager.h"
+#include "CommandDump.hpp"
 #include "Debugger/DebuggerToolBar.h"
 #include "Debugger/debuggermanager.h"
 #include "FileManager.hpp"
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
-#include "FindAndReplaceDialog.h"
+#include "FindBar.h"
 #include "LSP/LSPManager.hpp"
+#include "MenuBarSettingsButton.hpp"
 #include "Notebook.h"
 #include "NotebookNavigationDlg.h"
+#include "PaletteSettings.hpp"
 #include "RunDebugManager.h"
 #include "Scripting/CodeLiteLUA.hpp"
+#include "SearchView.hpp"
 #include "SideBar.hpp"
 #include "SwitchToWorkspaceDlg.h"
 #include "Theme/clTheme.hpp"
@@ -328,6 +332,7 @@ EVT_MENU(XRCID("fold_current"), clMainFrame::DispatchCommandEvent)
 EVT_MENU(XRCID("unfold_current"), clMainFrame::DispatchCommandEvent)
 EVT_MENU(XRCID("split_editor"), clMainFrame::OnSplitEditor)
 EVT_MENU(XRCID("show_explorer_view"), clMainFrame::OnShowExplorerView)
+EVT_MENU(XRCID("show_search_view"), clMainFrame::OnShowSearchView)
 EVT_MENU(XRCID("fold_all"), clMainFrame::DispatchCommandEvent)
 EVT_MENU(XRCID("fold_all_in_selection"), clMainFrame::DispatchCommandEvent)
 EVT_MENU(XRCID("fold_topmost_in_selection"), clMainFrame::DispatchCommandEvent)
@@ -783,6 +788,8 @@ clMainFrame::clMainFrame(
 clMainFrame::~clMainFrame()
 {
     m_runDebugManager.reset();
+    m_paletteSettings.reset();
+    m_settingsButton.reset();
     wxDELETE(m_singleInstanceThread);
     wxDELETE(m_webUpdate);
 
@@ -1204,6 +1211,7 @@ void clMainFrame::AddKeyboardAccelerators()
     mgr->AddAccelerator(_("Search | Find In Files"),
                         {{"find_in_files", _("Find In Files..."), "Ctrl-Shift-F"},
                          {"replace_in_files", _("Replace in Files...")},
+                         {"find_in_files_window", _("Find in Files Window...")},
                          {"next_fif_match", _("Next Search Result"), "F8"},
                          {"previous_fif_match", _("Previous Search Result"), "Ctrl-F8"}});
     mgr->AddAccelerator(_("Search | Find and Replace"),
@@ -1250,6 +1258,7 @@ void clMainFrame::AddKeyboardAccelerators()
                          {"prev_tab", _("Previous tab"), "RawCtrl-Alt-LEFT"},
                          {"split_editor", _("Split Editor")},
                          {"show_explorer_view", _("Explorer")},
+                         {"show_search_view", _("Search")},
                          {"restore_layout", _("Reset Layout")},
                          {"full_screen", _("Full Screen...")},
 #ifdef __WXMAC__
@@ -1466,9 +1475,8 @@ void clMainFrame::CreateGUIControls()
 
     m_infoBar = new clInfoBar(container);
     container->GetSizer()->Add(m_mainBook, 1, wxEXPAND);
-    container->GetSizer()->Add(m_infoBar, 0, wxEXPAND);
-    FindAndReplaceDialog* findbar = new FindAndReplaceDialog(this);
-    m_mainBook->SetFindBar(findbar);
+    // m_infoBar is not in the sizer: it is over the editor, in the corner
+    m_mainBook->SetFindBar(new FindBar(m_mainPanel));
     m_mainBook->SetEditorBar(navbar);
 
     m_mgr.AddPane(container, wxAuiPaneInfo().Name("Editor").CenterPane().PaneBorder(true));
@@ -1678,6 +1686,11 @@ void clMainFrame::DoCreateToolBar(int toolSize)
     m_mainToolbar->SetToolBitmapSize(wxSize(toolSize, toolSize));
 #endif
 
+#ifndef __WXGTK__
+    // On Linux it is in the menu bar, see MenuBarSettingsButton
+    add_main_toolbar_item(m_mainToolbar, "wxID_PREFERENCES", _("Settings"), "settings", toolSize);
+    m_mainToolbar->AddSeparator();
+#endif
     add_main_toolbar_item(m_mainToolbar, "new_file", _("New file"), "new-file", toolSize);
     add_main_toolbar_item(m_mainToolbar, "open_file", _("Open file"), "file_open", toolSize);
     add_main_toolbar_item(m_mainToolbar, "refresh_file", _("Reload File"), "file_reload", toolSize);
@@ -1816,6 +1829,15 @@ void clMainFrame::Bootstrap()
 
     // and finally, find the best window to give focus to
     codelite_initialised = true;
+
+    m_paletteSettings = std::make_unique<PaletteSettings>();
+    m_settingsButton = std::make_unique<MenuBarSettingsButton>(m_mainMenuBar);
+
+    // For scripts/reachability: write the list of all the commands and settings
+    wxString dump_path;
+    if (wxGetEnv("CODELITE_DUMP_COMMANDS", &dump_path) && !dump_path.empty()) {
+        CallAfter([dump_path]() { CommandDump::Write(dump_path); });
+    }
 }
 
 void clMainFrame::OnQuit(wxCommandEvent& WXUNUSED(event)) { Close(); }
@@ -1956,7 +1978,7 @@ void clMainFrame::DispatchCommandEvent(wxCommandEvent& event)
         wxStyledTextCtrl* stc = dynamic_cast<wxStyledTextCtrl*>(wxWindow::FindFocus());
         if (stc) {
             GetMainBook()->GetFindBar()->SetEditor(stc);
-            GetMainBook()->ShowQuickBar(::clGetVisibleSelection(*stc), true);
+            GetMainBook()->ShowQuickBar(::clGetVisibleSelection(*stc), false);
         }
     } else if (editor) {
         editor->OnMenuCommand(event);
@@ -2564,9 +2586,14 @@ void clMainFrame::ViewPaneUI(const wxString& paneName, wxUpdateUIEvent& event)
     }
 }
 
-void clMainFrame::OnViewOptions(wxCommandEvent& WXUNUSED(event))
+void clMainFrame::OnViewOptions(wxCommandEvent& WXUNUSED(event)) { ShowSettings(); }
+
+void clMainFrame::ShowSettings(const wxString& page, const wxString& option)
 {
     PreferencesDialog dlg(this);
+    if (!option.empty()) {
+        dlg.ShowOption(page, option);
+    }
     dlg.ShowModal();
 
     if (dlg.IsRestartRequired()) {
@@ -4945,10 +4972,8 @@ void clMainFrame::OnFindWorkspaceSymbol(wxCommandEvent& e)
 
 void clMainFrame::OnReplaceInFiles(wxCommandEvent& e)
 {
-    // The "Find in Files" dialog does both
     wxUnusedVar(e);
-    wxCommandEvent find_event{wxEVT_MENU, XRCID("find_in_files")};
-    wxTheApp->ProcessEvent(find_event);
+    PluginManager::Get()->ShowSearchView({}, true);
 }
 
 void clMainFrame::OnReopenClosedTab(wxCommandEvent& e)
@@ -5009,6 +5034,12 @@ void clMainFrame::OnOpenRecent(wxCommandEvent& e)
     } else if (!selection.empty()) {
         GetMainBook()->OpenFile(selection, ManagerST::Get()->GetProjectNameByFile(selection));
     }
+}
+
+void clMainFrame::OnShowSearchView(wxCommandEvent& e)
+{
+    wxUnusedVar(e);
+    clGetManager()->ShowManagementWindow(SearchView::GetViewName(), true);
 }
 
 void clMainFrame::OnShowExplorerView(wxCommandEvent& e)
@@ -6102,7 +6133,7 @@ void clMainFrame::OnWordComplete(wxCommandEvent& event)
 void clMainFrame::OnGotoAnything(wxCommandEvent& e)
 {
     wxUnusedVar(e);
-    clGotoAnythingManager::Get().ShowDialog();
+    clGotoAnythingManager::Get().ShowPalette();
 }
 
 void clMainFrame::OnVersionCheckError(wxCommandEvent& e)

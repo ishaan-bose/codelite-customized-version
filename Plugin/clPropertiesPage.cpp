@@ -269,6 +269,31 @@ size_t clPropertiesPage::AppendRow(const wxString& label, std::unique_ptr<clProp
     return m_cells.size() - 1;
 }
 
+wxArrayString clPropertiesPage::GetLabels() const
+{
+    wxArrayString labels;
+    for (const auto& cell : m_cells) {
+        if (!cell->is_header) {
+            labels.Add(cell->label);
+        }
+    }
+    return labels;
+}
+
+bool clPropertiesPage::ShowProperty(const wxString& label)
+{
+    for (size_t line = 0; line < m_cells.size(); ++line) {
+        if (!m_cells[line]->is_header && m_cells[line]->label == label) {
+            const wxDataViewItem item = m_view->RowToItem(static_cast<int>(line));
+            m_view->SetFocus();
+            m_view->Select(item);
+            m_view->EnsureVisible(item);
+            return true;
+        }
+    }
+    return false;
+}
+
 void clPropertiesPage::SetCellText(size_t line, const wxString& text)
 {
     if (line >= m_cells.size()) {

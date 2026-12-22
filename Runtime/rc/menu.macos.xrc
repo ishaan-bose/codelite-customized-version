@@ -77,9 +77,6 @@
         <object class="wxMenuItem" name="close_workspace">
           <label>&amp;Close Workspace</label>
         </object>
-        <object class="wxMenuItem" name="import_from_msvs">
-          <label>&amp;Import from Another IDE...</label>
-        </object>
         <object class="wxMenuItem" name="wxID_SEPARATOR"/>
         <object class="wxMenuItem" name="new_project">
           <label>New &amp;Project...</label>
@@ -89,6 +86,13 @@
         </object>
         <object class="wxMenuItem" name="set_active_project">
           <label>&amp;Select Active Project...</label>
+        </object>
+        <object class="wxMenuItem" name="wxID_SEPARATOR"/>
+        <object class="wxMenu" name="wxID_ANY">
+          <label>A&amp;dditional</label>
+          <object class="wxMenuItem" name="import_from_msvs">
+            <label>&amp;Import from Another IDE...</label>
+          </object>
         </object>
       </object>
       <object class="wxMenuItem" name="wxID_SEPARATOR"/>
@@ -125,17 +129,21 @@
         <object class="wxMenuItem" name="advance_settings">
           <label>&amp;Compilers and Toolchains...</label>
         </object>
-        <object class="wxMenuItem" name="debugger_settings">
-          <label>&amp;GDB Debugger...</label>
-        </object>
         <object class="wxMenuItem" name="tags_options">
           <label>Code &amp;Intelligence...</label>
         </object>
-        <object class="wxMenuItem" name="add_envvar">
-          <label>&amp;Environment Variables...</label>
-        </object>
-        <object class="wxMenuItem" name="edit_lua_script">
-          <label>Edit CodeLite's &amp;Lua Script...</label>
+        <object class="wxMenuItem" name="wxID_SEPARATOR"/>
+        <object class="wxMenu" name="wxID_ANY">
+          <label>A&amp;dditional</label>
+          <object class="wxMenuItem" name="debugger_settings">
+            <label>&amp;GDB Debugger...</label>
+          </object>
+          <object class="wxMenuItem" name="add_envvar">
+            <label>&amp;Environment Variables...</label>
+          </object>
+          <object class="wxMenuItem" name="edit_lua_script">
+            <label>Edit CodeLite's &amp;Lua Script...</label>
+          </object>
         </object>
       </object>
       <object class="wxMenuItem" name="wxID_SEPARATOR"/>
@@ -161,12 +169,6 @@
       </object>
       <object class="wxMenuItem" name="wxID_REDO">
         <label>&amp;Redo</label>
-      </object>
-      <object class="wxMenu" name="wxID_ANY">
-        <label>Undo &amp;History</label>
-        <object class="wxMenuItem" name="label_current_state">
-          <label>&amp;Label the Current State...</label>
-        </object>
       </object>
       <object class="wxMenuItem" name="wxID_SEPARATOR"/>
       <object class="wxMenuItem" name="wxID_CUT">
@@ -213,8 +215,15 @@
         <object class="wxMenuItem" name="grep_current_workspace">
           <label>Search Selection in the Wor&amp;kspace</label>
         </object>
-        <object class="wxMenuItem" name="web_search_selection">
-          <label>Search Selection on the We&amp;b</label>
+        <object class="wxMenuItem" name="find_in_files_window">
+          <label>Find in Files &amp;Window...</label>
+        </object>
+        <object class="wxMenuItem" name="wxID_SEPARATOR"/>
+        <object class="wxMenu" name="wxID_ANY">
+          <label>A&amp;dditional</label>
+          <object class="wxMenuItem" name="web_search_selection">
+            <label>Search Selection on the We&amp;b</label>
+          </object>
         </object>
       </object>
       <object class="wxMenuItem" name="wxID_SEPARATOR"/>
@@ -265,17 +274,21 @@
         <object class="wxMenuItem" name="cut_line">
           <label>Cu&amp;t Line</label>
         </object>
-        <object class="wxMenuItem" name="delete_line_end">
-          <label>Delete to Line &amp;End</label>
-        </object>
-        <object class="wxMenuItem" name="delete_line_start">
-          <label>Delete to Line &amp;Start</label>
-        </object>
-        <object class="wxMenuItem" name="transpose_lines">
-          <label>T&amp;ranspose Lines</label>
-        </object>
-        <object class="wxMenuItem" name="center_line_roll">
-          <label>Ce&amp;nter Line in Editor</label>
+        <object class="wxMenuItem" name="wxID_SEPARATOR"/>
+        <object class="wxMenu" name="wxID_ANY">
+          <label>A&amp;dditional</label>
+          <object class="wxMenuItem" name="delete_line_end">
+            <label>Delete to Line &amp;End</label>
+          </object>
+          <object class="wxMenuItem" name="delete_line_start">
+            <label>Delete to Line &amp;Start</label>
+          </object>
+          <object class="wxMenuItem" name="transpose_lines">
+            <label>T&amp;ranspose Lines</label>
+          </object>
+          <object class="wxMenuItem" name="center_line_roll">
+            <label>Ce&amp;nter Line in Editor</label>
+          </object>
         </object>
       </object>
       <object class="wxMenu" name="wxID_ANY">
@@ -290,18 +303,31 @@
           <label>&amp;Trim Trailing Spaces</label>
         </object>
         <object class="wxMenuItem" name="wxID_SEPARATOR"/>
-        <object class="wxMenuItem" name="convert_eol_win">
-          <label>Convert to &amp;Windows Line Endings</label>
+        <object class="wxMenu" name="wxID_ANY">
+          <label>A&amp;dditional</label>
+          <object class="wxMenuItem" name="convert_eol_win">
+            <label>Convert to &amp;Windows Line Endings</label>
+          </object>
+          <object class="wxMenuItem" name="convert_eol_unix">
+            <label>Convert to Uni&amp;x Line Endings</label>
+          </object>
+          <object class="wxMenuItem" name="wxID_SEPARATOR"/>
+          <object class="wxMenuItem" name="convert_indent_to_tabs">
+            <label>Convert Indentation to Ta&amp;bs</label>
+          </object>
+          <object class="wxMenuItem" name="convert_indent_to_spaces">
+            <label>Convert Indentation to &amp;Spaces</label>
+          </object>
         </object>
-        <object class="wxMenuItem" name="convert_eol_unix">
-          <label>Convert to Uni&amp;x Line Endings</label>
-        </object>
-        <object class="wxMenuItem" name="wxID_SEPARATOR"/>
-        <object class="wxMenuItem" name="convert_indent_to_tabs">
-          <label>Convert Indentation to Ta&amp;bs</label>
-        </object>
-        <object class="wxMenuItem" name="convert_indent_to_spaces">
-          <label>Convert Indentation to &amp;Spaces</label>
+      </object>
+      <object class="wxMenuItem" name="wxID_SEPARATOR"/>
+      <object class="wxMenu" name="wxID_ANY">
+        <label>A&amp;dditional</label>
+        <object class="wxMenu" name="wxID_ANY">
+          <label>Undo &amp;History</label>
+          <object class="wxMenuItem" name="label_current_state">
+            <label>&amp;Label the Current State...</label>
+          </object>
         </object>
       </object>
     </object>
@@ -352,6 +378,9 @@
       <object class="wxMenuItem" name="show_explorer_view">
         <label>&amp;Explorer</label>
       </object>
+      <object class="wxMenuItem" name="show_search_view">
+        <label>Searc&amp;h</label>
+      </object>
       <object class="wxMenuItem" name="show_source_control_view">
         <label>&amp;Source Control</label>
       </object>
@@ -393,14 +422,6 @@
           <label>S&amp;tatus Bar</label>
           <checkable>1</checkable>
         </object>
-        <object class="wxMenuItem" name="hide_tool_bar">
-          <label>&amp;Plugins Toolbar</label>
-          <checkable>1</checkable>
-        </object>
-        <object class="wxMenuItem" name="show_menu_bar">
-          <label>Menu &amp;Bar</label>
-          <checkable>1</checkable>
-        </object>
         <object class="wxMenuItem" name="wxID_SEPARATOR"/>
         <object class="wxMenuItem" name="full_screen">
           <label>&amp;Full Screen</label>
@@ -429,58 +450,23 @@
         <object class="wxMenuItem" name="wxID_ZOOM_FIT">
           <label>Code Editor: Reset Zoom</label>
         </object>
-      </object>
-      <object class="wxMenu" name="wxID_ANY">
-        <label>&amp;Main Toolbar</label>
-        <object class="wxMenuItem" name="toolbar_hidden">
-          <label>&amp;Hidden</label>
-          <checkable>1</checkable>
-        </object>
-        <object class="wxMenuItem" name="toolbar_top">
-          <label>&amp;Top</label>
-          <checkable>1</checkable>
-        </object>
-        <object class="wxMenuItem" name="toolbar_left">
-          <label>&amp;Left</label>
-          <checkable>1</checkable>
-        </object>
-        <object class="wxMenuItem" name="toolbar_right">
-          <label>&amp;Right</label>
-          <checkable>1</checkable>
+        <object class="wxMenuItem" name="wxID_SEPARATOR"/>
+        <object class="wxMenu" name="wxID_ANY">
+          <label>A&amp;dditional</label>
+          <object class="wxMenuItem" name="hide_tool_bar">
+            <label>&amp;Plugins Toolbar</label>
+            <checkable>1</checkable>
+          </object>
+          <object class="wxMenuItem" name="show_menu_bar">
+            <label>Menu &amp;Bar</label>
+            <checkable>1</checkable>
+          </object>
         </object>
       </object>
       <object class="wxMenuItem" name="wxID_SEPARATOR"/>
       <object class="wxMenuItem" name="word_wrap">
         <label>&amp;Word Wrap</label>
         <checkable>1</checkable>
-      </object>
-      <object class="wxMenuItem" name="highlight_word">
-        <label>&amp;Highlight Selected Word</label>
-        <checkable>1</checkable>
-      </object>
-      <object class="wxMenu" name="display_whitespaces">
-        <label>Wh&amp;itespace</label>
-        <object class="wxMenuItem" name="whitespace_invisible">
-          <label>&amp;Invisible</label>
-          <radio>1</radio>
-        </object>
-        <object class="wxMenuItem" name="whitespace_always">
-          <label>Show &amp;Always</label>
-          <radio>1</radio>
-        </object>
-        <object class="wxMenuItem" name="whitespace_visible_after_indent">
-          <label>&amp;Visible After First Indent</label>
-          <radio>1</radio>
-        </object>
-        <object class="wxMenuItem" name="whitespace_indent_only">
-          <label>Indentation &amp;Only</label>
-          <radio>1</radio>
-        </object>
-        <object class="wxMenuItem" name="wxID_SEPARATOR"/>
-        <object class="wxMenuItem" name="display_eol">
-          <label>&amp;Show Line Endings</label>
-          <checkable>1</checkable>
-        </object>
       </object>
       <object class="wxMenu" name="wxID_ANY">
         <label>&amp;Folding</label>
@@ -509,6 +495,57 @@
       <object class="wxMenuItem" name="wxID_SEPARATOR"/>
       <object class="wxMenuItem" name="restore_layout">
         <label>Reset La&amp;yout</label>
+      </object>
+      <object class="wxMenuItem" name="wxID_SEPARATOR"/>
+      <object class="wxMenu" name="wxID_ANY">
+        <label>A&amp;dditional</label>
+        <object class="wxMenu" name="display_whitespaces">
+          <label>Wh&amp;itespace</label>
+          <object class="wxMenuItem" name="whitespace_invisible">
+            <label>&amp;Invisible</label>
+            <radio>1</radio>
+          </object>
+          <object class="wxMenuItem" name="whitespace_always">
+            <label>Show &amp;Always</label>
+            <radio>1</radio>
+          </object>
+          <object class="wxMenuItem" name="whitespace_visible_after_indent">
+            <label>&amp;Visible After First Indent</label>
+            <radio>1</radio>
+          </object>
+          <object class="wxMenuItem" name="whitespace_indent_only">
+            <label>Indentation &amp;Only</label>
+            <radio>1</radio>
+          </object>
+          <object class="wxMenuItem" name="wxID_SEPARATOR"/>
+          <object class="wxMenuItem" name="display_eol">
+            <label>&amp;Show Line Endings</label>
+            <checkable>1</checkable>
+          </object>
+        </object>
+        <object class="wxMenu" name="wxID_ANY">
+          <label>&amp;Main Toolbar</label>
+          <object class="wxMenuItem" name="toolbar_hidden">
+            <label>&amp;Hidden</label>
+            <checkable>1</checkable>
+          </object>
+          <object class="wxMenuItem" name="toolbar_top">
+            <label>&amp;Top</label>
+            <checkable>1</checkable>
+          </object>
+          <object class="wxMenuItem" name="toolbar_left">
+            <label>&amp;Left</label>
+            <checkable>1</checkable>
+          </object>
+          <object class="wxMenuItem" name="toolbar_right">
+            <label>&amp;Right</label>
+            <checkable>1</checkable>
+          </object>
+        </object>
+        <object class="wxMenuItem" name="highlight_word">
+          <label>&amp;Highlight Selected Word</label>
+          <checkable>1</checkable>
+        </object>
       </object>
     </object>
     <object class="wxMenu" name="go_menu">
@@ -558,9 +595,6 @@
       <object class="wxMenuItem" name="wxID_SEPARATOR"/>
       <object class="wxMenuItem" name="swap_files">
         <label>Switch &amp;Header/Source</label>
-      </object>
-      <object class="wxMenuItem" name="match_brace">
-        <label>Go to Brack&amp;et</label>
       </object>
       <object class="wxMenuItem" name="wxID_SEPARATOR"/>
       <object class="wxMenuItem" name="next_build_error">
@@ -614,6 +648,13 @@
       </object>
       <!-- An ID range for bookmark types. 15 is overkill, but future-proof... -->
       <ids-range name="BookmarkTypes" size="15"/>
+      <object class="wxMenuItem" name="wxID_SEPARATOR"/>
+      <object class="wxMenu" name="wxID_ANY">
+        <label>A&amp;dditional</label>
+        <object class="wxMenuItem" name="match_brace">
+          <label>Go to Brack&amp;et</label>
+        </object>
+      </object>
     </object>
     <object class="wxMenu" name="code_menu">
       <label>&amp;Code</label>
@@ -658,9 +699,6 @@
       <object class="wxMenuItem" name="insert_snippet">
         <label>&amp;Insert Snippet...</label>
       </object>
-      <object class="wxMenuItem" name="complete_statement">
-        <label>Complete S&amp;tatement</label>
-      </object>
       <object class="wxMenuItem" name="wxID_SEPARATOR"/>
       <object class="wxMenuItem" name="format_source">
         <label>Format &amp;Document</label>
@@ -672,11 +710,18 @@
       <object class="wxMenuItem" name="complete_word">
         <label>&amp;Code Completion</label>
       </object>
-      <object class="wxMenuItem" name="simple_word_completion">
-        <label>Complete &amp;Word</label>
-      </object>
       <object class="wxMenuItem" name="function_call_tip">
         <label>Show &amp;Parameter Info</label>
+      </object>
+      <object class="wxMenuItem" name="wxID_SEPARATOR"/>
+      <object class="wxMenu" name="wxID_ANY">
+        <label>A&amp;dditional</label>
+        <object class="wxMenuItem" name="complete_statement">
+          <label>Complete S&amp;tatement</label>
+        </object>
+        <object class="wxMenuItem" name="simple_word_completion">
+          <label>Complete &amp;Word</label>
+        </object>
       </object>
     </object>
     <object class="wxMenu" name="build_menu">
@@ -698,21 +743,9 @@
       <object class="wxMenuItem" name="compile_active_file">
         <label>Compile Current &amp;File</label>
       </object>
-      <object class="wxMenuItem" name="compile_active_file_project">
-        <label>Compile Current File's &amp;Project</label>
-      </object>
       <object class="wxMenuItem" name="wxID_SEPARATOR"/>
       <object class="wxMenuItem" name="build_workspace">
         <label>Build &amp;Workspace</label>
-      </object>
-      <object class="wxMenuItem" name="rebuild_workspace">
-        <label>Rebuild Workspac&amp;e</label>
-      </object>
-      <object class="wxMenuItem" name="clean_workspace">
-        <label>C&amp;lean Workspace</label>
-      </object>
-      <object class="wxMenuItem" name="batch_build">
-        <label>B&amp;atch Build...</label>
       </object>
       <object class="wxMenuItem" name="wxID_SEPARATOR"/>
       <object class="wxMenuItem" name="configuration_manager">
@@ -720,6 +753,23 @@
       </object>
       <object class="wxMenuItem" name="project_properties">
         <label>Active Project &amp;Settings...</label>
+      </object>
+      <object class="wxMenuItem" name="wxID_SEPARATOR"/>
+      <object class="wxMenu" name="wxID_ANY">
+        <label>A&amp;dditional</label>
+        <object class="wxMenuItem" name="compile_active_file_project">
+          <label>Compile Current File's &amp;Project</label>
+        </object>
+        <object class="wxMenuItem" name="wxID_SEPARATOR"/>
+        <object class="wxMenuItem" name="rebuild_workspace">
+          <label>Rebuild Workspac&amp;e</label>
+        </object>
+        <object class="wxMenuItem" name="clean_workspace">
+          <label>C&amp;lean Workspace</label>
+        </object>
+        <object class="wxMenuItem" name="batch_build">
+          <label>B&amp;atch Build...</label>
+        </object>
       </object>
     </object>
     <object class="wxMenu" name="debug">
@@ -762,24 +812,6 @@
       <object class="wxMenuItem" name="dbg_stepout">
         <label>Step O&amp;ut</label>
       </object>
-      <object class="wxMenu" name="wxID_ANY">
-        <label>&amp;More Steps</label>
-        <object class="wxMenuItem" name="dbg_run_to_cursor">
-          <label>&amp;Run to Cursor</label>
-        </object>
-        <object class="wxMenuItem" name="dbg_jump_cursor">
-          <label>&amp;Jump to Cursor</label>
-        </object>
-        <object class="wxMenuItem" name="dbg_stepi">
-          <label>Step Into &amp;Instruction</label>
-        </object>
-        <object class="wxMenuItem" name="dbg_nexti">
-          <label>Step &amp;Over Instruction</label>
-        </object>
-        <object class="wxMenuItem" name="show_cursor">
-          <label>&amp;Show the Current Line</label>
-        </object>
-      </object>
       <object class="wxMenuItem" name="wxID_SEPARATOR"/>
       <object class="wxMenu" name="wxID_ANY">
         <label>&amp;Breakpoints</label>
@@ -806,15 +838,6 @@
       <object class="wxMenuItem" name="run_configurations">
         <label>Run &amp;Configurations...</label>
       </object>
-      <object class="wxMenuItem" name="attach_debugger">
-        <label>&amp;Attach to Process...</label>
-      </object>
-      <object class="wxMenuItem" name="debug_core_dump">
-        <label>Open Core &amp;Dump...</label>
-      </object>
-      <object class="wxMenuItem" name="quick_debug">
-        <label>&amp;Quick Debug...</label>
-      </object>
       <object class="wxMenu" name="debugger_windows">
         <label>Debug &amp;Windows</label>
         <object class="wxMenuItem" name="debugger_win_locals">
@@ -837,21 +860,57 @@
           <label>Call Stack</label>
           <checkable>1</checkable>
         </object>
-        <object class="wxMenuItem" name="debugger_win_memory">
-          <label>Memory</label>
-          <checkable>1</checkable>
-        </object>
         <object class="wxMenuItem" name="debugger_win_breakpoints">
           <label>Breakpoints</label>
           <checkable>1</checkable>
         </object>
-        <object class="wxMenuItem" name="debugger_win_asciiview">
-          <label>ASCII Viewer</label>
-          <checkable>1</checkable>
+        <object class="wxMenuItem" name="wxID_SEPARATOR"/>
+        <object class="wxMenu" name="wxID_ANY">
+          <label>A&amp;dditional</label>
+          <object class="wxMenuItem" name="debugger_win_memory">
+            <label>Memory</label>
+            <checkable>1</checkable>
+          </object>
+          <object class="wxMenuItem" name="debugger_win_asciiview">
+            <label>ASCII Viewer</label>
+            <checkable>1</checkable>
+          </object>
+          <object class="wxMenuItem" name="debugger_win_disassemble">
+            <label>Disassembly</label>
+            <checkable>1</checkable>
+          </object>
         </object>
-        <object class="wxMenuItem" name="debugger_win_disassemble">
-          <label>Disassembly</label>
-          <checkable>1</checkable>
+      </object>
+      <object class="wxMenuItem" name="wxID_SEPARATOR"/>
+      <object class="wxMenu" name="wxID_ANY">
+        <label>A&amp;dditional</label>
+        <object class="wxMenu" name="wxID_ANY">
+          <label>&amp;More Steps</label>
+          <object class="wxMenuItem" name="dbg_run_to_cursor">
+            <label>&amp;Run to Cursor</label>
+          </object>
+          <object class="wxMenuItem" name="dbg_jump_cursor">
+            <label>&amp;Jump to Cursor</label>
+          </object>
+          <object class="wxMenuItem" name="dbg_stepi">
+            <label>Step Into &amp;Instruction</label>
+          </object>
+          <object class="wxMenuItem" name="dbg_nexti">
+            <label>Step &amp;Over Instruction</label>
+          </object>
+          <object class="wxMenuItem" name="show_cursor">
+            <label>&amp;Show the Current Line</label>
+          </object>
+        </object>
+        <object class="wxMenuItem" name="wxID_SEPARATOR"/>
+        <object class="wxMenuItem" name="attach_debugger">
+          <label>&amp;Attach to Process...</label>
+        </object>
+        <object class="wxMenuItem" name="debug_core_dump">
+          <label>Open Core &amp;Dump...</label>
+        </object>
+        <object class="wxMenuItem" name="quick_debug">
+          <label>&amp;Quick Debug...</label>
         </object>
       </object>
     </object>
@@ -921,14 +980,14 @@
     <object class="wxMenuItem" name="close_file">
       <label>Close</label>
     </object>
-    <object class="wxMenuItem" name="wxID_CLOSE_ALL">
-      <label>Close All</label>
-    </object>
     <object class="wxMenuItem" name="close_other_tabs">
       <label>Close Other Tabs</label>
     </object>
     <object class="wxMenuItem" name="close_tabs_to_the_right">
       <label>Close Tabs To The Right</label>
+    </object>
+    <object class="wxMenuItem" name="wxID_CLOSE_ALL">
+      <label>Close All</label>
     </object>
     <object class="wxMenuItem" name="wxID_SEPARATOR"/>
     <object class="wxMenuItem" name="reopen_closed_tab">
@@ -937,43 +996,44 @@
     <object class="wxMenuItem" name="split_editor">
       <label>Split Editor</label>
     </object>
-    <object class="wxMenuItem" name="duplicate_tab">
-      <label>Duplicate Tab...</label>
-    </object>
     <object class="wxMenuItem" name="wxID_SEPARATOR"/>
-    <object class="wxMenuItem" name="mark_readonly">
-      <label>Make Read Only</label>
-      <checkable>1</checkable>
-    </object>
-    <object class="wxMenuItem" name="wxID_SEPARATOR"/>
-    <object class="wxMenuItem" name="refresh_file">
-      <label>Reload</label>
-    </object>
     <object class="wxMenuItem" name="save_file">
       <label>Save</label>
     </object>
-    <object class="wxMenuItem" name="wxID_SEPARATOR"/>
     <object class="wxMenuItem" name="copy_full_path_file_name">
       <label>Copy Path</label>
     </object>
-    <object class="wxMenu" name="ID_More_Copy_Options">
-      <label>More Copy Options</label>
-      <object class="wxMenuItem" name="copy_file_name_only">
-        <label>Copy File Name to Clipboard</label>
-      </object>
-      <object class="wxMenuItem" name="copy_file_path">
-        <label>Copy Directory Path to Clipboard</label>
-      </object>
-      <object class="wxMenuItem" name="copy_file_relative_path_to_workspace">
-        <label>Copy Path Relative to Workspace</label>
-      </object>
-    </object>
-    <object class="wxMenuItem" name="wxID_SEPARATOR"/>
-    <object class="wxMenuItem" name="open_shell_from_filepath">
-      <label>Open Shell</label>
-    </object>
     <object class="wxMenuItem" name="open_file_explorer">
       <label>Open Containing Folder</label>
+    </object>
+    <object class="wxMenuItem" name="wxID_SEPARATOR"/>
+    <object class="wxMenu" name="ID_Additional">
+      <label>Additional</label>
+      <object class="wxMenuItem" name="duplicate_tab">
+        <label>Duplicate Tab...</label>
+      </object>
+      <object class="wxMenuItem" name="mark_readonly">
+        <label>Make Read Only</label>
+        <checkable>1</checkable>
+      </object>
+      <object class="wxMenuItem" name="refresh_file">
+        <label>Reload</label>
+      </object>
+      <object class="wxMenuItem" name="open_shell_from_filepath">
+        <label>Open Shell</label>
+      </object>
+      <object class="wxMenu" name="ID_More_Copy_Options">
+        <label>More Copy Options</label>
+        <object class="wxMenuItem" name="copy_file_name_only">
+          <label>Copy File Name to Clipboard</label>
+        </object>
+        <object class="wxMenuItem" name="copy_file_path">
+          <label>Copy Directory Path to Clipboard</label>
+        </object>
+        <object class="wxMenuItem" name="copy_file_relative_path_to_workspace">
+          <label>Copy Path Relative to Workspace</label>
+        </object>
+      </object>
     </object>
   </object>
   <object class="wxMenu" name="editor_right_click">
@@ -1134,8 +1194,11 @@
       <label>Rename ...</label>
     </object>
     <object class="wxMenuItem" name="wxID_SEPARATOR"/>
-    <object class="wxMenuItem" name="clear_virtual_folder_colour">
-      <label>Clear Background Colour</label>
+    <object class="wxMenu" name="wxID_ANY">
+      <label>Additional</label>
+      <object class="wxMenuItem" name="clear_virtual_folder_colour">
+        <label>Clear Background Colour</label>
+      </object>
     </object>
   </object>
   <!-- Workspace popup menu -->
@@ -1173,12 +1236,15 @@
       <label>Reload Workspace</label>
     </object>
     <object class="wxMenuItem" name="wxID_SEPARATOR"/>
-    <object class="wxMenuItem" name="local_workspace_prefs">
-      <label>Workspace Editor Preferences...</label>
-    </object>
-    <object class="wxMenuItem" name="wxID_SEPARATOR"/>
     <object class="wxMenuItem" name="local_workspace_settings">
       <label>Workspace Settings...</label>
+    </object>
+    <object class="wxMenuItem" name="wxID_SEPARATOR"/>
+    <object class="wxMenu" name="wxID_ANY">
+      <label>Additional</label>
+      <object class="wxMenuItem" name="local_workspace_prefs">
+        <label>Workspace Editor Preferences...</label>
+      </object>
     </object>
   </object>
   <!-- Workspace view right click menu -->
@@ -1223,14 +1289,6 @@
     <object class="wxMenuItem" name="build_file_project">
       <label>Build Project</label>
     </object>
-    <object class="wxMenuItem" name="preprocess_item">
-      <label>Preprocess</label>
-    </object>
-    <object class="wxMenuItem" name="wxID_SEPARATOR"/>
-    <object class="wxMenuItem" name="exclude_from_build">
-      <label>Exclude from Build</label>
-      <checkable>1</checkable>
-    </object>
     <object class="wxMenuItem" name="wxID_SEPARATOR"/>
     <object class="wxMenuItem" name="rename_item">
       <label>Rename...</label>
@@ -1238,6 +1296,17 @@
     <object class="wxMenuItem" name="wxID_SEPARATOR"/>
     <object class="wxMenuItem" name="remove_item">
       <label>Remove</label>
+    </object>
+    <object class="wxMenuItem" name="wxID_SEPARATOR"/>
+    <object class="wxMenu" name="wxID_ANY">
+      <label>Additional</label>
+      <object class="wxMenuItem" name="preprocess_item">
+        <label>Preprocess</label>
+      </object>
+      <object class="wxMenuItem" name="exclude_from_build">
+        <label>Exclude from Build</label>
+        <checkable>1</checkable>
+      </object>
     </object>
   </object>
   <object class="wxMenu" name="delete_compiler_menu">
@@ -1288,67 +1357,61 @@
     <object class="wxMenuItem" name="tree_ctrl_open_file">
       <label>Open</label>
     </object>
-    <object class="wxMenuItem" name="tree_ctrl_rename_file">
-      <label>Rename</label>
-    </object>
-    <object class="separator"/>
     <object class="wxMenuItem" name="tree_ctrl_open_with_default_app">
       <label>Open with default application</label>
     </object>
-    <object class="separator"/>
+    <object class="wxMenuItem" name="wxID_SEPARATOR"/>
+    <object class="wxMenuItem" name="tree_ctrl_rename_file">
+      <label>Rename</label>
+    </object>
     <object class="wxMenuItem" name="tree_ctrl_delete_file">
       <label>Delete</label>
     </object>
-    <object class="separator"/>
-    <object class="wxMenuItem" name="tree_ctrl_open_containig_folder">
-      <label>Open Containing Folder</label>
+    <object class="wxMenuItem" name="wxID_SEPARATOR"/>
+    <object class="wxMenuItem" name="copy-path">
+      <label>Copy path</label>
     </object>
+    <object class="wxMenuItem" name="wxID_SEPARATOR"/>
     <object class="wxMenuItem" name="tree_ctrl_open_shell_folder">
       <label>Open Shell</label>
     </object>
-    <object class="separator"/>
-    <object class="wxMenuItem" name="copy-path">
-      <label>Copy path</label>
+    <object class="wxMenuItem" name="tree_ctrl_open_containig_folder">
+      <label>Open Containing Folder</label>
     </object>
   </object>
   <!-- Context menu displayed when right-clicking on a **file** in the File System Workspace view tree -->
   <object class="wxMenu" name="file_explorer_folder_menu">
-    <object class="wxMenuItem" name="wxID_REFRESH">
-      <label>Refresh</label>
-    </object>
-    <object class="separator"/>
-    <object class="wxMenuItem" name="tree_ctrl_new_folder">
-      <label>New Folder</label>
-    </object>
     <object class="wxMenuItem" name="tree_ctrl_new_file">
       <label>New File</label>
     </object>
-    <!-- These items need to be shown/hidden dynamically based on IsTopLevelFolder() -->
-    <object class="separator" name="separator_delete"/>
-    <object class="wxMenuItem" name="tree_ctrl_delete_folder">
-      <label>Delete</label>
+    <object class="wxMenuItem" name="tree_ctrl_new_folder">
+      <label>New Folder</label>
     </object>
-    <object class="separator" name="separator_rename"/>
+    <object class="wxMenuItem" name="wxID_SEPARATOR"/>
     <object class="wxMenuItem" name="tree_ctrl_rename_folder">
       <label>Rename...</label>
     </object>
-    <object class="separator"/>
-    <object class="wxMenuItem" name="tree_ctrl_find_in_files_folder">
-      <label>Find in Files</label>
+    <object class="wxMenuItem" name="tree_ctrl_delete_folder">
+      <label>Delete</label>
     </object>
-    <object class="separator"/>
-    <object class="wxMenuItem" name="tree_ctrl_open_containig_folder">
-      <label>Open Containing Folder</label>
-    </object>
-    <object class="wxMenuItem" name="tree_ctrl_open_shell_folder">
-      <label>Open Shell</label>
-    </object>
-    <object class="separator"/>
+    <object class="wxMenuItem" name="wxID_SEPARATOR"/>
     <object class="wxMenuItem" name="copy-path">
       <label>Copy path</label>
     </object>
-    <!-- This item needs to be shown/hidden dynamically based on IsTopLevelFolder() -->
-    <object class="separator" name="separator_close"/>
+    <object class="wxMenuItem" name="tree_ctrl_find_in_files_folder">
+      <label>Find in Files</label>
+    </object>
+    <object class="wxMenuItem" name="wxID_SEPARATOR"/>
+    <object class="wxMenuItem" name="tree_ctrl_open_shell_folder">
+      <label>Open Shell</label>
+    </object>
+    <object class="wxMenuItem" name="tree_ctrl_open_containig_folder">
+      <label>Open Containing Folder</label>
+    </object>
+    <object class="wxMenuItem" name="wxID_SEPARATOR"/>
+    <object class="wxMenuItem" name="wxID_REFRESH">
+      <label>Refresh</label>
+    </object>
     <object class="wxMenuItem" name="tree_ctrl_close_folder">
       <label>Close</label>
     </object>

@@ -199,7 +199,7 @@ void AccelTableDlg::DoItemActivated()
     const int add_index = static_cast<int>(choices.size());
     choices.Add(shortcuts.empty() ? _("Add a shortcut") : _("Add another shortcut"));
     const int add_two_steps_index = static_cast<int>(choices.size());
-    choices.Add(_("Add a two-step shortcut (for example: Ctrl-K Ctrl-S)"));
+    choices.Add(_("Add a two-step shortcut (for example: Ctrl+K Ctrl+S)"));
     const int remove_index = static_cast<int>(choices.size());
     for (const auto& shortcut : shortcuts) {
         choices.Add(wxString::Format(_("Remove %s"), shortcut.DisplayString()));
@@ -331,6 +331,10 @@ bool AccelTableDlg::IsMatchesFilter(const wxString& filter, const MenuItemData& 
 
     wxString haystack;
     haystack << parentMenu << " " << item.GetShortcutsDisplayString() << " " << item.action;
+    // "ctrl-shift-p" also works, not only "Ctrl+Shift+P"
+    for (const auto& shortcut : item.GetShortcuts()) {
+        haystack << " " << shortcut.ToString();
+    }
     return FileUtils::FuzzyMatch(filter, haystack);
 }
 

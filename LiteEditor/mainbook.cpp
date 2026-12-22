@@ -25,7 +25,7 @@
 #include "mainbook.h"
 
 #include "FilesModifiedDlg.h"
-#include "FindAndReplaceDialog.h"
+#include "FindBar.h"
 #include "Keyboard/clKeyboardManager.h"
 #include "LSP/LSPManager.hpp"
 #include "MarkdownEditor.hpp"
@@ -1995,6 +1995,11 @@ void MainBook::DoShowTabLabelContextMenu(size_t tabIdx)
     else
         contextMenu = clXmlResource::Get().LoadMenu(wxT("editor_tab_right_click"));
 
+    if (editor && !editor->IsEditorModified()) {
+        // Nothing to save. Keep the menu short
+        contextMenu->Destroy(XRCID("save_file"));
+    }
+
     // Notify the plugins about the tab label context menu
     clContextMenuEvent event(wxEVT_CONTEXT_MENU_TAB_LABEL);
     event.SetMenu(contextMenu);
@@ -2059,17 +2064,14 @@ void MainBook::ShowQuickBar(bool show_it)
             if (m_findBar->IsShown())
                 return;
 
-            // requested to show, but it is already shown
             m_findBar->Show(true);
-            GetParent()->GetSizer()->Layout();
 
         } else {
-            // hide id
+            // hide it
             if (!m_findBar->IsShown())
                 return;
 
             m_findBar->Show(false);
-            GetParent()->GetSizer()->Layout();
         }
     }
 }
@@ -2078,7 +2080,6 @@ void MainBook::ShowQuickBar(const wxString& findWhat, bool showReplace)
 {
     if (m_findBar) {
         m_findBar->Show(findWhat, showReplace);
-        GetParent()->GetSizer()->Layout();
     }
 }
 
@@ -2114,21 +2115,13 @@ void MainBook::OnAllEditorClosed(wxCommandEvent& event)
 #endif
 }
 
-void MainBook::SetFindBar(FindAndReplaceDialog* findBar)
+void MainBook::SetFindBar(FindBar* findBar)
 {
     if (m_findBar)
         return;
     m_findBar = findBar;
     EventNotifier::Get()->Bind(wxEVT_ALL_EDITORS_CLOSED, &MainBook::OnAllEditorClosed, this);
     EventNotifier::Get()->Bind(wxEVT_ACTIVE_EDITOR_CHANGED, &MainBook::OnEditorChanged, this);
-}
-
-void MainBook::ShowQuickBarToolBar(bool s)
-{
-    wxUnusedVar(s);
-    if (m_findBar) {
-        m_findBar->ShowToolBarOnly();
-    }
 }
 
 void MainBook::SetPageTitle(wxWindow* page, const wxFileName& filename, bool modified)
