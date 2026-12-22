@@ -1,5 +1,6 @@
 #pragma once
 
+#include "LSP/CallHierarchyPane.hpp"
 #include "LSP/LSPManager.hpp"
 #include "LSP/LanguageServerLogView.h"
 #include "LSP/detectors/LSPDetector.hpp"
@@ -58,4 +59,6 @@ protected:
 
     clTabTogglerHelper::Ptr_t m_tabToggler;
     LanguageServerLogView* m_logView{nullptr};
+    clTabTogglerHelper::Ptr_t m_callHierarchyToggler;
+    CallHierarchyPane* m_callHierarchy{nullptr};
 };

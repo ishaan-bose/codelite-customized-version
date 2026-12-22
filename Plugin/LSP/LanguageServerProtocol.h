@@ -7,6 +7,7 @@
 #include "LSP/LSPEvent.h"
 #include "LSP/LSPNetwork.h"
 #include "LSP/MessageWithParams.h"
+#include "LSP/PeekLocationsRequest.hpp"
 #include "SocketAPI/clSocketClientAsync.h"
 #include "cl_command_event.h"
 #include "codelite_events.h"
@@ -348,6 +349,31 @@ public:
     bool SendSelectionRangeRequest(IEditor& editor, int pos);
 
     /**
+     * @brief find the definition or the references of the symbol at the caret, for the peek view. The reply fires
+     * `wxEVT_LSP_PEEK_LOCATIONS`
+     * @return false when the request was not sent
+     */
+    bool SendPeekRequest(IEditor& editor, LSP::PeekLocationsRequest::Kind kind);
+
+    /**
+     * @brief find the function at the caret (`textDocument/prepareCallHierarchy`). The reply fires
+     * `wxEVT_LSP_CALL_HIERARCHY_ITEMS` on the EventNotifier
+     * @param token returned in the event
+     * @return false when the request was not sent
+     */
+    bool SendPrepareCallHierarchyRequest(IEditor& editor, size_t token);
+
+    /**
+     * @brief find the functions that call `item`, or the functions that it calls. The reply fires
+     * `wxEVT_LSP_CALL_HIERARCHY_ITEMS` on the EventNotifier
+     * @param token returned in the event
+     * @return false when the request was not sent
+     */
+    bool SendCallHierarchyCallsRequest(const LSP::CallHierarchyItem& item,
+                                       LSP::CallHierarchyDirection direction,
+                                       size_t token);
+
+    /**
      * @brief ask the server for semantic tokens
      */
     void SendSemanticTokensRequest(IEditor& editor);
@@ -372,5 +398,5 @@ public:
     bool IsDocumentLinkSupported() const;
     bool IsDocumentHighlightSupported() const;
     bool IsSelectionRangeSupported() const;
+    bool IsCallHierarchySupported() const;
 };
-

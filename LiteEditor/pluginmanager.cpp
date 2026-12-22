@@ -430,7 +430,7 @@ IEditor* PluginManager::OpenRemoteFile(const wxString& local_path,
 IEditor* PluginManager::OpenFile(const wxString& fileName, const wxString& projectName, int lineno, OF_extra flags)
 {
     IEditor* editor = clMainFrame::Get()->GetMainBook()->OpenFile(fileName, projectName, lineno, wxNOT_FOUND, flags);
-    if (editor) {
+    if (editor && !(flags & OF_Background)) {
         editor->SetActive();
     }
     return editor;

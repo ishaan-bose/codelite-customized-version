@@ -539,6 +539,12 @@
       <object class="wxMenuItem" name="peek_definition">
         <label>Pee&amp;k Definition</label>
       </object>
+      <object class="wxMenuItem" name="peek_references">
+        <label>Peek References</label>
+      </object>
+      <object class="wxMenuItem" name="call_hierarchy">
+        <label>Show Call Hierarch&amp;y</label>
+      </object>
       <object class="wxMenuItem" name="wxID_SEPARATOR"/>
       <object class="wxMenuItem" name="swap_files">
         <label>Switch &amp;Header/Source</label>
@@ -961,6 +967,12 @@
     <object class="wxMenuItem" name="peek_definition">
       <label>Peek Definition</label>
     </object>
+    <object class="wxMenuItem" name="peek_references">
+      <label>Peek References</label>
+    </object>
+    <object class="wxMenuItem" name="call_hierarchy">
+      <label>Show Call Hierarchy</label>
+    </object>
     <object class="wxMenuItem" name="wxID_SEPARATOR"/>
     <object class="wxMenuItem" name="lsp_rename_symbol">
       <label>Rename Symbol...</label>
@@ -1030,6 +1042,12 @@
     </object>
     <object class="wxMenuItem" name="peek_definition">
       <label>Peek Definition</label>
+    </object>
+    <object class="wxMenuItem" name="peek_references">
+      <label>Peek References</label>
+    </object>
+    <object class="wxMenuItem" name="call_hierarchy">
+      <label>Show Call Hierarchy</label>
     </object>
     <object class="wxMenuItem" name="wxID_SEPARATOR"/>
     <object class="wxMenuItem" name="lsp_rename_symbol">

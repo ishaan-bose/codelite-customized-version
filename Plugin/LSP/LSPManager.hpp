@@ -138,6 +138,17 @@ public:
     void OpenDocumentLink(const LSP::DocumentLink& link);
 
     /**
+     * @brief open the location in an editor, and update the navigation (back / forward)
+     */
+    void OpenLocation(const LSP::Location& location);
+
+    /**
+     * @brief show the definition, or the references, of the symbol at the caret below its line. The view is shown when
+     * the reply of the server arrives, unless the caret moved to another line meanwhile
+     */
+    void Peek(IEditor* editor, LSP::PeekLocationsRequest::Kind kind);
+
+    /**
      * @brief Finds the declaration of a symbol in the given editor.
      *
      * This function attempts to find the declaration of a symbol at the current
@@ -335,6 +346,7 @@ protected:
     void ShowSymbolHighlight(IEditor* editor, const std::vector<LSP::DocumentHighlight>& highlights);
     bool HasErrors(IEditor* editor) const;
     void OnSelectionRanges(LSPEvent& event);
+    void OnPeekLocations(LSPEvent& event);
     void OnGoinDown(clCommandEvent& event);
 
     void OnRenameSymbol(wxCommandEvent& event);
@@ -343,11 +355,7 @@ protected:
     void OnOpenDocumentLink(wxCommandEvent& event);
     void OnExpandSelection(wxCommandEvent& event);
     void OnShrinkSelection(wxCommandEvent& event);
-
-    /**
-     * @brief open the location in an editor, and update the navigation (back / forward)
-     */
-    void OpenLocation(const LSP::Location& location);
+    void OnPeek(wxCommandEvent& event);
 
     /**
      * @brief ask for the document links of the editor
@@ -431,6 +439,8 @@ protected:
     SelectionSteps m_selectionSteps;
     /// The quick outline dialog, while it is open (it destroys itself)
     wxWeakRef<wxWindow> m_quick_outline_dlg;
+    /// The peek view, while it is open (it destroys itself)
+    wxWeakRef<wxWindow> m_peek_view;
     std::unique_ptr<CodeLiteRemoteHelper> m_remoteHelper;
     bool m_shutdown_in_progress{false};
     std::function<void(const wxString, const wxString&, Manager::LogLevel)> m_logsink{nullptr};

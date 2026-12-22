@@ -1239,7 +1239,10 @@ void clEditor::OnSavePoint(wxStyledTextEvent& event)
     }
 
     clMainFrame::Get()->GetMainBook()->SetPageTitle(this, GetFileName(), GetModify());
-    DoUpdateTLWTitle(false);
+    // A tab in the background can change too, for example from the peek view. The window title is for the active one
+    if (IsDetached() || clMainFrame::Get()->GetMainBook()->GetActiveEditor() == this) {
+        DoUpdateTLWTitle(false);
+    }
 }
 
 void clEditor::OnCharAdded(wxStyledTextEvent& event)

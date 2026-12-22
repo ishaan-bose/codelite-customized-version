@@ -391,7 +391,7 @@ public:
     void OnUpdateUI(wxUpdateUIEvent& event);
 
     // Callback function for menu command events
-    void OnMenuCommand(wxCommandEvent& event);
+    void OnMenuCommand(wxCommandEvent& event) override;
 
     // try to match a brace from the current caret pos and select the region
     void MatchBraceAndSelect(bool selRegion);

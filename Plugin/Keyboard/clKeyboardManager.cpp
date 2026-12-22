@@ -315,6 +315,11 @@ void clKeyboardManager::DoUpdateChords(wxFrame* frame, const MenuItemDataIntMap_
     }
 }
 
+bool clKeyboardManager::IsWaitingForSecondStep() const
+{
+    return m_pendingStep.IsOk() && wxGetUTCTimeMillis() - m_pendingStepTime <= CHORD_TIMEOUT_MS;
+}
+
 void clKeyboardManager::OnCharHook(wxKeyEvent& event)
 {
     if (IsModifierKey(event.GetKeyCode())) {
