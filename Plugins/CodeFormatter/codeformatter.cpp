@@ -144,9 +144,10 @@ CodeFormatter::CodeFormatter(IManager* manager)
     Bind(wxEVT_FORMAT_INPLACE_COMPELTED, &CodeFormatter::OnInplaceFormatCompleted, this);
     Bind(wxEVT_FORMAT_COMPELTED, &CodeFormatter::OnFormatCompleted, this);
 
-    clKeyboardManager::Get()->AddAccelerator(
-        _("Source Code Formatter"),
-        {{"format_source", _("Format Current Source"), "Ctrl-I"}, {"formatter_options", _("Options...")}});
+    clKeyboardManager::Get()->AddAccelerator(_("Source Code Formatter"),
+                                             {{"format_source", _("Format Document"), "Ctrl-I"},
+                                              {"format_selection", _("Format Selection")},
+                                              {"formatter_options", _("Options...")}});
 }
 
 void CodeFormatter::CreateToolBar(clToolBarGeneric* toolbar)
@@ -161,6 +162,8 @@ void CodeFormatter::CreateToolBar(clToolBarGeneric* toolbar)
     // format the current editor
     m_mgr->GetTheApp()->Bind(wxEVT_MENU, &CodeFormatter::OnFormatEditor, this, XRCID("format_source"));
     m_mgr->GetTheApp()->Bind(wxEVT_UPDATE_UI, &CodeFormatter::OnFormatEditorUI, this, XRCID("format_source"));
+    m_mgr->GetTheApp()->Bind(wxEVT_MENU, &CodeFormatter::OnFormatSelection, this, XRCID("format_selection"));
+    m_mgr->GetTheApp()->Bind(wxEVT_UPDATE_UI, &CodeFormatter::OnFormatSelectionUI, this, XRCID("format_selection"));
     // open the settings dialog
     m_mgr->GetTheApp()->Bind(wxEVT_MENU, &CodeFormatter::OnSettings, this, XRCID("formatter_options"));
     m_mgr->GetTheApp()->Bind(wxEVT_UPDATE_UI, &CodeFormatter::OnSettingsUI, this, XRCID("formatter_options"));
@@ -170,8 +173,8 @@ void CodeFormatter::CreatePluginMenu(wxMenu* pluginsMenu)
 {
     wxMenu* menu = new wxMenu();
     wxMenuItem* item(nullptr);
-    item = new wxMenuItem(
-        menu, XRCID("format_source"), _("Format Current Source"), _("Format Current Source"), wxITEM_NORMAL);
+    item =
+        new wxMenuItem(menu, XRCID("format_source"), _("Format Document"), _("Format Current Source"), wxITEM_NORMAL);
     menu->Append(item);
     menu->AppendSeparator();
     item = new wxMenuItem(menu, XRCID("formatter_options"), _("Options..."), wxEmptyString, wxITEM_NORMAL);
@@ -343,6 +346,31 @@ void CodeFormatter::OnSettings(wxCommandEvent& e)
     }
 }
 
+void CodeFormatter::OnFormatSelection(wxCommandEvent& e)
+{
+    wxUnusedVar(e);
+    IEditor* editor = m_mgr->GetActiveEditor();
+    CHECK_PTR_RET(editor);
+    if (editor->GetSelection().empty()) {
+        return;
+    }
+
+    auto formatter = FindFormatter(editor->GetRemotePathOrLocal(), editor->GetEditorText());
+    if (!formatter || !formatter->IsLSPFormatter()) {
+        // The other formatters change the whole file, this is not what the user asked for
+        m_mgr->SetStatusMessage(_("The formatter of this file type can not format a selection"), 3);
+        return;
+    }
+    DoFormatEditor(editor, true);
+}
+
+void CodeFormatter::OnFormatSelectionUI(wxUpdateUIEvent& e)
+{
+    CHECK_CL_SHUTDOWN();
+    IEditor* editor = m_mgr->GetActiveEditor();
+    e.Enable(editor && !editor->GetSelection().empty());
+}
+
 void CodeFormatter::OnFormatEditorUI(wxUpdateUIEvent& e)
 {
     CHECK_CL_SHUTDOWN();
@@ -373,6 +401,8 @@ void CodeFormatter::UnPlug()
 {
     m_mgr->GetTheApp()->Unbind(wxEVT_MENU, &CodeFormatter::OnFormatEditor, this, XRCID("format_source"));
     m_mgr->GetTheApp()->Unbind(wxEVT_UPDATE_UI, &CodeFormatter::OnFormatEditorUI, this, XRCID("format_source"));
+    m_mgr->GetTheApp()->Unbind(wxEVT_MENU, &CodeFormatter::OnFormatSelection, this, XRCID("format_selection"));
+    m_mgr->GetTheApp()->Unbind(wxEVT_UPDATE_UI, &CodeFormatter::OnFormatSelectionUI, this, XRCID("format_selection"));
     m_mgr->GetTheApp()->Unbind(wxEVT_MENU, &CodeFormatter::OnSettings, this, XRCID("formatter_options"));
     m_mgr->GetTheApp()->Unbind(wxEVT_UPDATE_UI, &CodeFormatter::OnSettingsUI, this, XRCID("formatter_options"));
 

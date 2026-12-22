@@ -46,6 +46,7 @@
 #include "manager.h"
 #include "plugin.h"
 
+#include <algorithm>
 #include <wx/dcbuffer.h>
 #include <wx/gdicmn.h>
 #include <wx/regex.h>
@@ -1191,18 +1192,16 @@ bool FindAndReplaceDialog::HandleKeyboardShortcuts(wxKeyEvent& event)
     }
 #endif
 
-    auto accl_find = clKeyboardManager::Get()->GetShortcutForCommand("find_next");
-    auto accl_find_prev = clKeyboardManager::Get()->GetShortcutForCommand("find_previous");
+    auto is_command_key = [&event](const wxString& command) {
+        const auto shortcuts = clKeyboardManager::Get()->GetShortcutsForCommand(wxXmlResource::GetXRCID(command));
+        return std::any_of(
+            shortcuts.begin(), shortcuts.end(), [&event](const auto& shortcut) { return shortcut.IsPressed(event); });
+    };
 
-    auto find_next = accl_find.ToAccelerator("Find Next");
-    auto find_prev = accl_find_prev.ToAccelerator("Find Previous");
-
-    // Note that we compare here: GetFlags() (wxACCL_*) against GetModifiers() (wxMOD_*)
-    // the primary modifiers: Ctrl, Shift, Alt are the same so we don't care...
-    if (find_next->GetKeyCode() == event.GetKeyCode() && find_next->GetFlags() == event.GetModifiers()) {
+    if (is_command_key("find_next")) {
         DoFindWithWrap(FIND_DEFAULT | FIND_GOTOLINE);
         return true;
-    } else if (find_prev->GetKeyCode() == event.GetKeyCode() && find_prev->GetFlags() == event.GetModifiers()) {
+    } else if (is_command_key("find_previous")) {
         DoFindWithWrap(FIND_PREV | FIND_GOTOLINE);
         return true;
     }

@@ -101,6 +101,8 @@ BuildTabView::BuildTabView(wxWindow* parent)
 
     wxTheApp->Bind(wxEVT_MENU, &BuildTabView::OnNextBuildError, this, XRCID("next_build_error"));
     wxTheApp->Bind(wxEVT_UPDATE_UI, &BuildTabView::OnNextBuildErrorUI, this, XRCID("next_build_error"));
+    wxTheApp->Bind(wxEVT_MENU, &BuildTabView::OnPreviousBuildError, this, XRCID("previous_build_error"));
+    wxTheApp->Bind(wxEVT_UPDATE_UI, &BuildTabView::OnNextBuildErrorUI, this, XRCID("previous_build_error"));
     EventNotifier::Get()->Bind(wxEVT_CL_THEME_CHANGED, &BuildTabView::OnThemeChanged, this);
 
     Bind(wxEVT_SET_FOCUS, [](wxFocusEvent& e) {
@@ -118,6 +120,8 @@ BuildTabView::~BuildTabView()
 
     wxTheApp->Unbind(wxEVT_MENU, &BuildTabView::OnNextBuildError, this, XRCID("next_build_error"));
     wxTheApp->Unbind(wxEVT_UPDATE_UI, &BuildTabView::OnNextBuildErrorUI, this, XRCID("next_build_error"));
+    wxTheApp->Unbind(wxEVT_MENU, &BuildTabView::OnPreviousBuildError, this, XRCID("previous_build_error"));
+    wxTheApp->Unbind(wxEVT_UPDATE_UI, &BuildTabView::OnNextBuildErrorUI, this, XRCID("previous_build_error"));
     EventNotifier::Get()->Unbind(wxEVT_CL_THEME_CHANGED, &BuildTabView::OnThemeChanged, this);
 }
 
@@ -434,6 +438,23 @@ void BuildTabView::OnNextBuildError(wxCommandEvent& event)
     }
     clDEBUG() << "(Build Tab View) searching error from line:" << from << endl;
     SelectFirstErrorOrWarning(from, m_onlyErrors, true);
+}
+
+void BuildTabView::OnPreviousBuildError(wxCommandEvent& event)
+{
+    event.Skip();
+    // Go back from the marked line. If there is none, start from the end
+    const int marked_line = MarkerNext(0, 1 << LINE_MARKER);
+    auto iter = marked_line == wxNOT_FOUND ? m_lineInfo.end() : m_lineInfo.lower_bound(marked_line);
+    while (iter != m_lineInfo.begin()) {
+        --iter;
+        if (m_onlyErrors && iter->second->match_pattern.sev != Compiler::kSevError) {
+            continue;
+        }
+        SetLineMarker(iter->first, true);
+        OpenEditor(iter->second);
+        return;
+    }
 }
 
 void BuildTabView::OnNextBuildErrorUI(wxUpdateUIEvent& event) { event.Enable(m_warnCount || m_errorCount); }

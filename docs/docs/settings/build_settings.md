@@ -8,7 +8,7 @@ CodeLite makes use of an existing compiler by defining the compiler toolchain.
 
 To configure a new compiler and import it into CodeLite follow these simple steps:
 
-* From the menu bar, open: `Settings` &#8594; `Build Settings` and click on the `+` button
+* From the menu bar, open: `File` &#8594; `Preferences` &#8594; `Compilers and Toolchains...` and click on the `+` button
 
 ![New Compiler](new_compiler.png)
 

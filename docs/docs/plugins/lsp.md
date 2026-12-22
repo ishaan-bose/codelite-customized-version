@@ -18,7 +18,7 @@ The following sections provide installation instructions for the most commonly u
 
 `clangd` requires either a `compile_commands.json` or `compile_flags.txt` file to function. When using CodeLite's default C++ workspace, CodeLite can automatically generate this file:
 
-1. Navigate to **Settings → Code Completion** from the menu bar
+1. Navigate to **File → Preferences → Code Intelligence...** from the menu bar
 2. Enable the **Generate compile_commands.json file** option
 3. Build your project
 
@@ -191,7 +191,7 @@ go install golang.org/x/tools/gopls@latest
 
 After installing your preferred language servers, configure CodeLite to detect them automatically:
 
-1. Navigate to **Plugins → Language Server → Settings**
+1. Navigate to **Tools → Language Server → Settings**
 2. Click the **Scan** button
 
 ### Manual Configuration
@@ -201,7 +201,7 @@ You can install and configure any language server that implements the LSP protoc
 **Configuration Steps**
 
 1. Install the desired LSP on your system
-2. Navigate to **Plugins → Language Server → Settings**
+2. Navigate to **Tools → Language Server → Settings**
 3. Click the **Add** button
 4. Fill in the required fields in the dialog:
 
@@ -242,7 +242,7 @@ Some actions create or rename files, for example "extract interface" or renaming
 
 Type `/**` above a function, class, property or constant and press <kbd>Enter</kbd>. CodeLite closes the comment block, and when the language server supports it (for example `phpantom_lsp`), the server fills it in with the `@param`, `@return` and `@throws` tags. The caret moves to the description line, or to the end of the `/**` line when the block has only tags.
 
-This needs both `Settings` &#8594; `Preferences` &#8594; `Code` &#8594; `Hitting ENTER in C comment, adds '*'` and `Auto generate on ENTER`.
+This needs both `File` &#8594; `Preferences` &#8594; `Settings...` &#8594; `Code` &#8594; `Hitting ENTER in C comment, adds '*'` and `Auto generate on ENTER`.
 
 ---
 

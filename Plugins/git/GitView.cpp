@@ -531,7 +531,7 @@ void GitView::OnFileActivated(wxDataViewEvent& event)
 
         wxString message;
         message << _("Your diff tool is set to: ") << difftool << "\n"
-                << _("You can change this from the menu bar: Plugins > Git > GIT plugin settings > Tools");
+                << _("You can change this from the menu bar: Tools > Git > GIT plugin settings > Tools");
         ::wxMessageBox(message);
     }
 

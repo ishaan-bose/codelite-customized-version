@@ -48,7 +48,7 @@ New versions of CodeLite might introduce a new supported formatters.
 However, CodeLite will not override your local configuration, in order
 to enable any new formatter added by a more recent version of CodeLite, click
 the `Defaults` button in the `Options` dialog from:
-`Plugins → Source Code Formatter → Options...`
+`Tools → Source Code Formatter → Options...`
 
 ## Integration with remote workspace
 ---

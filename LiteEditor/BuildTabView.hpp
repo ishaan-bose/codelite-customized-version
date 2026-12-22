@@ -54,6 +54,7 @@ protected:
     void DoPatternClicked(const wxString& pattern, int pattern_line);
     void OnNextBuildError(wxCommandEvent& event);
     void OnNextBuildErrorUI(wxUpdateUIEvent& event);
+    void OnPreviousBuildError(wxCommandEvent& event);
     std::optional<std::pair<int, std::shared_ptr<LineClientData>>>
     GetNextLineWithErrorOrWarning(size_t from, bool errors_only) const;
     void ClearLineMarker();

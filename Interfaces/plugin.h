@@ -97,8 +97,10 @@ protected:
         if (!GetPluginsMenu()) {
             return;
         }
-        if (GetPluginsMenu()->FindItem(id)) {
-            GetPluginsMenu()->Delete(id);
+        // The item can be in a sub-menu
+        wxMenu* owner{nullptr};
+        if (GetPluginsMenu()->FindItem(id, &owner) && owner) {
+            owner->Delete(id);
         }
     }
 

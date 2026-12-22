@@ -219,6 +219,8 @@ EVT_MENU(XRCID("duplicate_tab"), clMainFrame::OnDuplicateTab)
 EVT_MENU(XRCID("save_file_as"), clMainFrame::OnSaveAs)
 EVT_MENU(XRCID("save_all"), clMainFrame::OnFileSaveAll)
 EVT_MENU(XRCID("close_file"), clMainFrame::OnFileClose)
+EVT_MENU(XRCID("reopen_closed_tab"), clMainFrame::OnReopenClosedTab)
+EVT_MENU(XRCID("open_recent"), clMainFrame::OnOpenRecent)
 EVT_MENU(wxID_CLOSE_ALL, clMainFrame::OnFileCloseAll)
 EVT_MENU_RANGE(RecentFilesSubMenuID, RecentFilesSubMenuID + 10, clMainFrame::OnRecentFile)
 EVT_MENU_RANGE(RecentWorkspaceSubMenuID, RecentWorkspaceSubMenuID + 10, clMainFrame::OnRecentWorkspace)
@@ -235,6 +237,7 @@ EVT_UPDATE_UI(XRCID("duplicate_tab"), clMainFrame::OnFileExistUpdateUI)
 EVT_UPDATE_UI(XRCID("save_file_as"), clMainFrame::OnFileExistUpdateUI)
 EVT_UPDATE_UI(XRCID("save_all"), clMainFrame::OnFileSaveAllUI)
 EVT_UPDATE_UI(XRCID("close_file"), clMainFrame::OnFileCloseUI)
+EVT_UPDATE_UI(XRCID("reopen_closed_tab"), clMainFrame::OnReopenClosedTabUI)
 EVT_UPDATE_UI(XRCID("recent_workspaces"), clMainFrame::OnRecentWorkspaceUI)
 
 //--------------------------------------------------
@@ -266,10 +269,24 @@ EVT_MENU(XRCID("move_line_down"), clMainFrame::DispatchCommandEvent)
 EVT_MENU(XRCID("move_line_up"), clMainFrame::DispatchCommandEvent)
 EVT_MENU(XRCID("center_line"), clMainFrame::DispatchCommandEvent)
 EVT_MENU(XRCID("center_line_roll"), clMainFrame::DispatchCommandEvent)
+EVT_MENU(XRCID("caret_add_above"), clMainFrame::DispatchCommandEvent)
+EVT_MENU(XRCID("caret_add_below"), clMainFrame::DispatchCommandEvent)
+EVT_MENU(XRCID("select_line"), clMainFrame::DispatchCommandEvent)
+EVT_MENU(XRCID("insert_line_above"), clMainFrame::DispatchCommandEvent)
+EVT_MENU(XRCID("insert_line_below"), clMainFrame::DispatchCommandEvent)
+EVT_MENU(XRCID("indent_line"), clMainFrame::DispatchCommandEvent)
+EVT_MENU(XRCID("outdent_line"), clMainFrame::DispatchCommandEvent)
 EVT_MENU(XRCID("selection_to_multi_caret"), clMainFrame::OnSplitSelection)
 EVT_MENU(XRCID("convert_indent_to_tabs"), clMainFrame::DispatchCommandEvent)
 EVT_MENU(XRCID("convert_indent_to_spaces"), clMainFrame::DispatchCommandEvent)
 EVT_UPDATE_UI(XRCID("selection_to_multi_caret"), clMainFrame::OnSplitSelectionUI)
+EVT_UPDATE_UI(XRCID("caret_add_above"), clMainFrame::OnFileExistUpdateUI)
+EVT_UPDATE_UI(XRCID("caret_add_below"), clMainFrame::OnFileExistUpdateUI)
+EVT_UPDATE_UI(XRCID("select_line"), clMainFrame::OnFileExistUpdateUI)
+EVT_UPDATE_UI(XRCID("insert_line_above"), clMainFrame::OnFileExistUpdateUI)
+EVT_UPDATE_UI(XRCID("insert_line_below"), clMainFrame::OnFileExistUpdateUI)
+EVT_UPDATE_UI(XRCID("indent_line"), clMainFrame::OnFileExistUpdateUI)
+EVT_UPDATE_UI(XRCID("outdent_line"), clMainFrame::OnFileExistUpdateUI)
 
 EVT_UPDATE_UI(wxID_UNDO, clMainFrame::DispatchUpdateUIEvent)
 EVT_UPDATE_UI(wxID_REDO, clMainFrame::DispatchUpdateUIEvent)
@@ -303,6 +320,10 @@ EVT_UPDATE_UI(XRCID("convert_indent_to_spaces"), clMainFrame::OnFileExistUpdateU
 EVT_MENU(XRCID("restore_layout"), clMainFrame::OnRestoreDefaultLayout)
 EVT_MENU(XRCID("word_wrap"), clMainFrame::OnViewWordWrap)
 EVT_MENU(XRCID("toggle_fold"), clMainFrame::DispatchCommandEvent)
+EVT_MENU(XRCID("fold_current"), clMainFrame::DispatchCommandEvent)
+EVT_MENU(XRCID("unfold_current"), clMainFrame::DispatchCommandEvent)
+EVT_MENU(XRCID("split_editor"), clMainFrame::OnSplitEditor)
+EVT_MENU(XRCID("show_explorer_view"), clMainFrame::OnShowExplorerView)
 EVT_MENU(XRCID("fold_all"), clMainFrame::DispatchCommandEvent)
 EVT_MENU(XRCID("fold_all_in_selection"), clMainFrame::DispatchCommandEvent)
 EVT_MENU(XRCID("fold_topmost_in_selection"), clMainFrame::DispatchCommandEvent)
@@ -340,6 +361,9 @@ EVT_UPDATE_UI(XRCID("show_minimap"), clMainFrame::OnShowMiniMapUI)
 
 EVT_UPDATE_UI(XRCID("word_wrap"), clMainFrame::DispatchUpdateUIEvent)
 EVT_UPDATE_UI(XRCID("toggle_fold"), clMainFrame::OnFileExistUpdateUI)
+EVT_UPDATE_UI(XRCID("fold_current"), clMainFrame::OnFileExistUpdateUI)
+EVT_UPDATE_UI(XRCID("unfold_current"), clMainFrame::OnFileExistUpdateUI)
+EVT_UPDATE_UI(XRCID("split_editor"), clMainFrame::OnSplitEditorUI)
 EVT_UPDATE_UI(XRCID("fold_all"), clMainFrame::OnFileExistUpdateUI)
 EVT_UPDATE_UI(XRCID("fold_all_in_selection"), clMainFrame::DispatchUpdateUIEvent)
 EVT_UPDATE_UI(XRCID("fold_topmost_in_selection"), clMainFrame::DispatchUpdateUIEvent)
@@ -360,6 +384,10 @@ EVT_UPDATE_UI_RANGE(viewAsMenuItemID, viewAsMenuItemMaxID, clMainFrame::Dispatch
 EVT_MENU(XRCID("id_find"), clMainFrame::DispatchCommandEvent)
 EVT_MENU(XRCID("id_replace"), clMainFrame::DispatchCommandEvent)
 EVT_MENU(XRCID("find_resource"), clMainFrame::OnFindResourceXXX)
+EVT_MENU(XRCID("find_workspace_symbol"), clMainFrame::OnFindWorkspaceSymbol)
+EVT_MENU(XRCID("replace_in_files"), clMainFrame::OnReplaceInFiles)
+EVT_MENU(XRCID("refactor_menu"), clMainFrame::OnShowCodeMenu)
+EVT_MENU(XRCID("generate_menu"), clMainFrame::OnShowCodeMenu)
 EVT_MENU(XRCID("incremental_search"), clMainFrame::OnIncrementalSearch)
 EVT_MENU(XRCID("incremental_replace"), clMainFrame::OnIncrementalReplace)
 EVT_MENU(XRCID("find_symbol"), clMainFrame::OnQuickOutline)
@@ -396,6 +424,7 @@ EVT_UPDATE_UI(XRCID("find_next_at_caret"), clMainFrame::OnFileExistUpdateUI)
 EVT_UPDATE_UI(XRCID("find_previous_at_caret"), clMainFrame::OnFileExistUpdateUI)
 EVT_UPDATE_UI(XRCID("incremental_search"), clMainFrame::OnIncrementalSearchUI)
 EVT_UPDATE_UI(XRCID("find_resource"), clMainFrame::OnWorkspaceOpen)
+EVT_UPDATE_UI(XRCID("find_workspace_symbol"), clMainFrame::OnWorkspaceOpen)
 EVT_UPDATE_UI(XRCID("find_type"), clMainFrame::OnWorkspaceOpen)
 EVT_UPDATE_UI(XRCID("find_function"), clMainFrame::OnWorkspaceOpen)
 EVT_UPDATE_UI(XRCID("find_macro"), clMainFrame::OnWorkspaceOpen)
@@ -799,6 +828,7 @@ clMainFrame::~clMainFrame()
     EventNotifier::Get()->Unbind(
         wxEVT_CMD_SINGLE_INSTANCE_THREAD_OPEN_FILES, &clMainFrame::OnSingleInstanceOpenFiles, this);
     EventNotifier::Get()->Unbind(wxEVT_CMD_SINGLE_INSTANCE_THREAD_RAISE_APP, &clMainFrame::OnSingleInstanceRaise, this);
+    EventNotifier::Get()->Unbind(wxEVT_KEYBOARD_SHORTCUTS_UPDATED, &clMainFrame::OnKeyboardShortcutsUpdated, this);
 
     EventNotifier::Get()->Unbind(
         wxEVT_CMD_RELOAD_EXTERNALLY_MODIFIED, wxCommandEventHandler(clMainFrame::OnReloadExternallModified), this);
@@ -936,6 +966,7 @@ void clMainFrame::Construct()
     EventNotifier::Get()->Bind(
         wxEVT_CMD_SINGLE_INSTANCE_THREAD_OPEN_FILES, &clMainFrame::OnSingleInstanceOpenFiles, this);
     EventNotifier::Get()->Bind(wxEVT_CMD_SINGLE_INSTANCE_THREAD_RAISE_APP, &clMainFrame::OnSingleInstanceRaise, this);
+    EventNotifier::Get()->Bind(wxEVT_KEYBOARD_SHORTCUTS_UPDATED, &clMainFrame::OnKeyboardShortcutsUpdated, this);
     if (m_mainToolbar) {
         m_mainToolbar->Bind(wxEVT_TOOL, &clMainFrame::OnTBUnRedo, this, wxID_UNDO);
         m_mainToolbar->Bind(wxEVT_TOOL, &clMainFrame::OnTBUnRedo, this, wxID_REDO);
@@ -1017,7 +1048,7 @@ void clMainFrame::AddKeyboardAccelerators()
     mgr->AddAccelerator(_("Build"),
                         {{"configuration_manager", _("Configuration Manager...")},
                          {"batch_build", _("Batch Build...")},
-                         {"execute_no_debug", _("Run"), "Ctrl-F5"},
+                         {"execute_no_debug", _("Run Without Debugging"), "Ctrl-F5"},
                          {"stop_executed_program", _("Stop")},
                          {"build_active_project", _("Build Project"), "F7"},
                          {"build_workspace", _("Build Workspace"), "Ctrl-Shift-B"},
@@ -1029,19 +1060,22 @@ void clMainFrame::AddKeyboardAccelerators()
                          {"stop_active_project_build", _("Stop Build")},
                          {"rebuild_active_project", _("Rebuild Project")},
                          {"build_n_run_active_project", _("Build and Run Project"), "Ctrl-F9"},
-                         {"next_build_error", _("Next Build Error"), "F4"}});
-    mgr->AddAccelerator(_("C++"),
-                        {{"swap_files", _("Swap Header/Implementation file"), "F12"},
-                         {"find_decl", _("Goto Declaration")},
-                         {"find_impl", _("Goto Implementation")},
+                         {"next_build_error", _("Next Problem"), "F4"},
+                         {"previous_build_error", _("Previous Problem")}});
+    mgr->AddAccelerator(_("Go | C++"),
+                        {{"swap_files", _("Switch Header/Source"), "F12"},
+                         {"find_decl", _("Go to Declaration")},
+                         {"find_impl", _("Go to Implementation")},
                          {"open_include_file", _("Open Include File")}});
-    mgr->AddAccelerator(_("C++ | Code Generation / Refactoring"),
+    mgr->AddAccelerator(_("Code | Refactor and Generate"),
                         {{"setters_getters", _("Generate Setters/Getters...")},
                          {"move_impl", _("Move Function Implementation to...")},
                          {"add_impl", _("Add Function Implementation...")},
-                         {"add_multi_impl", _("Implement all Un-implemented Functions...")}});
-    mgr->AddAccelerator(_("Debugger"),
-                        {{"start_debugger", _("Start/Continue Debugger"), "F5"},
+                         {"add_multi_impl", _("Implement all Un-implemented Functions...")},
+                         {"refactor_menu", _("Show the Refactor Menu")},
+                         {"generate_menu", _("Show the Generate Menu")}});
+    mgr->AddAccelerator(_("Run"),
+                        {{"start_debugger", _("Start / Continue Debugging"), "F5"},
                          {"restart_debugger", _("Restart Debugger"), "Ctrl-Shift-F5"},
                          {"attach_debugger", _("Attach to process...")},
                          {"pause_debugger", _("Pause debugger")},
@@ -1058,7 +1092,8 @@ void clMainFrame::AddKeyboardAccelerators()
                          {"disable_all_breakpoints", _("Disable All Breakpoints")},
                          {"enable_all_breakpoints", _("Enable All Breakpoints")},
                          {"delete_all_breakpoints", _("Delete All Breakpoints")},
-                         {"quick_debug", _("Quick Debug...")}});
+                         {"quick_debug", _("Quick Debug...")},
+                         {"debug_core_dump", _("Open Core Dump...")}});
     mgr->AddAccelerator(
         _("Edit"),
         {{"wxID_UNDO", _("Undo"), "Ctrl-Z"},
@@ -1076,17 +1111,25 @@ void clMainFrame::AddKeyboardAccelerators()
          {"to_lower", _("Make Lowercase"), "Ctrl-U"},
          {"to_upper", _("Make Uppercase"), "Ctrl-Shift-U"},
          {"insert_doxy_comment", _("Insert Comment Block"), "Ctrl-Shift-D"},
-         {"comment_line", _("Comment Line"), "Ctrl-/"},
-         {"comment_selection", _("Comment Selection"), "Ctrl-Shift-/"},
+         {"comment_line", _("Toggle Line Comment"), "Ctrl-/"},
+         {"comment_selection", _("Toggle Block Comment"), "Ctrl-Shift-/"},
          {"transpose_lines", _("Transpose Lines"), "Ctrl-T"},
          {"move_line_up", _("Move Line Up"), "Ctrl-Shift-UP"},
          {"move_line_down", _("Move Line Down"), "Ctrl-Shift-DOWN"},
+         {"insert_line_above", _("Insert Line Above")},
+         {"insert_line_below", _("Insert Line Below")},
+         {"indent_line", _("Indent Line")},
+         {"outdent_line", _("Outdent Line")},
+         {"label_current_state", _("Label the Current State...")},
          {"convert_indent_to_tabs", _("Convert Indentation to Tabs")},
          {"convert_indent_to_spaces", _("Convert Indentation to Spaces")},
          {"center_line_roll", _("Center Line in Editor")},
          {"wxID_SELECTALL", _("Select All"), "Ctrl-A"},
-         {"match_brace", _("Match Brace"), "Ctrl-]"},
-         {"select_to_brace", _("Select to Brace"), "Ctrl-Shift-E"},
+         {"select_line", _("Select Line")},
+         {"caret_add_above", _("Add Cursor Above")},
+         {"caret_add_below", _("Add Cursor Below")},
+         {"match_brace", _("Go to Bracket"), "Ctrl-]"},
+         {"select_to_brace", _("Select to Bracket"), "Ctrl-Shift-E"},
          {"complete_word", _("Code Complete"), "Ctrl-SPACE"},
          {"simple_word_completion", _("Complete Word"), "Ctrl-ENTER"},
          {"function_call_tip", _("Display Function Calltip"), "Ctrl-Shift-SPACE"},
@@ -1100,6 +1143,8 @@ void clMainFrame::AddKeyboardAccelerators()
     mgr->AddAccelerator(_("File"),
                         {{"new_file", _("New File"), "Ctrl-N"},
                          {"open_file", _("Open File..."), "Ctrl-O"},
+                         {"open_folder", _("Open Folder...")},
+                         {"open_recent", _("Open Recent...")},
                          {"refresh_file", _("Reload File"), "Ctrl-R"},
                          {"save_file", _("Save File"), "Ctrl-S"},
                          {"duplicate_tab", _("Duplicate Tab")},
@@ -1107,24 +1152,27 @@ void clMainFrame::AddKeyboardAccelerators()
                          {"save_all", _("Save all files")},
                          {"close_file", _("Close"), "Ctrl-W"},
                          {"wxID_CLOSE_ALL", _("Close All")},
+                         {"reopen_closed_tab", _("Reopen Closed Tab")},
                          {"wxID_PRINT", _("Print..."), "Ctrl-P"},
+                         {"wxID_PAGE_SETUP", _("Page Setup...")},
                          {"wxID_EXIT", _("Exit"), "Alt-X"}});
     mgr->AddAccelerator(_("Help"), {{"wxID_ABOUT", _("About...")}});
-    mgr->AddAccelerator(_("Plugins"), {{"manage_plugins", _("Manage Plugins...")}});
+    mgr->AddAccelerator(_("Tools"), {{"manage_plugins", _("Manage Plugins...")}});
     mgr->AddAccelerator(_("Search"),
                         {{"grep_current_file", _("Grep Selection in the Current File"), "Ctrl-Shift-G"},
                          {"grep_current_workspace", _("Grep Selection in the Workspace")},
                          {"web_search_selection", _("Search for Selection with default browser"), "Ctrl-Shift-W"},
-                         {"ID_GOTO_ANYTHING", _("Goto Anything"), "Ctrl-Shift-P"},
+                         {"ID_GOTO_ANYTHING", _("Command Palette"), "Ctrl-Shift-P"},
                          {"find_previous", _("Find Previous"), "Shift-F3"},
-                         {"find_resource", _("Find Resource..."), "Ctrl-Shift-R"},
-                         {"find_symbol", _("Quick Outline..."), "Ctrl-Shift-O"},
-                         {"goto_definition", _("Find Symbol"), "Alt-G"}});
-    mgr->AddAccelerator(_("Language Server"),
+                         {"find_resource", _("Go to File..."), "Ctrl-Shift-R"},
+                         {"find_workspace_symbol", _("Go to Symbol in Workspace...")},
+                         {"find_symbol", _("Go to Symbol in File..."), "Ctrl-Shift-O"},
+                         {"goto_definition", _("Go to Definition"), "Alt-G"}});
+    mgr->AddAccelerator(_("Code"),
                         {{"lsp_rename_symbol", _("Rename Symbol")},
                          {"lsp_find_references", _("Find References")},
-                         {"lsp_code_actions", _("Code Actions..."), "Alt-ENTER"}});
-    mgr->AddAccelerator(_("Search | Bookmarks"),
+                         {"lsp_code_actions", _("Quick Fix..."), "Alt-ENTER"}});
+    mgr->AddAccelerator(_("Go | Bookmarks"),
                         {
                             {"toggle_bookmark", _("Toggle Bookmark"), "Ctrl-B"},
                             {"next_bookmark", _("Next Bookmark"), "F2"},
@@ -1134,28 +1182,29 @@ void clMainFrame::AddKeyboardAccelerators()
                         });
     mgr->AddAccelerator(_("Search | Find In Files"),
                         {{"find_in_files", _("Find In Files..."), "Ctrl-Shift-F"},
-                         {"next_fif_match", _("Go to Next 'Find In File' Match"), "F8"},
-                         {"previous_fif_match", _("Go to Previous 'Find In File' Match"), "Ctrl-F8"}});
+                         {"replace_in_files", _("Replace in Files...")},
+                         {"next_fif_match", _("Next Search Result"), "F8"},
+                         {"previous_fif_match", _("Previous Search Result"), "Ctrl-F8"}});
     mgr->AddAccelerator(_("Search | Find and Replace"),
                         {{"id_find", _("Find..."), "Ctrl-F"},
-                         {"ID_QUICK_ADD_NEXT", _("Quick Add Next"), "Ctrl-K"},
-                         {"ID_QUICK_FIND_ALL", _("Quick Find All"), "Ctrl-Shift-K"},
+                         {"ID_QUICK_ADD_NEXT", _("Add Next Occurrence"), "Ctrl-K"},
+                         {"ID_QUICK_FIND_ALL", _("Select All Occurrences"), "Ctrl-Shift-K"},
                          {"id_replace", _("Replace..."), "Ctrl-H"},
                          {"find_next", _("Find Next"), "F3"},
                          {"find_next_at_caret", _("Find Word At Caret")},
                          {"find_previous_at_caret", _("Find Word At Caret Backward")}});
-    mgr->AddAccelerator(_("Search | Go To"),
+    mgr->AddAccelerator(_("Go"),
                         {{"id_backward", _("Go To Previous Location"), "Ctrl-,"},
                          {"id_forward", _("Go To Forward Location"), "Ctrl-."},
                          {"goto_linenumber", _("Go To Line..."), "Ctrl-G"}});
-    mgr->AddAccelerator(_("Settings"),
-                        {{"wxID_PREFERENCES", _("Preferences"), "Alt-O"},
-                         {"syntax_highlight", _("Colours and Fonts...")},
+    mgr->AddAccelerator(_("File | Preferences"),
+                        {{"wxID_PREFERENCES", _("Settings..."), "Alt-O"},
+                         {"syntax_highlight", _("Theme and Fonts...")},
                          {"configure_accelerators", _("Keyboard shortcuts...")},
                          {"add_envvar", _("Environment Variables..."), "Ctrl-Shift-V"},
-                         {"advance_settings", _("Build Settings...")},
-                         {"debugger_settings", _("GDB Settings...")},
-                         {"tags_options", _("Code Completion...")}});
+                         {"advance_settings", _("Compilers and Toolchains...")},
+                         {"debugger_settings", _("GDB Debugger...")},
+                         {"tags_options", _("Code Intelligence...")}});
     mgr->AddAccelerator(_("Tab"),
                         {{"wxEVT_BOOK_NAV_PREV", _("Show Recent Tabs Dialog"), "RawCtrl-TAB"},
                          {"wxEVT_BOOK_MOVE_TAB_LEFT", _("Move Tab Left"), "RawCtrl-Shift-PGUP"},
@@ -1170,23 +1219,28 @@ void clMainFrame::AddKeyboardAccelerators()
     mgr->AddAccelerator(_("View"),
                         {{"word_wrap", _("Word Wrap")},
                          {"toggle_fold", _("Toggle Current Fold"), "Alt-RIGHT"},
+                         {"fold_current", _("Fold")},
+                         {"unfold_current", _("Unfold")},
                          {"fold_all", _("Toggle All Folds")},
                          {"fold_topmost_in_selection", _("Toggle All Topmost Folds in Selection")},
                          {"fold_all_in_selection", _("Toggle Every Fold in Selection")},
                          {"display_eol", _("Display EOL")},
                          {"next_tab", _("Next tab"), "RawCtrl-Alt-RIGHT"},
                          {"prev_tab", _("Previous tab"), "RawCtrl-Alt-LEFT"},
+                         {"split_editor", _("Split Editor")},
+                         {"show_explorer_view", _("Explorer")},
+                         {"restore_layout", _("Reset Layout")},
                          {"full_screen", _("Full Screen...")},
 #ifdef __WXMAC__
-                         {"output_pane", _("Output Pane"), "RawCtrl-§"},
+                         {"output_pane", _("Output"), "RawCtrl-§"},
 #else
-                         {"output_pane", _("Output Pane"), "Ctrl-`"},
+                         {"output_pane", _("Output"), "Ctrl-`"},
 #endif
-                         {"show_terminal_pane", _("Toggle Terminal View"), "F6"},
-                         {"workspace_pane", _("Workspace Pane"), "Ctrl-Alt-W"},
-                         {"debugger_pane", _("Debugger Pane"), "Ctrl-Alt-D"},
+                         {"show_terminal_pane", _("Terminal"), "F6"},
+                         {"workspace_pane", _("Side Bar"), "Ctrl-Alt-W"},
+                         {"debugger_pane", _("Run and Debug"), "Ctrl-Alt-D"},
                          {"show_nav_toolbar", _("Navigation Bar"), "RawCtrl-Alt-N"},
-                         {"distraction_free_mode", _("Toggle Minimal View"), "RawCtrl-M"},
+                         {"distraction_free_mode", _("Zen Mode"), "RawCtrl-M"},
 #ifdef __WXGTK__
                          {"show_menu_bar", _("Show Menu Bar"), "Alt-`"},
 #endif
@@ -1647,7 +1701,7 @@ void clMainFrame::DoCreateToolBar(int toolSize)
     add_main_toolbar_item(m_mainToolbar, "id_find", _("Find"), "find", toolSize);
     add_main_toolbar_item(m_mainToolbar, "id_replace", _("Replace"), "find_and_replace", toolSize);
     add_main_toolbar_item(m_mainToolbar, "find_in_files", _("Find In Files"), "find_in_files", toolSize);
-    add_main_toolbar_item(m_mainToolbar, "find_resource", _("Find Resource In Workspace"), "open_resource", toolSize);
+    add_main_toolbar_item(m_mainToolbar, "find_resource", _("Go to File"), "open_resource", toolSize);
     m_mainToolbar->AddSeparator();
 
     //----------------------------------------------
@@ -1665,6 +1719,7 @@ void clMainFrame::DoCreateToolBar(int toolSize)
     add_main_toolbar_item(m_mainToolbar, "stop_executed_program", _("Stop Running Program"), "execute_stop", toolSize);
     add_main_toolbar_item(m_mainToolbar, "start_debugger", _("Start or Continue debugger"), "start-debugger", toolSize);
     m_mainToolbar->Realize();
+    UpdateToolbarTooltips();
 }
 
 bool clMainFrame::StartSetupWizard(bool firstTime)
@@ -4817,6 +4872,140 @@ void clMainFrame::OnNextFiFMatchUI(wxUpdateUIEvent& e) { CHECK_SHUTDOWN(); }
 
 void clMainFrame::OnPreviousFiFMatchUI(wxUpdateUIEvent& e) { CHECK_SHUTDOWN(); }
 
+void clMainFrame::OnFindWorkspaceSymbol(wxCommandEvent& e)
+{
+    // The same dialog as "Go to File". It shows symbols too, make sure that it does
+    clConfig::Get().Write("OpenResourceDialog/ShowSymbols", true);
+    OnFindResourceXXX(e);
+}
+
+void clMainFrame::OnReplaceInFiles(wxCommandEvent& e)
+{
+    // The "Find in Files" dialog does both
+    wxUnusedVar(e);
+    wxCommandEvent find_event{wxEVT_MENU, XRCID("find_in_files")};
+    wxTheApp->ProcessEvent(find_event);
+}
+
+void clMainFrame::OnReopenClosedTab(wxCommandEvent& e)
+{
+    wxUnusedVar(e);
+    GetMainBook()->ReopenClosedTab();
+}
+
+void clMainFrame::OnReopenClosedTabUI(wxUpdateUIEvent& e)
+{
+    CHECK_SHUTDOWN();
+    e.Enable(GetMainBook()->HasClosedTabs());
+}
+
+void clMainFrame::OnSplitEditor(wxCommandEvent& e)
+{
+    wxUnusedVar(e);
+    GetMainBook()->SplitEditor();
+}
+
+void clMainFrame::OnSplitEditorUI(wxUpdateUIEvent& e)
+{
+    CHECK_SHUTDOWN();
+    e.Enable(GetMainBook()->GetNotebook()->GetPageCount() > 1);
+}
+
+void clMainFrame::OnOpenRecent(wxCommandEvent& e)
+{
+    wxUnusedVar(e);
+    wxArrayString workspaces;
+    ManagerST::Get()->GetRecentlyOpenedWorkspacesClass().GetFiles(workspaces);
+    wxArrayString files;
+    GetMainBook()->GetRecentlyOpenedFilesClass().GetFiles(files);
+
+    wxArrayString options;
+    for (const wxString& workspace : workspaces) {
+        options.Add(workspace);
+    }
+    for (const wxString& file : files) {
+        options.Add(file);
+    }
+    if (options.empty()) {
+        return;
+    }
+
+    clSingleChoiceDialog dlg(this, options, 0);
+    dlg.SetLabel(_("Open Recent"));
+    if (dlg.ShowModal() != wxID_OK) {
+        return;
+    }
+
+    const wxString selection = dlg.GetSelection();
+    if (workspaces.Index(selection) != wxNOT_FOUND) {
+        wxCommandEvent open_workspace_event{wxEVT_MENU, XRCID("switch_to_workspace")};
+        open_workspace_event.SetEventObject(this);
+        open_workspace_event.SetString(selection);
+        GetEventHandler()->AddPendingEvent(open_workspace_event);
+    } else if (!selection.empty()) {
+        GetMainBook()->OpenFile(selection, ManagerST::Get()->GetProjectNameByFile(selection));
+    }
+}
+
+void clMainFrame::OnShowExplorerView(wxCommandEvent& e)
+{
+    wxUnusedVar(e);
+    clGetManager()->ShowManagementWindow(GetWorkspacePane()->GetFileExplorer()->GetCaption(), true);
+}
+
+void clMainFrame::OnShowCodeMenu(wxCommandEvent& e)
+{
+    clEditor* editor = GetMainBook()->GetActiveEditor();
+    CHECK_PTR_RET(editor);
+
+    const bool is_refactor = e.GetId() == XRCID("refactor_menu");
+    const wxMenuItem* source =
+        GetMainMenuBar()->FindItem(is_refactor ? XRCID("code_refactor_menu") : XRCID("code_generate_menu"));
+    CHECK_PTR_RET(source);
+    CHECK_PTR_RET(source->GetSubMenu());
+
+    wxMenu menu;
+    if (is_refactor) {
+        menu.Append(XRCID("lsp_rename_symbol"), _("Rename Symbol..."));
+        menu.AppendSeparator();
+    }
+    for (const wxMenuItem* item : source->GetSubMenu()->GetMenuItems()) {
+        menu.Append(item->GetId(), clKeyboardManager::RemoveShortcutFromLabel(item->GetItemLabel()));
+    }
+    clKeyboardManager::Get()->RemoveMissingCommands(menu);
+    clKeyboardManager::Get()->UpdateMenuShortcuts(menu);
+
+    wxPoint pos = editor->PointFromPosition(editor->GetCurrentPos());
+    pos.y += editor->TextHeight(editor->GetCurrentLine());
+    editor->PopupMenu(&menu, pos);
+}
+
+void clMainFrame::OnKeyboardShortcutsUpdated(clCommandEvent& e)
+{
+    e.Skip();
+    UpdateToolbarTooltips();
+}
+
+void clMainFrame::UpdateToolbarTooltips()
+{
+    if (!m_mainToolbar) {
+        return;
+    }
+
+    MenuItemDataMap_t accels;
+    clKeyboardManager::Get()->GetAllAccelerators(accels);
+    for (const auto& [resource_id, item] : accels) {
+        const int id = wxXmlResource::GetXRCID(resource_id);
+        const auto* tool = m_mainToolbar->FindById(id);
+        if (!tool) {
+            continue;
+        }
+        const wxString shortcuts = item.GetShortcutsDisplayString();
+        m_mainToolbar->SetToolShortHelp(
+            id, shortcuts.empty() ? tool->GetLabel() : tool->GetLabel() + " (" + shortcuts + ")");
+    }
+}
+
 void clMainFrame::OnFindResourceXXX(wxCommandEvent& e)
 {
     // sanity
@@ -5029,10 +5218,14 @@ void clMainFrame::OnViewWordWrap(wxCommandEvent& e)
     CHECK_SHUTDOWN();
 
     OptionsConfigPtr opts = EditorConfigST::Get()->GetOptions();
-    opts->SetWordWrap(e.IsChecked());
+    // Don't use e.IsChecked(): it is always false when the command comes from a keyboard shortcut
+    wxUnusedVar(e);
+    clEditor* editor = GetMainBook()->GetActiveEditor();
+    const bool is_wrapped = editor ? editor->GetWrapMode() != wxSTC_WRAP_NONE : opts->GetWordWrap();
+    opts->SetWordWrap(!is_wrapped);
     EditorConfigST::Get()->SetOptions(opts);
 
-    GetMainBook()->SetViewWordWrap(e.IsChecked());
+    GetMainBook()->SetViewWordWrap(!is_wrapped);
 }
 
 void clMainFrame::OnViewWordWrapUI(wxUpdateUIEvent& e)
@@ -6119,9 +6312,10 @@ void clMainFrame::OnMainToolBarPlaceRightUI(wxUpdateUIEvent& event) { event.Chec
 
 void clMainFrame::OnShowMiniMap(wxCommandEvent& event)
 {
+    // Don't use event.IsChecked(): it is always false when the command comes from a keyboard shortcut
     wxUnusedVar(event);
 #if wxHAS_MINIMAP
-    GetMainBook()->SetShowMiniMap(event.IsChecked());
+    GetMainBook()->SetShowMiniMap(!GetMainBook()->IsShowMiniMap());
 #endif
 }
 

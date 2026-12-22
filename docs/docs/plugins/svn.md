@@ -50,7 +50,7 @@ You can double click any file in the `Changes` tab to open the diff viewer.
 
 If the built-in diff viewer is not good enough, you can integrate an external diff viewer.
 
-To integrate an external diff viewer, open the Subversion settings dialog (either from subversion toolbar, or from the `Plugins` &#8594; `Subversion2` &#8594; `Subversion Options menu`) and select `External Diff` tab
+To integrate an external diff viewer, open the Subversion settings dialog (either from subversion toolbar, or from the `Tools` &#8594; `Subversion2` &#8594; `Subversion Options menu`) and select `External Diff` tab
 Check the `Use external diff viewer` checkbox, and select your tool of choice
 
 ### WinMerge
@@ -64,21 +64,21 @@ Follow these steps to integrate WinMerge with CodeLite subversion plugin:
  start "WinMerge" /B /WAIT "C:\Program Files\WinMerge\WinMergeU.exe" /e /ub /dl %3 /dr %5 %6 %7
 ```
 
-- Open the subversion settings dialog: `Plugins` &#8594; `Subversion2` &#8594; `Subversion Options menu` &#8594; `External Diff`
+- Open the subversion settings dialog: `Tools` &#8594; `Subversion2` &#8594; `Subversion Options menu` &#8594; `External Diff`
 - Select this batch script as your diff tool
 
 ### Araxis Merge
 
 Another great tool (my favourite), however it is not a free tool, but very powerful. To make Araxis your default diff viewer: 
 
-- Open the subversion settings dialog: `Plugins` &#8594; `Subversion2` &#8594; `Subversion Options menu` &#8594; `External Diff`
+- Open the subversion settings dialog: `Tools` &#8594; `Subversion2` &#8594; `Subversion Options menu` &#8594; `External Diff`
 - Select executable named `AraxisSVNDiff.exe` as your diff tool 
 
 ### Kdiff3
 
 Similar to Araxis:
 
-- Open the subversion settings dialog: `Plugins` &#8594; `Subversion2` &#8594; `Subversion Options menu` &#8594; `External Diff`
+- Open the subversion settings dialog: `Tools` &#8594; `Subversion2` &#8594; `Subversion Options menu` &#8594; `External Diff`
 - Set `kdiff3` as your diff tool 
 
  [1]: https://www.sliksvn.com/en/download

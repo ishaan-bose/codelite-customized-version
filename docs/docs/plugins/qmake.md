@@ -12,7 +12,7 @@ Using this plugin, you can quickly create Qt projects using CodeLite
 ## Defining new qmake
 ---
 
-- From the menu bar, open the qmake settings dialog (`Plugins` &#8594; `Qmake` &#8594; `Settings ...`) , click on the `New` button, give it a name (e.g. MyQmake) and click `OK`
+- From the menu bar, open the qmake settings dialog (`Tools` &#8594; `Qmake` &#8594; `Settings ...`) , click on the `New` button, give it a name (e.g. MyQmake) and click `OK`
 - You should now have a dialog similar to the one below
 - In the `qmake executable` field, enter the full path to your qmake executable
 - Once the above field is populated properly, you should have a list of options in the `QMAKESPEC` field. Choose the settings that suit you best (on Windows using MinGW you should choose `win32-g++`, while on Linux, choose `linux-g++`).
@@ -25,7 +25,7 @@ Using this plugin, you can quickly create Qt projects using CodeLite
 
 Once you have set up a qmake setting to work with, you are now ready to create your first qmake based project.
 
-- Open the `New Qmake project` dialog from the menu (`Plugins` &#8594; `Qmake` &#8594; `New qmake based project`)
+- Open the `New Qmake project` dialog from the menu (`Tools` &#8594; `Qmake` &#8594; `New qmake based project`)
 - Fill the fields with the appropriate values and click `OK`
 - You should get an empty workspace with a single project with the name you provided in the previous step
 - Open the project settings (right click on the project icon and select `Settings...`)

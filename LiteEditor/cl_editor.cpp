@@ -2431,6 +2431,24 @@ void clEditor::DoFindAndSelectV(const wxArrayString& strings, int pos) // Called
 //----------------------------------------------
 // Folds
 //----------------------------------------------
+void clEditor::FoldCurrent(bool fold)
+{
+    int line = GetCurrentLine();
+    if (!(GetFoldLevel(line) & wxSTC_FOLDLEVELHEADERFLAG) || (fold && !GetFoldExpanded(line))) {
+        // Not the first line of a block, or already folded: use the parent block
+        line = GetFoldParent(line);
+    }
+    if (line == wxNOT_FOUND || GetFoldExpanded(line) != fold) {
+        return;
+    }
+
+    DoToggleFold(line, "...");
+    if (!GetLineVisible(GetCurrentLine())) {
+        // The caret is in the block that we just folded
+        SetCaretAt(PositionFromLine(line));
+    }
+}
+
 void clEditor::ToggleCurrentFold()
 {
     int line = GetCurrentLine();
@@ -3335,6 +3353,7 @@ void clEditor::OnContextMenu(wxContextMenuEvent& event)
     // Popup the menu
     // +++++--------------------------
     CursorChanger cd{this};
+    clKeyboardManager::Get()->RemoveMissingCommands(*menu);
     clKeyboardManager::Get()->UpdateMenuShortcuts(*menu);
     PopupMenu(menu);
     wxDELETE(menu);
@@ -5646,6 +5665,75 @@ void clEditor::QuickAddNext()
     wxString message;
     message << _("Found and selected ") << GetSelections() << _(" matches");
     clGetManager()->GetStatusBar()->SetMessage(message);
+}
+
+void clEditor::AddCaretOnNextLine(bool below)
+{
+    // Use the widest column, so a short line in the middle does not move the next carets to the left
+    int line = GetCurrentLine();
+    int column = 0;
+    for (int i = 0; i < GetSelections(); ++i) {
+        const int caret = GetSelectionNCaret(i);
+        const int caret_line = LineFromPosition(caret);
+        line = below ? std::max(line, caret_line) : std::min(line, caret_line);
+        column = std::max(column, GetColumn(caret));
+    }
+
+    line += below ? 1 : -1;
+    if (line < 0 || line >= GetLineCount()) {
+        return;
+    }
+    const int pos = FindColumn(line, column);
+    AddSelection(pos, pos);
+    EnsureCaretVisible();
+}
+
+void clEditor::SelectLine()
+{
+    const int start = PositionFromLine(LineFromPosition(GetSelectionStart()));
+    const int last_line = LineFromPosition(GetSelectionEnd());
+    const int end = last_line + 1 < GetLineCount() ? PositionFromLine(last_line + 1) : GetLength();
+    SetSelection(start, end);
+}
+
+void clEditor::InsertLineBelow()
+{
+    BeginUndoAction();
+    wxStyledTextCtrl::LineEnd();
+    // Like the Enter key: this also applies the automatic indentation
+    NewLine();
+    EndUndoAction();
+}
+
+void clEditor::InsertLineAbove()
+{
+    const int line = GetCurrentLine();
+    const int indentation = GetLineIndentation(line);
+    BeginUndoAction();
+    InsertText(PositionFromLine(line), GetEolString());
+    SetLineIndentation(line, indentation);
+    GotoPos(GetLineIndentPosition(line));
+    EndUndoAction();
+}
+
+void clEditor::IndentLines(bool indent)
+{
+    const int first_line = LineFromPosition(GetSelectionStart());
+    int last_line = LineFromPosition(GetSelectionEnd());
+    if (last_line > first_line && GetSelectionEnd() == PositionFromLine(last_line)) {
+        // The selection ends at the start of this line, so nothing on it is selected
+        --last_line;
+    }
+
+    const int step = GetIndent() > 0 ? GetIndent() : GetTabWidth();
+    BeginUndoAction();
+    for (int line = first_line; line <= last_line; ++line) {
+        if (indent && first_line != last_line && PositionFromLine(line) == GetLineEndPosition(line)) {
+            continue; // don't add spaces to an empty line
+        }
+        SetLineIndentation(line, std::max(0, GetLineIndentation(line) + (indent ? step : -step)));
+    }
+    EndUndoAction();
 }
 
 void clEditor::QuickFindAll()

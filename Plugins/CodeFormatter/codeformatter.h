@@ -83,6 +83,8 @@ public:
     void OnFormatEditor(wxCommandEvent& e);
     void OnSettings(wxCommandEvent& e);
     void OnFormatEditorUI(wxUpdateUIEvent& e);
+    void OnFormatSelection(wxCommandEvent& e);
+    void OnFormatSelectionUI(wxUpdateUIEvent& e);
     void OnSettingsUI(wxUpdateUIEvent& e);
 
     void OnFormatString(clSourceFormatEvent& e);

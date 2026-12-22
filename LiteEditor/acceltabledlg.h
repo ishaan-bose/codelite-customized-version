@@ -41,6 +41,7 @@ struct AccelItemData : public wxClientData {
 class AccelTableDlg : public AccelTableBaseDlg
 {
     MenuItemDataMap_t m_accelMap;
+    wxString m_keymap; // the keymap preset that m_accelMap is based on
 
 protected:
     void OnEditUI(wxUpdateUIEvent& event) override;
@@ -55,13 +56,17 @@ protected:
 
     void DoItemActivated();
     bool IsMatchesFilter(const wxString& filter, const MenuItemData& item);
-    bool HasAccelerator(const clKeyboardShortcut& accel, MenuItemData& who);
     AccelItemData* DoGetItemData(const wxDataViewItem& item);
-    wxDataViewItem FindAccel(const MenuItemData& mid);
+
+    /// Ask the user for a shortcut. Returns false if the user cancelled the dialog
+    bool AskForShortcut(const MenuItemData& mid, bool two_steps, clKeyboardShortcut& shortcut);
+
+    /// Remove `shortcut` from all the other commands, after asking the user. Returns false if the user said no
+    bool TakeShortcutFromOthers(const wxString& resource_id, const clKeyboardShortcut& shortcut);
+    void SelectCommand(const wxString& resource_id);
 
 public:
     /** Constructor */
     AccelTableDlg(wxWindow* parent);
     ~AccelTableDlg() override = default;
 };
-

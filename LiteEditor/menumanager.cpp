@@ -56,6 +56,13 @@ MenuManager::MenuManager()
     PushHandler(std::make_shared<EditHandler>(XRCID("center_line_roll")));
     PushHandler(std::make_shared<EditHandler>(XRCID("convert_indent_to_tabs")));
     PushHandler(std::make_shared<EditHandler>(XRCID("convert_indent_to_spaces")));
+    PushHandler(std::make_shared<EditHandler>(XRCID("caret_add_above")));
+    PushHandler(std::make_shared<EditHandler>(XRCID("caret_add_below")));
+    PushHandler(std::make_shared<EditHandler>(XRCID("select_line")));
+    PushHandler(std::make_shared<EditHandler>(XRCID("insert_line_above")));
+    PushHandler(std::make_shared<EditHandler>(XRCID("insert_line_below")));
+    PushHandler(std::make_shared<EditHandler>(XRCID("indent_line")));
+    PushHandler(std::make_shared<EditHandler>(XRCID("outdent_line")));
     PushHandler(std::make_shared<BraceMatchHandler>(XRCID("select_to_brace")));
     PushHandler(std::make_shared<BraceMatchHandler>(XRCID("match_brace")));
     PushHandler(std::make_shared<FindReplaceHandler>(XRCID("id_find")));
@@ -72,6 +79,8 @@ MenuManager::MenuManager()
     PushHandler(std::make_shared<GotoDefinitionHandler>(XRCID("goto_previous_definition")));
     PushHandler(std::make_shared<WordWrapHandler>(XRCID("word_wrap")));
     PushHandler(std::make_shared<FoldHandler>(XRCID("toggle_fold")));
+    PushHandler(std::make_shared<FoldHandler>(XRCID("fold_current")));
+    PushHandler(std::make_shared<FoldHandler>(XRCID("unfold_current")));
     PushHandler(std::make_shared<FoldHandler>(XRCID("fold_topmost_in_selection")));
     PushHandler(std::make_shared<FoldHandler>(XRCID("fold_all_in_selection")));
     PushHandler(std::make_shared<FoldHandler>(XRCID("fold_all")));

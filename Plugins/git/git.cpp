@@ -272,6 +272,7 @@ GitPlugin::GitPlugin(IManager* manager)
                             nullptr,
                             this);
     m_eventHandler->Bind(wxEVT_MENU, &GitPlugin::OnFileGitBlame, this, XRCID("git_blame_file"));
+    m_eventHandler->Bind(wxEVT_MENU, &GitPlugin::OnShowGitView, this, XRCID("show_source_control_view"));
 
     // Register the plugin menu actions with the keyboard manager (no default accelerators)
     clKeyboardManager::Get()->AddAccelerator(
@@ -295,6 +296,7 @@ GitPlugin::GitPlugin(IManager* manager)
             {"git_settings", _("GIT plugin settings")},
             {"git_clone", _("Clone a git repository")},
         });
+    clKeyboardManager::Get()->AddAccelerator(_("View"), {{"show_source_control_view", _("Source Control")}});
 
     // Respond to our own events
     EventNotifier::Get()->Bind(wxEVT_SOURCE_CONTROL_PUSHED, &GitPlugin::OnGitActionDone, this);
@@ -316,6 +318,12 @@ GitPlugin::GitPlugin(IManager* manager)
     GitEntry data;
     conf.ReadItem(data);
     m_configFlags = data.GetFlags();
+}
+
+void GitPlugin::OnShowGitView(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    m_mgr->ShowManagementWindow(_("Git"), true);
 }
 
 void GitPlugin::CreateToolBar(clToolBarGeneric* toolbar) { wxUnusedVar(toolbar); }
@@ -495,6 +503,7 @@ void GitPlugin::UnPlug()
     m_eventHandler->Unbind(wxEVT_MENU, &GitPlugin::OnRefresh, this, XRCID("git_refresh"));
     m_eventHandler->Unbind(wxEVT_MENU, &GitPlugin::OnGarbageColletion, this, XRCID("git_garbage_collection"));
     m_eventHandler->Unbind(wxEVT_MENU, &GitPlugin::OnFileGitBlame, this, XRCID("git_blame_file"));
+    m_eventHandler->Unbind(wxEVT_MENU, &GitPlugin::OnShowGitView, this, XRCID("show_source_control_view"));
 
     /*SYSTEM*/
     EventNotifier::Get()->Unbind(wxEVT_FILE_SAVED, &GitPlugin::OnFileSaved, this);

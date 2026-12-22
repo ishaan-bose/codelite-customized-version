@@ -118,44 +118,6 @@ std::vector<std::pair<wxString, wxString>> LocateDefaultTerminals()
     return terminals;
 }
 
-/// The modifiers of `event`, as the flags of a wxAcceleratorEntry
-int GetAcceleratorFlags(const wxKeyEvent& event)
-{
-    int flags = wxACCEL_NORMAL;
-    if (event.AltDown()) {
-        flags |= wxACCEL_ALT;
-    }
-    if (event.ShiftDown()) {
-        flags |= wxACCEL_SHIFT;
-    }
-    // On macOS these are two different keys (Cmd and Ctrl), elsewhere they are the same
-    if (event.ControlDown()) {
-        flags |= wxACCEL_CTRL;
-    }
-    if (event.RawControlDown()) {
-        flags |= wxACCEL_RAW_CTRL;
-    }
-    return flags;
-}
-
-/// Is `shortcut` the key combination of `event`?
-bool IsShortcutPressed(const clKeyboardShortcut& shortcut, const wxKeyEvent& event)
-{
-    if (!shortcut.IsOk()) {
-        return false;
-    }
-    auto accel = shortcut.ToAccelerator(wxEmptyString);
-    if (!accel) {
-        return false;
-    }
-
-    // The key code of a letter in an accelerator is always upper case
-    int key_code = event.GetKeyCode();
-    if (key_code >= 'a' && key_code <= 'z') {
-        key_code = key_code - 'a' + 'A';
-    }
-    return accel->GetFlags() == GetAcceleratorFlags(event) && accel->GetKeyCode() == key_code;
-}
 } // namespace
 
 wxDEFINE_EVENT(wxEVT_BUILTIN_TERMINAL_TERMINATED, clCommandEvent);
@@ -734,10 +696,13 @@ void clBuiltinTerminalPane::OnTerminalShortcutCharHook(wxKeyEvent& e)
         return;
     }
 
-    // On macOS the shortcut is "RawCtrl-§" (0xA7)
-    if (ctrlDown && (e.GetKeyCode() == '`' || e.GetKeyCode() == 0xA7)) {
-        // "Ctrl-`" is reserved application-wide for toggling the Output Pane; don't let it reach
-        // the terminal, which would otherwise send it as a literal backtick character.
+    // The shortcuts of the frame (for example, the one that hides the terminal). Don't let them reach the terminal
+    if (HandleTerminalShortcut(e)) {
+        return;
+    }
+
+    // On macOS the shortcut is "RawCtrl-§" (0xA7). It has a non-ASCII key, so it is not in the table of the frame
+    if (ctrlDown && e.GetKeyCode() == 0xA7) {
         wxCommandEvent event(wxEVT_MENU, XRCID("output_pane"));
         if (auto* frame = EventNotifier::Get()->TopFrame()) {
             frame->GetEventHandler()->ProcessEvent(event);
@@ -776,8 +741,7 @@ const std::vector<std::pair<int, clKeyboardShortcut>>& clBuiltinTerminalPane::Ge
         // Keep only the actions that have a shortcut
         std::vector<std::pair<int, clKeyboardShortcut>> table;
         for (int action : candidates) {
-            auto shortcut = clKeyboardManager::Get()->GetShortcutForCommand(action);
-            if (shortcut.IsOk()) {
+            for (const auto& shortcut : clKeyboardManager::Get()->GetShortcutsForCommand(action)) {
                 table.emplace_back(action, shortcut);
             }
         }
@@ -801,7 +765,7 @@ bool clBuiltinTerminalPane::HandleTerminalShortcut(const wxKeyEvent& event)
     }
 
     for (const auto& [action, shortcut] : GetFrameActions()) {
-        if (!IsShortcutPressed(shortcut, event)) {
+        if (!shortcut.IsPressed(event)) {
             continue;
         }
 

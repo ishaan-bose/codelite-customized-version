@@ -2,6 +2,8 @@
 
 #include "WindowUtils.hpp"
 #include "clKeyboardBindingConfig.h"
+#include "clKeymapPresets.hpp"
+#include "clStatusBar.h"
 #include "cl_standard_paths.h"
 #include "codelite_events.h"
 #include "event_notifier.h"
@@ -23,6 +25,69 @@
 
 wxDEFINE_EVENT(wxEVT_KEYBOARD_ACCEL_INIT_DONE, clCommandEvent);
 wxDEFINE_EVENT(wxEVT_KEYBOARD_SHORTCUTS_UPDATED, clCommandEvent);
+
+namespace
+{
+/// How long to wait for the second step of a two-step shortcut
+constexpr int CHORD_TIMEOUT_MS = 5000;
+
+/// The label of a menu item, with the shortcut to show to the user
+wxString AddShortcutToLabel(const wxString& label, const clKeyboardShortcut::Vec_t& shortcuts)
+{
+    const wxString text = clKeyboardManager::RemoveShortcutFromLabel(label);
+    if (shortcuts.empty()) {
+        return text;
+    }
+
+    // Only a one-step shortcut can be placed after the tab character: wxWidgets makes an accelerator from it. From
+    // "Ctrl-K Ctrl-S" it would make "Ctrl-S"
+    auto iter = std::find_if(shortcuts.begin(), shortcuts.end(), [](const auto& s) { return !s.IsChord(); });
+    if (iter != shortcuts.end()) {
+        return text + "\t" + iter->ToString();
+    }
+    return text + "  (" + shortcuts[0].DisplayString() + ")";
+}
+
+bool IsModifierKey(int key_code)
+{
+    switch (key_code) {
+    case WXK_NONE:
+    case WXK_SHIFT:
+    case WXK_ALT:
+    case WXK_CONTROL:
+    case WXK_CAPITAL:
+    case WXK_NUMLOCK:
+    case WXK_WINDOWS_LEFT:
+    case WXK_WINDOWS_RIGHT:
+#ifdef __WXMAC__
+    case WXK_RAW_CONTROL:
+#endif
+        return true;
+    default:
+        return false;
+    }
+}
+/// On GTK the key code of Shift and one of these keys is the shifted character: Ctrl-Shift-[ arrives as '{'. Return
+/// this character (US keyboard), or WXK_NONE
+int GetShiftedKey(int key_code)
+{
+    static const std::unordered_map<int, int> SHIFTED_KEYS = {
+        {';', ':'},
+        {'=', '+'},
+        {',', '<'},
+        {'-', '_'},
+        {'.', '>'},
+        {'/', '?'},
+        {'`', '~'},
+        {'[', '{'},
+        {'\\', '|'},
+        {']', '}'},
+        {'\'', '"'},
+    };
+    auto iter = SHIFTED_KEYS.find(key_code);
+    return iter == SHIFTED_KEYS.end() ? static_cast<int>(WXK_NONE) : iter->second;
+}
+} // namespace
 
 clKeyboardManager::clKeyboardManager()
 {
@@ -104,7 +169,9 @@ clKeyboardManager::clKeyboardManager()
 
 clKeyboardManager::~clKeyboardManager()
 {
-    Save();
+    if (m_initialized) {
+        Save();
+    }
     EventNotifier::Get()->Unbind(wxEVT_INIT_DONE, &clKeyboardManager::OnStartupCompleted, this);
 }
 
@@ -159,50 +226,59 @@ void ApplyMacKeyEquivalent(wxMenuItem* item)
 } // namespace
 #endif
 
-void clKeyboardManager::DoUpdateMenu(wxMenu* menu, MenuItemDataIntMap_t& accels, std::vector<wxAcceleratorEntry>& table)
+void clKeyboardManager::DoUpdateMenu(wxMenu* menu,
+                                     const MenuItemDataIntMap_t& accels,
+                                     std::vector<wxAcceleratorEntry>& table)
 {
-    wxMenuItemList items = menu->GetMenuItems();
-    for (wxMenuItem* item : items) {
+    for (wxMenuItem* item : menu->GetMenuItems()) {
         if (item->GetSubMenu()) {
             DoUpdateMenu(item->GetSubMenu(), accels, table);
             continue;
         }
 
-        MenuItemDataIntMap_t::iterator where = accels.find(item->GetId());
+        auto where = accels.find(item->GetId());
         if (where != accels.end()) {
-            wxString itemText = item->GetItemLabel();
-            // remove the old shortcut
-            itemText = itemText.BeforeFirst('\t');
-            itemText << "\t" << where->second.accel.ToString();
-
             // Replace the item text (mnemonics + accel + label)
-            item->SetItemLabel(itemText);
-
-            // remove the matches entry from the accels map
-            accels.erase(where);
+            const wxString label = AddShortcutToLabel(item->GetItemLabel(), where->second.GetShortcuts());
+            if (label != item->GetItemLabel()) {
+                item->SetItemLabel(label);
+            }
         }
 #ifdef __WXMAC__
         ApplyMacKeyEquivalent(item);
 #endif
 
-        wxAcceleratorEntry* a = wxAcceleratorEntry::Create(item->GetItemLabel());
-        if (a) {
-            a->Set(a->GetFlags(), a->GetKeyCode(), item->GetId());
-            table.push_back(*a);
-            wxDELETE(a);
+        if (where == accels.end()) {
+            // A command that we don't manage: keep the shortcut that it has in its label
+            const std::unique_ptr<wxAcceleratorEntry> entry{wxAcceleratorEntry::Create(item->GetItemLabel())};
+            if (entry) {
+                table.emplace_back(entry->GetFlags(), entry->GetKeyCode(), item->GetId());
+            }
         }
     }
 }
 
-void clKeyboardManager::DoUpdateFrame(wxFrame* frame, MenuItemDataIntMap_t& accels)
+void clKeyboardManager::DoUpdateFrame(wxFrame* frame, const MenuItemDataIntMap_t& accels)
 {
-    std::vector<wxAcceleratorEntry> table;
-
-    // Update menus. If a match is found remove it from the 'accel' table
     auto menuBar = clGetManager()->GetMenuBar();
     if (!menuBar) {
         clDEBUG() << "No menu bar found!" << clEndl;
         return;
+    }
+
+    // Our shortcuts are first in the table, so they win over the ones from the menu labels
+    std::vector<wxAcceleratorEntry> table;
+    for (const auto& [command_id, item] : accels) {
+        for (const auto& shortcut : item.GetShortcuts()) {
+            auto entry = shortcut.ToAccelerator(wxEmptyString);
+            if (entry) {
+                table.emplace_back(entry->GetFlags(), entry->GetKeyCode(), command_id);
+                const int shifted_key = GetShiftedKey(entry->GetKeyCode());
+                if (shortcut.GetShift() && shifted_key != WXK_NONE) {
+                    table.emplace_back(entry->GetFlags(), shifted_key, command_id);
+                }
+            }
+        }
     }
 
     for (size_t i = 0; i < menuBar->GetMenuCount(); ++i) {
@@ -211,74 +287,259 @@ void clKeyboardManager::DoUpdateFrame(wxFrame* frame, MenuItemDataIntMap_t& acce
         DoUpdateMenu(menu, accels, table);
     }
 
-    if (!table.empty() || !accels.empty()) {
-        // append the globals
-        clDEBUG() << "clKeyboardManager: appending global entries" << clEndl;
-        for (const auto& [_, d] : accels) {
-            wxString dummyText;
-            dummyText << d.action << "\t" << d.accel.ToString();
-            wxAcceleratorEntry* entry = wxAcceleratorEntry::Create(dummyText);
-            if (entry) {
-                entry->Set(entry->GetFlags(), entry->GetKeyCode(), wxXmlResource::GetXRCID(d.resourceID));
-                table.push_back(*entry);
-                wxDELETE(entry);
+    wxAcceleratorTable accelTable(table.size(), table.data());
+    frame->SetAcceleratorTable(accelTable);
+    DoUpdateChords(frame, accels);
+}
+
+void clKeyboardManager::DoUpdateChords(wxFrame* frame, const MenuItemDataIntMap_t& accels)
+{
+    m_pendingStep.Clear();
+    m_chords.clear();
+    for (const auto& [command_id, item] : accels) {
+        for (const auto& shortcut : item.GetShortcuts()) {
+            if (shortcut.IsChord()) {
+                m_chords.emplace_back(shortcut, command_id);
             }
         }
-
-        wxAcceleratorTable acceleTable(table.size(), table.data());
-        frame->SetAcceleratorTable(acceleTable);
     }
+
+    // wxEVT_CHAR_HOOK goes from the focused window up to the frame, before the accelerators. So a control that needs
+    // the key (for example, the terminal) gets it first
+    if (m_chordsFrame != frame) {
+        if (m_chordsFrame) {
+            m_chordsFrame->Unbind(wxEVT_CHAR_HOOK, &clKeyboardManager::OnCharHook, this);
+        }
+        m_chordsFrame = frame;
+        frame->Bind(wxEVT_CHAR_HOOK, &clKeyboardManager::OnCharHook, this);
+    }
+}
+
+void clKeyboardManager::OnCharHook(wxKeyEvent& event)
+{
+    if (IsModifierKey(event.GetKeyCode())) {
+        event.Skip();
+        return;
+    }
+
+    auto status_bar = clGetManager()->GetStatusBar();
+    if (m_pendingStep.IsOk()) {
+        const clKeyboardShortcut first_step = m_pendingStep;
+        m_pendingStep.Clear();
+
+        if (wxGetUTCTimeMillis() - m_pendingStepTime <= CHORD_TIMEOUT_MS) {
+            // This key is the second step. Never pass it on, even if there is no such shortcut
+            wxString message;
+            if (event.GetKeyCode() != WXK_ESCAPE) {
+                message = wxString::Format(_("There is no command for this key after %s"), first_step.DisplayString());
+                for (const auto& [shortcut, command_id] : m_chords) {
+                    if (shortcut.GetFirstStep() == first_step && shortcut.GetSecondStep().IsPressed(event)) {
+                        message.Clear();
+                        wxCommandEvent menu_event{wxEVT_MENU, command_id};
+                        const wxMenuItem* item = clGetManager()->GetMenuBar()->FindItem(command_id);
+                        if (item && item->IsCheckable()) {
+                            menu_event.SetInt(item->IsChecked() ? 0 : 1);
+                        }
+                        m_chordsFrame->GetEventHandler()->AddPendingEvent(menu_event);
+                        break;
+                    }
+                }
+            }
+            if (status_bar) {
+                status_bar->SetMessage(message, 3);
+            }
+            return;
+        }
+    }
+
+    for (const auto& [shortcut, _unused] : m_chords) {
+        const clKeyboardShortcut first_step = shortcut.GetFirstStep();
+        if (first_step.IsPressed(event)) {
+            m_pendingStep = first_step;
+            m_pendingStepTime = wxGetUTCTimeMillis();
+            if (status_bar) {
+                status_bar->SetMessage(
+                    wxString::Format(_("%s was pressed. Waiting for the second key..."), first_step.DisplayString()),
+                    CHORD_TIMEOUT_MS / 1000);
+            }
+            return;
+        }
+    }
+    event.Skip();
+}
+
+wxString clKeyboardManager::RemoveShortcutFromLabel(const wxString& label)
+{
+    wxString text = label.BeforeFirst('\t');
+    const int where = text.Find("  (");
+    if (where != wxNOT_FOUND && text.EndsWith(")")) {
+        text.Truncate(where);
+    }
+    return text;
 }
 
 void clKeyboardManager::Save()
 {
     clKeyboardBindingConfig config;
-    config.SetBindings(m_accelTable).Save();
+    config.SetBindings(m_accelTable).SetKeymap(m_keymap).Save();
 }
 
 void clKeyboardManager::Initialize()
 {
     m_accelTable.clear();
+    m_keymap = GetKeymapPresets()[0];
     clDEBUG() << "Keyboard manager: Initializing keyboard manager" << endl;
-    // Load old format
+
+    bool is_migrated = false;
     clKeyboardBindingConfig config;
     if (config.Exists()) {
         config.Load();
-        m_accelTable = config.GetBindings();
-    }
-
-    // Load the default settings and add any new entries
-    for (const MenuItemDataMap_t::value_type& vt : m_defaultAccelTable) {
-        MenuItemDataMap_t::iterator iter = m_accelTable.find(vt.first);
-        if (iter == m_accelTable.end()) {
-            // Add new entry
-            MenuItemData mid = vt.second;
-            if (Exists(mid.accel)) {
-                // This shortcut is already in use, disable it
-                mid.accel.Clear();
-            }
-            m_accelTable.emplace(mid.resourceID, mid);
+        if (config.IsOldVersion()) {
+            config.Backup();
+            m_accelTable = MigrateOldBindings(config.GetBindings());
+            is_migrated = true;
         } else {
-            // Update the description to reflect localization changes
-            iter->second.parentMenu = vt.second.parentMenu;
-            iter->second.action = vt.second.action;
+            m_accelTable = config.GetBindings();
+            const auto presets = GetKeymapPresets();
+            if (std::find(presets.begin(), presets.end(), config.GetKeymap()) != presets.end()) {
+                m_keymap = config.GetKeymap();
+            }
         }
     }
 
+    // Add the new commands. They get their shortcuts from the active keymap, unless they are already used
+    const MenuItemDataMap_t keymap_accels = GetKeymapPresetAccelerators(m_keymap, {});
+    const MenuItemDataMap_t saved_accels = m_accelTable;
+    for (const auto& [resource_id, keymap_item] : keymap_accels) {
+        auto iter = m_accelTable.find(resource_id);
+        if (iter == m_accelTable.end()) {
+            MenuItemData mid = keymap_item;
+            for (const auto& [_unused, saved_item] : saved_accels) {
+                for (const auto& shortcut : saved_item.GetShortcuts()) {
+                    mid.RemoveClashingShortcuts(shortcut);
+                }
+            }
+            m_accelTable.emplace(resource_id, mid);
+        } else {
+            // Update the description to reflect localization changes
+            iter->second.parentMenu = keymap_item.parentMenu;
+            iter->second.action = keymap_item.action;
+        }
+    }
+
+    for (const auto& clash : FindClashes(m_accelTable)) {
+        clWARNING() << "Keyboard shortcut" << clash.shortcut.ToString() << "of" << clash.resourceID
+                    << "can not be used together with" << clash.otherShortcut.ToString() << "of"
+                    << clash.otherResourceID << endl;
+    }
+
     // Store the correct configuration
-    config.SetBindings(m_accelTable).Save();
+    m_initialized = true;
+    Save();
+
+    if (auto menu_bar = clGetManager()->GetMenuBar()) {
+        for (size_t i = 0; i < menu_bar->GetMenuCount(); ++i) {
+            RemoveMissingCommands(*menu_bar->GetMenu(i));
+        }
+    }
 
     // And apply the changes
     Update();
 
-    m_initialized = true;
+    if (is_migrated) {
+        clGetManager()->DisplayMessage(wxString::Format(
+            _("The keyboard shortcuts now follow the \"%s\" keymap. The shortcuts that you changed were "
+              "kept. To use another keymap, open the keyboard shortcuts dialog and click on Defaults"),
+            m_keymap));
+    }
+}
+
+MenuItemDataMap_t clKeyboardManager::MigrateOldBindings(const MenuItemDataMap_t& old_bindings)
+{
+    // The old file does not say which keymap it is based on. Find the closest one
+    size_t best_score = 0;
+    wxString best_preset;
+    auto presets = GetKeymapPresets();
+    std::reverse(presets.begin(), presets.end()); // the classic one is the last one, and it wins if equal
+    for (const wxString& preset : presets) {
+        size_t score = 0;
+        for (const auto& [resource_id, item] : GetKeymapPresetAccelerators(preset, {})) {
+            auto iter = old_bindings.find(resource_id);
+            if (iter != old_bindings.end() && iter->second.accel.IsOk() && item.accel == iter->second.accel) {
+                ++score;
+            }
+        }
+        if (score > best_score) {
+            best_score = score;
+            best_preset = preset;
+        }
+    }
+
+    const bool is_classic = best_preset.empty() || best_preset == presets[0];
+    if (!is_classic) {
+        m_keymap = best_preset;
+    }
+
+    MenuItemDataMap_t result = GetKeymapPresetAccelerators(m_keymap, {});
+
+    // The shortcuts that the user changed
+    std::vector<std::pair<wxString, clKeyboardShortcut>> changed;
+    for (const auto& [resource_id, old_item] : old_bindings) {
+        auto iter = m_defaultAccelTable.find(resource_id);
+        if (iter == m_defaultAccelTable.end()) {
+            // Not a built-in command: a snippet, or a command of a plugin that is not loaded
+            MenuItemData item = old_item;
+            if (item.parentMenu == _("SnipWiz")) {
+                changed.emplace_back(resource_id, item.accel);
+            } else {
+                for (const auto& [_unused, other] : result) {
+                    for (const auto& shortcut : other.GetShortcuts()) {
+                        item.RemoveClashingShortcuts(shortcut);
+                    }
+                }
+            }
+            result.insert_or_assign(resource_id, item);
+            continue;
+        }
+
+        // An old file made from a preset has too many differences from the classic shortcuts, so there is no way to
+        // tell what the user changed
+        const clKeyboardShortcut& classic = iter->second.accel;
+        if (!is_classic || old_item.accel == classic) {
+            continue;
+        }
+
+        if (old_item.accel.IsOk()) {
+            changed.emplace_back(resource_id, old_item.accel);
+            continue;
+        }
+
+        // The shortcut was removed: by the user, or because another command took it
+        const bool is_taken = std::any_of(old_bindings.begin(), old_bindings.end(), [&classic](const auto& entry) {
+            return entry.second.accel == classic;
+        });
+        if (!is_taken) {
+            result[resource_id].SetShortcuts({});
+        }
+    }
+
+    for (const auto& [resource_id, shortcut] : changed) {
+        for (auto& [_unused, item] : result) {
+            item.RemoveClashingShortcuts(shortcut);
+        }
+        result[resource_id].SetShortcuts({shortcut});
+    }
+    return result;
 }
 
 void clKeyboardManager::GetAllAccelerators(MenuItemDataMap_t& accels) const { accels = m_accelTable; }
 
-void clKeyboardManager::SetAccelerators(const MenuItemDataMap_t& accels)
+void clKeyboardManager::SetAccelerators(const MenuItemDataMap_t& accels, const wxString& keymap)
 {
     m_accelTable = accels;
+    if (!keymap.empty()) {
+        m_keymap = keymap;
+    }
 
     Update();
     Save();
@@ -318,11 +579,31 @@ bool clKeyboardManager::Exists(const clKeyboardShortcut& accel) const
     }
 
     for (const auto& [_, menuItem] : m_accelTable) {
-        if (menuItem.accel == accel) {
+        if (menuItem.HasClashingShortcut(accel)) {
             return true;
         }
     }
     return false;
+}
+
+KeyboardShortcutClash::Vec_t clKeyboardManager::FindClashes(const MenuItemDataMap_t& accels)
+{
+    std::vector<std::pair<wxString, clKeyboardShortcut>> all;
+    for (const auto& [resource_id, item] : accels) {
+        for (const auto& shortcut : item.GetShortcuts()) {
+            all.emplace_back(resource_id, shortcut);
+        }
+    }
+
+    KeyboardShortcutClash::Vec_t clashes;
+    for (size_t i = 0; i < all.size(); ++i) {
+        for (size_t j = i + 1; j < all.size(); ++j) {
+            if (all[i].second.IsClashing(all[j].second)) {
+                clashes.push_back({all[i].first, all[i].second, all[j].first, all[j].second});
+            }
+        }
+    }
+    return clashes;
 }
 
 void clKeyboardManager::AddAccelerator(const wxString& resourceID,
@@ -343,6 +624,7 @@ void clKeyboardManager::AddAccelerator(const wxString& resourceID,
     if (m_initialized) {
         // We assume this accelerator as a 'non-persistent' accelerator,
         // which will be gone when the user restores default accelerators
+        m_accelTable.erase(mid.resourceID);
         if (Exists(mid.accel)) {
             mid.accel.Clear();
         }
@@ -384,190 +666,11 @@ void clKeyboardManager::RestoreDefaults()
     Initialize();
 }
 
-namespace
-{
-/// A keymap preset: command resource ID -> shortcut. An empty shortcut removes the command's shortcut.
-/// Key chords (for example: "Ctrl+K Ctrl+C") are not supported, so commands that use one are left out
-using KeymapPreset_t = std::vector<std::pair<wxString, wxString>>;
-
-const std::vector<std::pair<wxString, KeymapPreset_t>>& GetKeymapPresetTable()
-{
-    static const std::vector<std::pair<wxString, KeymapPreset_t>> presets = {
-        {"CodeLite", {}},
-        {"VS Code",
-         {
-             // Navigation
-             {"goto_definition", "F12"},
-             {"lsp_find_references", "Shift-F12"},
-             {"lsp_rename_symbol", "F2"},
-             {"lsp_code_actions", "Ctrl-."},
-             {"find_resource", "Ctrl-P"},
-             {"ID_GOTO_ANYTHING", "Ctrl-Shift-P"},
-             {"find_symbol", "Ctrl-Shift-O"},
-             {"goto_linenumber", "Ctrl-G"},
-             {"swap_files", "Alt-O"},
-             {"id_backward", "Alt-LEFT"},
-             {"id_forward", "Alt-RIGHT"},
-             {"next_tab", "Ctrl-PGDN"},
-             {"prev_tab", "Ctrl-PGUP"},
-             // Editing
-             {"ID_QUICK_ADD_NEXT", "Ctrl-D"},
-             {"ID_QUICK_FIND_ALL", "Ctrl-Shift-L"},
-             {"selection_to_multi_caret", "Alt-Shift-I"},
-             {"wxID_DUPLICATE", "Ctrl-Alt-Shift-DOWN"},
-             {"delete_line", "Ctrl-Shift-K"},
-             {"move_line_up", "Alt-UP"},
-             {"move_line_down", "Alt-DOWN"},
-             {"comment_line", "Ctrl-/"},
-             {"comment_selection", "Ctrl-Shift-A"},
-             {"match_brace", "Ctrl-Shift-\\"},
-             {"toggle_fold", "Ctrl-Shift-["},
-             {"transpose_lines", ""},
-             {"wxID_REDO", "Ctrl-Shift-Z"},
-             {"format_source", "Ctrl-Shift-I"},
-             {"toggle_bookmark", "Ctrl-Alt-K"},
-             // Search
-             {"id_find", "Ctrl-F"},
-             {"id_replace", "Ctrl-H"},
-             {"find_in_files", "Ctrl-Shift-F"},
-             // Views
-             {"workspace_pane", "Ctrl-B"},
-             {"output_pane", "Ctrl-J"},
-             {"show_terminal_pane", "Ctrl-`"},
-             {"wxID_PREFERENCES", "Ctrl-,"},
-             {"wxID_EXIT", "Ctrl-Q"},
-             // Build, run and debug
-             {"build_workspace", "Ctrl-Shift-B"},
-             {"execute_no_debug", "Ctrl-F5"},
-             {"start_debugger", "F5"},
-             {"stop_debugger", "Shift-F5"},
-             {"restart_debugger", "Ctrl-Shift-F5"},
-             {"insert_breakpoint", "F9"},
-             {"dbg_next", "F10"},
-             {"dbg_stepin", "F11"},
-             {"dbg_stepout", "Shift-F11"},
-         }},
-        {"Visual Studio",
-         {
-             // Navigation
-             {"goto_definition", "F12"},
-             {"lsp_find_references", "Shift-F12"},
-             {"lsp_rename_symbol", "F2"},
-             {"lsp_code_actions", "Ctrl-."},
-             {"find_resource", "Ctrl-T"},
-             {"ID_GOTO_ANYTHING", "Ctrl-Q"},
-             {"find_symbol", "Alt-\\"},
-             {"goto_linenumber", "Ctrl-G"},
-             {"swap_files", "Alt-O"},
-             {"id_backward", "Alt-LEFT"},
-             {"id_forward", "Alt-RIGHT"},
-             {"next_tab", "Ctrl-Alt-PGDN"},
-             {"prev_tab", "Ctrl-Alt-PGUP"},
-             // Editing
-             {"ID_QUICK_ADD_NEXT", "Alt-Shift-."},
-             {"ID_QUICK_FIND_ALL", "Alt-Shift-;"},
-             {"wxID_DUPLICATE", "Ctrl-D"},
-             {"delete_line", "Ctrl-Shift-L"},
-             {"move_line_up", "Alt-UP"},
-             {"move_line_down", "Alt-DOWN"},
-             {"transpose_lines", "Alt-Shift-T"},
-             {"match_brace", "Ctrl-]"},
-             {"select_to_brace", "Ctrl-Shift-]"},
-             {"toggle_fold", "Ctrl-M"},
-             {"wxID_REDO", "Ctrl-Y"},
-             // Files
-             {"close_file", "Ctrl-F4"},
-             {"save_all", "Ctrl-Shift-S"},
-             {"save_file_as", ""},
-             // Search
-             {"id_find", "Ctrl-F"},
-             {"id_replace", "Ctrl-H"},
-             {"find_in_files", "Ctrl-Shift-F"},
-             // Views
-             {"workspace_pane", "Ctrl-Alt-L"},
-             {"output_pane", "Ctrl-Alt-O"},
-             {"show_terminal_pane", "Ctrl-`"},
-             {"wxID_PREFERENCES", ""},
-             // Build, run and debug
-             {"build_workspace", "Ctrl-Shift-B"},
-             {"compile_active_file", "Ctrl-F7"},
-             {"execute_no_debug", "Ctrl-F5"},
-             {"start_debugger", "F5"},
-             {"stop_debugger", "Shift-F5"},
-             {"restart_debugger", "Ctrl-Shift-F5"},
-             {"insert_breakpoint", "F9"},
-             {"dbg_next", "F10"},
-             {"dbg_stepin", "F11"},
-             {"dbg_stepout", "Shift-F11"},
-             {"dbg_run_to_cursor", "Ctrl-F10"},
-         }},
-        {"CLion",
-         {
-             // Navigation
-             {"goto_definition", "Ctrl-B"},
-             {"lsp_find_references", "Alt-F7"},
-             {"lsp_rename_symbol", "Shift-F6"},
-             {"lsp_code_actions", "Alt-ENTER"},
-             {"find_resource", "Ctrl-Shift-N"},
-             {"ID_GOTO_ANYTHING", "Ctrl-Shift-A"},
-             {"find_symbol", "Ctrl-F12"},
-             {"goto_linenumber", "Ctrl-G"},
-             {"swap_files", "Ctrl-Alt-HOME"},
-             {"id_backward", "Ctrl-Alt-LEFT"},
-             {"id_forward", "Ctrl-Alt-RIGHT"},
-             {"next_tab", "Alt-RIGHT"},
-             {"prev_tab", "Alt-LEFT"},
-             // Editing
-             {"ID_QUICK_ADD_NEXT", "Alt-J"},
-             {"ID_QUICK_FIND_ALL", "Ctrl-Alt-Shift-J"},
-             {"wxID_DUPLICATE", "Ctrl-D"},
-             {"delete_line", "Ctrl-Y"},
-             {"wxID_REDO", "Ctrl-Shift-Z"},
-             {"move_line_up", "Alt-Shift-UP"},
-             {"move_line_down", "Alt-Shift-DOWN"},
-             {"comment_line", "Ctrl-/"},
-             {"comment_selection", "Ctrl-Shift-/"},
-             {"match_brace", "Ctrl-Shift-M"},
-             {"toggle_fold", "Ctrl-."},
-             {"format_source", "Ctrl-Alt-L"},
-             {"complete_word", "Ctrl-SPACE"},
-             {"function_call_tip", "Ctrl-P"},
-             {"toggle_bookmark", "F11"},
-             // Files
-             {"close_file", "Ctrl-F4"},
-             // Search
-             {"id_find", "Ctrl-F"},
-             {"id_replace", "Ctrl-R"},
-             {"find_in_files", "Ctrl-Shift-F"},
-             // Views
-             {"workspace_pane", "Alt-1"},
-             {"output_pane", "Alt-4"},
-             {"debugger_pane", "Alt-5"},
-             {"show_terminal_pane", "Alt-F12"},
-             {"wxID_PREFERENCES", "Ctrl-Alt-S"},
-             {"wxID_EXIT", "Ctrl-Q"},
-             // Build, run and debug
-             {"build_workspace", "Ctrl-F9"},
-             {"execute_no_debug", "Shift-F10"},
-             {"start_debugger", "F9"},
-             {"stop_debugger", "Ctrl-F2"},
-             {"restart_debugger", "Ctrl-F5"},
-             {"insert_breakpoint", "Ctrl-F8"},
-             {"dbg_next", "F8"},
-             {"dbg_stepin", "F7"},
-             {"dbg_stepout", "Shift-F8"},
-             {"dbg_run_to_cursor", "Alt-F9"},
-         }},
-    };
-    return presets;
-}
-} // namespace
-
 std::vector<wxString> clKeyboardManager::GetKeymapPresets()
 {
     std::vector<wxString> names;
-    for (const auto& [name, _] : GetKeymapPresetTable()) {
-        names.push_back(name);
+    for (const auto& preset : KeymapPresets::GetAll()) {
+        names.push_back(preset.name);
     }
     return names;
 }
@@ -575,7 +678,7 @@ std::vector<wxString> clKeyboardManager::GetKeymapPresets()
 MenuItemDataMap_t clKeyboardManager::GetKeymapPresetAccelerators(const wxString& preset,
                                                                  const MenuItemDataMap_t& accels) const
 {
-    // Start with the defaults. Commands that have no default (for example, those added by a plugin after the
+    // Start with the classic shortcuts. Commands that have none (for example, those added by a plugin after the
     // startup) keep their shortcut
     MenuItemDataMap_t result = accels;
     for (const auto& [resource_id, default_item] : m_defaultAccelTable) {
@@ -583,38 +686,40 @@ MenuItemDataMap_t clKeyboardManager::GetKeymapPresetAccelerators(const wxString&
         if (iter == result.end()) {
             result.emplace(resource_id, default_item);
         } else {
-            iter->second.accel = default_item.accel;
+            iter->second.SetShortcuts(default_item.GetShortcuts());
         }
     }
 
-    const auto& table = GetKeymapPresetTable();
+    const auto& table = KeymapPresets::GetAll();
     auto where =
-        std::find_if(table.begin(), table.end(), [&preset](const auto& entry) { return entry.first == preset; });
+        std::find_if(table.begin(), table.end(), [&preset](const auto& entry) { return entry.name == preset; });
     if (where == table.end()) {
         return result;
     }
 
-    // The preset's shortcuts, for commands that exist
-    std::unordered_map<wxString, clKeyboardShortcut> preset_shortcuts;
+    // The preset's shortcuts. The ones of commands that do not exist are not used, but they are kept free
+    std::unordered_map<wxString, clKeyboardShortcut::Vec_t> preset_shortcuts;
     clKeyboardShortcut::Set_t used_shortcuts;
-    for (const auto& [resource_id, shortcut_string] : where->second) {
-        if (result.count(resource_id) == 0) {
-            continue;
-        }
-        clKeyboardShortcut shortcut{shortcut_string};
-        preset_shortcuts.insert_or_assign(resource_id, shortcut);
-        if (shortcut.IsOk()) {
-            used_shortcuts.insert(shortcut);
+    for (const auto& [resource_id, shortcuts_string] : where->entries) {
+        auto& shortcuts = preset_shortcuts[resource_id];
+        for (const wxString& text : ::wxStringTokenize(shortcuts_string, "|", wxTOKEN_STRTOK)) {
+            clKeyboardShortcut shortcut{text};
+            if (shortcut.IsOk()) {
+                shortcuts.push_back(shortcut);
+                used_shortcuts.insert(shortcut);
+            }
         }
     }
 
     for (auto& [resource_id, item] : result) {
         auto iter = preset_shortcuts.find(resource_id);
         if (iter != preset_shortcuts.end()) {
-            item.accel = iter->second;
-        } else if (item.accel.IsOk() && used_shortcuts.count(item.accel)) {
-            // The preset uses this shortcut for another command
-            item.accel.Clear();
+            item.SetShortcuts(iter->second);
+            continue;
+        }
+        // Remove the shortcuts that the preset uses for other commands
+        for (const auto& shortcut : used_shortcuts) {
+            item.RemoveClashingShortcuts(shortcut);
         }
     }
     return result;
@@ -637,9 +742,10 @@ void clKeyboardManager::DoConvertToIntMap(const MenuItemDataMap_t& strMap, MenuI
 clKeyboardShortcut::Vec_t clKeyboardManager::GetAllUnassignedKeyboardShortcuts() const
 {
     clKeyboardShortcut::Set_t usedShortcuts;
-    for (std::pair<wxString, MenuItemData> p : m_accelTable) {
-        if (p.second.accel.IsOk()) {
-            usedShortcuts.insert(p.second.accel);
+    for (const auto& [_unused, item] : m_accelTable) {
+        for (const auto& shortcut : item.GetShortcuts()) {
+            // The first step of a two-step shortcut can not be used by another command
+            usedShortcuts.insert(shortcut.GetFirstStep());
         }
     }
 
@@ -656,7 +762,8 @@ clKeyboardShortcut::Vec_t clKeyboardManager::GetAllUnassignedKeyboardShortcuts()
 bool clKeyboardShortcut::operator==(const clKeyboardShortcut& rhs) const
 {
     return this->GetControl() == rhs.GetControl() && this->GetAlt() == rhs.GetAlt() &&
-           this->GetShift() == rhs.GetShift() && this->GetKeyCode() == rhs.GetKeyCode();
+           this->GetShift() == rhs.GetShift() && this->GetKeyCode() == rhs.GetKeyCode() &&
+           m_secondStep == rhs.m_secondStep;
 }
 
 bool clKeyboardShortcut::operator<(const clKeyboardShortcut& rhs) const
@@ -670,7 +777,10 @@ bool clKeyboardShortcut::operator<(const clKeyboardShortcut& rhs) const
     if (this->GetControl() != rhs.GetControl()) {
         return this->GetControl() < rhs.GetControl();
     }
-    return this->GetKeyCode() < rhs.GetKeyCode();
+    if (this->GetKeyCode() != rhs.GetKeyCode()) {
+        return this->GetKeyCode() < rhs.GetKeyCode();
+    }
+    return m_secondStep < rhs.m_secondStep;
 }
 
 bool clKeyboardShortcut::IsOk() const { return !m_keyCode.IsEmpty(); }
@@ -681,6 +791,117 @@ void clKeyboardShortcut::Clear()
     m_alt = false;
     m_shift = false;
     m_keyCode.Clear();
+    m_secondStep.Clear();
+}
+
+clKeyboardShortcut clKeyboardShortcut::GetFirstStep() const
+{
+    clKeyboardShortcut first_step = *this;
+    first_step.m_secondStep.Clear();
+    return first_step;
+}
+
+bool clKeyboardShortcut::IsClashing(const clKeyboardShortcut& other) const
+{
+    if (!IsOk() || !other.IsOk()) {
+        return false;
+    }
+    if (IsChord() && other.IsChord()) {
+        return *this == other;
+    }
+    return GetFirstStep() == other.GetFirstStep();
+}
+
+bool clKeyboardShortcut::IsPressed(const wxKeyEvent& event) const
+{
+    // null if not valid or if this is a two-step shortcut
+    auto accel = ToAccelerator(wxEmptyString);
+    if (!accel) {
+        return false;
+    }
+
+    int flags = wxACCEL_NORMAL;
+    if (event.AltDown()) {
+        flags |= wxACCEL_ALT;
+    }
+    if (event.ShiftDown()) {
+        flags |= wxACCEL_SHIFT;
+    }
+    // On macOS these are two different keys (Cmd and Ctrl), elsewhere they are the same
+    if (event.ControlDown()) {
+        flags |= wxACCEL_CTRL;
+    }
+    if (event.RawControlDown()) {
+        flags |= wxACCEL_RAW_CTRL;
+    }
+
+    // The key code of a letter in an accelerator is always upper case
+    int key_code = event.GetKeyCode();
+    if (key_code >= 'a' && key_code <= 'z') {
+        key_code = key_code - 'a' + 'A';
+    }
+    if (accel->GetFlags() != flags) {
+        return false;
+    }
+    return accel->GetKeyCode() == key_code || (event.ShiftDown() && GetShiftedKey(accel->GetKeyCode()) == key_code);
+}
+
+clKeyboardShortcut::Vec_t MenuItemData::GetShortcuts() const
+{
+    clKeyboardShortcut::Vec_t shortcuts;
+    if (accel.IsOk()) {
+        shortcuts.push_back(accel);
+    }
+    shortcuts.insert(shortcuts.end(), more_accels.begin(), more_accels.end());
+    return shortcuts;
+}
+
+void MenuItemData::SetShortcuts(const clKeyboardShortcut::Vec_t& shortcuts)
+{
+    clKeyboardShortcut::Vec_t valid;
+    for (const auto& shortcut : shortcuts) {
+        if (shortcut.IsOk() && std::find(valid.begin(), valid.end(), shortcut) == valid.end()) {
+            valid.push_back(shortcut);
+        }
+    }
+
+    accel.Clear();
+    more_accels.clear();
+    if (!valid.empty()) {
+        accel = valid[0];
+        more_accels.assign(valid.begin() + 1, valid.end());
+    }
+}
+
+bool MenuItemData::HasClashingShortcut(const clKeyboardShortcut& shortcut) const
+{
+    const auto shortcuts = GetShortcuts();
+    return std::any_of(
+        shortcuts.begin(), shortcuts.end(), [&shortcut](const auto& s) { return s.IsClashing(shortcut); });
+}
+
+bool MenuItemData::RemoveClashingShortcuts(const clKeyboardShortcut& shortcut)
+{
+    if (!HasClashingShortcut(shortcut)) {
+        return false;
+    }
+
+    auto shortcuts = GetShortcuts();
+    std::erase_if(shortcuts, [&shortcut](const auto& s) { return s.IsClashing(shortcut); });
+    SetShortcuts(shortcuts);
+    return true;
+}
+
+wxString MenuItemData::GetShortcutsDisplayString() const
+{
+    wxString text;
+    for (const auto& shortcut : GetShortcuts()) {
+        if (!text.empty()) {
+            text << ", ";
+        }
+        text << shortcut.DisplayString();
+    }
+    return text;
 }
 
 wxArrayString clKeyboardShortcut::Tokenize(const wxString& accelString) const
@@ -719,10 +940,24 @@ wxArrayString clKeyboardShortcut::Tokenize(const wxString& accelString) const
 void clKeyboardShortcut::FromString(const wxString& accelString)
 {
     Clear();
-    if (accelString.IsEmpty()) {
+
+    // The steps of a two-step shortcut are separated by a space. The key names have no spaces in them
+    const wxArrayString steps = ::wxStringTokenize(accelString, " ", wxTOKEN_STRTOK);
+    if (steps.empty()) {
         return;
     }
 
+    ParseStep(steps[0]);
+    if (IsOk() && steps.size() > 1) {
+        // Use the same format as ToString(), so the steps can be compared as text
+        clKeyboardShortcut second_step;
+        second_step.ParseStep(steps[1]);
+        m_secondStep = second_step.ToString();
+    }
+}
+
+void clKeyboardShortcut::ParseStep(const wxString& accelString)
+{
     wxArrayString tokens = Tokenize(accelString);
     for (size_t i = 0; i < tokens.GetCount(); ++i) {
         wxString token = tokens.Item(i);
@@ -791,6 +1026,9 @@ wxString clKeyboardShortcut::to_string(bool for_ui) const
         str << "Shift-";
     }
     str << m_keyCode;
+    if (IsChord()) {
+        str << " " << GetSecondStep().to_string(for_ui);
+    }
     return str;
 }
 
@@ -805,29 +1043,14 @@ void clKeyboardManager::DoFixMenuShortcuts(wxMenu* menu, const MenuItemDataIntMa
             continue;
         }
 
-        const wxString label = item->GetItemLabel();
         auto where = accels.find(item->GetId());
         if (where == accels.end()) {
             continue;
         }
 
-        const clKeyboardShortcut& expected = where->second.accel;
-        const wxString text = label.BeforeFirst('\t');
-        const std::unique_ptr<wxAcceleratorEntry> shown{label.Contains("\t") ? wxAcceleratorEntry::Create(label)
-                                                                             : nullptr};
-        if (!expected.IsOk()) {
-            // No shortcut is assigned, remove the shortcut text (if any)
-            if (label.Contains("\t")) {
-                item->SetItemLabel(text);
-            }
-            continue;
-        }
-
-        const auto wanted = expected.ToAccelerator(text);
-        const bool is_same =
-            shown && wanted && shown->GetFlags() == wanted->GetFlags() && shown->GetKeyCode() == wanted->GetKeyCode();
-        if (!is_same) {
-            item->SetItemLabel(text + "\t" + expected.ToString());
+        const wxString label = AddShortcutToLabel(item->GetItemLabel(), where->second.GetShortcuts());
+        if (label != item->GetItemLabel()) {
+            item->SetItemLabel(label);
         }
 #ifdef __WXMAC__
         ApplyMacKeyEquivalent(item);
@@ -842,6 +1065,49 @@ void clKeyboardManager::UpdateMenuShortcuts(wxMenu& menu)
     DoFixMenuShortcuts(&menu, accels);
 }
 
+void clKeyboardManager::RemoveMissingCommands(wxMenu& menu) const
+{
+    std::set<int> missing;
+    for (const wxString command : KeymapPresets::GetOptionalCommands()) {
+        if (m_defaultAccelTable.count(command) == 0) {
+            missing.insert(wxXmlResource::GetXRCID(command));
+        }
+    }
+
+    // Work on a copy: the list of the menu changes while we remove items
+    const std::vector<wxMenuItem*> items{menu.GetMenuItems().begin(), menu.GetMenuItems().end()};
+    for (wxMenuItem* item : items) {
+        if (item->GetSubMenu()) {
+            const bool was_empty = item->GetSubMenu()->GetMenuItemCount() == 0;
+            RemoveMissingCommands(*item->GetSubMenu());
+            // A sub-menu that was already empty is filled later (for example: "Recent Files")
+            if (!was_empty && item->GetSubMenu()->GetMenuItemCount() == 0) {
+                menu.Destroy(item);
+            }
+        } else if (missing.count(item->GetId())) {
+            menu.Destroy(item);
+        }
+    }
+
+    // No separator at the start, at the end, or after another separator
+    const std::vector<wxMenuItem*> left{menu.GetMenuItems().begin(), menu.GetMenuItems().end()};
+    wxMenuItem* separator = nullptr;
+    bool has_command = false;
+    for (wxMenuItem* item : left) {
+        if (!item->IsSeparator()) {
+            has_command = true;
+            separator = nullptr;
+        } else if (!has_command || separator) {
+            menu.Destroy(item);
+        } else {
+            separator = item;
+        }
+    }
+    if (separator) {
+        menu.Destroy(separator);
+    }
+}
+
 clKeyboardShortcut clKeyboardManager::GetShortcutForCommand(const wxString& xrcid_string) const
 {
     if (m_accelTable.count(xrcid_string)) {
@@ -853,21 +1119,31 @@ clKeyboardShortcut clKeyboardManager::GetShortcutForCommand(const wxString& xrci
     return {};
 }
 
-clKeyboardShortcut clKeyboardManager::GetShortcutForCommand(int command_id) const
+clKeyboardShortcut::Vec_t clKeyboardManager::GetShortcutsForCommand(int command_id) const
 {
-    // Same lookup order as the string overload: user settings first, then the defaults
+    // Same lookup order as GetShortcutForCommand(wxString): user settings first, then the defaults
     for (const MenuItemDataMap_t* table : {&m_accelTable, &m_defaultAccelTable}) {
         for (const auto& [resource_id, menu_item] : *table) {
             if (wxXmlResource::GetXRCID(resource_id) == command_id) {
-                return menu_item.accel;
+                return menu_item.GetShortcuts();
             }
         }
     }
     return {};
 }
 
+clKeyboardShortcut clKeyboardManager::GetShortcutForCommand(int command_id) const
+{
+    const auto shortcuts = GetShortcutsForCommand(command_id);
+    return shortcuts.empty() ? clKeyboardShortcut{} : shortcuts[0];
+}
+
 std::shared_ptr<wxAcceleratorEntry> clKeyboardShortcut::ToAccelerator(const wxString& label) const
 {
+    if (!IsOk() || IsChord()) {
+        return nullptr;
+    }
+
     wxString dummyText;
     dummyText << label << "\t" << ToString();
     wxAcceleratorEntry* entry = wxAcceleratorEntry::Create(dummyText);

@@ -47,11 +47,13 @@ void EditorConfigPlugin::CreatePluginMenu(wxMenu* pluginsMenu)
     wxMenu* menu = new wxMenu();
     menu->Append(new wxMenuItem(menu, XRCID("editor_config_settings"), _("Settings...")));
     pluginsMenu->Append(wxID_ANY, _("EditorConfig"), menu);
-    menu->Bind(wxEVT_MENU, &EditorConfigPlugin::OnSettings, this, XRCID("editor_config_settings"));
+    // Don't bind to `menu`: CodeLite can move the entry to another menu
+    wxTheApp->Bind(wxEVT_MENU, &EditorConfigPlugin::OnSettings, this, XRCID("editor_config_settings"));
 }
 
 void EditorConfigPlugin::UnPlug()
 {
+    wxTheApp->Unbind(wxEVT_MENU, &EditorConfigPlugin::OnSettings, this, XRCID("editor_config_settings"));
     EventNotifier::Get()->Unbind(wxEVT_EDITOR_CONFIG_LOADING, &EditorConfigPlugin::OnEditorConfigLoading, this);
     EventNotifier::Get()->Unbind(wxEVT_ACTIVE_EDITOR_CHANGED, &EditorConfigPlugin::OnActiveEditorChanged, this);
 }

@@ -74,12 +74,7 @@ PhpPlugin::PhpPlugin(IManager* manager)
 
 void PhpPlugin::CreateToolBar(clToolBarGeneric* toolbar) { wxUnusedVar(toolbar); }
 
-void PhpPlugin::CreatePluginMenu(wxMenu* pluginsMenu)
-{
-    if (m_mgr->GetMenuBar()) {
-        DoPlaceMenuBar(m_mgr->GetMenuBar());
-    }
-}
+void PhpPlugin::CreatePluginMenu(wxMenu* pluginsMenu) { DoCreatePhpMenu(pluginsMenu); }
 
 void PhpPlugin::HookPopupMenu(wxMenu* menu, MenuType type)
 {
@@ -136,22 +131,17 @@ void PhpPlugin::OnMarginContextMenu(clContextMenuEvent& e)
     }
 }
 
-void PhpPlugin::DoPlaceMenuBar(wxMenuBar* menuBar)
+void PhpPlugin::DoCreatePhpMenu(wxMenu* pluginsMenu)
 {
-    // Add our menu bar
-    wxMenu* phpMenuBarMenu = new wxMenu();
-    phpMenuBarMenu->Append(wxID_PHP_SETTINGS, _("PHP Settings..."), _("PHP Settings..."));
-    phpMenuBarMenu->Append(wxID_XDEBUG_SETTING, _("XDebug Settings..."), _("XDebug settings of the open workspace"));
-    phpMenuBarMenu->Append(wxID_XDEBUG_WAIT_FOR_CONNECTION,
-                           _("Wait for XDebug to Connect"),
-                           _("Start a debug session when XDebug connects, for example from a web browser"));
-    phpMenuBarMenu->Append(
-        wxID_PHP_RUN_XDEBUG_DIAGNOSTICS, _("Run XDebug Setup Wizard..."), _("Run XDebug Setup Wizard..."));
+    wxMenu* phpMenu = new wxMenu();
+    phpMenu->Append(wxID_PHP_SETTINGS, _("PHP Settings..."), _("PHP Settings..."));
+    phpMenu->Append(wxID_XDEBUG_SETTING, _("XDebug Settings..."), _("XDebug settings of the open workspace"));
+    phpMenu->Append(wxID_XDEBUG_WAIT_FOR_CONNECTION,
+                    _("Wait for XDebug to Connect"),
+                    _("Start a debug session when XDebug connects, for example from a web browser"));
+    phpMenu->Append(wxID_PHP_RUN_XDEBUG_DIAGNOSTICS, _("Run XDebug Setup Wizard..."), _("Run XDebug Setup Wizard..."));
 
-    int helpLoc = menuBar->FindMenu(_("Help"));
-    if (helpLoc != wxNOT_FOUND) {
-        menuBar->Insert(helpLoc, phpMenuBarMenu, _("P&HP"));
-    }
+    pluginsMenu->Append(wxID_ANY, _("PHP"), phpMenu);
 }
 
 void PhpPlugin::OnMenuCommand(wxCommandEvent& e)

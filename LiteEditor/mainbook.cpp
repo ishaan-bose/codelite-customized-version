@@ -34,6 +34,7 @@
 #include "clFileSystemWatcher.h"
 #include "clIdleEventThrottler.hpp"
 #include "clImageViewer.h"
+#include "clSFTPManager.hpp"
 #include "clWorkspaceManager.h"
 #include "cl_defs.h"
 #include "editor_config.h"
@@ -314,6 +315,7 @@ void MainBook::OnPageClosing(wxBookCtrlEvent& e)
     clEditor* editor = clEditorFromPage(win);
     if (editor) {
         if (AskUserToSave(editor)) {
+            RememberClosedTab(editor);
             SendCmdEvent(wxEVT_EDITOR_CLOSING, (IEditor*)editor);
 #if wxHAS_MINIMAP
             // Remove the mini-map associated with this editor.
@@ -337,6 +339,60 @@ void MainBook::OnPageClosing(wxBookCtrlEvent& e)
             e.Veto();
         }
     }
+}
+
+void MainBook::RememberClosedTab(clEditor* editor)
+{
+    constexpr size_t MAX_CLOSED_TABS = 20;
+    ClosedTab tab;
+    tab.local_path = editor->GetFileName().GetFullPath();
+    tab.line = editor->GetCurrentLine();
+    if (editor->IsRemoteFile()) {
+        tab.remote_path = editor->GetRemoteData()->GetRemotePath();
+        tab.account = editor->GetRemoteData()->GetAccountName();
+    } else if (!wxFileName::FileExists(tab.local_path)) {
+        // A new file that was never saved
+        return;
+    }
+
+    m_closedTabs.push_back(tab);
+    if (m_closedTabs.size() > MAX_CLOSED_TABS) {
+        m_closedTabs.erase(m_closedTabs.begin());
+    }
+}
+
+void MainBook::ReopenClosedTab()
+{
+    while (!m_closedTabs.empty()) {
+        const ClosedTab tab = m_closedTabs.back();
+        m_closedTabs.pop_back();
+        if (!tab.remote_path.empty()) {
+#if USE_SFTP
+            IEditor* editor = clSFTPManager::Get().OpenFile(tab.remote_path, tab.account);
+            if (editor) {
+                editor->CenterLine(tab.line);
+                return;
+            }
+#endif
+            continue;
+        }
+
+        // Skip the files that were deleted, or that are already open
+        if (wxFileName::FileExists(tab.local_path) && FindEditor(tab.local_path) == nullptr) {
+            OpenFile(tab.local_path, wxEmptyString, tab.line);
+            return;
+        }
+    }
+}
+
+void MainBook::SplitEditor()
+{
+#if MAINBOOK_AUIBOOK
+    const int selection = m_book->GetSelection();
+    if (selection != wxNOT_FOUND && m_book->GetPageCount() > 1) {
+        m_book->Split(selection, wxRIGHT);
+    }
+#endif
 }
 
 void MainBook::OnPageClosed(wxBookCtrlEvent& e)

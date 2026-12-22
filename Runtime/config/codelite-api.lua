@@ -32,7 +32,8 @@ MessageType = {
 --- - "editor_right_click_default": Right-click within non-C++ file editor
 ---
 ---Top-Level Menus:
---- - "File", "Edit", "Search", "Tools", etc.
+--- - "File", "Edit", "Selection", "View", "Go", "Code", "Build", "Run", "Tools", "Help"
+--- - The old names "Search", "Debugger", "Plugins" and "Settings" still work
 ---@alias MenuName string
 
 -- ============================================================================
