@@ -225,7 +225,9 @@ protected:
     void ThemesUpdated();
     /// Called on the main thread with the (name, content) of the theme files read by the background thread
     void OnTOMLFilesLoaded(const std::vector<std::pair<std::string, std::string>>& files);
-    void OnChoiceTheme(wxCommandEvent& event);
+    /// The "..." menu: the colours and the settings
+    void ShowMoreMenu();
+    void SelectTheme(const wxString& name);
     void ApplyThemeChanges();
     /// Give the notebook the CodeLite tab art (see clAuiBook::ApplyTabArt()). The outline colour of the current tab is
     /// a colour of the active terminal theme
@@ -241,7 +243,7 @@ private:
     static std::optional<wxTerminalTheme> FromTOML(const wxString& name, const wxString& content);
     wxAuiToolBar* m_toolbar = nullptr;
     wxAuiNotebook* m_book = nullptr;
-    wxChoice* m_choice_themes = nullptr;
+    wxString m_themeName; // empty: the colours of the program
     std::vector<std::pair<EventFilterCallbackToken, wxEventType>> m_tokens;
     std::map<wxString, wxTerminalTheme> m_themes; // accessed from the main thread only
     // The icon on the tab of a terminal (a spinner while a program works, ...), by the host of the terminal. The icons

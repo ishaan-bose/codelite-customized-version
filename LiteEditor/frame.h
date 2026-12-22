@@ -94,6 +94,9 @@ struct StartPageData {
     wxString action;
 };
 
+/// The title of the main window, when the user did not choose another one
+inline const char* const kFrameTitleDefaultPattern = "$filename - $project - CodeLite";
+
 class clMainFrame : public wxFrame
 {
 public:
@@ -227,7 +230,10 @@ public:
     /**
      * @return return AUI docking manager
      */
-    wxAuiManager& GetDockingManager() { return m_mgr; }
+    clDockingManager& GetDockingManager() { return m_mgr; }
+
+    /// Open files as tabs and folders in the Explorer. Used for everything that is dropped on the window
+    void OpenPaths(const wxArrayString& paths);
 
     wxAuiManager* GetDockingManagerPtr() { return &m_mgr; }
 
@@ -376,6 +382,7 @@ protected:
     void OnRunSetupWizard(wxCommandEvent& e);
     void OnFileNew(wxCommandEvent& event);
     void OnFileOpen(wxCommandEvent& event);
+    void OnPathsDropped(clCommandEvent& event);
     void OnFileOpenFolder(wxCommandEvent& event);
     void OnFileClose(wxCommandEvent& event);
     void OnFileCloseUI(wxUpdateUIEvent& event);
@@ -563,6 +570,10 @@ protected:
     void OnReplaceInFiles(wxCommandEvent& e);
     void OnReopenClosedTab(wxCommandEvent& e);
     void OnReopenClosedTabUI(wxUpdateUIEvent& e);
+    void OnPinTab(wxCommandEvent& e);
+    void OnPinTabUI(wxUpdateUIEvent& e);
+    void OnKeepTabOpen(wxCommandEvent& e);
+    void OnKeepTabOpenUI(wxUpdateUIEvent& e);
     void OnSplitEditor(wxCommandEvent& e);
     void OnSplitEditorUI(wxUpdateUIEvent& e);
     void OnOpenRecent(wxCommandEvent& e);

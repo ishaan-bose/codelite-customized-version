@@ -1,12 +1,17 @@
 #include "clSideBarCtrl.hpp"
 
 #include "Keyboard/clKeyboardManager.h"
+#include "Theme/clTheme.hpp"
 #include "aui/clAuiToolBarArt.h"
 #include "aui/clSideBarToolBarArt.hpp"
 #include "bitmap_loader.h"
 #include "clSystemSettings.h"
 #include "event_notifier.h"
+#include "globals.h"
+#include "imanager.h"
 
+#include <algorithm>
+#include <cstdlib>
 #include <wx/anybutton.h>
 #include <wx/dcbuffer.h>
 #include <wx/gdicmn.h>
@@ -14,10 +19,13 @@
 #include <wx/sizer.h>
 #include <wx/toolbar.h>
 #include <wx/tooltip.h>
+#include <wx/utils.h>
 #include <wx/wupdlock.h>
 
 wxDEFINE_EVENT(wxEVT_SIDEBAR_SELECTION_CHANGED, clCommandEvent);
 wxDEFINE_EVENT(wxEVT_SIDEBAR_CONTEXT_MENU, clContextMenuEvent);
+wxDEFINE_EVENT(wxEVT_SIDEBAR_COLLAPSED, clCommandEvent);
+wxDEFINE_EVENT(wxEVT_SIDEBAR_PAGE_DRAGGED_OUT, clCommandEvent);
 
 #define CHECK_POINTER_RETURN(ptr, WHAT) \
     if (!ptr)                           \
@@ -169,6 +177,9 @@ clSideBarCtrl::~clSideBarCtrl()
     Unbind(wxEVT_SIZE, &clSideBarCtrl::OnSize, this);
     Unbind(wxEVT_DPI_CHANGED, &clSideBarCtrl::OnDPIChangedEvent, this);
     EventNotifier::Get()->Unbind(wxEVT_BITMAPS_UPDATED, &clSideBarCtrl::OnBitmapsUpdated, this);
+    if (m_dragging) {
+        wxEvtHandler::RemoveFilter(this);
+    }
 }
 
 const clSideBarToolData* clSideBarCtrl::GetToolData(long id) const
@@ -222,14 +233,19 @@ void clSideBarCtrl::PlaceButtons()
         new SideBarToolBarContainer(this, vertical_toolbar ? wxVERTICAL : wxHORIZONTAL, tb_style);
     wxSwap(old_toolbar, m_buttonsBar);
 
-    size_t tools_count = old_toolbar->GetToolBar()->GetToolCount();
-    for (size_t i = 0; i < tools_count; ++i) {
+    // The tools have the order of the pages
+    std::unordered_map<wxString, wxString> bitmaps;
+    for (size_t i = 0; i < old_toolbar->GetToolBar()->GetToolCount(); ++i) {
         auto tool = old_toolbar->GetToolBar()->FindToolByIndex(i);
-        auto tool_data_id = old_toolbar->GetToolData(tool->GetId());
-        if (tool_data_id.has_value()) {
-            AddTool(tool->GetLabel(), tool_data_id.value().data, i);
+        auto tool_data = old_toolbar->GetToolData(tool->GetId());
+        if (tool_data.has_value()) {
+            bitmaps.insert({tool->GetLabel(), tool_data->data});
         }
     }
+    for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
+        AddTool(m_book->GetPageText(i), bitmaps[m_book->GetPageText(i)], i);
+    }
+    ApplyBadges();
 
     // Copy the action buttons
     size_t action_buttons_count = old_toolbar->GetButtonsToolBar()->GetToolCount();
@@ -249,6 +265,11 @@ void clSideBarCtrl::PlaceButtons()
     m_buttonsBar->GetToolBar()->Bind(wxEVT_TOOL_RCLICKED, &clSideBarCtrl::OnContextMenu, this);
 #else
     m_buttonsBar->GetToolBar()->Bind(wxEVT_AUITOOLBAR_RIGHT_CLICK, &clSideBarCtrl::OnContextMenu, this);
+    m_buttonsBar->GetToolBar()->Bind(wxEVT_LEFT_DOWN, &clSideBarCtrl::OnToolLeftDown, this);
+    m_buttonsBar->GetToolBar()->Bind(wxEVT_LEFT_DCLICK, &clSideBarCtrl::OnToolLeftDown, this);
+    m_buttonsBar->GetToolBar()->Bind(wxEVT_LEFT_UP, &clSideBarCtrl::OnToolLeftUp, this);
+    m_buttonsBar->GetToolBar()->Bind(wxEVT_MOTION, &clSideBarCtrl::OnToolMotion, this);
+    m_buttonsBar->GetToolBar()->Bind(wxEVT_MOUSE_CAPTURE_LOST, &clSideBarCtrl::OnToolCaptureLost, this);
 #endif
     m_buttonsBar->GetToolBar()->Realize();
 
@@ -369,6 +390,10 @@ void clSideBarCtrl::AddPage(wxWindow* page, const wxString& label, const wxStrin
     size_t page_index = m_book->GetPageCount();
     m_book->AddPage(page, label, selected);
     AddTool(label, bmpname, page_index);
+    ApplyBadges();
+    if (std::find(m_defaultOrder.begin(), m_defaultOrder.end(), label) == m_defaultOrder.end()) {
+        m_defaultOrder.push_back(label);
+    }
 }
 
 void clSideBarCtrl::DoRemovePage(size_t pos, bool delete_it)
@@ -530,8 +555,296 @@ void clSideBarCtrl::SetButtonPosition(wxDirection direction)
 
 void clSideBarCtrl::MovePageToIndex(const wxString& label, int new_pos)
 {
-    wxUnusedVar(label);
-    wxUnusedVar(new_pos);
+    const int old_pos = GetPageIndex(label);
+    const int count = static_cast<int>(m_book->GetPageCount());
+    new_pos = std::clamp(new_pos, 0, std::max(0, count - 1));
+    if (old_pos == wxNOT_FOUND || old_pos == new_pos) {
+        return;
+    }
+
+    wxWindowUpdateLocker locker{this};
+    const int selection = m_book->GetSelection();
+    const wxString current = selection == wxNOT_FOUND ? wxString() : m_book->GetPageText(selection);
+    wxWindow* page = m_book->GetPage(old_pos);
+    m_book->RemovePage(old_pos);
+    m_book->InsertPage(new_pos, page, label, false);
+    // The page that was removed stays visible
+    page->Hide();
+    if (const int index = GetPageIndex(current); index != wxNOT_FOUND) {
+        m_book->ChangeSelection(index);
+        m_book->GetPage(index)->Show();
+    }
+    PlaceButtons();
+    Realize();
+}
+
+void clSideBarCtrl::ResetOrder()
+{
+    int pos = 0;
+    for (const wxString& label : m_defaultOrder) {
+        if (GetPageIndex(label) != wxNOT_FOUND) {
+            MovePageToIndex(label, pos++);
+        }
+    }
+}
+
+void clSideBarCtrl::SetBadge(const wxString& label, int count)
+{
+    int& badge = m_badges[label];
+    if (badge != count) {
+        badge = count;
+        ApplyBadges();
+    }
+}
+
+void clSideBarCtrl::SetPageBadge(const wxString& label, int count)
+{
+    // Both side bars: the user can move the page
+    for (PaneId pane : {PaneId::SIDE_BAR, PaneId::SECONDARY_SIDE_BAR}) {
+        if (auto* book = dynamic_cast<clSideBarCtrl*>(clGetManager()->BookGet(pane))) {
+            book->SetBadge(label, count);
+        }
+    }
+}
+
+void clSideBarCtrl::ApplyBadges()
+{
+#if !USE_NATIVETOOLBAR
+    SideBarToolBar* toolbar = m_buttonsBar->GetToolBar();
+    for (size_t i = 0; i < toolbar->GetToolCount(); ++i) {
+        wxAuiToolBarItem* tool = toolbar->FindToolByIndex(i);
+        auto iter = m_badges.find(tool->GetLabel());
+        tool->SetUserData(iter == m_badges.end() ? 0 : iter->second);
+    }
+    toolbar->Refresh();
+#endif
+}
+
+int clSideBarCtrl::GetStripWidth() const
+{
+    return m_buttonsBar->GetBestSize().GetWidth() + GetSize().GetWidth() - GetClientSize().GetWidth();
+}
+
+void clSideBarCtrl::SetCollapsed(bool collapsed)
+{
+    if (m_collapsed == collapsed) {
+        return;
+    }
+    m_collapsed = collapsed;
+    m_book->Show(!collapsed);
+    GetSizer()->Layout();
+
+    clCommandEvent event{wxEVT_SIDEBAR_COLLAPSED};
+    event.SetEventObject(this);
+    event.SetSelected(collapsed);
+    GetEventHandler()->ProcessEvent(event);
+}
+
+void clSideBarCtrl::SetOtherSideBar(clSideBarCtrl* other, wxDirection edge)
+{
+    m_other = other;
+    m_otherEdge = edge;
+}
+
+wxRect clSideBarCtrl::GetToolRectOnScreen(size_t index) const
+{
+#if USE_NATIVETOOLBAR
+    wxUnusedVar(index);
+    return wxRect();
+#else
+    SideBarToolBar* toolbar = m_buttonsBar->GetToolBar();
+    const wxAuiToolBarItem* tool = toolbar->FindToolByIndex(static_cast<int>(index));
+    if (!tool) {
+        return wxRect();
+    }
+    const wxRect rect = toolbar->GetToolRect(tool->GetId());
+    return wxRect(toolbar->ClientToScreen(rect.GetPosition()), rect.GetSize());
+#endif
+}
+
+void clSideBarCtrl::OnToolLeftDown(wxMouseEvent& event)
+{
+    m_pressedLabel.clear();
+#if !USE_NATIVETOOLBAR
+    const wxAuiToolBarItem* tool = m_buttonsBar->GetToolBar()->FindToolByPosition(event.GetX(), event.GetY());
+    if (tool && !tool->GetLabel().empty()) {
+        // A click selects the page in OnToolLeftUp(): this can also be the start of a drag
+        m_pressedLabel = tool->GetLabel();
+        m_pressedAt = event.GetPosition();
+        return;
+    }
+#endif
+    event.Skip();
+}
+
+void clSideBarCtrl::OnToolLeftUp(wxMouseEvent& event)
+{
+    if (m_dragging) {
+        EndDrag(true);
+        return;
+    }
+    const wxString label = m_pressedLabel;
+    m_pressedLabel.clear();
+    const int index = label.empty() ? static_cast<int>(wxNOT_FOUND) : GetPageIndex(label);
+    if (index == wxNOT_FOUND) {
+        event.Skip();
+        return;
+    }
+    // This event handler can not delete the toolbar
+    CallAfter([this, index]() {
+        if (index == m_book->GetSelection() || m_collapsed) {
+            const bool collapse = !m_collapsed;
+            if (!collapse) {
+                ChangeSelection(index);
+            }
+            SetCollapsed(collapse);
+        } else {
+            ChangeSelection(index);
+        }
+    });
+}
+
+void clSideBarCtrl::OnToolMotion(wxMouseEvent& event)
+{
+    if (m_dragging) {
+        if (event.LeftIsDown()) {
+            UpdateDrag();
+        } else {
+            EndDrag(false);
+        }
+        return;
+    }
+    const wxPoint delta = event.GetPosition() - m_pressedAt;
+    const int threshold = clTheme::Scale(5);
+    if (m_pressedLabel.empty() || !event.LeftIsDown() || std::max(std::abs(delta.x), std::abs(delta.y)) < threshold) {
+        event.Skip();
+        return;
+    }
+    m_dragging = true;
+    m_hint = std::make_unique<clDropHint>(this);
+    wxEvtHandler::AddFilter(this);
+    if (!m_buttonsBar->GetToolBar()->HasCapture()) {
+        m_buttonsBar->GetToolBar()->CaptureMouse();
+    }
+    UpdateDrag();
+}
+
+void clSideBarCtrl::OnToolCaptureLost(wxMouseCaptureLostEvent& event)
+{
+    if (m_dragging) {
+        EndDrag(false);
+    } else {
+        event.Skip();
+    }
+}
+
+int clSideBarCtrl::FilterEvent(wxEvent& event)
+{
+    if (m_dragging && event.GetEventType() == wxEVT_CHAR_HOOK &&
+        static_cast<wxKeyEvent&>(event).GetKeyCode() == WXK_ESCAPE) {
+        EndDrag(false);
+        return Event_Processed;
+    }
+    return Event_Skip;
+}
+
+int clSideBarCtrl::FindDropIndex(const wxPoint& mouse, wxRect* line) const
+{
+    if (!m_buttonsBar->GetToolBar()->GetScreenRect().Contains(mouse)) {
+        return wxNOT_FOUND;
+    }
+    const bool vertical = m_buttonsPosition == wxLEFT || m_buttonsPosition == wxRIGHT;
+    const int count = static_cast<int>(m_book->GetPageCount());
+    const int thickness = clTheme::Get(clThemeSize::kAccentLine);
+    int index = 0;
+    for (; index < count; ++index) {
+        const wxRect rect = GetToolRectOnScreen(index);
+        if (vertical ? mouse.y < rect.y + rect.height / 2 : mouse.x < rect.x + rect.width / 2) {
+            break;
+        }
+    }
+    if (count == 0) {
+        *line = m_buttonsBar->GetToolBar()->GetScreenRect();
+        return 0;
+    }
+    *line = GetToolRectOnScreen(std::min(index, count - 1));
+    if (vertical) {
+        line->y += (index == count ? line->height : 0) - thickness / 2;
+        line->height = thickness;
+    } else {
+        line->x += (index == count ? line->width : 0) - thickness / 2;
+        line->width = thickness;
+    }
+    return index;
+}
+
+void clSideBarCtrl::UpdateDrag()
+{
+    const wxPoint mouse = ::wxGetMousePosition();
+    wxRect rect;
+    if (FindDropIndex(mouse, &rect) != wxNOT_FOUND) {
+        m_hint->ShowLine(rect);
+    } else if (m_other && m_other->IsShownOnScreen() && m_other->GetScreenRect().Contains(mouse)) {
+        if (m_other->FindDropIndex(mouse, &rect) != wxNOT_FOUND) {
+            m_hint->ShowLine(rect);
+        } else {
+            m_hint->ShowArea(m_other->GetScreenRect());
+        }
+    } else if (m_other && !m_other->IsShownOnScreen() && GetHiddenBarRect().Contains(mouse)) {
+        m_hint->ShowArea(GetHiddenBarRect());
+    } else {
+        m_hint->HideTarget();
+    }
+    m_hint->ShowLabel(mouse, m_pressedLabel);
+}
+
+wxRect clSideBarCtrl::GetHiddenBarRect() const
+{
+    // The other side bar will be there
+    wxRect rect = GetScreenRect();
+    const wxRect frame = wxGetTopLevelParent(const_cast<clSideBarCtrl*>(this))->GetScreenRect();
+    rect.width = frame.width / 5;
+    rect.x = m_otherEdge == wxLEFT ? frame.x : frame.GetRight() - rect.width;
+    return rect;
+}
+
+void clSideBarCtrl::EndDrag(bool drop)
+{
+    const wxString label = m_pressedLabel;
+    m_pressedLabel.clear();
+    m_dragging = false;
+    m_hint.reset();
+    wxEvtHandler::RemoveFilter(this);
+    if (m_buttonsBar->GetToolBar()->HasCapture()) {
+        m_buttonsBar->GetToolBar()->ReleaseMouse();
+    }
+    if (!drop) {
+        return;
+    }
+
+    const wxPoint mouse = ::wxGetMousePosition();
+    wxRect rect;
+    int index = FindDropIndex(mouse, &rect);
+    if (index != wxNOT_FOUND) {
+        // The page leaves its old place first
+        if (index > GetPageIndex(label)) {
+            --index;
+        }
+        CallAfter(&clSideBarCtrl::MovePageToIndex, label, index);
+        return;
+    }
+    if (!m_other) {
+        return;
+    }
+    const bool shown = m_other->IsShownOnScreen();
+    if (shown ? m_other->GetScreenRect().Contains(mouse) : GetHiddenBarRect().Contains(mouse)) {
+        index = shown ? m_other->FindDropIndex(mouse, &rect) : wxNOT_FOUND;
+        clCommandEvent event{wxEVT_SIDEBAR_PAGE_DRAGGED_OUT};
+        event.SetEventObject(this);
+        event.SetString(label);
+        event.SetInt(index == wxNOT_FOUND ? static_cast<int>(m_other->GetPageCount()) : index);
+        GetEventHandler()->AddPendingEvent(event);
+    }
 }
 
 void clSideBarCtrl::OnSize(wxSizeEvent& event)

@@ -931,6 +931,12 @@
       <label>Close Tabs To The Right</label>
     </object>
     <object class="wxMenuItem" name="wxID_SEPARATOR"/>
+    <object class="wxMenuItem" name="keep_tab_open">
+      <label>Keep Open</label>
+    </object>
+    <object class="wxMenuItem" name="pin_tab">
+      <label>Pin Tab</label>
+    </object>
     <object class="wxMenuItem" name="reopen_closed_tab">
       <label>Reopen Closed Tab</label>
     </object>

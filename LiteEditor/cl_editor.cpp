@@ -33,12 +33,12 @@
 #define __PERF_IF_ENABLED __PERF_DISABLE
 
 #include "BreakpointsView.hpp"
-#include "clSystemSettings.h"
 #include "ClangFormatFile.hpp"
 #include "ColoursAndFontsManager.h"
 #include "CompletionHelper.hpp"
 #include "Debugger/debuggersettings.h"
 #include "EditorView/InlayHintsView.hpp"
+#include "EditorView/clChangeMarkers.hpp"
 #include "FindAndReplaceDialog.h"
 #include "Keyboard/clKeyboardManager.h"
 #include "LSP/LSPManager.hpp"
@@ -58,6 +58,7 @@
 #include "clSTCHelper.hpp"
 #include "clSTCLineKeeper.h"
 #include "clSnippetManager.hpp"
+#include "clSystemSettings.h"
 #include "clWorkspaceManager.h"
 #include "cl_command_event.h"
 #include "cl_editor_tip_window.h"
@@ -67,7 +68,6 @@
 #include "debuggerconfigtool.h"
 #include "debuggerpane.h"
 #include "drawingutils.h"
-#include "EditorView/clChangeMarkers.hpp"
 #include "editor_config.h"
 #include "event_notifier.h"
 #include "file_logger.h"
@@ -266,7 +266,7 @@ public:
     }
 
     /**
-     * @brief open list of files in the editor
+     * @brief open files as tabs, and folders in the Explorer
      */
     bool DoTextDrop(const wxString& text, wxCoord x, wxCoord y, bool moving)
     {
@@ -318,24 +318,9 @@ public:
     }
 
     /**
-     * @brief open list of files in the editor
+     * @brief open files as tabs, and folders in the Explorer
      */
-    void DoFilesDrop(const wxArrayString& filenames)
-    {
-        // Split the list into 2: files and folders
-        wxArrayString files, folders;
-        for (const auto& filename : filenames) {
-            if (wxFileName::DirExists(filename)) {
-                folders.Add(filename);
-            } else {
-                files.Add(filename);
-            }
-        }
-
-        for (const auto& file : files) {
-            clMainFrame::Get()->GetMainBook()->OpenFile(file);
-        }
-    }
+    void DoFilesDrop(const wxArrayString& filenames) { clMainFrame::Get()->OpenPaths(filenames); }
 
     bool OnDrop(wxCoord x, wxCoord y) override { return true; }
     wxDragResult OnDragOver(wxCoord x, wxCoord y, wxDragResult defResult) override
@@ -1157,8 +1142,8 @@ void clEditor::SetProperties()
     }
 
     SetIndentationGuides(options->GetShowIndentationGuidelines() ? 3 : 0);
-    // Many themes draw the guides with the background colour, so they can not be seen. Use a colour that is close to it,
-    // and a stronger one for the guide of the matching braces (it is drawn with the "brace light" style)
+    // Many themes draw the guides with the background colour, so they can not be seen. Use a colour that is close to
+    // it, and a stronger one for the guide of the matching braces (it is drawn with the "brace light" style)
     {
         const wxColour text_bg_colour = StyleGetBackground(wxSTC_STYLE_DEFAULT);
         const bool is_dark = DrawingUtils::IsDark(text_bg_colour);
@@ -1308,11 +1293,12 @@ void clEditor::OnSavePoint(wxStyledTextEvent& event)
         DoUpdateLineNumbers(GetOptions()->GetRelativeLineNumbers(), false);
     }
 
-    // This event is sent while the text is being inserted. A new title paints the window at once, and at this moment the
-    // positions of the bracket colours do not match the text yet: the paint could loop forever. So do it later
+    // This event is sent while the text is being inserted. A new title paints the window at once, and at this moment
+    // the positions of the bracket colours do not match the text yet: the paint could loop forever. So do it later
     CallAfter([this]() {
         clMainFrame::Get()->GetMainBook()->SetPageTitle(this, GetFileName(), GetModify());
-        // A tab in the background can change too, for example from the peek view. The window title is for the active one
+        // A tab in the background can change too, for example from the peek view. The window title is for the active
+        // one
         if (IsDetached() || clMainFrame::Get()->GetMainBook()->GetActiveEditor() == this) {
             DoUpdateTLWTitle(false);
         }
@@ -3343,6 +3329,13 @@ void clEditor::CreateRemote(const wxString& local_path, const wxString& remote_p
     // mark this file as remote by setting a remote data
     IEditor::SetClientData("sftp", std::make_unique<SFTPClientData>(local_path, remote_path, ssh_account));
     OpenFile();
+}
+
+void clEditor::FileMoved(const wxFileName& new_path)
+{
+    SetFileName(new_path);
+    m_watcher = std::make_unique<clWatchedFileLocker>(new_path.GetFullPath(), this);
+    SetSyntaxHighlight(false);
 }
 
 void clEditor::Create(const wxString& project, const wxFileName& fileName)

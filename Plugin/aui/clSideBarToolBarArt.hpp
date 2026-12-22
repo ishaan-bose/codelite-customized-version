@@ -31,6 +31,8 @@ public:
     void DrawDropDownButton(wxDC& dc, wxWindow* wnd, const wxAuiToolBarItem& item, const wxRect& rect) override;
     void DrawSeparator(wxDC& dc, wxWindow* wnd, const wxRect& rect) override;
     void DrawGripper(wxDC& dc, wxWindow* wnd, const wxRect& rect) override;
+    /// The badge of a tool is in its user data: a number, or -1 for a dot. 0: no badge
+    void DrawBadge(wxDC& dc, wxWindow* wnd, const wxAuiToolBarItem& item, const wxRect& rect) const;
     /// A tool is a little bigger than its image: the highlight needs room around it
     wxSize GetToolSize(wxReadOnlyDC& dc, wxWindow* wnd, const wxAuiToolBarItem& item) override;
 

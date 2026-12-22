@@ -52,6 +52,8 @@
 #include "resources/clXmlResource.hpp"
 
 #include <algorithm>
+#include <iterator>
+#include <set>
 #include <unordered_map>
 #include <wx/bitmap.h>
 #include <wx/wupdlock.h>
@@ -249,6 +251,7 @@ void MainBook::ConnectEvents()
     m_book->Bind(wxEVT_BOOK_PAGE_CLOSE_BUTTON, &MainBook::OnClosePage, this);
     m_book->Bind(wxEVT_BOOK_NEW_PAGE, &MainBook::OnMouseDClick, this);
     m_book->Bind(wxEVT_BOOK_TAB_DCLICKED, &MainBook::OnTabDClicked, this);
+    m_book->Bind(wxEVT_BOOK_TAB_MOVED, &MainBook::OnTabMoved, this);
     m_book->Bind(wxEVT_BOOK_TAB_CONTEXT_MENU, &MainBook::OnTabLabelContextMenu, this);
 
     EventNotifier::Get()->Bind(wxEVT_WORKSPACE_LOADED, &MainBook::OnWorkspaceLoaded, this);
@@ -259,6 +262,8 @@ void MainBook::ConnectEvents()
     EventNotifier::Get()->Bind(wxEVT_INIT_DONE, &MainBook::OnInitDone, this);
 
     EventNotifier::Get()->Bind(wxEVT_SYS_COLOURS_CHANGED, &MainBook::OnThemeChanged, this);
+    EventNotifier::Get()->Bind(wxEVT_BITMAPS_UPDATED, &MainBook::OnBitmapsUpdated, this);
+    EventNotifier::Get()->Bind(wxEVT_PATH_MOVED, &MainBook::OnPathMoved, this);
     EventNotifier::Get()->Bind(wxEVT_EDITOR_CONFIG_CHANGED, &MainBook::OnEditorSettingsChanged, this);
     EventNotifier::Get()->Bind(wxEVT_CMD_COLOURS_FONTS_UPDATED, &MainBook::OnColoursAndFontsChanged, this);
     EventNotifier::Get()->Bind(wxEVT_EDITOR_SETTINGS_CHANGED, &MainBook::OnSettingsChanged, this);
@@ -286,12 +291,15 @@ MainBook::~MainBook()
     m_book->Unbind(wxEVT_BOOK_PAGE_CLOSE_BUTTON, &MainBook::OnClosePage, this);
     m_book->Unbind(wxEVT_BOOK_NEW_PAGE, &MainBook::OnMouseDClick, this);
     m_book->Unbind(wxEVT_BOOK_TAB_DCLICKED, &MainBook::OnTabDClicked, this);
+    m_book->Unbind(wxEVT_BOOK_TAB_MOVED, &MainBook::OnTabMoved, this);
     m_book->Unbind(wxEVT_BOOK_TAB_CONTEXT_MENU, &MainBook::OnTabLabelContextMenu, this);
     if (m_welcomePage) {
         m_welcomePage->Unbind(wxEVT_WELCOMEPAGE_CLOSE_BUTTON_CLICKED, &MainBook::OnHideWelcomePage, this);
     }
     EventNotifier::Get()->Bind(wxEVT_SESSION_LOADED, &MainBook::OnSessionLoaded, this);
     EventNotifier::Get()->Unbind(wxEVT_SYS_COLOURS_CHANGED, &MainBook::OnThemeChanged, this);
+    EventNotifier::Get()->Unbind(wxEVT_BITMAPS_UPDATED, &MainBook::OnBitmapsUpdated, this);
+    EventNotifier::Get()->Unbind(wxEVT_PATH_MOVED, &MainBook::OnPathMoved, this);
 
     EventNotifier::Get()->Unbind(wxEVT_WORKSPACE_LOADED, &MainBook::OnWorkspaceLoaded, this);
     EventNotifier::Get()->Unbind(wxEVT_WORKSPACE_CLOSED, &MainBook::OnWorkspaceClosed, this);
@@ -327,7 +335,9 @@ void MainBook::OnPageClosing(wxBookCtrlEvent& e)
     clEditor* editor = clEditorFromPage(win);
     if (editor) {
         if (AskUserToSave(editor)) {
-            RememberClosedTab(editor);
+            if (!IsPreview(editor)) {
+                RememberClosedTab(editor);
+            }
             SendCmdEvent(wxEVT_EDITOR_CLOSING, (IEditor*)editor);
 #if wxHAS_MINIMAP
             // Remove the mini-map associated with this editor.
@@ -400,9 +410,9 @@ void MainBook::ReopenClosedTab()
 void MainBook::SplitEditor()
 {
 #if MAINBOOK_AUIBOOK
-    const int selection = m_book->GetSelection();
-    if (selection != wxNOT_FOUND && m_book->GetPageCount() > 1) {
-        m_book->Split(selection, wxRIGHT);
+    if (wxWindow* page = m_book->GetCurrentPage()) {
+        KeepTab(page);
+        m_book->SplitWithNeighbour(page, wxRIGHT);
     }
 #endif
 }
@@ -411,6 +421,7 @@ void MainBook::OnPageClosed(wxBookCtrlEvent& e)
 {
     e.Skip();
     SelectPage(m_book->GetCurrentPage());
+    ScheduleUpdateTabFolders();
 
     // any editors left open?
     clEditor* editor = nullptr;
@@ -568,6 +579,9 @@ void MainBook::DoRestoreSession(const SessionEntry& session)
                 // visits it
                 MarkEditorReadOnly(editor, true);
             }
+            if (editor && ti.IsPinned()) {
+                PinTab(editor, true);
+            }
             if (sel == i) {
                 active_editor = editor;
             }
@@ -656,8 +670,8 @@ clEditor::Vec_t MainBook::GetAllEditors()
     editors.reserve(m_book->GetPageCount());
 
     // Collect booked editors
-    for (size_t i = 0; i < m_book->GetPageCount(); i++) {
-        clEditor* editor = clEditorFromPage(m_book->GetPage(i));
+    for (wxWindow* page : m_book->GetPagesInDisplayOrder()) {
+        clEditor* editor = clEditorFromPage(page);
         if (editor) {
             editors.push_back(editor);
         }
@@ -814,8 +828,7 @@ clEditor* MainBook::OpenRemoteFile(const wxString& local_path,
 
         int sel = m_book->GetSelection();
 
-        // The tab label is the filename + last dir
-        wxString label = CreateLabel(local_path, false);
+        wxString label = CreateLabel(local_path);
         label.Replace("\\", "/");
 
         AddBookPage(editor, label, tooltip.empty() ? remote_path : tooltip, wxNOT_FOUND, false, sel + 1);
@@ -870,7 +883,7 @@ clEditor* MainBook::OpenFile(const wxString& file_name,
 
     if (FileExtManager::GetType(fileName.GetFullPath()) == FileExtManager::TypeBmp) {
         // a bitmap file, open it using an image viewer
-        DoOpenImageViewer(fileName);
+        DoOpenImageViewer(fileName, (extra & OF_Preview) && EditorConfigST::Get()->GetOptions()->IsPreviewTabs());
         return nullptr;
     }
 
@@ -888,9 +901,20 @@ clEditor* MainBook::OpenFile(const wxString& file_name,
     clEditor* editor = GetActiveEditor();
     BrowseRecord jumpfrom = editor ? editor->CreateBrowseRecord() : BrowseRecord();
 
+    const bool preview = (extra & OF_Preview) && EditorConfigST::Get()->GetOptions()->IsPreviewTabs();
+    if (preview && !m_openingPreview) {
+        // The user goes through the list of the files: the keyboard stays there
+        m_openingPreview = true;
+        m_focusBeforePreview = wxWindow::FindFocus();
+        CallAfter(&MainBook::RestoreFocus);
+    }
+
     editor = FindEditor(fileName.GetFullPath());
     if (editor) {
         editor->SetProject(projName);
+        if (!preview && !(extra & OF_Background)) {
+            KeepTab(editor);
+        }
     } else if (fileName.IsOk() == false) {
         return nullptr;
 
@@ -920,12 +944,14 @@ clEditor* MainBook::OpenFile(const wxString& file_name,
 
         int sel = m_book->GetSelection();
 
-        // The tab label is the filename + last dir
-        wxString label = CreateLabel(fileName, false);
+        wxString label = CreateLabel(fileName);
         if ((extra & OF_PlaceNextToCurrent) && (sel != wxNOT_FOUND)) {
             AddBookPage(page, label, tooltip.IsEmpty() ? fileName.GetFullPath() : tooltip, bmp, false, sel + 1);
         } else {
             AddBookPage(page, label, tooltip.IsEmpty() ? fileName.GetFullPath() : tooltip, bmp, false, wxNOT_FOUND);
+        }
+        if (preview) {
+            MakePreview(page);
         }
         editor->SetSyntaxHighlight();
         ManagerST::Get()->GetBreakpointsMgr()->RefreshBreakpointsForEditor(editor);
@@ -981,7 +1007,11 @@ clEditor* MainBook::OpenFile(const wxString& file_name,
 
     if (m_reloadingDoRaise) {
         if (GetActiveEditor() == editor) {
-            editor->SetActive();
+            if (m_openingPreview) {
+                DoSelectPage(editor);
+            } else {
+                editor->SetActive();
+            }
         } else {
             SelectPage(editor);
         }
@@ -998,7 +1028,7 @@ clEditor* MainBook::OpenFile(const wxString& file_name,
         NavMgr::Get()->StoreCurrentLocation(jumpfrom, jumpto);
     }
 
-    if (editor && !m_restoringSession) {
+    if (editor && !m_restoringSession && !m_openingPreview) {
         // Grab the focus to the newly opened editor.
         editor->CallAfter(&clEditor::SetActive);
     }
@@ -1023,6 +1053,7 @@ bool MainBook::AddBookPage(
     if (!tooltip.IsEmpty()) {
         m_book->SetPageToolTip(m_book->GetPageIndex(win), tooltip);
     }
+    ScheduleUpdateTabFolders();
     return true;
 }
 
@@ -1207,19 +1238,23 @@ bool MainBook::ClosePage(wxWindow* page)
 
 bool MainBook::CloseAllButThis(wxWindow* page)
 {
-    wxBusyCursor bc;
-    wxWindowUpdateLocker locker{m_book};
-
-    clEditor::Vec_t editors = GetAllEditors();
-
     // `page` can be an editor, or the page that hosts it
     wxWindow* keep_page = PageOf(page);
+    std::vector<clEditor*> editors = GetAllEditors();
+    std::erase_if(
+        editors, [this, keep_page](clEditor* editor) { return PageOf(editor) == keep_page || IsPinned(editor); });
+    return CloseEditors(editors);
+}
+
+bool MainBook::CloseEditors(const std::vector<clEditor*>& editors)
+{
+    wxBusyCursor bc;
+    wxWindowUpdateLocker locker{m_book};
 
     std::vector<std::pair<wxFileName, bool>> files;
     std::unordered_map<wxString, clEditor*> M;
     for (clEditor* editor : editors) {
-        // collect all modified files, except for "page"
-        if (editor->IsEditorModified() && PageOf(editor) != keep_page) {
+        if (editor->IsEditorModified()) {
             const wxFileName& fn = editor->GetFileName();
             files.push_back({fn, true});
             M[fn.GetFullPath()] = editor;
@@ -1242,9 +1277,6 @@ bool MainBook::CloseAllButThis(wxWindow* page)
     }
 
     for (clEditor* editor : editors) {
-        if (PageOf(editor) == keep_page) {
-            continue;
-        }
         ClosePage(editor, true);
     }
     return true;
@@ -1334,6 +1366,7 @@ void MainBook::SetPageTitle(wxWindow* page, const wxString& name)
         return;
     }
     m_book->SetPageText(selection, name);
+    ScheduleUpdateTabFolders();
 }
 
 void MainBook::ApplySettingsChanges()
@@ -1449,11 +1482,27 @@ void MainBook::MarkEditorReadOnly(clEditor* editor, std::optional<bool> readOnly
     int where = PageIndexOf(editor);
     CHECK_COND_RET(where != wxNOT_FOUND);
 
-    const wxBitmap& bmp = clGetManager()->GetStdIcons()->LoadBitmap("lock");
-    if (markReadOnly) {
-        m_book->SetPageBitmap(where, bmp);
-    } else {
-        m_book->SetPageBitmap(where, wxNullBitmap);
+    UpdateTabIcon(editor);
+}
+
+void MainBook::UpdateTabIcon(clEditor* editor)
+{
+    const int where = PageIndexOf(editor);
+    if (where == wxNOT_FOUND) {
+        return;
+    }
+    BitmapLoader* icons = clGetManager()->GetStdIcons();
+    const bool read_only = !editor->IsEditable() || FileUtils::IsFileReadOnly(editor->GetFileName());
+    m_book->SetPageBitmap(
+        where,
+        read_only ? icons->LoadBitmap("lock") : icons->GetBitmapForFile(editor->GetFileName().GetFullName(), false));
+}
+
+void MainBook::OnBitmapsUpdated(clCommandEvent& e)
+{
+    e.Skip();
+    for (clEditor* editor : GetAllEditors()) {
+        UpdateTabIcon(editor);
     }
 }
 
@@ -1466,7 +1515,11 @@ bool MainBook::DoSelectPage(wxWindow* win)
     }
 
     clEditor* editor = EditorOf(win);
-    if (editor) {
+    // The event of the changed page can come after RestoreFocus(): the keyboard still stays in the list of the files
+    const wxWindow* focus = wxWindow::FindFocus();
+    const bool keep_focus = m_openingPreview || (IsPreview(win) && focus && focus != m_book &&
+                                                 !m_book->IsDescendant(const_cast<wxWindow*>(focus)));
+    if (editor && !keep_focus) {
         // SetActive() moves the focus to what is visible, also for a page that hosts the editor
         editor->SetActive();
     }
@@ -1742,6 +1795,22 @@ void MainBook::CloseAllButThisVoid(wxWindow* win) { CloseAllButThis(win); }
 
 void MainBook::CloseAllVoid(bool cancellable)
 {
+    // Leave the pinned tabs. Without them there is a faster way
+    std::vector<wxWindow*> pages = m_book->GetPagesInDisplayOrder();
+    if (std::any_of(pages.begin(), pages.end(), [this](wxWindow* page) { return IsPinned(page); })) {
+        std::vector<clEditor*> editors = GetAllEditors();
+        std::erase_if(editors, [this](clEditor* editor) { return IsPinned(editor); });
+        if (CloseEditors(editors)) {
+            for (wxWindow* page : pages) {
+                // The pages without an editor, for example an image
+                if (m_book->GetPageIndex(page) != wxNOT_FOUND && !IsPinned(page)) {
+                    ClosePage(page);
+                }
+            }
+        }
+        return;
+    }
+
     CloseAll(cancellable);
     if (!clWorkspaceManager::Get().IsWorkspaceOpened()) {
         ShowWelcomePage(true);
@@ -1778,6 +1847,7 @@ void MainBook::CreateSession(SessionEntry& session)
             session.SetSelectedTab(vTabInfoArr.size());
         }
         TabInfo oTabInfo;
+        oTabInfo.SetPinned(IsPinned(editors[i]));
         oTabInfo.SetFileName(editors[i]->GetFileName().GetFullPath());
         oTabInfo.SetFirstVisibleLine(editors[i]->GetFirstVisibleLine());
         oTabInfo.SetCurrentLine(editors[i]->GetCurrentLine());
@@ -1809,32 +1879,18 @@ void MainBook::CloseTabsToTheRight(wxWindow* win)
     wxBusyCursor bc;
     // clWindowUpdateLocker locker(this);
 
-    // Get list of tabs to close
-    wxString text;
-    std::vector<wxWindow*> windows;
-    bool currentWinFound(false);
-    for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
-        if (currentWinFound) {
-            windows.push_back(m_book->GetPage(i));
-        } else {
-            if (m_book->GetPage(i) == win) {
-                currentWinFound = true;
-            }
-        }
-    }
-
-    // start from right to left
-    if (windows.empty())
+    // Only the tabs of the same group are at the right of this one
+    const std::vector<wxWindow*> pages = m_book->GetPagesOfGroup(PageOf(win));
+    auto iter = std::find(pages.begin(), pages.end(), PageOf(win));
+    if (iter == pages.end()) {
         return;
+    }
 
     std::vector<wxWindow*> tabsToClose;
-    for (int i = (int)(windows.size() - 1); i >= 0; --i) {
-        if (windows.at(i) == win) {
-            break;
-        }
-        tabsToClose.push_back(windows.at(i));
-    }
-
+    std::copy_if(
+        iter + 1, pages.end(), std::back_inserter(tabsToClose), [this](wxWindow* page) { return !IsPinned(page); });
+    // start from right to left
+    std::reverse(tabsToClose.begin(), tabsToClose.end());
     if (tabsToClose.empty())
         return;
 
@@ -1847,26 +1903,7 @@ void MainBook::CloseTabsToTheRight(wxWindow* win)
     }
 }
 
-void MainBook::MovePage(bool movePageRight)
-{
-    // Determine the new index
-    int newIndex = wxNOT_FOUND;
-
-    // Sanity
-    if (m_book->GetPageCount() == 0) {
-        return;
-    }
-
-    int pageCount = static_cast<int>(m_book->GetPageCount());
-    if (movePageRight && ((m_book->GetSelection() + 1) < pageCount)) {
-        newIndex = m_book->GetSelection() + 1;
-    } else if (!movePageRight && (m_book->GetSelection() > 0)) {
-        newIndex = m_book->GetSelection() - 1;
-    }
-    if (newIndex != wxNOT_FOUND) {
-        m_book->MoveActivePage(newIndex);
-    }
-}
+void MainBook::MovePage(bool movePageRight) { m_book->MoveCurrentTab(movePageRight); }
 
 void MainBook::OnThemeChanged(clCommandEvent& e)
 {
@@ -1891,17 +1928,169 @@ void MainBook::OnEditorSettingsChanged(wxCommandEvent& e)
 void MainBook::OnTabDClicked(wxBookCtrlEvent& e)
 {
     e.Skip();
-    ManagerST::Get()->GetPerspectiveManager().ToggleMainPanes();
+    KeepTab(m_book->GetPage(e.GetSelection()));
 }
 
-void MainBook::DoOpenImageViewer(const wxFileName& filename)
+void MainBook::OnTabMoved(wxBookCtrlEvent& e)
 {
+    e.Skip();
+    if (e.GetSelection() != wxNOT_FOUND) {
+        KeepTab(m_book->GetPage(e.GetSelection()));
+    }
+}
+
+bool MainBook::IsPreview(wxWindow* win) const
+{
+    wxWindow* page = PageOf(win);
+    return page && m_book->GetTabState(page).preview;
+}
+
+wxWindow* MainBook::GetPreviewPage() const
+{
+    for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
+        if (m_book->GetTabState(m_book->GetPage(i)).preview) {
+            return m_book->GetPage(i);
+        }
+    }
+    return nullptr;
+}
+
+void MainBook::KeepTab(wxWindow* win)
+{
+    if (IsPreview(win)) {
+        wxWindow* page = PageOf(win);
+        clTabState state = m_book->GetTabState(page);
+        state.preview = false;
+        m_book->SetTabState(page, state);
+    }
+}
+
+bool MainBook::IsPinned(wxWindow* win) const { return m_book->IsPinned(PageIndexOf(win)); }
+
+void MainBook::PinTab(wxWindow* win, bool pin)
+{
+    if (wxWindow* page = PageOf(win)) {
+        KeepTab(page);
+        m_book->PinWindow(page, pin);
+    }
+}
+
+void MainBook::RestoreFocus()
+{
+    m_openingPreview = false;
+    wxWindow* focus = wxWindow::FindFocus();
+    if (m_focusBeforePreview && m_focusBeforePreview != focus && !m_book->IsDescendant(m_focusBeforePreview)) {
+        m_focusBeforePreview->SetFocus();
+    }
+    m_focusBeforePreview = nullptr;
+}
+
+void MainBook::ScheduleUpdateTabFolders()
+{
+    if (!m_tabFoldersPending) {
+        m_tabFoldersPending = true;
+        CallAfter(&MainBook::UpdateTabFolders);
+    }
+}
+
+void MainBook::UpdateTabFolders()
+{
+    m_tabFoldersPending = false;
+
+    std::unordered_map<wxString, std::vector<clEditor*>> editors_by_label;
+    for (clEditor* editor : GetAllEditors()) {
+        editors_by_label[GetPageTitle(editor)].push_back(editor);
+    }
+
+    for (const auto& [label, editors] : editors_by_label) {
+        // The end of the path that is different for each file
+        std::vector<wxString> folders(editors.size());
+        if (editors.size() > 1) {
+            constexpr size_t kMaxParts = 10;
+            for (size_t parts = 1; parts <= kMaxParts; ++parts) {
+                for (size_t i = 0; i < editors.size(); ++i) {
+                    folders[i] = FileUtils::GetFileNameWithDirPart(editors[i]->GetRemotePathOrLocal(), parts);
+                    folders[i] = folders[i].BeforeLast('/');
+                }
+                if (std::set<wxString>(folders.begin(), folders.end()).size() == folders.size()) {
+                    break;
+                }
+            }
+        }
+        for (size_t i = 0; i < editors.size(); ++i) {
+            wxWindow* page = PageOf(editors[i]);
+            clTabState state = m_book->GetTabState(page);
+            state.description = folders[i];
+            m_book->SetTabState(page, state);
+        }
+    }
+}
+
+void MainBook::MakePreview(wxWindow* page)
+{
+    wxWindow* old_preview = GetPreviewPage();
+    clTabState state = m_book->GetTabState(page);
+    state.preview = true;
+    m_book->SetTabState(page, state);
+    if (old_preview) {
+        m_book->PlaceTabAfter(page, old_preview);
+        SelectPage(page);
+        ClosePage(old_preview);
+    }
+}
+
+void MainBook::DoOpenImageViewer(const wxFileName& filename, bool preview)
+{
+    // The image is open already?
+    for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
+        wxWindow* page = m_book->GetPage(i);
+        if (dynamic_cast<clImageViewer*>(page) && m_book->GetPageToolTip(i) == filename.GetFullPath()) {
+            if (!preview) {
+                KeepTab(page);
+            }
+            SelectPage(page);
+            return;
+        }
+    }
+
     clImageViewer* imageViewer = new clImageViewer(m_book, filename);
     size_t pos = m_book->GetPageCount();
     m_book->AddPage(imageViewer, filename.GetFullName(), true);
     m_book->SetPageToolTip(pos, filename.GetFullPath());
+    if (preview) {
+        MakePreview(imageViewer);
+    }
     if (GetWelcomePage(false) && GetWelcomePage(false)->IsShown())
         ShowWelcomePage(false);
+}
+
+void MainBook::OnPathMoved(clFileSystemEvent& event)
+{
+    event.Skip();
+    const wxString old_path = event.GetPath();
+    const wxString new_path = event.GetNewpath();
+    const wxString old_folder = old_path + wxFileName::GetPathSeparator();
+    for (clEditor* editor : GetAllEditors()) {
+        if (editor->IsRemoteFile()) {
+            continue;
+        }
+        const wxString path = editor->GetFileName().GetFullPath();
+        wxString new_file;
+        if (path == old_path) {
+            new_file = new_path;
+        } else if (path.StartsWith(old_folder)) {
+            new_file = new_path + wxFileName::GetPathSeparator() + path.Mid(old_folder.length());
+        } else {
+            continue;
+        }
+
+        editor->FileMoved(new_file);
+        wxWindow* page = PageOf(editor);
+        m_book->SetPageToolTip(PageIndexOf(page), new_file);
+        SetPageTitle(page, new_file, editor->GetModify());
+    }
+    ScheduleUpdateTabFolders();
+    clMainFrame::Get()->SetFrameTitle(GetActiveEditor());
 }
 
 void MainBook::OnTabLabelContextMenu(wxBookCtrlEvent& e)
@@ -1999,6 +2188,10 @@ void MainBook::DoShowTabLabelContextMenu(size_t tabIdx)
         contextMenu = clXmlResource::Get().LoadMenu(wxT("non_editor_tab_right_click"));
     else
         contextMenu = clXmlResource::Get().LoadMenu(wxT("editor_tab_right_click"));
+
+    if (auto* pin_item = contextMenu->FindItem(XRCID("pin_tab"))) {
+        pin_item->SetItemLabel(m_book->IsPinned(tabIdx) ? _("Unpin Tab") : _("Pin Tab"));
+    }
 
     // Notify the plugins about the tab label context menu
     clContextMenuEvent event(wxEVT_CONTEXT_MENU_TAB_LABEL);
@@ -2136,24 +2329,29 @@ void MainBook::ShowQuickBarToolBar(bool s)
     }
 }
 
-void MainBook::SetPageTitle(wxWindow* page, const wxFileName& filename, bool modified)
+void MainBook::SetPageTitle(wxWindow* win, const wxFileName& filename, bool modified)
 {
-    SetPageTitle(page, CreateLabel(filename, modified));
+    wxWindow* page = PageOf(win);
+    if (page == nullptr) {
+        return;
+    }
+    clTabState state = m_book->GetTabState(page);
+    state.modified = modified;
+    if (modified) {
+        // The file is not only looked at
+        state.preview = false;
+    }
+    m_book->SetTabState(page, state);
+    SetPageTitle(page, CreateLabel(filename));
+    if (clEditor* editor = EditorOf(page)) {
+        // "Save as" can change the type of the file
+        UpdateTabIcon(editor);
+    }
 }
 
-wxString MainBook::CreateLabel(const wxFileName& fn, bool modified) const
+wxString MainBook::CreateLabel(const wxFileName& fn) const
 {
-    wxString label = fn.GetFullName();
-    label = FileUtils::GetFileNameWithDirPart(fn.GetFullPath(), EditorConfigST::Get()->GetOptions()->GetTabShowPath());
-
-#if CL_USE_NATIVEBOOK || MAINBOOK_AUIBOOK
-    if (modified) {
-        label.Prepend(wxT(" \U0001F4BE "));
-    }
-#else
-    wxUnusedVar(modified);
-#endif
-    return label;
+    return FileUtils::GetFileNameWithDirPart(fn.GetFullPath(), EditorConfigST::Get()->GetOptions()->GetTabShowPath());
 }
 
 int MainBook::GetBitmapIndexOrAdd(const wxString& name)

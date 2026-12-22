@@ -50,7 +50,7 @@ EditorSettingsMiscPanel::EditorSettingsMiscPanel(wxWindow* parent, OptionsConfig
                 UPDATE_CLCONFIG_BOOL_CB("Editor/UseDirect2D"));
 #endif
     AddProperty(_("Frame title"),
-                clConfig::Get().Read(kConfigFrameTitlePattern, wxString("$workspace $fullpath")),
+                clConfig::Get().Read(kConfigFrameTitlePattern, wxString(kFrameTitleDefaultPattern)),
                 UPDATE_CLCONFIG_TEXT_CB(kConfigFrameTitlePattern));
     AddHeader(_("File path handling"));
     AddProperty(_("Resolve symlinks in file paths"),

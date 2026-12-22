@@ -500,7 +500,8 @@ void OptionsConfig::SetTabShowPath(int nCount) const { clConfig::Get().Write("Di
 
 int OptionsConfig::GetTabShowPath() const
 {
-    const int kDefaultValue = 2;
+    // The folder is in grey behind the name, when two tabs have the same name
+    const int kDefaultValue = 0;
     int value = clConfig::Get().Read("DirPartsInTabLabel", kDefaultValue);
     if (value < 0) {
         SetTabShowPath(0);
@@ -508,3 +509,8 @@ int OptionsConfig::GetTabShowPath() const
     }
     return clConfig::Get().Read("DirPartsInTabLabel", kDefaultValue);
 }
+
+void OptionsConfig::SetPreviewTabs(bool b) const { clConfig::Get().Write("tabs/preview", b); }
+bool OptionsConfig::IsPreviewTabs() const { return clConfig::Get().Read("tabs/preview", true); }
+void OptionsConfig::SetOpenFilesWithSingleClick(bool b) const { clConfig::Get().Write("explorer/single_click", b); }
+bool OptionsConfig::IsOpenFilesWithSingleClick() const { return clConfig::Get().Read("explorer/single_click", true); }

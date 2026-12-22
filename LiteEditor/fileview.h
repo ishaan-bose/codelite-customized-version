@@ -44,6 +44,8 @@ struct FileViewItem {
 
 class FileViewTree : public clThemedTreeCtrl
 {
+    wxTreeItemId m_pressedItem;
+    wxTreeItemId m_toggledItem; // The last click expanded or collapsed this item
     wxArrayTreeItemIds m_draggedFiles;
     wxArrayTreeItemIds m_draggedProjects;
     std::unordered_map<wxString, wxTreeItemId> m_workspaceFolders;
@@ -143,6 +145,10 @@ protected:
     void OnItemExpanding(wxTreeEvent& e);
     virtual void OnPopupMenu(wxTreeEvent& event);
     virtual void OnItemActivated(wxTreeEvent& event);
+    void OnLeftDown(wxMouseEvent& event);
+    void OnLeftUp(wxMouseEvent& event);
+    /// The full path of a file item and the name of its project. Empty for other items
+    std::pair<wxString, wxString> GetFileOfItem(const wxTreeItemId& item) const;
     virtual void OnTreeKeyDown(wxTreeEvent& event);
     virtual void OnSelectionChanged(wxTreeEvent& e);
     virtual void OnOpenInEditor(wxCommandEvent& event);
@@ -266,4 +272,3 @@ private:
     wxTreeItemId FindItemByPath(wxTreeItemId& parent, const wxString& projectPath, const wxString& fileName);
     DECLARE_EVENT_TABLE()
 };
-

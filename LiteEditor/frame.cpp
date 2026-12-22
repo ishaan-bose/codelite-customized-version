@@ -327,6 +327,8 @@ EVT_MENU(XRCID("toggle_fold"), clMainFrame::DispatchCommandEvent)
 EVT_MENU(XRCID("fold_current"), clMainFrame::DispatchCommandEvent)
 EVT_MENU(XRCID("unfold_current"), clMainFrame::DispatchCommandEvent)
 EVT_MENU(XRCID("split_editor"), clMainFrame::OnSplitEditor)
+EVT_MENU(XRCID("pin_tab"), clMainFrame::OnPinTab)
+EVT_MENU(XRCID("keep_tab_open"), clMainFrame::OnKeepTabOpen)
 EVT_MENU(XRCID("show_explorer_view"), clMainFrame::OnShowExplorerView)
 EVT_MENU(XRCID("fold_all"), clMainFrame::DispatchCommandEvent)
 EVT_MENU(XRCID("fold_all_in_selection"), clMainFrame::DispatchCommandEvent)
@@ -368,6 +370,8 @@ EVT_UPDATE_UI(XRCID("toggle_fold"), clMainFrame::OnFileExistUpdateUI)
 EVT_UPDATE_UI(XRCID("fold_current"), clMainFrame::OnFileExistUpdateUI)
 EVT_UPDATE_UI(XRCID("unfold_current"), clMainFrame::OnFileExistUpdateUI)
 EVT_UPDATE_UI(XRCID("split_editor"), clMainFrame::OnSplitEditorUI)
+EVT_UPDATE_UI(XRCID("pin_tab"), clMainFrame::OnPinTabUI)
+EVT_UPDATE_UI(XRCID("keep_tab_open"), clMainFrame::OnKeepTabOpenUI)
 EVT_UPDATE_UI(XRCID("fold_all"), clMainFrame::OnFileExistUpdateUI)
 EVT_UPDATE_UI(XRCID("fold_all_in_selection"), clMainFrame::DispatchUpdateUIEvent)
 EVT_UPDATE_UI(XRCID("fold_topmost_in_selection"), clMainFrame::DispatchUpdateUIEvent)
@@ -920,6 +924,9 @@ void clMainFrame::Construct()
 
     // allow the main frame to receive files by drag and drop
     SetDropTarget(new FileDropTarget());
+    // Dropped on a part of the window that does not handle it
+    Bind(wxEVT_DND_FOLDER_DROPPED, &clMainFrame::OnPathsDropped, this);
+    Bind(wxEVT_DND_FILE_DROPPED, &clMainFrame::OnPathsDropped, this);
 
     // Start the search thread
     SearchThreadST::Get()->SetNotifyWindow(EventNotifier::Get());
@@ -1174,6 +1181,8 @@ void clMainFrame::AddKeyboardAccelerators()
                          {"close_file", _("Close"), "Ctrl-W"},
                          {"wxID_CLOSE_ALL", _("Close All")},
                          {"reopen_closed_tab", _("Reopen Closed Tab")},
+                         {"pin_tab", _("Pin or Unpin Tab")},
+                         {"keep_tab_open", _("Keep Preview Tab Open")},
                          {"wxID_PRINT", _("Print..."), "Ctrl-P"},
                          {"wxID_PAGE_SETUP", _("Page Setup...")},
                          {"wxID_EXIT", _("Exit"), "Alt-X"}});
@@ -1484,7 +1493,7 @@ void clMainFrame::CreateGUIControls()
         page->CallAfter(&wxWindow::SetFocus);
     });
 
-    long show_nav = EditorConfigST::Get()->GetInteger("ShowNavBar", 0);
+    long show_nav = EditorConfigST::Get()->GetInteger("ShowNavBar", 1);
     m_mainBook->ShowNavBar(show_nav ? true : false);
 
     if (!BuildSettingsConfigST::Get()->Load("2.1")) {
@@ -3534,11 +3543,6 @@ void clMainFrame::CompleteInitialization()
     // Connect some system events
     m_mgr.Connect(wxEVT_AUI_PANE_CLOSE, wxAuiManagerEventHandler(clMainFrame::OnDockablePaneClosed), nullptr, this);
 
-    // Use the main frame size to determine the best size height & width
-    wxRect frameSize = GetClientRect();
-    int bestHeight = frameSize.GetHeight() / 4;
-    int bestWidth = frameSize.GetWidth() / 5;
-
     m_mgr.AddPane(m_sidebar,
                   wxAuiPaneInfo()
                       .CaptionVisible(false)
@@ -3547,10 +3551,12 @@ void clMainFrame::CompleteInitialization()
                       .Left()
                       .Layer(1)
                       .Position(0)
-                      .MinSize(FromDIP(200), -1)
+                      .MinSize(FromDIP(160), -1)
+                      .BestSize(clTheme::Scale(SideBar::kDefaultWidth), -1)
                       .CloseButton(false)
                       .Show(true));
 
+    // Empty until the user moves something there
     m_mgr.AddPane(m_secondary_sidebar,
                   wxAuiPaneInfo()
                       .CaptionVisible(false)
@@ -3558,10 +3564,11 @@ void clMainFrame::CompleteInitialization()
                       .Caption(m_secondary_sidebar->GetCaption())
                       .Right()
                       .Layer(1)
-                      .MinSize(FromDIP(200), -1)
+                      .MinSize(FromDIP(160), -1)
+                      .BestSize(clTheme::Scale(SideBar::kDefaultWidth), -1)
                       .Position(0)
                       .CloseButton(false)
-                      .Show(true));
+                      .Show(false));
 
     m_mgr.AddPane(m_debuggerPane,
                   wxAuiPaneInfo()
@@ -3579,11 +3586,13 @@ void clMainFrame::CompleteInitialization()
                       .CaptionVisible(false)
                       .Name("Output View")
                       .Caption("Output View")
+                      .BestSize(-1, clTheme::Scale(260))
                       .Bottom()
                       .Layer(1)
                       .Position(0)
                       .Show(false));
     UpdateAUI();
+    m_mgr.UseBestSizes();
     m_defaultLayout = m_mgr.SavePerspective();
     Layout();
     SelectBestEnvSet();
@@ -4259,7 +4268,7 @@ void clMainFrame::SetFrameTitle(clEditor* editor)
     }
 
     if (m_mainFrameTitleTemplate.empty()) {
-        m_mainFrameTitleTemplate = clConfig::Get().Read(kConfigFrameTitlePattern, wxString("$workspace $fullpath"));
+        m_mainFrameTitleTemplate = clConfig::Get().Read(kConfigFrameTitlePattern, wxString(kFrameTitleDefaultPattern));
     }
     wxString username = ::wxGetUserId();
     username.Prepend("[ ").Append(" ]");
@@ -4283,13 +4292,34 @@ void clMainFrame::SetFrameTitle(clEditor* editor)
         }
     }
 
+    // $project: the name of the workspace, the open folder of the explorer, or the folder of the file
+    wxString project;
+    if (clWorkspaceManager::Get().GetWorkspace()) {
+        project = clWorkspaceManager::Get().GetWorkspace()->GetName();
+    } else if (const wxString folder = m_sidebar && m_sidebar->GetFileExplorer()
+                                           ? m_sidebar->GetFileExplorer()->GetOpenFolderOf(fullpath)
+                                           : "";
+               !folder.empty()) {
+        project = wxFileName(folder).GetFullName();
+    } else if (fullpath.length() > fullname.length()) {
+        project = fullpath.Left(fullpath.length() - fullname.length() - 1);
+        project = project.AfterLast('/').AfterLast('\\');
+    }
+
     wxString pattern = m_mainFrameTitleTemplate;
+    pattern.Replace("$project", project);
     pattern.Replace("$workspace", workspace);
     pattern.Replace("$user", username);
     pattern.Replace("$filename", fullname);
     pattern.Replace("$fullpath", fullpath);
 
+    // Remove the separators around the parts that are empty now
+    pattern.Prepend(" ").Append(" ");
+    while (pattern.Replace(" -  - ", " - ") > 0) {}
     pattern.Trim().Trim(false);
+    while (pattern.StartsWith("- ")) {
+        pattern = pattern.Mid(2).Trim(false);
+    }
     if (pattern.empty()) {
         pattern << "CodeLite";
     }
@@ -4961,6 +4991,33 @@ void clMainFrame::OnReopenClosedTabUI(wxUpdateUIEvent& e)
 {
     CHECK_SHUTDOWN();
     e.Enable(GetMainBook()->HasClosedTabs());
+}
+
+void clMainFrame::OnPinTab(wxCommandEvent& e)
+{
+    if (wxWindow* win = GetWindowFromEvent(GetMainBook(), e)) {
+        GetMainBook()->PinTab(win, !GetMainBook()->IsPinned(win));
+    }
+}
+
+void clMainFrame::OnPinTabUI(wxUpdateUIEvent& e)
+{
+    CHECK_SHUTDOWN();
+    e.Enable(GetWindowFromEvent(GetMainBook(), e) != nullptr);
+}
+
+void clMainFrame::OnKeepTabOpen(wxCommandEvent& e)
+{
+    if (wxWindow* win = GetWindowFromEvent(GetMainBook(), e)) {
+        GetMainBook()->KeepTab(win);
+    }
+}
+
+void clMainFrame::OnKeepTabOpenUI(wxUpdateUIEvent& e)
+{
+    CHECK_SHUTDOWN();
+    wxWindow* win = GetWindowFromEvent(GetMainBook(), e);
+    e.Enable(win && GetMainBook()->IsPreview(win));
 }
 
 void clMainFrame::OnSplitEditor(wxCommandEvent& e)
@@ -5651,6 +5708,7 @@ void clMainFrame::OnChangeActiveBookmarkType(wxCommandEvent& e)
 void clMainFrame::OnSettingsChanged(wxCommandEvent& e)
 {
     e.Skip();
+    m_mainFrameTitleTemplate = clConfig::Get().Read(kConfigFrameTitlePattern, wxString(kFrameTitleDefaultPattern));
     SetFrameTitle(GetMainBook()->GetActiveEditor());
     ShowOrHideCaptions();
 
@@ -5661,7 +5719,6 @@ void clMainFrame::OnSettingsChanged(wxCommandEvent& e)
     for (clEditor* editor : GetMainBook()->GetAllEditors()) {
         editor->PreferencesChanged();
     }
-    m_mainFrameTitleTemplate = clConfig::Get().Read(kConfigFrameTitlePattern, wxString("$workspace $fullpath"));
 }
 
 void clMainFrame::OnDetachEditor(wxCommandEvent& e) { wxUnusedVar(e); }
@@ -5781,14 +5838,34 @@ void clMainFrame::OnWorkspaceLoaded(clWorkspaceEvent& e)
     }
 }
 
+void clMainFrame::OnPathsDropped(clCommandEvent& event) { OpenPaths(event.GetStrings()); }
+
+void clMainFrame::OpenPaths(const wxArrayString& paths)
+{
+    bool has_folder = false;
+    for (const wxString& path : paths) {
+        if (wxFileName::DirExists(path)) {
+            GetWorkspacePane()->GetFileExplorer()->OpenFolder(path);
+            has_folder = true;
+        } else {
+            GetMainBook()->OpenFile(path);
+        }
+    }
+
+    if (has_folder) {
+        PluginManager::Get()->ShowManagementWindow(GetWorkspacePane()->GetFileExplorer()->GetCaption(), true);
+    }
+}
+
 void clMainFrame::OnFileOpenFolder(wxCommandEvent& event)
 {
     wxString path = ::wxDirSelector(_("Select Folder"));
     if (path.IsEmpty()) {
         return;
     }
-    GetWorkspacePane()->SelectTab(GetWorkspacePane()->GetFileExplorer()->GetCaption());
-    GetWorkspacePane()->GetFileExplorer()->OpenFolder(path);
+    wxArrayString folders;
+    folders.Add(path);
+    OpenPaths(folders);
 }
 
 void clMainFrame::OnNewWorkspaceUI(wxUpdateUIEvent& event)

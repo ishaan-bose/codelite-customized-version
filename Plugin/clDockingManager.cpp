@@ -1,5 +1,7 @@
 #include "clDockingManager.h"
 
+#include "codelite_events.h"
+#include "event_notifier.h"
 #include "globals.h"
 #include "ieditor.h"
 #include "imanager.h"
@@ -48,7 +50,175 @@ void clDockingManager::SetManagedWindow(wxWindow* managedWnd)
     managedWnd->Bind(wxEVT_LEAVE_WINDOW, &clDockingManager::OnSashLeave, this);
     managedWnd->Bind(wxEVT_MOUSE_CAPTURE_LOST, &clDockingManager::OnSashCaptureLost, this);
     managedWnd->Bind(wxEVT_SET_CURSOR, &clDockingManager::OnSashCursor, this);
+    managedWnd->Bind(wxEVT_SIZE, &clDockingManager::OnFrameSize, this);
+    EventNotifier::Get()->Bind(wxEVT_INIT_DONE, &clDockingManager::OnInitDone, this);
     clSashGrabber::Get().Add(this);
+}
+
+void clDockingManager::SetLayoutSize(const wxSize& size)
+{
+    m_layoutSize = size;
+    m_shares.clear();
+    if (m_frame) {
+        ScalePanes(m_frame->GetClientSize());
+    }
+}
+
+void clDockingManager::UseBestSizes()
+{
+    for (auto& dock : m_docks) {
+        if (dock.dock_direction == wxAUI_DOCK_CENTER || dock.toolbar || dock.fixed) {
+            continue;
+        }
+        const bool is_side = IsSideDock(dock.dock_direction);
+        for (const auto* pane : dock.panes) {
+            dock.size = std::max(dock.size, is_side ? pane->best_size.x : pane->best_size.y);
+        }
+    }
+    Update();
+}
+
+void clDockingManager::OnInitDone(wxCommandEvent& event)
+{
+    event.Skip();
+    m_canScale = true;
+    if (m_frame) {
+        ScalePanes(m_frame->GetClientSize());
+        Update();
+    }
+}
+
+void clDockingManager::OnFrameSize(wxSizeEvent& event)
+{
+    event.Skip();
+    if (m_frame && !(m_frame->IsTopLevel() && static_cast<wxTopLevelWindow*>(m_frame)->IsIconized()) &&
+        ScalePanes(m_frame->GetClientSize())) {
+        // The base class only repeats the last layout: it does not look at the new sizes
+        Update();
+    }
+}
+
+bool clDockingManager::ScalePanes(const wxSize& new_size)
+{
+    if (!m_canScale) {
+        return false;
+    }
+
+    const wxSize old_size = m_layoutSize;
+    if (new_size.x <= 0 || new_size.y <= 0 || new_size == old_size) {
+        return false;
+    }
+    m_layoutSize = new_size;
+    if (old_size.x <= 0 || old_size.y <= 0) {
+        return false;
+    }
+
+    bool changed = false;
+    for (const bool sides : {true, false}) {
+        const int old_length = sides ? old_size.x : old_size.y;
+        const int new_length = sides ? new_size.x : new_size.y;
+        std::vector<wxAuiDockInfo*> docks;
+        int total = 0;
+        for (auto& dock : m_docks) {
+            const bool is_side = IsSideDock(dock.dock_direction);
+            if (dock.dock_direction == wxAUI_DOCK_CENTER || is_side != sides || dock.toolbar || dock.fixed ||
+                !dock.resizable || dock.size <= 0 || dock.panes.IsEmpty()) {
+                continue;
+            }
+            Share& share = m_shares[dock.dock_direction * 10000 + dock.dock_layer * 100 + dock.dock_row];
+            if (share.size != dock.size) {
+                // The user changed it
+                share.share = static_cast<double>(dock.size) / old_length;
+            }
+            const int min_size = m_frame->FromDIP(sides ? kMinPaneWidthDIP : kMinPaneHeightDIP);
+            share.size = std::max(static_cast<int>(share.share * new_length + 0.5), std::min(min_size, dock.size));
+            changed = changed || dock.size != share.size;
+            dock.size = share.size;
+            total += dock.size;
+            docks.push_back(&dock);
+        }
+
+        // Keep some space for the editor
+        const int available = new_length - m_frame->FromDIP(kMinCenterSizeDIP);
+        if (total > available && available > 0) {
+            for (auto* dock : docks) {
+                dock->size = dock->size * available / total;
+                m_shares[dock->dock_direction * 10000 + dock->dock_layer * 100 + dock->dock_row].size = dock->size;
+            }
+        }
+    }
+    return changed;
+}
+
+wxAuiDockInfo* clDockingManager::FindDock(wxWindow* window)
+{
+    const wxAuiPaneInfo& pane = GetPane(window);
+    return pane.IsOk() && pane.IsShown() ? FindDock(pane.dock_direction, pane.dock_layer, pane.dock_row) : nullptr;
+}
+
+void clDockingManager::CollapsePane(wxWindow* window, int strip_width)
+{
+    wxAuiPaneInfo& pane = GetPane(window);
+    if (!pane.IsOk()) {
+        return;
+    }
+    wxAuiDockInfo* dock = FindDock(window);
+    if (dock && dock->size > strip_width && pane.IsResizable()) {
+        m_collapsed[window] = dock->size;
+    }
+    pane.MinSize(strip_width, -1).BestSize(strip_width, -1).Resizable(false);
+    pane.dock_size = strip_width;
+    if (dock) {
+        dock->size = strip_width;
+        dock->min_size = strip_width;
+    }
+    Update();
+}
+
+void clDockingManager::ExpandPane(wxWindow* window, int width)
+{
+    wxAuiPaneInfo& pane = GetPane(window);
+    if (!pane.IsOk()) {
+        return;
+    }
+    auto iter = m_collapsed.find(window);
+    if (iter != m_collapsed.end()) {
+        width = iter->second;
+        m_collapsed.erase(iter);
+    }
+    pane.MinSize(10, 5).BestSize(width, -1).Resizable(true);
+    pane.dock_size = width;
+    if (wxAuiDockInfo* dock = FindDock(window)) {
+        dock->size = width;
+    }
+    Update();
+}
+
+void clDockingManager::MaximisePane(wxWindow* window, bool maximise)
+{
+    if (maximise == IsPaneMaximised(window)) {
+        return;
+    }
+    wxAuiDockInfo* dock = FindDock(window);
+    if (maximise) {
+        if (!dock) {
+            return;
+        }
+        int center = 0;
+        for (const auto& d : m_docks) {
+            if (d.dock_direction == wxAUI_DOCK_CENTER) {
+                center = IsSideDock(dock->dock_direction) ? d.rect.GetWidth() : d.rect.GetHeight();
+            }
+        }
+        m_maximised = window;
+        m_sizeBeforeMaximise = dock->size;
+        SetDockSize(*dock, dock->size + center);
+    } else {
+        m_maximised = nullptr;
+        if (dock) {
+            SetDockSize(*dock, m_sizeBeforeMaximise);
+        }
+    }
 }
 
 bool clDockingManager::IsSashHot(const wxRect& rect) { return !m_hotRect.IsEmpty() && m_hotRect == rect; }

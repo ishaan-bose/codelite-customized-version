@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <wx/aui/framemanager.h>
+#include <wx/settings.h>
 
 #if wxCHECK_VERSION(3, 3, 0)
 
@@ -97,6 +98,29 @@ void clSideBarToolBarArt::DrawButton(wxDC& dc, wxWindow* wnd, const wxAuiToolBar
         const wxSize size = DrawnSize(bmp);
         dc.DrawBitmap(bmp, rect.x + (rect.width - size.x) / 2, rect.y + (rect.height - size.y) / 2, true);
     }
+    DrawBadge(dc, wnd, item, rect);
+}
+
+void clSideBarToolBarArt::DrawBadge(wxDC& dc, wxWindow* wnd, const wxAuiToolBarItem& item, const wxRect& rect) const
+{
+    const long count = item.GetUserData();
+    if (count == 0) {
+        return;
+    }
+    wxDCFontChanger font(dc, wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT).Scaled(0.75f));
+    const wxString text = count < 0 ? wxString() : count > 99 ? wxString("99+") : wxString::Format("%ld", count);
+    const int height = count < 0 ? clTheme::Scale(9) : dc.GetCharHeight() + clTheme::Scale(1);
+    const int width = std::max(height, dc.GetTextExtent(text).GetWidth() + clTheme::Scale(6));
+    const int margin = clTheme::Scale(3);
+    const wxRect badge(rect.GetRight() - width - margin + 1, rect.GetBottom() - height - margin + 1, width, height);
+    dc.SetPen(*wxTRANSPARENT_PEN);
+    dc.SetBrush(clTheme::Get(clThemeColour::kAccent));
+    dc.DrawRoundedRectangle(badge, height / 2.0);
+    if (!text.empty()) {
+        wxDCTextColourChanger colour(dc, clTheme::Get(clThemeColour::kAccentText));
+        dc.DrawLabel(text, badge, wxALIGN_CENTER);
+    }
+    wxUnusedVar(wnd);
 }
 
 void clSideBarToolBarArt::DrawDropDownButton(wxDC& dc, wxWindow* wnd, const wxAuiToolBarItem& item, const wxRect& rect)

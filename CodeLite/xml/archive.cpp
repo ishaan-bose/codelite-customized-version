@@ -52,6 +52,7 @@ void TabInfo::DeSerialize(Archive& arch)
     arch.Read(wxT("Bookmarks"), m_bookmarks);
     arch.Read(wxT("CollapsedFolds"), m_folds);
     arch.Read(wxT("ReadOnly"), m_readOnly);
+    arch.Read(wxT("Pinned"), m_pinned);
 }
 
 void TabInfo::Serialize(Archive& arch)
@@ -62,6 +63,7 @@ void TabInfo::Serialize(Archive& arch)
     arch.Write(wxT("Bookmarks"), m_bookmarks);
     arch.Write(wxT("CollapsedFolds"), m_folds);
     arch.Write(wxT("ReadOnly"), m_readOnly);
+    arch.Write(wxT("Pinned"), m_pinned);
 }
 
 // class Archive

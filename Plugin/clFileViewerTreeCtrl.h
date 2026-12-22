@@ -25,13 +25,16 @@
 
 #pragma once
 
+#include "aui/clDropHint.hpp"
 #include "codelite_exports.h"
 
 #include <memory>
 #include <unordered_map>
 #include <vector>
 #include <wx/dataview.h>
+#include <wx/eventfilter.h>
 #include <wx/filename.h>
+#include <wx/timer.h>
 
 /**
  * @class clTreeNodeIndex
@@ -125,7 +128,11 @@ public:
     bool IsRoot() const { return m_kind == kRoot; }
 };
 
-class WXDLLIMPEXP_SDK clFileViewerTreeCtrl : public wxDataViewTreeCtrl
+/// The tree of files and folders. A click anywhere on a folder opens or closes it. The rest is up to the owner:
+/// - wxEVT_FILE_TREE_CLICKED: a file was clicked, without Ctrl or Shift
+/// - wxEVT_FILE_TREE_DROPPED: the selected items were dragged to the folder event.GetItem(), see AllowMove()
+/// - wxEVT_FILE_TREE_RENAMED: the user typed a new name (event.GetValue()) for event.GetItem(), see StartRename()
+class WXDLLIMPEXP_SDK clFileViewerTreeCtrl : public wxDataViewTreeCtrl, public wxEventFilter
 {
     // Client data for the (invisible) root item, which has no wxDataViewItem of its own.
     // Holds the index used for locating top level folders.
@@ -139,8 +146,34 @@ class WXDLLIMPEXP_SDK clFileViewerTreeCtrl : public wxDataViewTreeCtrl
                                 bool isContainer,
                                 wxClientData* data);
     void OnLeftDown(wxMouseEvent& event);
+    void OnLeftUp(wxMouseEvent& event);
     void OnLeftDClick(wxMouseEvent& event);
+    void OnMotion(wxMouseEvent& event);
     void OnKeyDown(wxKeyEvent& event);
+    void OnDragTimer(wxTimerEvent& event);
+    void OnEditingDone(wxDataViewEvent& event);
+    /// Esc cancels a drag, wherever the keyboard focus is
+    int FilterEvent(wxEvent& event) override;
+
+    wxDataViewItem GetItemAt(const wxPoint& pt) const;
+    void SendTreeEvent(wxEventType type, const wxDataViewItem& item, const wxString& text = wxEmptyString);
+    void SelectOnly(const wxDataViewItem& item);
+    void UpdateDrag();
+    void EndDrag(bool drop);
+    wxRect GetRowOnScreen(const wxDataViewItem& item) const;
+
+    wxDataViewItem m_pressed; // the item under the mouse when the button went down
+    wxPoint m_pressedAt;
+    bool m_pressedSelection = false; // the pressed item is a part of a larger selection
+    bool m_wasExpanded = false;
+    bool m_dragging = false;
+    bool m_allowMove = false;
+    bool m_editing = false;
+    wxDataViewItem m_dropTarget;
+    wxDataViewItem m_hoverFolder; // it opens when the mouse waits on it
+    wxLongLong m_hoverSince;
+    std::unique_ptr<clDropHint> m_hint;
+    wxTimer m_dragTimer;
 
 public:
     clFileViewerTreeCtrl(wxWindow* parent,
@@ -148,7 +181,20 @@ public:
                          const wxPoint& pos = wxDefaultPosition,
                          const wxSize& size = wxDefaultSize,
                          long style = wxDV_MULTIPLE | wxDV_ROW_LINES | wxDV_NO_HEADER | wxBORDER_STATIC);
-    ~clFileViewerTreeCtrl() override = default;
+    ~clFileViewerTreeCtrl() override;
+
+    /// Can the user drag the files to another folder?
+    void AllowMove(bool allow) { m_allowMove = allow; }
+
+    /// Edit the name of the item in its place. Enter or a click elsewhere keeps the new name, Esc cancels
+    void StartRename(const wxDataViewItem& item);
+    bool IsRenaming() const { return m_editing; }
+
+    /// Is the user busy with the tree? (Do not change it then)
+    bool IsBusy() const { return m_dragging || m_editing; }
+
+    /// The folder of `item`: the item itself, or the parent of a file
+    wxDataViewItem GetFolderOf(const wxDataViewItem& item) const;
 
     /**
      * @brief the (invisible) root item. Top level folders are direct children of this item
@@ -190,3 +236,6 @@ public:
     }
 };
 
+wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_FILE_TREE_CLICKED, wxDataViewEvent);
+wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_FILE_TREE_DROPPED, wxDataViewEvent);
+wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_FILE_TREE_RENAMED, wxDataViewEvent);

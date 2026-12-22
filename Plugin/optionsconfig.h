@@ -199,6 +199,13 @@ public:
     bool IsTabHasXButton() const { return !HasOption(Opt_TabNoXButton); }
     void SetTabShowPath(int nCount) const;
     int GetTabShowPath() const;
+
+    /// A file that is only looked at gets a tab that the next one takes over
+    void SetPreviewTabs(bool b) const;
+    bool IsPreviewTabs() const;
+    /// One click in the file list opens the file (else: a double click)
+    void SetOpenFilesWithSingleClick(bool b) const;
+    bool IsOpenFilesWithSingleClick() const;
     bool IsMouseScrollSwitchTabs() const { return HasOption(Opt2_MouseScrollSwitchTabs); }
     void SetMouseScrollSwitchTabs(bool b) { EnableOption(Opt2_MouseScrollSwitchTabs, b); }
     bool IsSortTabsDropdownAlphabetically() const { return HasOption(Opt2_SortTabsDropdownAlphabetically); }
@@ -494,4 +501,3 @@ public:
 };
 
 using OptionsConfigPtr = std::shared_ptr<OptionsConfig>;
-

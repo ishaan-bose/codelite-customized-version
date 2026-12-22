@@ -18,6 +18,7 @@
 #include "macros.h"
 
 #include <algorithm>
+#include <unordered_map>
 #include <wx/activityindicator.h>
 #include <wx/aui/auibar.h>
 #include <wx/dcclient.h>
@@ -39,6 +40,9 @@ size_t STATUSBAR_EOL_COL_IDX = 0;
 size_t STATUSBAR_LANG_COL_IDX = 0;
 size_t STATUSBAR_ENCODING_COL_IDX = 0;
 size_t STATUSBAR_ICON_COL_IDX = 0;
+size_t STATUSBAR_ERRORS_IDX = 0;
+size_t STATUSBAR_WARNINGS_IDX = 0;
+size_t STATUSBAR_DEBUGGER_IDX = 0;
 
 const wxString SIDEBAR = PANE_LEFT_SIDEBAR;
 const wxString SECONDARY_SIDEBAR = PANE_RIGHT_SIDEBAR;
@@ -50,7 +54,9 @@ namespace
 {
 void GetWhitespaceInfo(wxStyledTextCtrl* ctrl, wxString& whitespace, wxString& eol)
 {
-    whitespace << (ctrl->GetUseTabs() ? "tabs" : "spaces");
+    const int indent = ctrl->GetIndent() > 0 ? ctrl->GetIndent() : ctrl->GetTabWidth();
+    whitespace << (ctrl->GetUseTabs() ? wxString::Format(_("Tab Size: %d"), ctrl->GetTabWidth())
+                                      : wxString::Format(_("Spaces: %d"), indent));
     int eolMode = ctrl->GetEOLMode();
     switch (eolMode) {
     case wxSTC_EOL_CR:
@@ -75,6 +81,37 @@ void SetFieldAction(wxCustomStatusBarField::Ptr_t field, const wxString& action)
 {
     field->SetTooltip(action);
     field->SetClickable(!action.empty());
+}
+
+/// The usual way to write the name of a language. `lexer` is the name of the lexer, for example "c++"
+wxString GetLanguageLabel(const wxString& lexer)
+{
+    static const std::unordered_map<wxString, wxString> names = {
+        {"text", _("Plain Text")},
+        {"javascript", "JavaScript"},
+        {"typescript", "TypeScript"},
+        {"cmake", "CMake"},
+        {"css", "CSS"},
+        {"html", "HTML"},
+        {"xml", "XML"},
+        {"json", "JSON"},
+        {"php", "PHP"},
+        {"sql", "SQL"},
+        {"yaml", "YAML"},
+        {"scss", "SCSS"},
+        {"fortran", "Fortran"},
+        {"golang", "Go"},
+        {"rust", "Rust"},
+        {"asm", _("Assembly")},
+        {"script", _("Shell Script")},
+        {"ini", "INI"},
+    };
+    const wxString lower = lexer.Lower();
+    auto iter = names.find(lower);
+    if (iter != names.end()) {
+        return iter->second;
+    }
+    return lower.empty() ? lower : lower.Left(1).Upper() + lower.Mid(1);
 }
 } // namespace
 using clStatusBarArtNormal = wxCustomStatusBarArt;
@@ -106,47 +143,38 @@ clStatusBar::clStatusBar(wxWindow* parent, IManager* mgr)
 
     InsertField(1, button_field);
 
-    // set the width to include a possible label
-    int lable_width = GetTextWidth("_git_source_control_with_long_name");
-    wxCustomStatusBarField::Ptr_t sourceControl(
-        new wxCustomStatusBarBitmapField(this, clGetScaledSize(30) + lable_width));
-    STATUSBAR_SCM_IDX = AddField(sourceControl);
+    // At the left: the state of the project. The fields are as wide as their content
+    const int max_width = clTheme::Scale(260);
+    const auto new_bitmap_field = [this, max_width]() {
+        return wxCustomStatusBarField::Ptr_t(new wxCustomStatusBarBitmapField(this, max_width));
+    };
+    const auto new_text_field = [this]() {
+        return wxCustomStatusBarField::Ptr_t(new wxCustomStatusBarFieldText(this, 0));
+    };
+    STATUSBAR_SCM_IDX = InsertField(2, new_bitmap_field());
+    STATUSBAR_ERRORS_IDX = InsertField(3, new_bitmap_field());
+    STATUSBAR_WARNINGS_IDX = InsertField(4, new_bitmap_field());
+    STATUSBAR_DEBUGGER_IDX = InsertField(5, new_bitmap_field());
 
-    const int lineColWidth =
-        GetTextWidth("Ln 123456, Col 123, Lns 123456, Pos 12345678, Len 12345678, Sel 1234567, SelLn 12345");
-    wxCustomStatusBarField::Ptr_t lineCol(new wxCustomStatusBarFieldText(this, lineColWidth));
-    lineCol->SetAutoWidth(true);
-    STATUSBAR_LINE_COL_IDX = AddField(lineCol);
-
-    auto control = new wxCustomStatusBarControlField(this, new IndicatorPanel(this));
+    auto* indicator = new IndicatorPanel(this);
+    auto control = new wxCustomStatusBarControlField(this, indicator);
     control->SetSize(wxSize(GetTextExtent("Building Building").GetWidth(), wxNOT_FOUND));
-    wxCustomStatusBarField::Ptr_t buildAnimation(control);
-    STATUSBAR_ANIMATION_COL_IDX = AddField(buildAnimation);
+    indicator->Hide();
+    STATUSBAR_ANIMATION_COL_IDX = InsertField(6, wxCustomStatusBarField::Ptr_t(control));
+    STATUSBAR_ICON_COL_IDX = InsertField(7, new_bitmap_field());
 
-    // wxCustomStatusBarField::Ptr_t buildAnimation(new wxCustomStatusBarAnimationField(
-    //     this, wxXmlResource::Get()->LoadBitmap("build-animation-sprite"), wxHORIZONTAL, wxSize(80, 7)));
-    // STATUSBAR_ANIMATION_COL_IDX = AddField(buildAnimation);
+    // The messages use the space between the two sides. At the right: the state of the file
+    STATUSBAR_LINE_COL_IDX = AddField(new_text_field());
+    STATUSBAR_WHITESPACE_INFO_IDX = AddField(new_text_field());
+    STATUSBAR_ENCODING_COL_IDX = AddField(new_text_field());
+    STATUSBAR_EOL_COL_IDX = AddField(new_text_field());
+    STATUSBAR_LANG_COL_IDX = AddField(new_text_field());
+    AddSpacer(10);
 
-    wxCustomStatusBarField::Ptr_t whitespace(new wxCustomStatusBarFieldText(this, clGetScaledSize(80)));
-    STATUSBAR_WHITESPACE_INFO_IDX = AddField(whitespace);
-
-    wxCustomStatusBarField::Ptr_t eol(new wxCustomStatusBarFieldText(this, clGetScaledSize(50)));
-    STATUSBAR_EOL_COL_IDX = AddField(eol);
-
-    // The longest language that we have is "properties"
-    int languageWidth = GetTextWidth("_properties_");
-    wxCustomStatusBarField::Ptr_t language(new wxCustomStatusBarFieldText(this, languageWidth));
-    STATUSBAR_LANG_COL_IDX = AddField(language);
-
-    wxCustomStatusBarField::Ptr_t encoding(new wxCustomStatusBarFieldText(this, clGetScaledSize(80)));
-    STATUSBAR_ENCODING_COL_IDX = AddField(encoding);
-
-    wxCustomStatusBarField::Ptr_t buildStatus(new wxCustomStatusBarBitmapField(this, clGetScaledSize(30)));
-    STATUSBAR_ICON_COL_IDX = AddField(buildStatus);
-
-    BitmapLoader* bl = clGetManager()->GetStdIcons();
-    m_bmpBuildError = bl->LoadBitmap("error");
-    m_bmpBuildWarnings = bl->LoadBitmap("warning");
+    EventNotifier::Get()->Bind(wxEVT_DEBUG_STARTED, &clStatusBar::OnDebugStarted, this);
+    EventNotifier::Get()->Bind(wxEVT_DEBUG_ENDED, &clStatusBar::OnDebugEnded, this);
+    EventNotifier::Get()->Bind(wxEVT_BITMAPS_UPDATED, &clStatusBar::OnBitmapsUpdated, this);
+    LoadBitmaps();
 }
 
 clStatusBar::~clStatusBar()
@@ -161,7 +189,76 @@ clStatusBar::~clStatusBar()
     EventNotifier::Get()->Unbind(wxEVT_EDITOR_CONFIG_CHANGED, &clStatusBar::OnEditorSettingsChanged, this);
     EventNotifier::Get()->Unbind(wxEVT_GOTO_ANYTHING_SHOWING, &clStatusBar::OnGotoAnythingShowing, this);
     EventNotifier::Get()->Unbind(wxEVT_GOTO_ANYTHING_SELECTED, &clStatusBar::OnActionSelected, this);
+    EventNotifier::Get()->Unbind(wxEVT_DEBUG_STARTED, &clStatusBar::OnDebugStarted, this);
+    EventNotifier::Get()->Unbind(wxEVT_DEBUG_ENDED, &clStatusBar::OnDebugEnded, this);
+    EventNotifier::Get()->Unbind(wxEVT_BITMAPS_UPDATED, &clStatusBar::OnBitmapsUpdated, this);
     Unbind(wxEVT_STATUSBAR_CLICKED, &clStatusBar::OnFieldClicked, this);
+}
+
+void clStatusBar::OnBitmapsUpdated(clCommandEvent& event)
+{
+    event.Skip();
+    LoadBitmaps();
+}
+
+void clStatusBar::LoadBitmaps()
+{
+    BitmapLoader* images = clGetManager()->GetStdIcons();
+    m_bmpBuildError = images->LoadBitmap("error");
+    m_bmpBuildWarnings = images->LoadBitmap("warning");
+    m_paneButtons->SetToolBitmap(XRCID("sidebar-button"), images->LoadBitmap("sidebar"));
+    m_paneButtons->SetToolBitmap(XRCID("bottombar-button"), images->LoadBitmap("bottombar"));
+    m_paneButtons->SetToolBitmap(XRCID("secondary-sidebar-button"), images->LoadBitmap("secondary-sidebar"));
+    UpdateProblems();
+}
+
+void clStatusBar::SetProblems(int errors, int warnings)
+{
+    if (errors != m_errors || warnings != m_warnings) {
+        m_errors = errors;
+        m_warnings = warnings;
+        UpdateProblems();
+    }
+}
+
+void clStatusBar::UpdateProblems()
+{
+    const auto update = [this](size_t index, const wxBitmap& bitmap, int count) {
+        auto* field = GetField(index)->Cast<wxCustomStatusBarBitmapField>();
+        CHECK_PTR_RET(field);
+        field->SetBitmap(bitmap);
+        field->SetLabel(wxString() << count);
+        field->SetTooltip(wxString::Format(_("Errors: %d, warnings: %d\nClick to view"), m_errors, m_warnings));
+        field->SetClickable(true);
+    };
+    update(STATUSBAR_ERRORS_IDX, m_bmpBuildError, m_errors);
+    update(STATUSBAR_WARNINGS_IDX, m_bmpBuildWarnings, m_warnings);
+    Refresh();
+}
+
+void clStatusBar::OnDebugStarted(clDebugEvent& event)
+{
+    event.Skip();
+    auto* field = GetField(STATUSBAR_DEBUGGER_IDX)->Cast<wxCustomStatusBarBitmapField>();
+    CHECK_PTR_RET(field);
+    m_debugging = true;
+    field->SetBitmap(clGetManager()->GetStdIcons()->LoadBitmap("start-debugger"));
+    field->SetLabel(_("Debugging"));
+    field->SetTooltip(_("A program is being debugged\nClick to show the debugger"));
+    field->SetClickable(true);
+    Refresh();
+}
+
+void clStatusBar::OnDebugEnded(clDebugEvent& event)
+{
+    event.Skip();
+    auto* field = GetField(STATUSBAR_DEBUGGER_IDX)->Cast<wxCustomStatusBarBitmapField>();
+    CHECK_PTR_RET(field);
+    m_debugging = false;
+    field->SetBitmap(wxNullBitmap);
+    field->SetLabel(wxEmptyString);
+    field->SetClickable(false);
+    Refresh();
 }
 
 void clStatusBar::SetMessage(const wxString& message, int secondsToLive) { SetText(message, secondsToLive); }
@@ -175,29 +272,7 @@ void clStatusBar::OnPageChanged(wxCommandEvent& event)
 void clStatusBar::OnThemeChanged(wxCommandEvent& event)
 {
     event.Skip();
-    DoUpdateWidths();
     DoUpdateColour();
-}
-
-void clStatusBar::DoUpdateWidths()
-{
-    const auto set_width = [this](size_t index, int width) {
-        if (auto text = GetField(index)->Cast<wxCustomStatusBarFieldText>()) {
-            text->SetWidth(width);
-        } else if (auto bitmap = GetField(index)->Cast<wxCustomStatusBarBitmapField>()) {
-            bitmap->SetWidth(width);
-        }
-    };
-    // width to include a possible label
-    set_width(STATUSBAR_SCM_IDX, clGetScaledSize(30) + GetTextWidth("_git_source_control_with_long_name"));
-    set_width(STATUSBAR_LINE_COL_IDX,
-              GetTextWidth("Ln 123456, Col 123, Lns 123456, Pos 12345678, Len 12345678, Sel 1234567, SelLn 12345"));
-    set_width(STATUSBAR_WHITESPACE_INFO_IDX, clGetScaledSize(80));
-    set_width(STATUSBAR_EOL_COL_IDX, clGetScaledSize(50));
-    // The longest language that we have is "properties"
-    set_width(STATUSBAR_LANG_COL_IDX, GetTextWidth("_properties_"));
-    set_width(STATUSBAR_ENCODING_COL_IDX, clGetScaledSize(80));
-    set_width(STATUSBAR_ICON_COL_IDX, clGetScaledSize(30));
 }
 
 void clStatusBar::DoUpdateColour()
@@ -228,8 +303,7 @@ void clStatusBar::SetLanguage(const wxString& lang)
     wxCustomStatusBarField::Ptr_t field = GetField(STATUSBAR_LANG_COL_IDX);
     CHECK_PTR_RET(field);
 
-    wxString ucLang = lang.Upper();
-    field->Cast<wxCustomStatusBarFieldText>()->SetText(ucLang);
+    field->Cast<wxCustomStatusBarFieldText>()->SetText(GetLanguageLabel(lang));
     SetFieldAction(field, lang.empty() ? wxString() : _("Change the language or the colour theme"));
 }
 
@@ -306,6 +380,7 @@ void clStatusBar::StartAnimation(long refreshRate, const wxString& tooltip)
     wxUnusedVar(tooltip);
     wxCustomStatusBarField::Ptr_t field = GetField(STATUSBAR_ANIMATION_COL_IDX);
     CHECK_PTR_RET(field);
+    field->Cast<wxCustomStatusBarControlField>()->GetControl<IndicatorPanel>()->Show();
     field->Cast<wxCustomStatusBarControlField>()->GetControl<IndicatorPanel>()->Start(_("Building"));
     field->SetTooltip(_("Build is in progress\nClick to view the Build Log"));
 }
@@ -315,6 +390,7 @@ void clStatusBar::StopAnimation()
     wxCustomStatusBarField::Ptr_t field = GetField(STATUSBAR_ANIMATION_COL_IDX);
     CHECK_PTR_RET(field);
     field->Cast<wxCustomStatusBarControlField>()->GetControl<IndicatorPanel>()->Stop(_("Ready"));
+    field->Cast<wxCustomStatusBarControlField>()->GetControl<IndicatorPanel>()->Hide();
     field->SetTooltip("");
 }
 
@@ -332,8 +408,7 @@ void clStatusBar::SetWhitespaceInfo()
         wxCustomStatusBarField::Ptr_t field = GetField(STATUSBAR_WHITESPACE_INFO_IDX);
         CHECK_PTR_RET(field);
 
-        wxString ws = whitespaceInfo.Upper();
-        field->Cast<wxCustomStatusBarFieldText>()->SetText(ws);
+        field->Cast<wxCustomStatusBarFieldText>()->SetText(whitespaceInfo);
         SetFieldAction(field, _("Use tabs or spaces, convert the indentation"));
     }
 
@@ -341,8 +416,7 @@ void clStatusBar::SetWhitespaceInfo()
         wxCustomStatusBarField::Ptr_t field = GetField(STATUSBAR_EOL_COL_IDX);
         CHECK_PTR_RET(field);
 
-        wxString ws = eolMode.Upper();
-        field->Cast<wxCustomStatusBarFieldText>()->SetText(ws);
+        field->Cast<wxCustomStatusBarFieldText>()->SetText(eolMode);
         SetFieldAction(field, _("Change the line endings"));
     }
 }
@@ -405,12 +479,12 @@ void clStatusBar::DoUpdateView()
     DoUpdateColour();
 
     // Update the language
-    wxString language = "TEXT";
+    wxString language = "text";
     IEditor* editor = clGetManager()->GetActiveEditor();
     if (editor) {
         LexerConf::Ptr_t lexer = ColoursAndFontsManager::Get().GetLexerForFile(editor->GetFileName().GetFullPath());
         if (lexer) {
-            language = lexer->GetName().Upper();
+            language = lexer->GetName();
         }
     }
 
@@ -444,6 +518,10 @@ void clStatusBar::DoFieldClicked(size_t fieldIndex)
         if (field->Cast<wxCustomStatusBarBitmapField>()->GetBitmap().IsOk()) {
             m_mgr->ToggleOutputPane("Build");
         }
+    } else if (fieldIndex == STATUSBAR_ERRORS_IDX || fieldIndex == STATUSBAR_WARNINGS_IDX) {
+        m_mgr->ToggleOutputPane(PROBLEMS_TAB);
+    } else if (fieldIndex == STATUSBAR_DEBUGGER_IDX && m_debugging) {
+        m_mgr->ShowPane(PANE_DEBUGGER, true);
     } else if (fieldIndex == STATUSBAR_ANIMATION_COL_IDX) {
         m_mgr->ToggleOutputPane("Build");
     } else if (fieldIndex == STATUSBAR_ENCODING_COL_IDX) {
@@ -515,7 +593,7 @@ void clStatusBar::DoFieldClicked(size_t fieldIndex)
                     // change the syntax highlight for the file
                     wxBusyCursor bc;
                     editor->SetSyntaxHighlight(langsMap.find(selectedId)->second);
-                    SetLanguage(langsMap.find(selectedId)->second.Upper());
+                    SetLanguage(langsMap.find(selectedId)->second);
                 }
             }
         }
@@ -655,20 +733,10 @@ void clStatusBar::OnActionSelected(clGotoEvent& e)
         const wxString& lang = m_gotoAnythingTableSyntax[desc];
 
         editor->SetSyntaxHighlight(lang);
-        SetLanguage(lang.Upper());
+        SetLanguage(lang);
     } else if (m_gotoAnythingTableThemes.count(desc)) {
         clThemeManager::Get().SetEditorScheme(m_gotoAnythingTableThemes[desc]);
     }
-}
-
-int clStatusBar::GetTextWidth(const wxString& text) const
-{
-    const int SPACER = 10;
-    wxClientDC dc(const_cast<clStatusBar*>(this));
-    dc.SetFont(DrawingUtils::GetDefaultGuiFont());
-    int textWidth = dc.GetTextExtent(text).GetWidth();
-    textWidth += 2 * SPACER;
-    return textWidth;
 }
 
 wxAuiToolBar* clStatusBar::CreatePaneButtonsToolbar()
@@ -697,6 +765,7 @@ wxAuiToolBar* clStatusBar::CreatePaneButtonsToolbar()
     toolbar->Bind(wxEVT_UPDATE_UI, &clStatusBar::OnBottombarUI, this, XRCID("bottombar-button"));
     toolbar->Bind(wxEVT_TOOL, &clStatusBar::OnSecondarySidebar, this, XRCID("secondary-sidebar-button"));
     toolbar->Bind(wxEVT_UPDATE_UI, &clStatusBar::OnSecondarySidebarUI, this, XRCID("secondary-sidebar-button"));
+    m_paneButtons = toolbar;
     return toolbar;
 }
 

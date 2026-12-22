@@ -287,7 +287,10 @@ void ColoursAndFontsManager::Load()
     }
 
     // read the global font property
-    m_globalFont = clConfig::Get().Read("GlobalThemeFont", FontUtils::GetDefaultMonospacedFont());
+    // The user did not choose a font yet: the code is one point larger than the text of the program
+    wxFont default_font = FontUtils::GetDefaultMonospacedFont();
+    default_font.SetPointSize(wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT).GetPointSize() + 1);
+    m_globalFont = clConfig::Get().Read("GlobalThemeFont", default_font);
 
     // Load the lexers from the old format (json)
     LoadLexersFromJSON();

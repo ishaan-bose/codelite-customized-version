@@ -837,6 +837,26 @@ bool FileUtils::IsBinaryExecutable(const wxString& filename)
 #endif
 }
 
+bool FileUtils::IsSmallTextFile(const wxString& filename)
+{
+    constexpr size_t kMaxSize = 10 * 1024 * 1024;
+    if (GetFileSize(wxFileName(filename)) > kMaxSize) {
+        return false;
+    }
+    FILE* fp = ::fopen(filename.mb_str(wxConvUTF8).data(), "rb");
+    if (!fp) {
+        return false;
+    }
+    char buffer[4096];
+    const size_t count = ::fread(buffer, sizeof(char), sizeof(buffer), fp);
+    ::fclose(fp);
+    if (count >= 2 && (::memcmp(buffer, "\xFF\xFE", 2) == 0 || ::memcmp(buffer, "\xFE\xFF", 2) == 0)) {
+        // UTF-16 text has zeros too
+        return true;
+    }
+    return ::memchr(buffer, 0, count) == nullptr;
+}
+
 wxString FileUtils::NormaliseFilename(const wxString& str)
 {
     wxString fixed;

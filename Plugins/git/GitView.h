@@ -64,6 +64,10 @@ public:
     void SetIndent(size_t depth = 1) { m_indent = depth; }
 
 protected:
+    /// Add the variants of a git command to `menu`, the last used one is selected
+    void AppendCommands(wxMenu& menu, const wxString& commandName, int id);
+    /// The tools that are not in the toolbar
+    void ShowMoreMenu();
     wxString GetIndent() const { return wxString(' ', (m_indent * 4)); }
     void OnUnversionedFileActivated(wxDataViewEvent& event) override;
     void OnUnversionedFileContextMenu(wxDataViewEvent& event) override;
@@ -95,7 +99,6 @@ protected:
     bool HasAnsiEscapeSequences(const wxString& buffer) const;
 
     void OnGitPullDropdown(wxAuiToolBarEvent& event) { DoOnDropdown("git_pull", event.GetToolId(), event); }
-    void OnGitRebaseDropdown(wxAuiToolBarEvent& event) { DoOnDropdown("git_rebase", event.GetToolId(), event); }
 
     void DoOnDropdown(const wxString& commandName, int id, const wxAuiToolBarEvent& event);
     void OnDropDownMenuEvent(wxCommandEvent& e);

@@ -3,11 +3,13 @@
 #include "clAuiToolBarArt.h"
 #include "clFileOrFolderDropTarget.h"
 #include "clFileSystemEvent.h"
+#include "clStartPanel.hpp"
 #include "clTreeCtrlPanelDefaultPage.h"
 #include "clWorkspaceView.h"
 #include "cl_config.h"
 #include "codelite_events.h"
 #include "drawingutils.h"
+#include "editor_config.h"
 #include "event_notifier.h"
 #include "file_logger.h"
 #include "fileutils.h"
@@ -97,6 +99,11 @@ clTreeCtrlPanel::clTreeCtrlPanel(wxWindow* parent)
     SetDropTarget(new clFileOrFolderDropTarget(this));
     GetTreeCtrl()->SetDropTarget(new clFileOrFolderDropTarget(this));
     Bind(wxEVT_DND_FOLDER_DROPPED, &clTreeCtrlPanel::OnFolderDropped, this);
+    GetTreeCtrl()->AllowMove(true);
+    GetTreeCtrl()->Bind(wxEVT_FILE_TREE_CLICKED, &clTreeCtrlPanel::OnFileClicked, this);
+    GetTreeCtrl()->Bind(wxEVT_FILE_TREE_DROPPED, &clTreeCtrlPanel::OnItemsDropped, this);
+    GetTreeCtrl()->Bind(wxEVT_FILE_TREE_RENAMED, &clTreeCtrlPanel::OnItemRenamed, this);
+    GetTreeCtrl()->Bind(wxEVT_CHAR_HOOK, &clTreeCtrlPanel::OnTreeKeyDown, this);
     GetTreeCtrl()->SetBitmaps(clBitmaps::Get().GetLoader()->GetStandardMimeBitmapListPtr());
 
     // Bind and respond to the bitmaps-updated event
@@ -202,6 +209,7 @@ void clTreeCtrlPanel::DoContextMenu(const wxDataViewItem& item)
             wxEVT_MENU, &clTreeCtrlPanel::OnOpenContainingFolder, this, XRCID("tree_ctrl_open_containig_folder"));
         menu->Bind(wxEVT_MENU, &clTreeCtrlPanel::OnOpenShellFolder, this, XRCID("tree_ctrl_open_shell_folder"));
         menu->Bind(wxEVT_MENU, &clTreeCtrlPanel::OnRefresh, this, wxID_REFRESH);
+        AddUndoMoveItem(menu.get());
         PopupMenu(menu.get());
 
     } else if (cd && cd->IsFile()) {
@@ -239,6 +247,7 @@ void clTreeCtrlPanel::DoContextMenu(const wxDataViewItem& item)
         menu->Bind(
             wxEVT_MENU, &clTreeCtrlPanel::OnOpenContainingFolder, this, XRCID("tree_ctrl_open_containig_folder"));
         menu->Bind(wxEVT_MENU, &clTreeCtrlPanel::OnOpenShellFolder, this, XRCID("tree_ctrl_open_shell_folder"));
+        AddUndoMoveItem(menu.get());
         PopupMenu(menu.get());
 
     } else {
@@ -254,7 +263,7 @@ void clTreeCtrlPanel::OnItemActivated(wxDataViewEvent& event)
 {
     event.Skip();
 
-    // Folders: expand/collapse is handled by LEFT_DCLICK and Left/Right keys on
+    // Folders: expand/collapse is handled by a click and by the Left/Right keys on
     // the tree itself. Activation only opens files.
     clTreeCtrlData* cd = GetItemData(event.GetItem());
     if (cd && cd->IsFolder()) {
@@ -278,6 +287,7 @@ void clTreeCtrlPanel::OnFolderDropped(clCommandEvent& event)
     const wxArrayString& folders = event.GetStrings();
     for (size_t i = 0; i < folders.size(); ++i) {
         AddFolder(folders.Item(i));
+        clStartPanel::AddRecentFolder(folders.Item(i));
     }
     ::clGetManager()->GetWorkspaceView()->SelectPage(GetViewName());
 }
@@ -358,7 +368,8 @@ void clTreeCtrlPanel::OnRefreshTimer(wxTimerEvent& event)
         auto dialog = dynamic_cast<wxDialog*>(window);
         return dialog && dialog->IsModal();
     });
-    if (!has_dialog && !wxGetMouseState().LeftIsDown() && GetTreeCtrl()->IsShownOnScreen()) {
+    if (!has_dialog && !wxGetMouseState().LeftIsDown() && !GetTreeCtrl()->IsBusy() &&
+        GetTreeCtrl()->IsShownOnScreen()) {
         UpdateChangedFolders(GetTreeCtrl()->GetRootItem());
     }
     m_refreshTimer.StartOnce(kRefreshInterval);
@@ -840,30 +851,230 @@ void clTreeCtrlPanel::OnRenameFile(wxCommandEvent& event)
     if (files.empty())
         return;
 
+    if (files.size() == 1) {
+        GetTreeCtrl()->StartRename(fileItems.Item(0));
+        return;
+    }
+
     // Prompt and rename each file
     for (size_t i = 0; i < files.size(); ++i) {
         wxFileName oldname(files.Item(i));
-
         wxString newname =
             ::clGetTextFromUser(_("Rename File"), _("New Name:"), oldname.GetFullName(), wxStrlen(oldname.GetName()));
-        if (!newname.IsEmpty() && (newname != oldname.GetFullName())) {
-            clTreeCtrlData* d = GetItemData(fileItems.Item(i));
-            if (d) {
-                wxFileName oldpath = d->GetPath();
-                wxFileName newpath = oldpath;
-                newpath.SetFullName(newname);
-                // Let plugins do the rename (for example, a source control plugin)
-                clFileSystemEvent renameEvent(wxEVT_FILE_RENAMED);
-                renameEvent.SetPath(oldpath.GetFullPath());
-                renameEvent.SetNewpath(newpath.GetFullPath());
-                renameEvent.SetIsRemoteFile(false);
-                if (EventNotifier::Get()->ProcessEvent(renameEvent) ||
-                    ::wxRenameFile(oldpath.GetFullPath(), newpath.GetFullPath(), false)) {
-                    DoRenameItem(fileItems.Item(i), oldname.GetFullName(), newname);
-                }
-            }
+        if (!newname.IsEmpty()) {
+            RenameItem(fileItems.Item(i), newname);
         }
     }
+}
+
+wxString clTreeCtrlPanel::MovePath(const wxString& from, const wxString& to)
+{
+    if (wxFileName::Exists(to)) {
+        return wxString::Format(_("'%s' already exists"), to);
+    }
+
+    const bool is_folder = wxFileName::DirExists(from);
+    bool done = false;
+    if (!is_folder) {
+        // Let plugins do the rename (for example, a source control plugin)
+        clFileSystemEvent rename_event(wxEVT_FILE_RENAMED);
+        rename_event.SetPath(from);
+        rename_event.SetNewpath(to);
+        rename_event.SetIsRemoteFile(false);
+        done = EventNotifier::Get()->ProcessEvent(rename_event);
+    }
+    if (!done) {
+        wxLogNull no_log;
+        std::error_code error;
+        std::filesystem::rename(from.ToStdWstring(), to.ToStdWstring(), error);
+        if (error) {
+            return wxString::Format(_("Could not move '%s': %s"), from, wxString::FromUTF8(error.message()));
+        }
+    }
+
+    clFileSystemEvent moved_event(wxEVT_PATH_MOVED);
+    moved_event.SetPath(from);
+    moved_event.SetNewpath(to);
+    EventNotifier::Get()->ProcessEvent(moved_event);
+    return wxEmptyString;
+}
+
+bool clTreeCtrlPanel::RenameItem(const wxDataViewItem& item, const wxString& new_name)
+{
+    clTreeCtrlData* data = GetItemData(item);
+    if (!data || new_name == data->GetName()) {
+        return false;
+    }
+    if (new_name.find_first_of(wxFileName::GetPathSeparators()) != wxString::npos) {
+        ::clMessageBox(_("A name can not contain a slash"), _("Rename"), wxOK | wxCENTER | wxICON_WARNING);
+        return false;
+    }
+
+    const wxString old_path = data->GetPath();
+    const wxString new_path = wxFileName(wxFileName(old_path).GetPath(), new_name).GetFullPath();
+    const wxString error = MovePath(old_path, new_path);
+    if (!error.empty()) {
+        ::clMessageBox(error, _("Rename"), wxOK | wxCENTER | wxICON_WARNING);
+        return false;
+    }
+
+    const wxString folder = wxFileName(old_path).GetPath();
+    SyncPath(folder);
+    CallAfter(&clTreeCtrlPanel::ExpandToFileVoid, wxFileName(new_path));
+    return true;
+}
+
+void clTreeCtrlPanel::SyncPath(const wxString& folder)
+{
+    wxDataViewItemArray items;
+    wxArrayString paths;
+    GetTopLevelFolders(paths, items);
+    // The list grows while it is searched
+    for (size_t i = 0; i < items.size(); ++i) {
+        const wxDataViewItem item = items[i];
+        clTreeCtrlData* data = GetItemData(item);
+        if (!data || !data->IsFolder()) {
+            continue;
+        }
+        const wxString path = data->GetPath();
+        const bool found = wxFileName::DirName(path) == wxFileName::DirName(folder);
+        if (!found && !wxFileName::DirName(folder).GetFullPath().StartsWith(wxFileName::DirName(path).GetFullPath())) {
+            continue;
+        }
+        const int count = GetTreeCtrl()->GetChildCount(item);
+        if (count == 1 && GetItemData(GetTreeCtrl()->GetNthChild(item, 0))->IsDummy()) {
+            // Its content is read when the user opens it
+            continue;
+        }
+        if (found) {
+            SyncFolder(item);
+            continue;
+        }
+        for (int child = 0; child < count; ++child) {
+            items.Add(GetTreeCtrl()->GetNthChild(item, child));
+        }
+    }
+}
+
+void clTreeCtrlPanel::OnItemRenamed(wxDataViewEvent& event)
+{
+    RenameItem(event.GetItem(), event.GetValue().GetString());
+}
+
+void clTreeCtrlPanel::OnFileClicked(wxDataViewEvent& event)
+{
+    if (!EditorConfigST::Get()->GetOptions()->IsOpenFilesWithSingleClick()) {
+        return;
+    }
+    const wxString path = GetItemData(event.GetItem())->GetPath();
+    const auto type = FileExtManager::GetType(path);
+    // These have their own editor window
+    const bool has_designer = type == FileExtManager::TypeWxCrafter || type == FileExtManager::TypeFormbuilder ||
+                              type == FileExtManager::TypeErd;
+    if (has_designer || (type != FileExtManager::TypeBmp && !FileUtils::IsSmallTextFile(path))) {
+        clGetManager()->SetStatusMessage(_("Double click the file to open it"), 3);
+        return;
+    }
+    clGetManager()->OpenFile(path, wxEmptyString, wxNOT_FOUND, OF_Preview);
+}
+
+void clTreeCtrlPanel::OnItemsDropped(wxDataViewEvent& event)
+{
+    const wxString target = GetItemData(event.GetItem())->GetPath();
+    wxArrayString folders, files;
+    GetSelections(folders, files);
+    wxArrayString paths = folders;
+    paths.insert(paths.end(), files.begin(), files.end());
+    // The content of a selected folder moves with the folder
+    std::erase_if(paths, [&folders](const wxString& path) {
+        return std::any_of(folders.begin(), folders.end(), [&path](const wxString& folder) {
+            return path.StartsWith(folder + wxFileName::GetPathSeparator());
+        });
+    });
+    if (paths.empty()) {
+        return;
+    }
+
+    const wxString what = paths.size() == 1 ? "'" + wxFileName(paths[0]).GetFullName() + "'"
+                                            : wxString::Format(_("%zu items"), paths.size());
+    if (::PromptForYesNoDialogWithCheckbox(
+            wxString::Format(_("Move %s to '%s'?"), what, target), "ExplorerMoveFiles", _("Move"), _("Cancel")) !=
+        wxID_YES) {
+        return;
+    }
+
+    std::vector<std::pair<wxString, wxString>> moves;
+    wxString errors;
+    for (const wxString& from : paths) {
+        const wxString to = wxFileName(target, wxFileName(from).GetFullName()).GetFullPath();
+        if (from == to) {
+            continue;
+        }
+        const wxString error = MovePath(from, to);
+        if (error.empty()) {
+            moves.push_back({from, to});
+        } else {
+            errors << error << "\n";
+        }
+    }
+    for (const auto& [from, to] : moves) {
+        SyncPath(wxFileName(from).GetPath());
+    }
+    SyncPath(target);
+    if (!moves.empty()) {
+        m_lastMoves = moves;
+        clGetManager()->SetStatusMessage(_("Moved. Ctrl+Z or the right click menu of the file list undoes it"), 10);
+    }
+    if (!errors.empty()) {
+        ::clMessageBox(errors, _("Move"), wxOK | wxCENTER | wxICON_WARNING);
+    }
+}
+
+void clTreeCtrlPanel::AddUndoMoveItem(wxMenu* menu)
+{
+    if (!m_lastMoves.empty()) {
+        menu->AppendSeparator();
+        menu->Append(XRCID("tree_ctrl_undo_move"), _("Undo Move"));
+        menu->Bind(wxEVT_MENU, &clTreeCtrlPanel::OnUndoMove, this, XRCID("tree_ctrl_undo_move"));
+    }
+}
+
+void clTreeCtrlPanel::OnUndoMove(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    const auto moves = std::exchange(m_lastMoves, {});
+    wxString errors;
+    for (const auto& [from, to] : moves) {
+        const wxString error = MovePath(to, from);
+        if (!error.empty()) {
+            errors << error << "\n";
+        }
+        SyncPath(wxFileName(from).GetPath());
+        SyncPath(wxFileName(to).GetPath());
+    }
+    if (!errors.empty()) {
+        ::clMessageBox(errors, _("Undo Move"), wxOK | wxCENTER | wxICON_WARNING);
+    }
+}
+
+void clTreeCtrlPanel::OnTreeKeyDown(wxKeyEvent& event)
+{
+    // This comes before the shortcuts of the menus: F2 and Ctrl+Z also belong to the editor
+    if (GetTreeCtrl()->IsRenaming()) {
+        event.Skip();
+        return;
+    }
+    const wxDataViewItem item = GetTreeCtrl()->GetCurrentItem();
+    if (event.GetKeyCode() == WXK_F2 && !event.HasAnyModifiers() && item.IsOk() && !IsTopLevelFolder(item)) {
+        GetTreeCtrl()->StartRename(item);
+        return;
+    }
+    if (event.GetKeyCode() == 'Z' && event.GetModifiers() == wxMOD_CONTROL && !m_lastMoves.empty()) {
+        wxCommandEvent dummy;
+        OnUndoMove(dummy);
+        return;
+    }
+    event.Skip();
 }
 
 void clTreeCtrlPanel::ExpandToFileVoid(const wxFileName& filename) { ExpandToFile(filename); }
@@ -973,32 +1184,6 @@ void clTreeCtrlPanel::UpdateItemDeleted(const wxDataViewItem& item)
     // Update the parent cache
     if (parentData->GetIndex()) {
         parentData->GetIndex()->Delete(text);
-    }
-}
-
-void clTreeCtrlPanel::DoRenameItem(const wxDataViewItem& item, const wxString& oldname, const wxString& newname)
-{
-    // Update the UI + client data
-    clTreeCtrlData* d = GetItemData(item);
-    if (d->IsFile()) {
-        wxFileName fn(d->GetPath());
-        fn.SetFullName(newname);
-        d->SetPath(fn.GetFullPath());
-    } else if (d->IsFolder()) {
-        // FIXME:
-    }
-
-    GetTreeCtrl()->SetItemText(item, newname);
-
-    // Update the parent's cache
-    wxDataViewItem parent = GetTreeCtrl()->GetItemParent(item);
-    CHECK_ITEM_RET(parent);
-    clTreeCtrlData* parentData = GetItemData(parent);
-
-    // Update the parent cache
-    if (parentData->GetIndex()) {
-        parentData->GetIndex()->Delete(oldname);
-        parentData->GetIndex()->Add(newname, item);
     }
 }
 
@@ -1278,27 +1463,7 @@ void clTreeCtrlPanel::OnRenameFolder(wxCommandEvent& event)
         return;
     }
 
-    clTreeCtrlData* d = GetItemData(item);
-    CHECK_PTR_RET(d);
-    CHECK_COND_RET(d->IsFolder());
-    wxString newName = ::clGetTextFromUser(_("Rename folder"), _("Type the new folder name:"), d->GetName());
-    if ((newName == d->GetName()) || newName.IsEmpty()) {
-        return;
-    }
-    wxFileName oldFullPath(d->GetPath(), "");
-    wxFileName newFullPath(oldFullPath);
-    newFullPath.RemoveLastDir();
-    newFullPath.AppendDir(newName);
-    LOG_IF_TRACE { clDEBUG1() << "Renaming:" << oldFullPath.GetPath() << "->" << newFullPath.GetPath(); }
-    if (::wxRename(oldFullPath.GetPath(), newFullPath.GetPath()) == 0) {
-        // Rename was successful
-        d->SetPath(newFullPath.GetPath());
-        m_treeCtrl->SetItemText(item, newName);
-        CallAfter(&clTreeCtrlPanel::RefreshNonTopLevelFolder, item);
-
-    } else {
-        clWARNING() << "Failed to rename folder:" << oldFullPath << "->" << newFullPath;
-    }
+    GetTreeCtrl()->StartRename(item);
 }
 
 void clTreeCtrlPanel::RefreshTree()

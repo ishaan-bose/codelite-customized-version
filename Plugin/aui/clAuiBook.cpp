@@ -4,15 +4,14 @@
 #include "Notebook.h" // For the book events.
 #include "Theme/clTheme.hpp"
 #include "aui/clAuiFlatTabArt.hpp"
+#include "aui/clTabArt.hpp"
+#include "aui/clTabCtrlHandler.hpp"
 #include "clSystemSettings.h"
 #include "editor_config.h"
 #include "event_notifier.h"
 #include "globals.h"
 
-#if wxCHECK_VERSION(3, 3, 0)
-#include "GlyphTabArt.h"
-#endif
-
+#include <algorithm>
 #include <memory>
 #include <vector>
 #include <wx/aui/tabart.h>
@@ -117,8 +116,14 @@ void clAuiBook::MoveActivePage(int newIndex)
 
     wxString label = GetPageText(cursel);
     wxBitmap bmp = GetPageBitmap(cursel);
+    const wxString tooltip = GetPageToolTip(cursel);
+    const clTabState state = GetTabState(page);
+    const bool pinned = IsPinned(cursel);
     if (RemovePage(cursel, false)) {
         InsertPage(newIndex, page, label, true, bmp);
+        SetPageToolTip(FindPage(page), tooltip);
+        SetTabState(page, state);
+        PinWindow(page, pinned);
     }
 }
 
@@ -132,6 +137,7 @@ int clAuiBook::SetSelection(size_t newPage)
 int clAuiBook::ChangeSelection(size_t n)
 {
     size_t res = wxAuiNotebook::ChangeSelection(n);
+    RevealTab(GetCurrentPage());
     m_history->Push(GetCurrentPage());
     return res;
 }
@@ -162,6 +168,7 @@ void clAuiBook::OnPageClosed(wxAuiNotebookEvent& event)
 void clAuiBook::OnPageChanged(wxAuiNotebookEvent& event)
 {
     wxUnusedVar(event);
+    RevealTab(GetCurrentPage());
     if (!m_eventsEnabled) {
         return;
     }
@@ -201,20 +208,6 @@ void clAuiBook::OnPageChanging(wxAuiNotebookEvent& event)
     }
     // Allow changing
     event.Skip();
-}
-
-void clAuiBook::OnPageDoubleClick(wxAuiNotebookEvent& event)
-{
-    if (!m_eventsEnabled) {
-        // Allow changing
-        event.Skip();
-        return;
-    }
-    wxUnusedVar(event);
-    wxBookCtrlEvent e(wxEVT_BOOK_TAB_DCLICKED);
-    e.SetEventObject(this);
-    e.SetSelection(GetSelection());
-    GetEventHandler()->AddPendingEvent(e);
 }
 
 void clAuiBook::OnTabAreaDoubleClick(wxAuiNotebookEvent& event)
@@ -281,16 +274,13 @@ void clAuiBook::UpdatePreferences()
     bool show_x_on_tab = options->IsTabHasXButton();
 
     style &= ~(wxAUI_NB_CLOSE_ON_ALL_TABS | wxAUI_NB_CLOSE_ON_ACTIVE_TAB);
-    if (m_canHaveCloseButton) {
-        if (show_x_on_tab) {
-            style |= wxAUI_NB_CLOSE_ON_ACTIVE_TAB;
-        } else {
-            style &= ~wxAUI_NB_CLOSE_ON_ACTIVE_TAB;
-        }
+    if (m_canHaveCloseButton && show_x_on_tab) {
+        // The X of the other tabs is visible when the mouse is over them (see clTabArt)
+        style |= wxAUI_NB_CLOSE_ON_ALL_TABS;
     }
 
     // update the tab height: the tab-height preference is read directly by
-    // clAuiFlatTabArt::GetPageTabSize(). Recreating the art provider below
+    // clTabArt::GetPageTabSize(). Recreating the art provider below
     // (via SetBookArt) updates the per-tab drawing, and UpdateTabCtrlHeight()
     // re-measures the tab strip itself so its background grows with the tabs.
 
@@ -303,176 +293,103 @@ void clAuiBook::UpdatePreferences()
 #if wxCHECK_VERSION(3, 3, 0)
 namespace
 {
-/// GlyphTabArt that follows the colours of the editor: when the theme or the settings of the editor change, it gives
-/// its notebook a new art (a GlyphTabArt does not follow the system colours). Only the art that is owned by the
-/// notebook listens to the events: the copies that wxAuiNotebook gives to its tab controls (Clone()) are plain
-/// GlyphTabArt objects.
-class clGlyphTabArt : public GlyphTabArt
+/// Keeps the tabs of a notebook that is not a clAuiBook up to date, when the colours, the zoom or the settings change.
+/// It is the client object of the notebook, which deletes it
+class TabArtUpdater : public wxClientData, public wxEvtHandler
 {
 public:
-    /// Create an art for `book`, or return nullptr if the colours of the editor are not available.
-    /// `outlineColour`: the outline of the current tab, or an invalid colour for the default one
-    /// `followTheme`: when true, the art replaces itself when the theme or the editor settings change. Use false if the
-    /// owner of the notebook updates the art by itself (otherwise the two updates may overwrite each other)
-    static clGlyphTabArt* Create(wxAuiNotebook* book, const wxColour& outlineColour, bool followTheme)
+    TabArtUpdater(wxAuiNotebook* book, const wxColour& outlineColour)
+        : m_book(book)
+        , m_outlineColour(outlineColour)
     {
-        auto lexer = ColoursAndFontsManager::Get().GetLexer("text");
-        if (lexer == nullptr) {
-            return nullptr;
-        }
-        auto theme = lexer->AsTerminalTheme();
-        if (dynamic_cast<clAuiBook*>(book) == nullptr || !book->HasFlag(wxAUI_NB_WINDOWLIST_BUTTON)) {
-            // Not the tabs of the editors (they have the button with the list of the files): the current tab has the
-            // colour of a panel
-            theme.bg = clTheme::Get(clThemeColour::kPanelBg);
-        }
-        auto* art = new clGlyphTabArt(book, theme, outlineColour, followTheme);
-        SetArtColours(art, theme.bg, outlineColour);
-
-        // The "Tab height" setting is the space above and below the label of a tab. As clAuiFlatTabArt, every step of
-        // the setting adds 1 DIP at each side. The default setting (Short) gives the default padding of GlyphTabArt: 6
-        // DIPs
-#ifdef __WXGTK__
-        // The default of GlyphTabArt on GTK (10 DIPs) makes the tabs too tall: Short gives 4 DIPs
-        constexpr int kPaddingBase = 2;
-#else
-        constexpr int kPaddingBase = 4;
-#endif
-        art->SetPaddingY(EditorConfigST::Get()->GetOptions()->GetNotebookTabHeight() + kPaddingBase);
-        return art;
+        EventNotifier::Get()->Bind(wxEVT_SYS_COLOURS_CHANGED, &TabArtUpdater::OnColoursChanged, this);
+        EventNotifier::Get()->Bind(wxEVT_EDITOR_SETTINGS_CHANGED, &TabArtUpdater::OnSettingsChanged, this);
+    }
+    ~TabArtUpdater() override
+    {
+        EventNotifier::Get()->Unbind(wxEVT_SYS_COLOURS_CHANGED, &TabArtUpdater::OnColoursChanged, this);
+        EventNotifier::Get()->Unbind(wxEVT_EDITOR_SETTINGS_CHANGED, &TabArtUpdater::OnSettingsChanged, this);
     }
 
-    /// Create an art for `book` with defaults.
-    static clGlyphTabArt* CreateSimple(wxAuiNotebook* book)
-    {
-        auto lexer = ColoursAndFontsManager::Get().GetLexer("text");
-        if (lexer == nullptr) {
-            return nullptr;
-        }
-        auto theme = lexer->AsTerminalTheme();
-        theme.bg = clTheme::Get(clThemeColour::kPanelBg);
-        auto* art = new clGlyphTabArt(book, theme, wxNullColour, false);
-        SetArtColours(art, theme.bg, wxNullColour);
-
-        // The "Tab height" setting is the space above and below the label of a tab. As clAuiFlatTabArt, every step of
-        // the setting adds 1 DIP at each side. The default setting (Short) gives the default padding of GlyphTabArt: 6
-        // DIPs
-#ifdef __WXGTK__
-        // The default of GlyphTabArt on GTK (10 DIPs) makes the tabs too tall: Short gives 4 DIPs
-        constexpr int kPaddingBase = 2;
-#else
-        constexpr int kPaddingBase = 4;
-#endif
-        art->SetPaddingY(EditorConfigST::Get()->GetOptions()->GetNotebookTabHeight() + kPaddingBase);
-        return art;
-    }
-
-    /// The destructor runs inside SetArtProvider() of the notebook (it deletes the previous art), also when the art is
-    /// replaced twice in a row: the events are unbound there, so a deleted art never gets an event
-    ~clGlyphTabArt() override
-    {
-        EventNotifier::Get()->Unbind(wxEVT_SYS_COLOURS_CHANGED, &clGlyphTabArt::OnSysColoursChanged, this);
-        EventNotifier::Get()->Unbind(wxEVT_EDITOR_SETTINGS_CHANGED, &clGlyphTabArt::OnEditorSettingsChanged, this);
-    }
+    void SetOutlineColour(const wxColour& colour) { m_outlineColour = colour; }
 
 private:
-    static void SetArtColours(clGlyphTabArt* art, const wxColour& activeBg, const wxColour& outlineColour)
-    {
-        art->SetBarColour(clTheme::Get(clThemeColour::kBarBg));
-        art->SetColour(clTheme::Get(clThemeColour::kDimText));
-        art->SetActiveColour(clTheme::Readable(clTheme::Get(clThemeColour::kText), activeBg));
-        art->SetOutlineColour(outlineColour.IsOk() ? outlineColour : clTheme::Get(clThemeColour::kBorder));
-    }
-
-    clGlyphTabArt(wxAuiNotebook* book, const wxTerminalTheme& theme, const wxColour& outlineColour, bool followTheme)
-        : GlyphTabArt(theme)
-        , m_book{book}
-        , m_outlineColour{outlineColour}
-    {
-        if (followTheme) {
-            EventNotifier::Get()->Bind(wxEVT_SYS_COLOURS_CHANGED, &clGlyphTabArt::OnSysColoursChanged, this);
-            EventNotifier::Get()->Bind(wxEVT_EDITOR_SETTINGS_CHANGED, &clGlyphTabArt::OnEditorSettingsChanged, this);
-        }
-    }
-
-    void OnSysColoursChanged(clCommandEvent& event)
+    void OnColoursChanged(clCommandEvent& event)
     {
         event.Skip();
-        ReplaceArt();
+        Schedule();
     }
 
-    void OnEditorSettingsChanged(wxCommandEvent& event)
+    void OnSettingsChanged(wxCommandEvent& event)
     {
         event.Skip();
-        ReplaceArt();
+        Schedule();
     }
 
-    /// Give the notebook a new art. This art is deleted by SetArtProvider(), so it is done after the event handler
-    /// returns (the lambda does not use `this`). The editor settings and the system colours usually change together:
-    /// queue only one update
-    void ReplaceArt()
+    /// The colours and the settings usually change together: update only once
+    void Schedule()
     {
-        if (m_updatePending) {
+        if (m_pending) {
             return;
         }
-        m_updatePending = true;
-        wxAuiNotebook* book = m_book;
-        const wxColour outlineColour = m_outlineColour;
-        book->CallAfter([book, outlineColour]() {
-            clAuiBook::ApplyTabArt(book, outlineColour, true);
-            book->Refresh();
-            book->SendSizeEvent();
+        m_pending = true;
+        CallAfter([this]() {
+            m_pending = false;
+            clAuiBook::ApplyTabArt(m_book, m_outlineColour, true);
+            m_book->Refresh();
+            m_book->SendSizeEvent();
         });
     }
 
-    wxAuiNotebook* m_book{nullptr};
+    wxAuiNotebook* m_book = nullptr;
     wxColour m_outlineColour;
-    bool m_updatePending{false}; // The art is deleted when the update is done, so the flag is never cleared
+    bool m_pending = false;
 };
 } // namespace
 #endif // wxCHECK_VERSION(3, 3, 0)
 
 void clAuiBook::ApplyTabArt(wxAuiNotebook* book, const wxColour& outlineColour, bool followTheme)
 {
+    // Only the tabs of the editors have the list of the files
+    auto* cl_book = dynamic_cast<clAuiBook*>(book);
+    const bool is_editors = cl_book && book->HasFlag(wxAUI_NB_WINDOWLIST_BUTTON);
+
     // The area of a notebook without pages, and the space between two groups of tabs
     if (auto* dock_art = book->GetAuiManager().GetArtProvider()) {
-        dock_art->SetColour(wxAUI_DOCKART_BACKGROUND_COLOUR, clTheme::Get(clThemeColour::kPanelBg));
+        dock_art->SetColour(wxAUI_DOCKART_BACKGROUND_COLOUR,
+                            clTheme::Get(is_editors ? clThemeColour::kEditorBg : clThemeColour::kPanelBg));
         dock_art->SetColour(wxAUI_DOCKART_SASH_COLOUR, clTheme::Get(clThemeColour::kBorder));
     }
 
 #if wxCHECK_VERSION(3, 3, 0)
-    if (auto* art = clGlyphTabArt::Create(book, outlineColour, followTheme)) {
-        book->SetArtProvider(art);
-        return;
+    book->SetArtProvider(
+        new clTabArt(book, is_editors ? clTabArt::Kind::kEditors : clTabArt::Kind::kPanel, outlineColour));
+    if (followTheme && !cl_book) {
+        if (auto* updater = dynamic_cast<TabArtUpdater*>(book->GetClientObject())) {
+            updater->SetOutlineColour(outlineColour);
+        } else if (!book->GetClientObject()) {
+            book->SetClientObject(new TabArtUpdater(book, outlineColour));
+        }
     }
-#endif
-
+#else
+    wxUnusedVar(outlineColour);
+    wxUnusedVar(followTheme);
     wxFont font = clTabRenderer::GetTabFont(false);
     auto art = new clAuiFlatTabArt();
     art->SetMeasuringFont(font);
     art->SetNormalFont(font);
     art->SetSelectedFont(font);
     book->SetArtProvider(art);
+#endif
 }
 
-void clAuiBook::ApplyTabArtSimple(wxAuiNotebook* book)
+void clAuiBook::ApplyTabArtSimple(wxAuiNotebook* book) { ApplyTabArt(book, wxNullColour, false); }
+
+void clAuiBook::SetBookArt()
 {
-#if wxCHECK_VERSION(3, 3, 0)
-    if (auto* art = clGlyphTabArt::CreateSimple(book)) {
-        book->SetArtProvider(art);
-        return;
-    }
-#endif
-
-    wxFont font = clTabRenderer::GetTabFont(false);
-    auto art = new clAuiFlatTabArt();
-    art->SetMeasuringFont(font);
-    art->SetNormalFont(font);
-    art->SetSelectedFont(font);
-    book->SetArtProvider(art);
+    ApplyTabArt(this);
+    PrepareTabCtrls();
 }
-
-void clAuiBook::SetBookArt() { ApplyTabArt(this); }
 
 void clAuiBook::ScheduleUpdatePreferences()
 {
@@ -581,7 +498,360 @@ int clAuiBook::GetPageBitmapIndex([[maybe_unused]] size_t n) const
     return wxNOT_FOUND;
 }
 
-void clAuiBook::SetTabDirection([[maybe_unused]] wxDirection d)
+void clAuiBook::SetTabDirection(wxDirection d)
 {
-    // Stub method
+    // wxAuiNotebook has its tabs at the top or at the bottom only
+    const bool bottom = d == wxBOTTOM || d == wxRIGHT;
+    long style = GetWindowStyle() & ~(wxAUI_NB_TOP | wxAUI_NB_BOTTOM);
+    style |= bottom ? wxAUI_NB_BOTTOM : wxAUI_NB_TOP;
+    if (style != GetWindowStyle()) {
+        SetWindowStyle(style);
+        SetBookArt();
+        DoSizing();
+        Refresh();
+    }
 }
+
+void clAuiBook::SetWindowStyleFlag(long style)
+{
+    wxAuiNotebook::SetWindowStyleFlag(style);
+    if (!m_history) {
+        // Called by wxAuiNotebook::Create()
+        return;
+    }
+    // wxAuiNotebook adds its own buttons again, after ours: restore the order
+    for (wxAuiTabCtrl* tabs : GetAllTabCtrls()) {
+        if (tabs->GetClientObject()) {
+            AddPanelButtons(tabs);
+        }
+    }
+}
+
+clTabState clAuiBook::GetTabState(const wxWindow* page) const
+{
+    auto iter = m_tabStates.find(page);
+    return iter == m_tabStates.end() ? clTabState{} : iter->second;
+}
+
+void clAuiBook::SetTabState(const wxWindow* page, const clTabState& state)
+{
+    if (GetTabState(page) == state) {
+        return;
+    }
+    m_tabStates[page] = state;
+    RefreshTabs();
+}
+
+void clAuiBook::RefreshTabs()
+{
+    for (wxAuiTabCtrl* tabs : GetAllTabCtrls()) {
+        tabs->Refresh();
+    }
+}
+
+void clAuiBook::HideTab(const wxWindow* page, bool hide)
+{
+    clTabState state = GetTabState(page);
+    state.hidden = hide;
+    SetTabState(page, state);
+}
+
+void clAuiBook::RevealTab(const wxWindow* page)
+{
+    if (page && GetTabState(page).hidden) {
+        HideTab(page, false);
+    }
+}
+
+wxWindow* clAuiBook::DoRemovePage(size_t page)
+{
+    wxWindow* window = wxAuiNotebook::DoRemovePage(page);
+    m_tabStates.erase(window);
+    return window;
+}
+
+bool clAuiBook::DeleteAllPages()
+{
+    const bool res = wxAuiNotebook::DeleteAllPages();
+    m_tabStates.clear();
+    return res;
+}
+
+void clAuiBook::OnInternalIdle()
+{
+    wxAuiNotebook::OnInternalIdle();
+    // wxWidgets creates the tab controls, for example for a new group
+    PrepareTabCtrls();
+}
+
+void clAuiBook::PrepareTabCtrls()
+{
+#if wxCHECK_VERSION(3, 3, 0)
+    for (wxAuiTabCtrl* tabs : GetAllTabCtrls()) {
+        if (!tabs->GetClientObject()) {
+            tabs->SetClientObject(new clTabCtrlHandler(this, tabs));
+            AddPanelButtons(tabs);
+            tabs->Refresh();
+        }
+    }
+#endif
+}
+
+void clAuiBook::AddPanelButtons(wxAuiTabCtrl* tabs)
+{
+    for (int id : m_panelButtons) {
+        tabs->RemoveButton(id);
+        tabs->AddButton(id, wxRIGHT);
+    }
+}
+
+void clAuiBook::SetPanelButtons(const std::vector<int>& buttons)
+{
+    for (wxAuiTabCtrl* tabs : GetAllTabCtrls()) {
+        for (int id : m_panelButtons) {
+            tabs->RemoveButton(id);
+        }
+    }
+    m_panelButtons = buttons;
+    for (wxAuiTabCtrl* tabs : GetAllTabCtrls()) {
+        // A tab control without a client object gets the buttons in PrepareTabCtrls()
+        if (tabs->GetClientObject()) {
+            AddPanelButtons(tabs);
+        }
+    }
+    RefreshTabs();
+}
+
+void clAuiBook::OnPanelButton(int button)
+{
+    wxBookCtrlEvent event(wxEVT_BOOK_PANEL_BUTTON);
+    event.SetEventObject(this);
+    event.SetInt(button);
+    GetEventHandler()->ProcessEvent(event);
+}
+
+void clAuiBook::SetMaximised(bool maximised)
+{
+    if (m_maximised != maximised) {
+        m_maximised = maximised;
+        RefreshTabs();
+    }
+}
+
+bool clAuiBook::CanDragTabs() const { return (m_flags & wxAUI_NB_TAB_MOVE) != 0; }
+
+wxWindow* clAuiBook::GetVisiblePage(wxAuiTabCtrl* tabs) const
+{
+    const int active = tabs->GetActivePage();
+    return active == wxNOT_FOUND ? nullptr : tabs->GetWindowFromIdx(active);
+}
+
+std::vector<wxWindow*> clAuiBook::GetPagesInDisplayOrder()
+{
+    std::vector<wxWindow*> pages;
+    pages.reserve(GetPageCount());
+    for (wxAuiTabCtrl* tabs : GetAllTabCtrls()) {
+        for (size_t i = 0; i < tabs->GetPageCount(); ++i) {
+            pages.push_back(tabs->GetWindowFromIdx(i));
+        }
+    }
+    return pages;
+}
+
+std::vector<wxWindow*> clAuiBook::GetPagesOfGroup(const wxWindow* page)
+{
+    std::vector<wxWindow*> pages;
+    for (wxAuiTabCtrl* tabs : GetAllTabCtrls()) {
+        if (tabs->GetIdxFromWindow(page) == wxNOT_FOUND) {
+            continue;
+        }
+        for (size_t i = 0; i < tabs->GetPageCount(); ++i) {
+            pages.push_back(tabs->GetWindowFromIdx(i));
+        }
+    }
+    return pages;
+}
+
+void clAuiBook::SelectNextTab(wxAuiTabCtrl* tabs, bool forward)
+{
+    int index = tabs->GetActivePage();
+    const int count = static_cast<int>(tabs->GetPageCount());
+    do {
+        index += forward ? 1 : -1;
+        if (index < 0 || index >= count) {
+            return;
+        }
+    } while (GetTabState(tabs->GetWindowFromIdx(index)).hidden);
+    SetSelection(FindPage(tabs->GetWindowFromIdx(index)));
+}
+
+#if wxCHECK_VERSION(3, 3, 0)
+bool clAuiBook::IsPinned(int index) const { return index != wxNOT_FOUND && GetPageKind(index) == wxAuiTabKind::Pinned; }
+
+void clAuiBook::PinWindow(wxWindow* page, bool pin)
+{
+    const int index = FindPage(page);
+    if (index != wxNOT_FOUND && IsPinned(index) != pin) {
+        SetPageKind(index, pin ? wxAuiTabKind::Pinned : wxAuiTabKind::Normal);
+        RefreshTabs();
+    }
+}
+
+void clAuiBook::ScrollTabs(wxAuiTabCtrl* tabs, bool forward)
+{
+    const size_t offset = tabs->GetTabOffset();
+    if (forward) {
+        wxInfoDC dc(tabs);
+        const int last = static_cast<int>(tabs->GetPageCount()) - 1;
+        if (static_cast<int>(offset) >= last || tabs->IsTabVisible(last, offset, &dc, tabs)) {
+            return;
+        }
+        tabs->SetTabOffset(offset + 1);
+    } else {
+        if (offset == 0) {
+            return;
+        }
+        tabs->SetTabOffset(offset - 1);
+    }
+    tabs->Refresh();
+    tabs->Update();
+}
+
+void clAuiBook::DropTab(wxWindow* page, const clTabDropTarget& target)
+{
+    const int page_index = FindPage(page);
+    const auto groups = GetAllTabCtrls();
+    if (page_index == wxNOT_FOUND || std::find(groups.begin(), groups.end(), target.tabs) == groups.end()) {
+        return;
+    }
+
+    wxAuiTabCtrl* source = GetPagePosition(page_index).tabCtrl;
+    if (target.kind == clTabDropTarget::Kind::kTabs && target.tabs == source) {
+        const int from = source->GetIdxFromWindow(page);
+        // The tab leaves its old place first
+        int to = target.index > from ? target.index - 1 : target.index;
+        const int first_normal = source->GetFirstTabOfKind(wxAuiTabKind::Normal);
+        to = IsPinned(page_index) ? std::min(to, first_normal - 1) : std::max(to, first_normal);
+        if (from != to) {
+            source->MovePage(static_cast<size_t>(from), static_cast<size_t>(to));
+            source->Refresh();
+        }
+    } else {
+        wxWindowUpdateLocker locker{this};
+        if (target.tabs != source) {
+            const int count = static_cast<int>(target.tabs->GetPageCount());
+            MoveToGroup(page, source, target.tabs, target.kind == clTabDropTarget::Kind::kTabs ? target.index : count);
+        }
+        if (target.kind == clTabDropTarget::Kind::kSplit) {
+            SplitWithNeighbour(page, target.direction);
+        }
+    }
+
+    wxBookCtrlEvent moved(wxEVT_BOOK_TAB_MOVED);
+    moved.SetEventObject(this);
+    moved.SetSelection(FindPage(page));
+    GetEventHandler()->AddPendingEvent(moved);
+}
+
+void clAuiBook::PlaceTabAfter(wxWindow* page, wxWindow* other)
+{
+    const int page_index = FindPage(page);
+    const int other_index = FindPage(other);
+    if (page_index == wxNOT_FOUND || other_index == wxNOT_FOUND || page == other) {
+        return;
+    }
+    wxAuiTabCtrl* source = GetPagePosition(page_index).tabCtrl;
+    wxAuiTabCtrl* target = GetPagePosition(other_index).tabCtrl;
+    const int to = target->GetIdxFromWindow(other) + 1;
+    if (source != target) {
+        MoveToGroup(page, source, target, to);
+        return;
+    }
+    const int from = source->GetIdxFromWindow(page);
+    source->MovePage(static_cast<size_t>(from), static_cast<size_t>(to > from ? to - 1 : to));
+    source->Refresh();
+}
+
+void clAuiBook::MoveCurrentTab(bool right)
+{
+    wxWindow* page = GetCurrentPage();
+    if (!page) {
+        return;
+    }
+    clTabDropTarget target;
+    target.kind = clTabDropTarget::Kind::kTabs;
+    target.tabs = GetPagePosition(GetSelection()).tabCtrl;
+    const int index = target.tabs->GetIdxFromWindow(page);
+    if (right ? index + 1 < static_cast<int>(target.tabs->GetPageCount()) : index > 0) {
+        target.index = right ? index + 2 : index - 1;
+        DropTab(page, target);
+    }
+}
+
+void clAuiBook::MoveToGroup(wxWindow* page, wxAuiTabCtrl* source, wxAuiTabCtrl* target, int index)
+{
+    const int from = source->GetIdxFromWindow(page);
+    wxAuiNotebookPage info = source->GetPage(from);
+    info.active = false;
+    info.hover = false;
+    wxWindow* neighbour = GetNeighbour(source, page);
+    source->RemovePageAt(from);
+    if (neighbour) {
+        source->SetActivePage(static_cast<const wxWindow*>(neighbour));
+        source->DoUpdateActive();
+    }
+
+    // The pinned tabs are always before the others
+    const int first_normal = target->GetFirstTabOfKind(wxAuiTabKind::Normal);
+    index = info.kind == wxAuiTabKind::Pinned ? std::min(index, first_normal) : std::max(index, first_normal);
+    target->InsertPage(info, index);
+    if (source->GetPageCount() == 0) {
+        RemoveEmptyTabFrames();
+    }
+    DoSizing();
+    target->DoUpdateActive();
+    // Select it, also when the notebook believes that it already is the current page
+    m_curPage = wxNOT_FOUND;
+    SetSelectionToWindow(page);
+    UpdateHintWindowSize();
+}
+
+wxWindow* clAuiBook::GetNeighbour(wxAuiTabCtrl* tabs, wxWindow* page) const
+{
+    // The page that is visible, or the one that takes the place of `page`
+    wxWindow* visible = GetVisiblePage(tabs);
+    if (visible != page) {
+        return visible;
+    }
+    const int index = tabs->GetIdxFromWindow(page);
+    const int count = static_cast<int>(tabs->GetPageCount());
+    if (count < 2) {
+        return nullptr;
+    }
+    return tabs->GetWindowFromIdx(index + 1 < count ? index + 1 : index - 1);
+}
+
+void clAuiBook::SplitWithNeighbour(wxWindow* page, wxDirection direction)
+{
+    const int index = FindPage(page);
+    if (index == wxNOT_FOUND) {
+        return;
+    }
+    wxAuiTabCtrl* source = GetPagePosition(index).tabCtrl;
+    if (source->GetPageCount() < 2) {
+        return;
+    }
+    wxWindow* neighbour = GetNeighbour(source, page);
+    Split(index, direction);
+    // wxAuiNotebook always shows the first page of the old group
+    source->SetActivePage(static_cast<const wxWindow*>(neighbour));
+    source->DoUpdateActive();
+    PrepareTabCtrls();
+}
+#else
+bool clAuiBook::IsPinned(int) const { return false; }
+void clAuiBook::PinWindow(wxWindow*, bool) {}
+void clAuiBook::PlaceTabAfter(wxWindow*, wxWindow*) {}
+void clAuiBook::MoveCurrentTab(bool) {}
+void clAuiBook::SplitWithNeighbour(wxWindow* page, wxDirection direction) { Split(FindPage(page), direction); }
+#endif // wxCHECK_VERSION(3, 3, 0)

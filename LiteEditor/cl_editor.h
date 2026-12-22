@@ -351,6 +351,8 @@ public:
 
     // set this editor file name
     void SetFileName(const wxFileName& name) { m_fileName = name; }
+    /// The file has a new path (it was renamed or moved in the file list)
+    void FileMoved(const wxFileName& new_path);
 
     // Return the project name
     const wxString& GetProject() const { return m_project; }

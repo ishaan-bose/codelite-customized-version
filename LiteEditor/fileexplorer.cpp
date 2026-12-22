@@ -28,6 +28,7 @@
 #include "SideBar.hpp"
 #include "clAuiToolBarArt.h"
 #include "clFileOrFolderDropTarget.h"
+#include "clStartPanel.hpp"
 #include "clToolBarButton.h"
 #include "clTreeCtrlPanel.h"
 #include "clWorkspaceView.h"
@@ -81,6 +82,7 @@ void FileExplorer::OnFolderDropped(clCommandEvent& event)
     const wxArrayString& folders = event.GetStrings();
     for (const auto& folder : folders) {
         m_view->AddFolder(folder);
+        clStartPanel::AddRecentFolder(folder);
     }
     clGetManager()->BookSelectPage(PaneId::SIDE_BAR, _("Explorer"));
 }
@@ -88,6 +90,7 @@ void FileExplorer::OnFolderDropped(clCommandEvent& event)
 void FileExplorer::OpenFolder(const wxString& path)
 {
     m_view->AddFolder(path);
+    clStartPanel::AddRecentFolder(path);
     // The view was empty until now. When it was never shown before, it did not get its size yet
     m_view->SendSizeEvent();
     PostSizeEvent();
@@ -100,4 +103,18 @@ void FileExplorer::OnOpenFolder(wxCommandEvent& event)
         return;
     }
     OpenFolder(path);
+}
+
+wxString FileExplorer::GetOpenFolderOf(const wxString& path) const
+{
+    const clFileViewerTreeCtrl* tree = m_view->GetTreeCtrl();
+    const wxDataViewItem root = tree->GetRootItem();
+    const int count = tree->GetChildCount(root);
+    for (int i = 0; i < count; ++i) {
+        const clTreeCtrlData* data = tree->GetItemData(tree->GetNthChild(root, i));
+        if (data && data->IsFolder() && path.StartsWith(data->GetPath() + wxFileName::GetPathSeparator())) {
+            return data->GetPath();
+        }
+    }
+    return wxEmptyString;
 }

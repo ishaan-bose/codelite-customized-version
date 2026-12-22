@@ -110,6 +110,10 @@ wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_FILE_SAVED, clCommandEvent);
 // A file was renamed
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_FILE_RENAMED, clFileSystemEvent);
 
+// A file or a folder was renamed or moved (wxEVT_FILE_RENAMED is sent before the rename, and for files only).
+// Use clFileSystemEvent::GetPath() and clFileSystemEvent::GetNewpath()
+wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_PATH_MOVED, clFileSystemEvent);
+
 // A file was deleted
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_FILE_DELETED, clFileSystemEvent);
 

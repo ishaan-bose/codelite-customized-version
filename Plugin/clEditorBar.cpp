@@ -28,6 +28,8 @@
 #include <wx/dcbuffer.h>
 #include <wx/dcgraph.h>
 #include <wx/dcmemory.h>
+#include <wx/dir.h>
+#include <wx/filename.h>
 #include <wx/menu.h>
 #include <wx/renderer.h>
 #include <wx/settings.h>
@@ -48,10 +50,16 @@ clEditorBar::clEditorBar(wxWindow* parent)
     EventNotifier::Get()->Bind(wxEVT_ALL_EDITORS_CLOSED, &clEditorBar::OnEditorChanged, this);
     EventNotifier::Get()->Bind(wxEVT_SYS_COLOURS_CHANGED, &clEditorBar::OnThemeChanged, this);
     EventNotifier::Get()->Bind(wxEVT_CC_UPDATE_NAVBAR, &clEditorBar::OnUpdate, this);
-    m_buttonScope->SetBitmap(m_functionBmp);
-    m_buttonScope->SetHasDropDownMenu(true);
-    m_buttonFilePath->SetHasDropDownMenu(true);
-    m_buttonBookmarks->SetHasDropDownMenu(true);
+    EventNotifier::Get()->Bind(wxEVT_PATH_MOVED, &clEditorBar::OnPathMoved, this);
+
+    // One line with the folders, the file and the function takes the place of the buttons of the base class
+    m_buttonScope->Hide();
+    m_buttonFilePath->Hide();
+    m_buttonBookmarks->Hide();
+    m_messageText->Hide();
+    m_breadcrumbsCtrl = new clBreadcrumbs(this);
+    GetSizer()->Add(m_breadcrumbsCtrl, wxSizerFlags(1).Expand());
+    m_breadcrumbsCtrl->Bind(wxEVT_BREADCRUMB_CLICKED, &clEditorBar::OnBreadcrumbClicked, this);
 }
 
 clEditorBar::~clEditorBar()
@@ -61,6 +69,7 @@ clEditorBar::~clEditorBar()
     EventNotifier::Get()->Unbind(wxEVT_ALL_EDITORS_CLOSED, &clEditorBar::OnEditorChanged, this);
     EventNotifier::Get()->Unbind(wxEVT_SYS_COLOURS_CHANGED, &clEditorBar::OnThemeChanged, this);
     EventNotifier::Get()->Unbind(wxEVT_CC_UPDATE_NAVBAR, &clEditorBar::OnUpdate, this);
+    EventNotifier::Get()->Unbind(wxEVT_PATH_MOVED, &clEditorBar::OnPathMoved, this);
 }
 
 void clEditorBar::OnEditorChanged(wxCommandEvent& e)
@@ -164,12 +173,9 @@ void clEditorBar::DoRefreshColoursAndFonts()
     m_projectName.clear();
     m_filenameRelative.clear();
 
-    wxColour bgcolour = clSystemSettings::GetDefaultPanelColour();
-    wxColour textColour = clSystemSettings::GetColour(wxSYS_COLOUR_WINDOWTEXT);
-
-    SetBackgroundColour(bgcolour);
-    m_messageText->SetForegroundColour(textColour);
-    m_messageText->SetBackgroundColour(bgcolour);
+    SetBackgroundColour(clSystemSettings::GetDefaultPanelColour());
+    m_functionBmp = clGetManager()->GetStdIcons()->LoadBitmap("outline-button", 16);
+    m_breadcrumbsCtrl->InvalidateBestSize();
 
     if (!m_shouldShow) {
         return;
@@ -181,45 +187,13 @@ void clEditorBar::DoRefreshColoursAndFonts()
             Show();
         }
 
-        wxString current_file = editor->GetRemotePathOrLocal();
-        m_buttonBookmarks->Hide();
-
-        // Update file path button
-        if (!m_buttonFilePath->IsShown()) {
-            m_buttonFilePath->Show();
-        }
-
-        wxString filepath;
-
-        wxFileName fn(current_file, editor->IsRemoteFile() ? wxPATH_UNIX : wxPATH_NATIVE);
-        wxString PATH_SEPARATOR = editor->IsRemoteFile() ? wxString("/") : wxFileName::GetPathSeparator();
-
-        if (fn.GetDirCount()) {
-            filepath << fn.GetDirs().Last() << PATH_SEPARATOR;
-        }
-        filepath << fn.GetFullName();
-        m_buttonFilePath->SetText(filepath);
-        m_filename = current_file;
-
-        // update the scope
-        bool hide_scope_button = m_scopes.empty() || m_scopesFile != current_file;
-        if (hide_scope_button) {
-            m_buttonScope->Hide();
-        } else {
-            if (!m_buttonScope->IsShown()) {
-                m_buttonScope->Show();
-            }
-            UpdateScope();
-        }
+        m_filename = editor->GetRemotePathOrLocal();
+        UpdateScope();
     } else {
         m_scopes.clear();
         m_scopesFile.clear();
-        m_buttonScope->SetText("");
-        m_buttonFilePath->SetText("");
-        m_buttonBookmarks->SetText("");
-        m_buttonScope->Hide();
-        m_buttonFilePath->Hide();
-        m_buttonBookmarks->Hide();
+        m_scopeText.clear();
+        m_breadcrumbsCtrl->SetParts({});
         Hide();
     }
     GetParent()->GetSizer()->Layout();
@@ -268,7 +242,7 @@ void clEditorBar::OnButtonActions(wxCommandEvent& event)
     // Capture all menu items in a single callback that simply keeps the selected menu item id
     int selection = wxID_NONE;
     menu.Bind(wxEVT_MENU, [&](wxCommandEvent& evt) { selection = evt.GetId(); }, wxID_ANY);
-    m_buttonFilePath->ShowMenu(menu);
+    m_breadcrumbsCtrl->ShowMenu(menu, m_folders.size());
 
     if (selection == wxID_NONE)
         return;
@@ -311,7 +285,7 @@ void clEditorBar::OnButtonBookmarks(wxCommandEvent& event)
         // We got something to display
         int selection = wxID_NONE;
         menu.Bind(wxEVT_MENU, [&](wxCommandEvent& evt) { selection = evt.GetId(); }, wxID_ANY);
-        m_buttonBookmarks->ShowMenu(menu);
+        m_breadcrumbsCtrl->ShowMenu(menu, m_folders.size());
 
         if (selection == wxID_NONE)
             return;
@@ -344,7 +318,7 @@ void clEditorBar::OnButtonScope(wxCommandEvent& event)
     // Popup the menu
     int selection = wxID_NONE;
     menu.Bind(wxEVT_MENU, [&](wxCommandEvent& evt) { selection = evt.GetId(); }, wxID_ANY);
-    m_buttonScope->ShowMenu(menu);
+    m_breadcrumbsCtrl->ShowMenu(menu, m_folders.size() + 1);
 
     if (selection == wxID_NONE)
         return;
@@ -359,9 +333,16 @@ void clEditorBar::OnButtonScope(wxCommandEvent& event)
     }
 }
 
-void clEditorBar::SetLabel(const wxString& text) { m_messageText->SetLabel(text); }
+void clEditorBar::SetLabel(const wxString& text) { m_breadcrumbsCtrl->SetMessage(text); }
 
-wxString clEditorBar::GetLabel() const { return m_messageText->GetLabel(); }
+wxString clEditorBar::GetLabel() const { return m_breadcrumbsCtrl->GetMessage(); }
+
+void clEditorBar::OnPathMoved(clFileSystemEvent& event)
+{
+    event.Skip();
+    // The editor gets its new name from the same event
+    CallAfter(&clEditorBar::DoRefreshColoursAndFonts);
+}
 
 void clEditorBar::OnUpdate(clCodeCompletionEvent& event)
 {
@@ -394,19 +375,117 @@ void clEditorBar::UpdateScope()
     IEditor* editor = clGetManager()->GetActiveEditor();
     CHECK_PTR_RET(editor);
 
-    wxString fullpath = editor->GetRemotePathOrLocal();
-    if (fullpath != m_scopesFile) {
+    m_scopeText.clear();
+    if (editor->GetRemotePathOrLocal() != m_scopesFile) {
         m_scopes.clear();
-        m_buttonScope->SetText(wxEmptyString);
+    } else {
+        const auto& scope = FindByLine(editor->GetCurrentLine());
+        if (scope.is_ok()) {
+            m_scopeText = scope.display_string;
+        }
+    }
+    UpdateBreadcrumbs();
+}
+
+void clEditorBar::UpdateBreadcrumbs()
+{
+    m_folders.clear();
+    std::vector<clBreadcrumbs::Part> parts;
+    if (m_filename.empty()) {
+        m_breadcrumbsCtrl->SetParts(parts);
         return;
     }
 
-    const auto& scope = FindByLine(editor->GetCurrentLine());
-    if (scope.is_ok()) {
-        m_buttonScope->SetText(scope.display_string);
-    } else {
-        m_buttonScope->SetText(wxEmptyString);
+    IEditor* editor = clGetManager()->GetActiveEditor();
+    const bool is_remote = editor && editor->IsRemoteFile();
+    const wxFileName fn(m_filename, is_remote ? wxPATH_UNIX : wxPATH_NATIVE);
+    const wxArrayString& dirs = fn.GetDirs();
+
+    // Start with the folder of the workspace. A file that is not in it: only its last folders
+    constexpr size_t kMaxFolders = 3;
+    size_t first = dirs.size() > kMaxFolders ? dirs.size() - kMaxFolders : 0;
+    if (!is_remote && clWorkspaceManager::Get().GetWorkspace()) {
+        const wxFileName workspace(clWorkspaceManager::Get().GetWorkspace()->GetDir(), wxEmptyString);
+        const size_t count = workspace.GetDirCount();
+        if (count > 0 && count <= dirs.size() &&
+            std::equal(workspace.GetDirs().begin(), workspace.GetDirs().end(), dirs.begin())) {
+            first = count - 1;
+        }
     }
+    for (size_t i = first; i < dirs.size(); ++i) {
+        wxFileName folder(fn);
+        folder.SetFullName(wxEmptyString);
+        while (folder.GetDirCount() > i + 1) {
+            folder.RemoveLastDir();
+        }
+        m_folders.Add(folder.GetPath());
+        parts.push_back({dirs[i], wxNullBitmap, folder.GetPath()});
+    }
+
+    BitmapLoader* images = clGetManager()->GetStdIcons();
+    parts.push_back({fn.GetFullName(), images->GetBitmapForFile(fn.GetFullName(), false), m_filename});
+    if (!m_scopes.empty()) {
+        parts.push_back(
+            {m_scopeText.empty() ? wxString("...") : m_scopeText, m_functionBmp, _("Go to a function or a class")});
+    }
+    m_breadcrumbsCtrl->SetParts(parts);
+}
+
+void clEditorBar::OnBreadcrumbClicked(wxCommandEvent& event)
+{
+    const size_t index = event.GetInt();
+    wxCommandEvent dummy;
+    if (index < m_folders.size()) {
+        ShowFolderMenu(index);
+    } else if (index == m_folders.size()) {
+        OnButtonActions(dummy);
+    } else {
+        OnButtonScope(dummy);
+    }
+}
+
+void clEditorBar::ShowFolderMenu(size_t index)
+{
+    IEditor* editor = clGetManager()->GetActiveEditor();
+    if (editor && editor->IsRemoteFile()) {
+        // The folder is on another machine
+        wxCommandEvent dummy;
+        OnButtonActions(dummy);
+        return;
+    }
+    wxMenu menu;
+    AppendFolder(&menu, m_folders[index], &menu);
+    m_breadcrumbsCtrl->ShowMenu(menu, index);
+}
+
+void clEditorBar::AppendFolder(wxMenu* menu, const wxString& folder, wxMenu* top_menu)
+{
+    // A menu with more entries is hard to use
+    constexpr size_t kMaxFiles = 40;
+    wxArrayString files;
+    wxDir dir(folder);
+    wxString name;
+    for (bool found = dir.IsOpened() && dir.GetFirst(&name, wxEmptyString, wxDIR_FILES); found;
+         found = dir.GetNext(&name)) {
+        files.Add(name);
+    }
+    files.Sort([](const wxString& a, const wxString& b) { return a.CmpNoCase(b); });
+
+    BitmapLoader* images = clGetManager()->GetStdIcons();
+    for (size_t i = 0; i < std::min(files.size(), kMaxFiles); ++i) {
+        const wxString path = wxFileName(folder, files[i]).GetFullPath();
+        const int id = wxWindow::NewControlId();
+        wxString label = files[i];
+        label.Replace("&", "&&");
+        auto* item = new wxMenuItem(menu, id, label);
+        item->SetBitmap(images->GetBitmapForFile(files[i], false));
+        menu->Append(item);
+        top_menu->Bind(wxEVT_MENU, [path](wxCommandEvent&) { clGetManager()->OpenFile(path); }, id);
+    }
+    menu->AppendSeparator();
+    const int id = wxWindow::NewControlId();
+    menu->Append(id, _("Open Containing Folder"));
+    top_menu->Bind(wxEVT_MENU, [folder](wxCommandEvent&) { FileUtils::OpenFileExplorer(folder); }, id);
 }
 
 std::optional<wxString> clEditorBar::GetCurrentScopeText() const

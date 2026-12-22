@@ -1,6 +1,8 @@
 #pragma once
 
 #include "LSP/basic_types.h"
+#include "clBreadcrumbs.hpp"
+#include "clFileSystemEvent.h"
 #include "cl_command_event.h"
 #include "wxcrafter_plugin.hpp"
 
@@ -57,11 +59,20 @@ private:
 
     bool m_shouldShow = false;
 
+    clBreadcrumbs* m_breadcrumbsCtrl = nullptr;
+    wxArrayString m_folders; // The folder of each part, before the part of the file
+    wxString m_scopeText;    // The function or the class of the caret
+
 private:
     void DoRefreshColoursAndFonts();
     void CreateBookmarksBitmap();
     const clEditorBar::ScopeEntry& FindByLine(int lineNumber) const;
     void UpdateScope();
+    void UpdateBreadcrumbs();
+    void OnBreadcrumbClicked(wxCommandEvent& event);
+    /// The files and the folders of `folder`, a click opens the file
+    void ShowFolderMenu(size_t index);
+    void AppendFolder(wxMenu* menu, const wxString& folder, wxMenu* top_menu);
 
 public:
     clEditorBar(wxWindow* parent);
@@ -94,4 +105,5 @@ protected:
     void OnEditorChanged(wxCommandEvent& e);
     void OnThemeChanged(clCommandEvent& e);
     void OnUpdate(clCodeCompletionEvent& event);
+    void OnPathMoved(clFileSystemEvent& event);
 };

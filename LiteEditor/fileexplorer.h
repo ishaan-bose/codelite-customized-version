@@ -35,7 +35,7 @@ class clTreeCtrlPanel;
 class FileExplorer : public wxPanel
 {
 private:
-    clTreeCtrlPanel* m_view;
+    clTreeCtrlPanel* m_view = nullptr;
     wxString m_caption;
     void CreateGUIControls();
 
@@ -44,6 +44,9 @@ protected:
     void OnOpenFolder(wxCommandEvent& event);
 
 public:
+    /// The open folder that contains `path`, or an empty string
+    wxString GetOpenFolderOf(const wxString& path) const;
+
     FileExplorer(wxWindow* parent, const wxString& caption);
     virtual ~FileExplorer();
     const wxString& GetCaption() const { return m_caption; }
@@ -51,4 +54,3 @@ public:
     clFileViewerTreeCtrl* GetTree() { return m_view->GetTreeCtrl(); }
     void OpenFolder(const wxString& path);
 };
-

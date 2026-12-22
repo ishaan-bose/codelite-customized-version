@@ -1,9 +1,11 @@
 #include "SecondarySideBar.hpp"
 
 #include "SideBar.hpp"
+#include "Theme/clTheme.hpp"
 #include "cl_config.h"
 #include "editor_config.h"
 #include "event_notifier.h"
+#include "frame.h"
 #include "globals.h"
 #include "imanager.h"
 
@@ -24,6 +26,8 @@ SecondarySideBar::SecondarySideBar(wxWindow* parent, long style)
 
     GetSizer()->Fit(this);
     m_book->Bind(wxEVT_SIDEBAR_CONTEXT_MENU, &SecondarySideBar::OnContextMenu, this);
+    m_book->Bind(wxEVT_SIDEBAR_COLLAPSED, &SecondarySideBar::OnCollapsed, this);
+    m_book->Bind(wxEVT_SIDEBAR_PAGE_DRAGGED_OUT, &SecondarySideBar::OnPageDraggedOut, this);
     EventNotifier::Get()->Bind(wxEVT_EDITOR_CONFIG_CHANGED, &SecondarySideBar::OnSettingsChanged, this);
 }
 
@@ -70,7 +74,35 @@ void SecondarySideBar::OnContextMenu(clContextMenuEvent& event)
             MoveToPrimarySideBar(pos);
         },
         XRCID("sidebar-move-to-sidebar"));
+    menu.Append(XRCID("sidebar-reset-order"), _("Reset order"));
+    menu.Bind(wxEVT_MENU, [this](wxCommandEvent&) { m_book->ResetOrder(); }, XRCID("sidebar-reset-order"));
     m_book->PopupMenu(&menu);
+}
+
+void SecondarySideBar::OnPageDraggedOut(clCommandEvent& event)
+{
+    const int pos = m_book->GetPageIndex(event.GetString());
+    if (pos != wxNOT_FOUND) {
+        MoveToPrimarySideBar(pos);
+        m_sidebar->GetNotebook()->MovePageToIndex(event.GetString(), event.GetInt());
+    }
+}
+
+void SecondarySideBar::OnCollapsed(clCommandEvent& event)
+{
+    wxUnusedVar(event);
+    RestoreWidth();
+}
+
+void SecondarySideBar::RestoreWidth()
+{
+    clDockingManager& docking = clMainFrame::Get()->GetDockingManager();
+    if (m_book->IsCollapsed()) {
+        docking.CollapsePane(this, m_book->GetStripWidth());
+    } else if (!docking.GetPane(this).IsResizable()) {
+        // The layout was saved while the side bar was collapsed
+        docking.ExpandPane(this, clTheme::Scale(SideBar::kDefaultWidth));
+    }
 }
 
 void SecondarySideBar::MoveToPrimarySideBar(int pos)

@@ -214,28 +214,17 @@ clBuiltinTerminalPane::clBuiltinTerminalPane(wxWindow* parent, wxWindowID id)
     auto image_list = clGetManager()->GetStdIcons();
     m_toolbar->AddTool(wxID_NEW, _("New"), image_list->LoadBitmap("file_new"), wxEmptyString, wxITEM_NORMAL);
 
-    m_toolbar->AddSeparator();
-    // Get list of terminals
-    m_choice_themes =
-        new wxChoice(m_toolbar, wxID_ANY, wxDefaultPosition, wxSize(FromDIP(200), wxNOT_FOUND), wxArrayString{}, 0);
-#ifdef __WXMAC__
-    m_choice_themes->SetWindowVariant(wxWINDOW_VARIANT_MINI);
-#else
-    m_choice_themes->SetWindowVariant(wxWINDOW_VARIANT_SMALL);
-#endif
-
-    m_toolbar->AddControl(m_choice_themes);
-    m_choice_themes->SetToolTip(_("Choose terminal theme"));
-    m_choice_themes->Bind(wxEVT_CHOICE, &clBuiltinTerminalPane::OnChoiceTheme, this);
     UpdateFont();
-    m_toolbar->AddSeparator();
-
+    m_toolbar->AddStretchSpacer();
     m_toolbar->AddTool(
-        wxID_PREFERENCES, _("Settings"), image_list->LoadBitmap("cog"), _("Terminal Settings"), wxITEM_NORMAL);
+        XRCID("terminal_more"), _("More Actions..."), image_list->LoadBitmap("more"), _("Colours and settings"));
+    m_toolbar->Bind(
+        wxEVT_TOOL,
+        [this](wxCommandEvent&) { CallAfter(&clBuiltinTerminalPane::ShowMoreMenu); },
+        XRCID("terminal_more"));
     m_toolbar->Realize();
 
     m_toolbar->Bind(wxEVT_TOOL, &clBuiltinTerminalPane::OnNew, this, wxID_NEW);
-    m_toolbar->Bind(wxEVT_TOOL, &clBuiltinTerminalPane::OnSettings, this, wxID_PREFERENCES);
 
     GetSizer()->Fit(this);
     m_book->Bind(wxEVT_AUINOTEBOOK_PAGE_CHANGED, &clBuiltinTerminalPane::OnPageChanged, this);
@@ -1036,29 +1025,37 @@ std::optional<wxTerminalTheme> clBuiltinTerminalPane::FromTOML(const wxString& n
 
 void clBuiltinTerminalPane::ThemesUpdated()
 {
-    m_choice_themes->Clear();
-    m_choice_themes->Append(_("Same as app"));
-    for (const auto& [theme_name, _] : m_themes) {
-        m_choice_themes->Append(theme_name);
-    }
-
     // Empty: the same colours as the program
-    const wxString selected_theme = clConfig::Get().Read("terminal/theme", wxString());
-    if (m_themes.contains(selected_theme)) {
-        m_choice_themes->SetStringSelection(selected_theme);
-    } else {
-        m_choice_themes->SetSelection(0);
-    }
+    m_themeName = clConfig::Get().Read("terminal/theme", wxString());
     ApplyThemeChanges();
 }
 
-void clBuiltinTerminalPane::OnChoiceTheme(wxCommandEvent& event)
+void clBuiltinTerminalPane::SelectTheme(const wxString& name)
 {
-    wxUnusedVar(event);
-    const wxString selected_theme = m_choice_themes->GetSelection() > 0 ? m_choice_themes->GetStringSelection() : "";
-    clConfig::Get().Write("terminal/theme", selected_theme);
+    m_themeName = name;
+    clConfig::Get().Write("terminal/theme", m_themeName);
     clConfig::Get().Save();
     ApplyThemeChanges();
+}
+
+void clBuiltinTerminalPane::ShowMoreMenu()
+{
+    wxMenu menu;
+    auto* themes_menu = new wxMenu;
+    const auto add_theme = [this, &menu, themes_menu](const wxString& label, const wxString& name, bool selected) {
+        const int id = wxWindow::NewControlId();
+        themes_menu->AppendRadioItem(id, label)->Check(selected);
+        menu.Bind(wxEVT_MENU, [this, name](wxCommandEvent&) { SelectTheme(name); }, id);
+    };
+    const bool same_as_app = !m_themes.contains(m_themeName);
+    add_theme(_("Same as app"), wxEmptyString, same_as_app);
+    for (const auto& [theme_name, _] : m_themes) {
+        add_theme(theme_name, theme_name, theme_name == m_themeName);
+    }
+    menu.AppendSubMenu(themes_menu, _("Colours"));
+    menu.Append(wxID_PREFERENCES, _("Terminal Settings..."));
+    menu.Bind(wxEVT_MENU, &clBuiltinTerminalPane::OnSettings, this, wxID_PREFERENCES);
+    m_toolbar->PopupMenu(&menu, m_toolbar->GetToolRect(XRCID("terminal_more")).GetBottomLeft());
 }
 
 void clBuiltinTerminalPane::OnSettings(wxCommandEvent& event)
@@ -1114,9 +1111,8 @@ void clBuiltinTerminalPane::UpdateTabArt(const wxString& outlineColour)
 
 void clBuiltinTerminalPane::ApplyThemeChanges()
 {
-    const wxString selected_theme = m_choice_themes->GetStringSelection();
-    if (m_choice_themes->GetSelection() > 0 && m_themes.contains(selected_theme)) {
-        m_activeTheme = m_themes[selected_theme];
+    if (m_themes.contains(m_themeName)) {
+        m_activeTheme = m_themes[m_themeName];
     } else {
         m_activeTheme = MakeAppTheme();
     }

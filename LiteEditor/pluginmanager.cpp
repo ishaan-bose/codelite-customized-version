@@ -430,7 +430,9 @@ IEditor* PluginManager::OpenRemoteFile(const wxString& local_path,
 IEditor* PluginManager::OpenFile(const wxString& fileName, const wxString& projectName, int lineno, OF_extra flags)
 {
     IEditor* editor = clMainFrame::Get()->GetMainBook()->OpenFile(fileName, projectName, lineno, wxNOT_FOUND, flags);
-    if (editor && !(flags & OF_Background)) {
+    // For a preview, the keyboard stays in the list of the files
+    const bool preview = (flags & OF_Preview) && EditorConfigST::Get()->GetOptions()->IsPreviewTabs();
+    if (editor && !(flags & OF_Background) && !preview) {
         editor->SetActive();
     }
     return editor;

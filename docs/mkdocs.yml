@@ -68,6 +68,7 @@ nav:
       - Bookmarks: misc/bookmarks.md
       - Sticky scroll, git changes & local history: misc/editor_view.md
       - Working with the mouse: misc/mouse.md
+      - Tabs, side bar and panels: misc/tabs-and-panels.md
       - Problems & unused code: misc/problems.md
       - Undo & Redo: misc/ur.md
       - Tips & Tricks: misc/tips_and_tricks.md

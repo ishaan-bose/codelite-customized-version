@@ -166,7 +166,8 @@ public:
     const wxString& GetText() const { return m_text; }
 
     void SetWidth(size_t width) { this->m_width = width; }
-    size_t GetWidth() const override { return m_width; }
+    /// Without a fixed width (0), the field is as wide as its text. An empty field takes no space
+    size_t GetWidth() const override;
 
     void SetTextAlignment(wxAlignment align) { m_textAlign = align; }
 };
@@ -222,8 +223,9 @@ public:
 
     void SetWidth(size_t width) { this->m_width = width; }
 
-    // Already overriding GetWidth in the base class
-    size_t GetWidth() const override { return m_width; }
+    /// The field is as wide as its bitmap and its label, but not wider than the width of the constructor. An empty
+    /// field takes no space
+    size_t GetWidth() const override;
 
     void SetBitmap(const wxBitmap& bitmap) { this->m_bitmap = bitmap; }
     const wxBitmap& GetBitmap() const { return m_bitmap; }
@@ -309,7 +311,7 @@ public:
 
     size_t GetWidth() const override
     {
-        if (m_control) {
+        if (m_control && m_control->IsShown()) {
             return m_control->GetSize().GetWidth();
         } else {
             return 0;

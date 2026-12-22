@@ -101,6 +101,8 @@ inline const std::vector<Preset>& GetAll()
              {"reopen_closed_tab", "Ctrl-Shift-T"},
              {"next_tab", "Ctrl-PGDN"},
              {"prev_tab", "Ctrl-PGUP"},
+             {"keep_tab_open", "Ctrl-K ENTER"},
+             {"pin_tab", "Ctrl-K Shift-ENTER"},
              {"split_editor", "Ctrl-\\"},
              {"wxID_EXIT", "Ctrl-Q"},
              // Views

@@ -25,12 +25,14 @@
 #include "SideBar.hpp"
 
 #include "SecondarySideBar.hpp"
+#include "Theme/clTheme.hpp"
 #include "clWorkspaceView.h"
 #include "cl_config.h"
 #include "codelite_events.h"
 #include "editor_config.h"
 #include "event_notifier.h"
 #include "fileexplorer.h"
+#include "frame.h"
 #include "globals.h"
 #include "openwindowspanel.h"
 #include "pluginmanager.h"
@@ -59,6 +61,8 @@ namespace
 wxString WorkspaceLabel() { return _("Workspace"); }
 wxString ExplorerLabel() { return _("Explorer"); }
 wxString TabsLabel() { return _("Tabs"); }
+const wxString kConfigCollapsed = "sidebar/collapsed";
+const wxString kConfigWidth = "sidebar/width"; // before it was collapsed
 } // namespace
 
 SideBar::SideBar(wxWindow* parent, const wxString& caption, wxAuiManager* mgr, long style)
@@ -99,6 +103,8 @@ void SideBar::CreateGUIControls()
 
     m_book = new clSideBarCtrl(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, style);
     m_book->Bind(wxEVT_SIDEBAR_CONTEXT_MENU, &SideBar::OnContextMenu, this);
+    m_book->Bind(wxEVT_SIDEBAR_COLLAPSED, &SideBar::OnCollapsed, this);
+    m_book->Bind(wxEVT_SIDEBAR_PAGE_DRAGGED_OUT, &SideBar::OnPageDraggedOut, this);
 
     // Calculate the widest tab (the one with the 'Workspace' label)
     int xx, yy;
@@ -246,6 +252,7 @@ void SideBar::OnInitDone(wxCommandEvent& event)
 
     // Move tabs to the secondary bar if needed
     MoveToSecondarySideBar();
+    m_book->SetCollapsed(clConfig::Get().Read(kConfigCollapsed, false));
 }
 
 void SideBar::SelectTab(const wxString& tabTitle)
@@ -289,10 +296,47 @@ void SideBar::OnContextMenu(clContextMenuEvent& event)
             clGetManager()->ShowPane(SECONDARY_VIEW_NAME, true);
         },
         XRCID("sidebar-detach-tab"));
+    menu.Append(XRCID("sidebar-reset-order"), _("Reset order"));
+    menu.Bind(wxEVT_MENU, [this](wxCommandEvent&) { m_book->ResetOrder(); }, XRCID("sidebar-reset-order"));
     m_book->PopupMenu(&menu);
 }
 
-void SideBar::SetSecondarySideBar(SecondarySideBar* ssb) { m_secondarySideBar = ssb; }
+void SideBar::SetSecondarySideBar(SecondarySideBar* ssb)
+{
+    m_secondarySideBar = ssb;
+    m_book->SetOtherSideBar(ssb->GetNotebook(), wxRIGHT);
+    ssb->GetNotebook()->SetOtherSideBar(m_book, wxLEFT);
+}
+
+void SideBar::OnPageDraggedOut(clCommandEvent& event)
+{
+    const int pos = m_book->GetPageIndex(event.GetString());
+    if (pos != wxNOT_FOUND) {
+        MoveToSecondarySideBar(pos);
+        m_secondarySideBar->GetNotebook()->MovePageToIndex(event.GetString(), event.GetInt());
+        clGetManager()->ShowPane(SECONDARY_VIEW_NAME, true);
+    }
+}
+
+void SideBar::OnCollapsed(clCommandEvent& event)
+{
+    clConfig::Get().Write(kConfigCollapsed, event.IsSelected());
+    if (event.IsSelected() && GetSize().GetWidth() > m_book->GetStripWidth()) {
+        clConfig::Get().Write(kConfigWidth, GetSize().GetWidth());
+    }
+    RestoreWidth();
+}
+
+void SideBar::RestoreWidth()
+{
+    clDockingManager& docking = clMainFrame::Get()->GetDockingManager();
+    if (m_book->IsCollapsed()) {
+        docking.CollapsePane(this, m_book->GetStripWidth());
+    } else if (!docking.GetPane(this).IsResizable()) {
+        // The layout was saved while the side bar was collapsed
+        docking.ExpandPane(this, clConfig::Get().Read(kConfigWidth, clTheme::Scale(kDefaultWidth)));
+    }
+}
 
 void SideBar::MoveToSecondarySideBar(int pos)
 {

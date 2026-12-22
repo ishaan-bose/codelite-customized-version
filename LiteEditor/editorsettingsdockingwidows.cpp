@@ -84,10 +84,20 @@ EditorSettingsDockingWindows::EditorSettingsDockingWindows(wxWindow* parent, Opt
     AddProperty(_("Show close button on tabs"), m_options->IsTabHasXButton(), UPDATE_BOOL_CB(SetTabHasXButton));
     AddProperty(_("Dir parts in tab label"), m_options->GetTabShowPath(), UPDATE_INT_CB(SetTabShowPath));
 
-#if !MAINBOOK_AUIBOOK
-    AddProperty(_("Mouse scroll switch bewtween tabs"),
+    AddProperty(_("Mouse scroll switches tabs"),
                 m_options->IsMouseScrollSwitchTabs(),
                 UPDATE_BOOL_CB(SetMouseScrollSwitchTabs));
+    AddProperty(_("Use preview tabs"), m_options->IsPreviewTabs(), UPDATE_BOOL_CB(SetPreviewTabs));
+    AddProperty(_("Open files with"),
+                std::vector<wxString>{_("Single click"), _("Double click")},
+                m_options->IsOpenFilesWithSingleClick() ? _("Single click") : _("Double click"),
+                [this](const wxString&, const wxAny& value) {
+                    wxString str_value;
+                    if (value.GetAs(&str_value)) {
+                        m_options->SetOpenFilesWithSingleClick(str_value == _("Single click"));
+                    }
+                });
+#if !MAINBOOK_AUIBOOK
     AddProperty(_("Sort tab file list"),
                 m_options->IsSortTabsDropdownAlphabetically(),
                 UPDATE_BOOL_CB(SetSortTabsDropdownAlphabetically));

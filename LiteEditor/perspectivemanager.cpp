@@ -25,8 +25,11 @@
 
 #include "perspectivemanager.h"
 
+#include "SecondarySideBar.hpp"
 #include "SideBar.hpp"
+#include "clDockingManager.h"
 #include "clStrings.h"
+#include "cl_config.h"
 #include "debuggerpane.h"
 #include "dockablepanemenumanager.h"
 #include "editor_config.h"
@@ -57,6 +60,9 @@ void RestoreFocus(wxWindow* window)
         });
     }
 }
+
+/// The size of the window when the layout was saved
+wxString LayoutSizeKey(const wxString& name) { return "layout-size/" + name; }
 } // namespace
 
 PerspectiveManager::PerspectiveManager()
@@ -94,7 +100,16 @@ void PerspectiveManager::LoadPerspective(const wxString& name)
     m_active = name;
     wxString content;
     if (GetPerspective(name, &content)) {
-        clMainFrame::Get()->GetDockingManager().LoadPerspective(content);
+        clDockingManager& docking = clMainFrame::Get()->GetDockingManager();
+        docking.LoadPerspective(content);
+        // The window can have another size than when the layout was saved: the panes keep their share of it
+        const int width = clConfig::Get().Read(LayoutSizeKey(name) + "/width", 0);
+        const int height = clConfig::Get().Read(LayoutSizeKey(name) + "/height", 0);
+        if (width > 0 && height > 0) {
+            docking.SetLayoutSize(wxSize(width, height));
+        }
+        clMainFrame::Get()->GetWorkspacePane()->RestoreWidth();
+        clMainFrame::Get()->GetSecondarySideBar()->RestoreWidth();
         m_active = name;
         EditorConfigST::Get()->SetString(wxT("ActivePerspective"), m_active);
     }
@@ -113,7 +128,12 @@ void PerspectiveManager::SavePerspective(const wxString& name, bool notify)
         pname = GetActive();
     }
 
-    wxString currentLayout = clGetManager()->GetDockingManager()->SavePerspective();
+    // Do not save the size of a maximised panel
+    clDockingManager& docking = clMainFrame::Get()->GetDockingManager();
+    clMainFrame::Get()->GetOutputPane()->SetMaximised(false);
+    wxString currentLayout = docking.SavePerspective();
+    clConfig::Get().Write(LayoutSizeKey(pname) + "/width", docking.GetLayoutSize().GetWidth());
+    clConfig::Get().Write(LayoutSizeKey(pname) + "/height", docking.GetLayoutSize().GetHeight());
     SetPerspectiveToCache(name, currentLayout);
     bool save_required = (m_active != pname);
     m_active = pname;
@@ -251,6 +271,8 @@ void PerspectiveManager::ShowSideBar(bool left_sidebar, const wxString& tab, boo
     } else {
         book = clMainFrame::Get()->GetSecondarySideBar()->GetNotebook();
     }
+
+    book->SetCollapsed(false);
 
     int index = wxNOT_FOUND;
     for (size_t i = 0; i < book->GetPageCount(); ++i) {
