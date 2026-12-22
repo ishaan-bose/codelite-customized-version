@@ -9,3 +9,5 @@ code-entry	Reset repository	The Source Control view: "..." menu > Reset Reposito
 dialog	OK	The Settings window, now built in the source code: the same button
 dialog	Cancel	The Settings window, now built in the source code: the same button
 dialog	Apply	The Settings window, now built in the source code: the same button
+code-setting	Mouse scroll switch bewtween tabs	The same option, with the spelling corrected: "Mouse scroll switches tabs"
+code-setting	Update...	Settings > Code: the same button, its label is made at run time
