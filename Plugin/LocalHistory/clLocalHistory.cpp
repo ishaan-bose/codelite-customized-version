@@ -55,6 +55,7 @@ clLocalHistory::clLocalHistory()
     notifier->Bind(wxEVT_FILE_SAVED, &clLocalHistory::OnFileSaved, this);
     notifier->Bind(wxEVT_FILE_SAVEAS, &clLocalHistory::OnFileSavedAs, this);
     notifier->Bind(wxEVT_FILE_RENAMED, &clLocalHistory::OnFileRenamed, this);
+    notifier->Bind(wxEVT_PATH_MOVED, &clLocalHistory::OnPathMoved, this);
     notifier->Bind(wxEVT_CONTEXT_MENU_EDITOR, &clLocalHistory::OnEditorContextMenu, this);
     notifier->Bind(wxEVT_CONTEXT_MENU_FOLDER, &clLocalHistory::OnFolderContextMenu, this);
 
@@ -77,6 +78,7 @@ clLocalHistory::~clLocalHistory()
     notifier->Unbind(wxEVT_FILE_SAVED, &clLocalHistory::OnFileSaved, this);
     notifier->Unbind(wxEVT_FILE_SAVEAS, &clLocalHistory::OnFileSavedAs, this);
     notifier->Unbind(wxEVT_FILE_RENAMED, &clLocalHistory::OnFileRenamed, this);
+    notifier->Unbind(wxEVT_PATH_MOVED, &clLocalHistory::OnPathMoved, this);
     notifier->Unbind(wxEVT_CONTEXT_MENU_EDITOR, &clLocalHistory::OnEditorContextMenu, this);
     notifier->Unbind(wxEVT_CONTEXT_MENU_FOLDER, &clLocalHistory::OnFolderContextMenu, this);
 
@@ -117,6 +119,13 @@ void clLocalHistory::OnFileRenamed(clFileSystemEvent& event)
     if (!event.IsRemoteFile()) {
         m_store.Rename(event.GetPath().ToStdString(wxConvUTF8), event.GetNewpath().ToStdString(wxConvUTF8));
     }
+}
+
+void clLocalHistory::OnPathMoved(clFileSystemEvent& event)
+{
+    event.Skip();
+    // For a folder there is no wxEVT_FILE_RENAMED
+    m_store.RenameFolder(event.GetPath().ToStdString(wxConvUTF8), event.GetNewpath().ToStdString(wxConvUTF8));
 }
 
 void clLocalHistory::Add(const wxString& path, clLocalHistoryStore::Kind kind)

@@ -58,6 +58,9 @@ public:
     /// The file was renamed: move its versions to the new path
     void Rename(const std::string& from, const std::string& to);
 
+    /// The folder was renamed or moved: move the versions of all the files in it
+    void RenameFolder(const std::string& from, const std::string& to);
+
     /// Write a version to `path`. It creates the folder if needed, and never overwrites a file
     static bool RestoreFile(const Version& version, const std::string& path);
 

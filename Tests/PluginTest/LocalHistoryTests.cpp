@@ -32,6 +32,28 @@ std::string Read(const fs::path& path)
 }
 } // namespace
 
+TEST_CASE("Local history follows a folder that is renamed")
+{
+    TempFolder temp;
+    clLocalHistoryStore store{temp.path / "history"};
+    const std::string root = temp.path.string();
+    for (const char* folder : {"/src/deep", "/src2"}) {
+        fs::create_directories(root + folder);
+    }
+    for (const char* file : {"/src/a.cpp", "/src/deep/b.cpp", "/src2/c.cpp"}) {
+        Write(root + file, file);
+        REQUIRE(store.Add(root + file, Kind::kSaved, 1000));
+    }
+
+    store.RenameFolder(root + "/src", root + "/new");
+    CHECK(store.GetVersions(root + "/src/a.cpp").empty());
+    REQUIRE(store.GetVersions(root + "/new/a.cpp").size() == 1);
+    CHECK(Read(store.GetVersions(root + "/new/a.cpp")[0].file) == "/src/a.cpp");
+    CHECK(store.GetVersions(root + "/new/deep/b.cpp").size() == 1);
+    CHECK(store.GetVersions(root + "/src2/c.cpp").size() == 1); // only the start of the name is the same
+    CHECK(store.GetFiles().size() == 3);
+}
+
 TEST_CASE("Local history keeps each version once, the newest first")
 {
     TempFolder temp;
