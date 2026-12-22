@@ -395,11 +395,6 @@ protected:
     void OnClangdTimer(wxTimerEvent& event);
     void OnAppActivated(wxActivateEvent& event);
     bool HasMissingInclude() const;
-
-    /**
-     * @brief open the location in an editor, and update the navigation (back / forward)
-     */
-    void OpenLocation(const LSP::Location& location);
     void OnPeek(wxCommandEvent& event);
 
     /**

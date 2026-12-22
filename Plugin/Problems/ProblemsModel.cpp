@@ -1,6 +1,7 @@
 #include "Problems/ProblemsModel.hpp"
 
 #include <algorithm>
+#include <iterator>
 #include <tuple>
 
 namespace
@@ -54,34 +55,57 @@ void ProblemsModel::SetLive(const wxString& path, const std::vector<LSP::Diagnos
         }
         problems.push_back(FromDiagnostic(path, diagnostic));
     }
-    RemoveBuildDuplicates(problems);
+    ReplaceBuildProblems(path, problems);
     m_live[path] = std::move(problems);
 }
 
-void ProblemsModel::ClearLive(const wxString& path) { m_live.erase(path); }
+void ProblemsModel::ClearLive(const wxString& path)
+{
+    m_live.erase(path);
+    m_replaced.erase(path);
+}
 
-void ProblemsModel::ClearLive() { m_live.clear(); }
+void ProblemsModel::ForgetLive(const wxString& path)
+{
+    m_live.erase(path);
+    if (auto iter = m_replaced.find(path); iter != m_replaced.end()) {
+        m_build.insert(m_build.end(), iter->second.begin(), iter->second.end());
+        m_replaced.erase(iter);
+    }
+}
+
+void ProblemsModel::ForgetLive()
+{
+    m_live.clear();
+    for (const auto& [_, problems] : m_replaced) {
+        m_build.insert(m_build.end(), problems.begin(), problems.end());
+    }
+    m_replaced.clear();
+}
 
 void ProblemsModel::SetBuild(std::vector<Problem> problems)
 {
     m_build = std::move(problems);
-    for (const auto& [_, live] : m_live) {
-        RemoveBuildDuplicates(live);
+    m_replaced.clear();
+    for (const auto& [path, live] : m_live) {
+        ReplaceBuildProblems(path, live);
     }
 }
 
 void ProblemsModel::SetRun(std::vector<Problem> problems) { m_run = std::move(problems); }
 
-void ProblemsModel::RemoveBuildDuplicates(const std::vector<Problem>& live)
+void ProblemsModel::ReplaceBuildProblems(const wxString& path, const std::vector<Problem>& live)
 {
-    if (live.empty()) {
-        return;
-    }
-    std::erase_if(m_build, [&live](const Problem& build) {
-        return std::any_of(live.begin(), live.end(), [&build](const Problem& problem) {
+    auto has_live_problem = [&live](const Problem& build) {
+        return std::ranges::any_of(live, [&build](const Problem& problem) {
             return problem.path == build.path && problem.GetLine() == build.GetLine() && problem.kind <= build.kind;
         });
-    });
+    };
+    auto& replaced = m_replaced[path];
+    // The user fixed these
+    std::erase_if(replaced, [&](const Problem& build) { return !has_live_problem(build); });
+    std::ranges::copy_if(m_build, std::back_inserter(replaced), has_live_problem);
+    std::erase_if(m_build, has_live_problem);
 }
 
 std::vector<Problem> ProblemsModel::GetProblems() const

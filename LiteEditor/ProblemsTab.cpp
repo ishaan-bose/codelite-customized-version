@@ -174,7 +174,10 @@ void ProblemsTab::OnClearDiagnostics(LSPEvent& event)
 {
     event.Skip();
     if (event.GetFileName().empty()) {
-        m_model.ClearLive();
+        m_model.ForgetLive();
+    } else if (!clGetManager()->FindEditor(event.GetFileName())) {
+        // The file was closed, its errors are still there
+        m_model.ForgetLive(event.GetFileName());
     } else {
         m_model.ClearLive(event.GetFileName());
     }

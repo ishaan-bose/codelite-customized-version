@@ -34,8 +34,11 @@ class WXDLLIMPEXP_SDK ProblemsModel
 public:
     /// Replace the live problems of a file
     void SetLive(const wxString& path, const std::vector<LSP::Diagnostic>& diagnostics);
+    /// The file has no live problems any more: the user fixed them
     void ClearLive(const wxString& path);
-    void ClearLive();
+    /// The live problems are not known any more. The problems of the build that they replaced come back
+    void ForgetLive(const wxString& path);
+    void ForgetLive();
     void SetBuild(std::vector<Problem> problems);
     void SetRun(std::vector<Problem> problems);
 
@@ -49,10 +52,11 @@ public:
 
 private:
     /// A live problem replaces the problem of the build on the same line. It goes away when the user fixes the code,
-    /// the problem of the build stays until the next build
-    void RemoveBuildDuplicates(const std::vector<Problem>& live);
+    /// and it comes back as a problem of the build when the file is closed
+    void ReplaceBuildProblems(const wxString& path, const std::vector<Problem>& live);
 
     std::map<wxString, std::vector<Problem>> m_live; // by path
     std::vector<Problem> m_build;
+    std::map<wxString, std::vector<Problem>> m_replaced; // the problems of the build that have a live one, by path
     std::vector<Problem> m_run;
 };

@@ -590,9 +590,13 @@ void clBuiltinTerminalPane::OnNew(wxCommandEvent& event)
 void clBuiltinTerminalPane::OnPageChanged(wxBookCtrlEvent& event)
 {
     event.Skip();
-    auto terminal = GetActiveTerminal();
-    CHECK_PTR_RET(terminal);
-    terminal->GetCtrl()->CallAfter(&wxTerminalViewCtrl::SetFocus);
+    // Find the terminal when the focus is set: another tab may be selected by then, and the focus would select this one
+    // again. For example, a new "Debug" tab replaces the old one
+    CallAfter([this]() {
+        if (auto terminal = GetActiveTerminal()) {
+            terminal->GetCtrl()->SetFocus();
+        }
+    });
 }
 
 void clBuiltinTerminalPane::DetectTerminals(std::vector<std::pair<wxString, wxString>>& terminals)

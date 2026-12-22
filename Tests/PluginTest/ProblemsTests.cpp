@@ -104,7 +104,7 @@ TEST_CASE("ProblemsModel: order and duplicates")
 
     model.ClearLive("/b");
     CHECK(model.GetProblems().size() == 2);
-    model.ClearLive();
+    model.ForgetLive();
     CHECK(model.GetProblems().size() == 1);
 }
 
@@ -121,6 +121,32 @@ TEST_CASE("ProblemsModel: a live problem replaces the one of the build")
     REQUIRE(problems.size() == 2);
     CHECK(problems[0].GetLine() == 7);
     CHECK(problems[1].path == "/b");
+}
+
+TEST_CASE("ProblemsModel: the problems of the build come back when the file is closed")
+{
+    ProblemsModel model;
+    model.SetBuild({MakeBuildProblem("/a", 5), MakeBuildProblem("/a", 7)});
+    model.SetLive("/a", {MakeDiagnostic(5, 1, "live"), MakeDiagnostic(7, 1, "live")});
+    // The user fixes line 5 and closes the file
+    model.SetLive("/a", {MakeDiagnostic(7, 1, "live")});
+    model.ForgetLive("/a");
+    auto problems = model.GetProblems();
+    REQUIRE(problems.size() == 1);
+    CHECK(problems[0].GetLine() == 7);
+    CHECK(problems[0].origin == Problem::Origin::BUILD);
+
+    // The same after the file is opened again, and when the language server is restarted
+    model.SetLive("/a", {MakeDiagnostic(7, 1, "live")});
+    CHECK(model.GetProblems().size() == 1);
+    model.ForgetLive();
+    CHECK(model.GetProblems().size() == 1);
+
+    // Now the last error is fixed
+    model.SetLive("/a", {MakeDiagnostic(7, 1, "live")});
+    model.ClearLive("/a");
+    model.ForgetLive("/a");
+    CHECK(model.GetProblems().empty());
 }
 
 TEST_CASE("ProblemsModel::GetBuildMessage")
