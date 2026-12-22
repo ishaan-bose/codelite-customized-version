@@ -50,6 +50,11 @@ public:
 
     void StopAll(const std::unordered_set<wxString>& languages = {});
     void StartAll(const std::unordered_set<wxString>& languages = {});
+    /**
+     * @brief start the servers for the language of a file that is open without a workspace. Does nothing when a
+     * workspace is open: it has its own servers
+     */
+    void StartServersForEditor(IEditor* editor);
 
     void RestartAll(const std::unordered_set<wxString>& languages = {})
     {

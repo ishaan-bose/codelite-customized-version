@@ -39,6 +39,12 @@ public:
     bool IsFieldSelected(wxStyledTextCtrl* ctrl) const;
 
     /**
+     * @brief go to the next or to the previous field of the active snippet
+     * @return false when there is no active snippet in `ctrl`
+     */
+    bool MoveToField(wxStyledTextCtrl* ctrl, bool forward);
+
+    /**
      * @brief forget the active snippets, their text stays
      */
     void Stop();

@@ -11,12 +11,14 @@
 #include "clEditorBar.h"
 #include "clInfoBar.h"
 #include "clSTCHelper.hpp"
+#include "cl_config.h"
 #include "event_notifier.h"
 #include "file_logger.h"
 #include "fileutils.h"
 #include "ieditor.h"
 #include "macros.h"
 
+#include <algorithm>
 #include <thread>
 #include <wx/app.h>
 #include <wx/datetime.h>
@@ -167,6 +169,21 @@ void LanguageServerPlugin::OnRestartLSP(wxCommandEvent& e)
     LSP::Manager::GetInstance().Reload();
 }
 
+namespace
+{
+constexpr const char* kCxxServerAdded = "LanguageServer/cxx-server-added";
+
+/// The user has servers, but none of them is for C++: maybe clangd was installed after the first start. It is added
+/// only once, so the user can delete it
+bool ShouldAddCxxServer()
+{
+    const auto& servers = LanguageServerConfig::Get().GetServers();
+    return clConfig::Get().Read(kCxxServerAdded, false) == false && std::ranges::none_of(servers, [](const auto& p) {
+               return p.second.GetLanguages().Index("cpp") != wxNOT_FOUND;
+           });
+}
+} // namespace
+
 void LanguageServerPlugin::OnInitDone(wxCommandEvent& event)
 {
     event.Skip();
@@ -181,7 +198,7 @@ void LanguageServerPlugin::OnInitDone(wxCommandEvent& event)
         }
     }
 
-    if (LanguageServerConfig::Get().GetServers().empty() || force) {
+    if (servers.empty() || force || ShouldAddCxxServer()) {
         LSP_DEBUG() << "Scanning..." << endl;
         std::thread thr(
             [=](LanguageServerPlugin* plugin) {
@@ -201,6 +218,9 @@ void LanguageServerPlugin::OnInitDone(wxCommandEvent& event)
             this);
         thr.detach();
     }
+
+    // The file that was opened from the command line
+    LSP::Manager::GetInstance().StartServersForEditor(m_mgr->GetActiveEditor());
 }
 
 void LanguageServerPlugin::OnEditorContextMenu(clContextMenuEvent& event)
@@ -285,6 +305,20 @@ void LanguageServerPlugin::ConfigureLSPs(const std::vector<LSPDetector::Ptr_t>& 
         config.SetEnabled(true);
         config.Save();
         LSP::Manager::GetInstance().Reload();
+    } else if (ShouldAddCxxServer()) {
+        for (const auto& lsp : lsps) {
+            LanguageServerEntry entry;
+            lsp->GetLanguageServerEntry(entry);
+            if (entry.GetLanguages().Index("cpp") == wxNOT_FOUND) {
+                continue;
+            }
+            LSP_SYSTEM() << "Adding LSP:" << entry.GetName() << endl;
+            config.AddServer(entry);
+            config.Save();
+            clConfig::Get().Write(kCxxServerAdded, true);
+            LSP::Manager::GetInstance().Reload();
+            break;
+        }
     }
 }
 

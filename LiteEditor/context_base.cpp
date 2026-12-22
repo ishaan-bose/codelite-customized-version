@@ -25,6 +25,7 @@
 #include "context_base.h"
 
 #include "LSP/LSPManager.hpp"
+#include "clSTCHelper.hpp"
 #include "cl_command_event.h"
 #include "cl_editor.h"
 #include "cl_editor_tip_window.h"
@@ -106,11 +107,8 @@ bool ContextBase::GetHyperlinkRange(int& start, int& end)
     // a document link from the language server (for example the path of an `include` statement), also in a string
     auto link = LSP::Manager::GetInstance().GetDocumentLinkAt(&rCtrl, mouse_pos);
     if (link.has_value()) {
-        auto getPos = [&rCtrl](const LSP::Position& pos) {
-            return rCtrl.PositionRelative(rCtrl.PositionFromLine(pos.GetLine()), pos.GetCharacter());
-        };
-        start = getPos(link->GetRange().GetStart());
-        end = getPos(link->GetRange().GetEnd());
+        start = clSTCHelper::PositionFromLSP(&rCtrl, link->GetRange().GetStart());
+        end = clSTCHelper::PositionFromLSP(&rCtrl, link->GetRange().GetEnd());
         if (start < end) {
             return true;
         }

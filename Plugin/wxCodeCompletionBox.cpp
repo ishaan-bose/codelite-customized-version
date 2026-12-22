@@ -8,11 +8,13 @@
 #include "WindowUtils.hpp"
 #include "bitmap_loader.h"
 #include "cc_box_tip_window.h"
+#include "clSnippetManager.hpp"
 #include "cl_command_event.h"
 #include "codelite_events.h"
 #include "drawingutils.h"
 #include "event_notifier.h"
 #include "file_logger.h"
+#include "fileextmanager.h"
 #include "globals.h"
 #include "ieditor.h"
 #include "imanager.h"
@@ -21,6 +23,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <unordered_map>
 #include <wx/app.h>
 #include <wx/dataview.h>
 #include <wx/dcbuffer.h>
@@ -59,16 +62,119 @@ int RowsPerPage(wxDataViewListCtrl* list)
     return std::max(1, (rows == wxNOT_FOUND ? kDefaultRowsPerPage : rows) - 1);
 }
 
-/// The only column of the list takes the whole width of the control (but the scroll bar)
-void FitColumnToView(wxDataViewListCtrl* list)
+constexpr int kTextColumn = 0;
+constexpr int kKindColumn = 1;
+
+/// The kind column is as wide as the longest word in it, the text column takes the rest of the width of the control
+/// (but the scroll bar)
+void FitColumnsToView(wxDataViewListCtrl* list, int kind_width)
 {
     if (list->GetColumnCount() == 0) {
         return;
     }
-    const int width = list->GetClientSize().x - wxSystemSettings::GetMetric(wxSYS_VSCROLL_X, list);
+    const int width = list->GetClientSize().x - wxSystemSettings::GetMetric(wxSYS_VSCROLL_X, list) - kind_width;
     if (width > 0) {
-        list->GetColumn(0)->SetWidth(width);
+        list->GetColumn(kTextColumn)->SetWidth(width);
+        list->GetColumn(kKindColumn)->SetWidth(kind_width);
     }
+}
+
+/// The word that is shown for the kind of a language server entry
+wxString GetLSPKindName(int kind, bool is_cxx)
+{
+    switch (kind) {
+    case LSP::CompletionItem::kKindMethod:
+        return _("method");
+    case LSP::CompletionItem::kKindFunction:
+        return _("function");
+    case LSP::CompletionItem::kKindConstructor:
+        return _("constructor");
+    case LSP::CompletionItem::kKindField:
+        return is_cxx ? _("member") : _("field");
+    case LSP::CompletionItem::kKindVariable:
+        return _("variable");
+    case LSP::CompletionItem::kKindClass:
+        return _("class");
+    case LSP::CompletionItem::kKindInterface:
+        // clangd uses it for `using` and `typedef`
+        return is_cxx ? _("type") : _("interface");
+    case LSP::CompletionItem::kKindModule:
+        return is_cxx ? _("namespace") : _("module");
+    case LSP::CompletionItem::kKindProperty:
+        return _("property");
+    case LSP::CompletionItem::kKindUnit:
+        return _("unit");
+    case LSP::CompletionItem::kKindValue:
+        return _("value");
+    case LSP::CompletionItem::kKindEnum:
+        return _("enum");
+    case LSP::CompletionItem::kKindKeyword:
+        return _("keyword");
+    case LSP::CompletionItem::kKindSnippet:
+        return _("snippet");
+    case LSP::CompletionItem::kKindColor:
+        return _("colour");
+    case LSP::CompletionItem::kKindFile:
+        return _("file");
+    case LSP::CompletionItem::kKindReference:
+        return is_cxx ? _("using") : _("reference");
+    case LSP::CompletionItem::kKindFolder:
+        return _("folder");
+    case LSP::CompletionItem::kKindEnumMember:
+        return _("enum value");
+    case LSP::CompletionItem::kKindConstant:
+        // clangd uses it for the macros
+        return is_cxx ? _("macro") : _("constant");
+    case LSP::CompletionItem::kKindStruct:
+        return _("struct");
+    case LSP::CompletionItem::kKindEvent:
+        return _("event");
+    case LSP::CompletionItem::kKindOperator:
+        return _("operator");
+    case LSP::CompletionItem::kKindTypeParameter:
+        return _("type parameter");
+    default:
+        return wxEmptyString;
+    }
+}
+
+/// clangd has blocks for the statements (`for`, `if`...), but only the keyword for the types. Add a block after the
+/// keyword
+void AddCxxBlock(wxCodeCompletionBoxEntry::Vec_t& entries, const wxString& keyword)
+{
+    static const std::unordered_map<wxString, std::pair<wxString, wxString>> blocks = {
+        {"class", {"class name { }", "class ${1:name}\n{\npublic:\n\t$0\n};"}},
+        {"struct", {"struct name { }", "struct ${1:name} {\n\t$0\n};"}},
+        {"enum", {"enum class name { }", "enum class ${1:name} {\n\t$0\n};"}},
+    };
+    const auto where = blocks.find(keyword);
+    if (where == blocks.end()) {
+        return;
+    }
+
+    const auto keyword_entry = entries.back();
+    auto block = wxCodeCompletionBoxEntry::New(where->second.first, keyword_entry->GetImgIndex());
+    block->SetKindName(_("snippet"));
+    block->SetInsertText(where->second.second);
+    block->SetInsertRange(keyword_entry->GetInsertRange());
+    block->SetFilterText(keyword);
+    block->SetIsLSPSnippet(true);
+    entries.push_back(block);
+}
+
+/// The word that is shown for the kind of a ctags entry
+wxString GetTagKindName(const wxString& kind)
+{
+    if (kind == "prototype") {
+        return _("function");
+    } else if (kind == "enumerator") {
+        return _("enum value");
+    } else if (kind == "cenum") {
+        return _("enum");
+    } else if (kind == "cpp_keyword") {
+        return _("keyword");
+    }
+    return kind;
 }
 } // namespace
 
@@ -116,10 +222,11 @@ wxCodeCompletionBox::wxCodeCompletionBox(wxWindow* parent, wxEvtHandler* eventOb
     m_list->SetForegroundColour(colours.GetItemTextColour());
     m_list->SetFont(m_ccFont);
     m_list->AppendIconTextColumn(wxEmptyString, wxDATAVIEW_CELL_INERT, wxCOL_WIDTH_DEFAULT, wxALIGN_LEFT, 0);
+    m_list->AppendTextColumn(wxEmptyString, wxDATAVIEW_CELL_INERT, wxCOL_WIDTH_DEFAULT, wxALIGN_RIGHT, 0);
     ::AdjustDataViewAlternateColour(m_list);
     m_list->Bind(wxEVT_SIZE, [this](wxSizeEvent& event) {
         event.Skip();
-        FitColumnToView(m_list);
+        FitColumnsToView(m_list, m_kindColumnWidth);
     });
 
     // Calculate a suitable completion dialog width
@@ -520,6 +627,18 @@ bool wxCodeCompletionBox::IsSelectionAlreadyTyped()
            entry->GetInsertText() == GetFilter();
 }
 
+bool wxCodeCompletionBox::IsFieldComplete()
+{
+    if (m_selectionMoved) {
+        return false;
+    }
+    wxDataViewItem item = m_list->GetSelection();
+    const size_t index = item.IsOk() ? static_cast<size_t>(m_list->GetItemData(item)) : m_entries.size();
+    // A new name, for example of a class, must not be replaced with an entry that only has the same letters
+    return index >= m_entries.size() || IsSelectionAlreadyTyped() ||
+           !m_entries[index]->GetFilterText().Lower().StartsWith(GetFilter().Lower());
+}
+
 void wxCodeCompletionBox::InsertSelection(wxCodeCompletionBoxEntry::Ptr_t entry)
 {
     if (m_stc) {
@@ -649,6 +768,7 @@ wxCodeCompletionBoxEntry::Ptr_t wxCodeCompletionBox::TagToEntry(TagEntryPtr tag)
     int imgIndex = GetImageId(tag);
     wxCodeCompletionBoxEntry::Ptr_t entry = wxCodeCompletionBoxEntry::New(text, imgIndex);
     entry->m_tag = tag;
+    entry->SetKindName(GetTagKindName(tag->GetKind()));
     entry->SetInsertText(text.BeforeFirst('('));
     entry->SetIsFunction(tag->IsMethod());
     entry->SetIsTemplateFunction(tag->IsTemplateFunction());
@@ -724,6 +844,11 @@ void wxCodeCompletionBox::StcKeyDown(wxKeyEvent& event)
             // The word is complete: ENTER adds a new line
             DoDestroy();
             event.Skip();
+            break;
+        }
+        if (event.GetKeyCode() == WXK_TAB && IsFieldComplete() && clSnippetManager::Get().MoveToField(m_stc, true)) {
+            // TAB goes to the next field of the snippet
+            DoDestroy();
             break;
         }
         // Insert the selection
@@ -867,11 +992,15 @@ wxCodeCompletionBox::LSPCompletionsToEntries(const LSP::CompletionItem::Vec_t& c
     std::ranges::stable_sort(
         sorted_completions, [](const auto& a, const auto& b) { return a->GetSortText() < b->GetSortText(); });
 
+    IEditor* editor = clGetManager()->GetActiveEditor();
+    const bool is_cxx = editor && FileExtManager::IsCxxFile(editor->GetFileName());
+
     wxCodeCompletionBoxEntry::Vec_t entries;
     for (const auto& completion : sorted_completions) {
         wxString text = completion->GetLabel();
         int imgIndex = GetImageId(completion);
         wxCodeCompletionBoxEntry::Ptr_t entry = wxCodeCompletionBoxEntry::New(text, imgIndex);
+        entry->SetKindName(GetLSPKindName(completion->GetKind(), is_cxx));
 
         wxString comment;
         if (!completion->GetDetail().IsEmpty()) {
@@ -937,6 +1066,9 @@ wxCodeCompletionBox::LSPCompletionsToEntries(const LSP::CompletionItem::Vec_t& c
             entry->SetSignature(signature);
         }
         entries.push_back(entry);
+        if (is_cxx && completion->GetKind() == LSP::CompletionItem::kKindKeyword && !completion->IsSnippet()) {
+            AddCxxBlock(entries, insertText);
+        }
     }
     return entries;
 }
@@ -947,6 +1079,22 @@ int wxCodeCompletionBox::GetImageId(LSP::CompletionItem::Ptr_t entry) const
         return m_lspCompletionItemImageIndexMap.find(entry->GetKind())->second;
     }
     return m_lspCompletionItemImageIndexMap.find(LSP::CompletionItem::kKindText)->second;
+}
+
+void wxCodeCompletionBox::UpdateKindColumnWidth()
+{
+    // Measure every word once, there are only a few
+    wxStringSet_t names;
+    for (const auto& entry : m_entries) {
+        names.insert(entry->GetKindName());
+    }
+
+    int width = 0;
+    for (const auto& name : names) {
+        width = std::max(width, m_list->GetTextExtent(name).GetWidth());
+    }
+    // The space between the columns
+    m_kindColumnWidth = width == 0 ? 0 : width + FromDIP(16);
 }
 
 void wxCodeCompletionBox::DoPopulateList()
@@ -971,10 +1119,12 @@ void wxCodeCompletionBox::DoPopulateList()
             value << wxDataViewIconText(cc_item->GetText(), icon);
             cols.clear();
             cols.push_back(value);
+            cols.push_back(wxVariant(cc_item->GetKindName()));
             m_list->AppendItem(cols, (wxUIntPtr)i);
         }
     }
-    FitColumnToView(m_list);
+    UpdateKindColumnWidth();
+    FitColumnsToView(m_list, m_kindColumnWidth);
 
     // Select the first item
     if (m_list->GetItemCount()) {

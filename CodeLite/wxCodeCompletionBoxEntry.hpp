@@ -53,6 +53,7 @@ protected:
     wxString m_comment;
     wxString m_insertText;
     wxString m_filterText;
+    wxString m_kindName;
     LSP::Range m_insertRange;
     std::vector<LSP::TextEdit> m_additionalEdits;
     int m_imgIndex;
@@ -148,6 +149,10 @@ public:
     /// What the user types is compared with this text. By default: the text of the entry
     void SetFilterText(const wxString& filterText) { this->m_filterText = filterText; }
     const wxString& GetFilterText() const { return m_filterText.empty() ? m_text : m_filterText; }
+
+    /// A short word for what the entry is, for example "function". It is shown next to the text
+    void SetKindName(const wxString& kindName) { this->m_kindName = kindName; }
+    const wxString& GetKindName() const { return m_kindName; }
 
     /// Edits in other places of the file, for example an `#include` line
     void SetAdditionalEdits(const std::vector<LSP::TextEdit>& edits) { this->m_additionalEdits = edits; }

@@ -113,7 +113,6 @@ protected:
     bool ShouldHandleFile(const IEditor& editor) const;
     wxString GetLogPrefix() const;
     void ProcessQueue();
-    static wxString GetLanguageId(const IEditor& editor);
     void HandleResponseError(LSP::ResponseMessage& response, LSP::MessageWithParams::Ptr_t msg_ptr);
     void HandleResponse(LSP::ResponseMessage& response, LSP::MessageWithParams::Ptr_t msg_ptr);
     void HandleWorkspaceEdit(const JSONItem& changes, size_t message_id);
@@ -151,6 +150,7 @@ public:
     ~LanguageServerProtocol() override;
 
     static wxString GetLanguageId(FileExtManager::FileType file_type);
+    static wxString GetLanguageId(const IEditor& editor);
 
     /**
      * @brief set a callback to be executed once the LSP is up and running

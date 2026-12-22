@@ -4890,12 +4890,8 @@ bool clEditor::FindAndSelect(const wxString& pattern, const wxString& what, int 
 void clEditor::DoSelectRange(const LSP::Range& range, bool center_line)
 {
     ClearSelections();
-    auto getPos = [this](const LSP::Position& param) -> int {
-        int linePos = PositionFromLine(param.GetLine());
-        return PositionRelative(linePos, param.GetCharacter());
-    };
-    SetSelectionStart(getPos(range.GetStart()));
-    SetSelectionEnd(getPos(range.GetEnd()));
+    SetSelectionStart(clSTCHelper::PositionFromLSP(this, range.GetStart()));
+    SetSelectionEnd(clSTCHelper::PositionFromLSP(this, range.GetEnd()));
 
     if (center_line) {
         int lineNumber = range.GetStart().GetLine();
@@ -6383,7 +6379,8 @@ int clEditor::GetColumnInChars(int pos)
 {
     int line = LineFromPosition(pos);
     int line_start_pos = PositionFromLine(line);
-    return CountCharacters(line_start_pos, pos);
+    // The language server protocol counts UTF-16 code units: an emoji counts as 2
+    return CountCodeUnits(line_start_pos, pos);
 }
 
 void clEditor::SetZoomFactor(int zoom_factor)

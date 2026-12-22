@@ -82,6 +82,8 @@ protected:
     std::unordered_set<std::string> m_nearbyWords;
     /// The user moved the selection with the keyboard
     bool m_selectionMoved = false;
+    /// The width of the column with the kinds ("function", "class"...)
+    int m_kindColumnWidth = 0;
 
     /// When firing the various "clCodeCompletionEvent"s, set the event object
     /// to this member. This help distinguish the real trigger of the code completion
@@ -108,6 +110,7 @@ protected:
     void StcKeyDown(wxKeyEvent& event);
     static void InitializeDefaultBitmaps();
     void DoPopulateList();
+    void UpdateKindColumnWidth();
     /// Move the selection by `delta` rows, because of a key
     void DoMoveSelection(int delta);
     void DoCollectNearbyWords();
@@ -115,6 +118,8 @@ protected:
     void DoRequestEntries();
     /// Will accepting the selected entry change nothing in the editor?
     bool IsSelectionAlreadyTyped();
+    /// Is the text of a snippet field complete? If not, TAB accepts the selected entry
+    bool IsFieldComplete();
 
 public:
     /**

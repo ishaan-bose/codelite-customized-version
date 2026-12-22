@@ -184,13 +184,23 @@ void clSnippetManager::OnKeyDown(wxKeyEvent& event)
         return;
     }
 
-    if (event.ShiftDown()) {
-        m_sessions.back().Previous();
-    } else {
+    MoveToField(m_ctrl, !event.ShiftDown());
+}
+
+bool clSnippetManager::MoveToField(wxStyledTextCtrl* ctrl, bool forward)
+{
+    if (!ctrl || ctrl != m_ctrl || m_sessions.empty()) {
+        return false;
+    }
+
+    if (forward) {
         m_sessions.back().Next();
+    } else {
+        m_sessions.back().Previous();
     }
     SelectActiveField();
     PopCompleted();
+    return true;
 }
 
 void clSnippetManager::OnDestroy(wxWindowDestroyEvent& event)

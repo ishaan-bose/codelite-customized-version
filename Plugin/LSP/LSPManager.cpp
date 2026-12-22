@@ -1669,8 +1669,27 @@ void Manager::OnActiveEditorChanged(wxCommandEvent& event)
 {
     event.Skip();
     UpdateNavigationBar();
+    StartServersForEditor(clGetManager()->GetActiveEditor());
     // keep the document links up to date for the editor context menu and Ctrl-click
     GetDocumentLinks(clGetManager()->GetActiveEditor());
+}
+
+void Manager::StartServersForEditor(IEditor* editor)
+{
+    CHECK_COND_RET(!m_shutdown_in_progress);
+    // The servers of a workspace are started when the workspace is opened
+    if (editor == nullptr || clWorkspaceManager::Get().IsWorkspaceOpened() ||
+        !LanguageServerConfig::Get().IsEnabled() || GetServerForEditor(*editor)) {
+        return;
+    }
+
+    const wxString language = LanguageServerProtocol::GetLanguageId(*editor);
+    for (const auto& [name, entry] : LanguageServerConfig::Get().GetServers()) {
+        // A server that is in the list already was stopped by the user, or it is broken
+        if (!m_servers.contains(name) && entry.GetLanguages().Index(language) != wxNOT_FOUND) {
+            StartServer(entry);
+        }
+    }
 }
 
 void Manager::UpdateNavigationBar()

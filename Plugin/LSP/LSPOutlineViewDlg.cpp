@@ -2,6 +2,7 @@
 
 #include "WindowUtils.hpp"
 #include "bitmap_loader.h"
+#include "clSTCHelper.hpp"
 #include "globals.h"
 #include "ieditor.h"
 #include "imanager.h"
@@ -338,7 +339,7 @@ void LSPOutlineViewDlg::GotoSymbol(const LSP::SymbolInformation& symbol)
     const int line = range.GetStart().GetLine();
     if (line != range.GetEnd().GetLine()) {
         // Different lines: don't select the entire function, just place the caret at its beginning
-        editor->SetCaretAt(editor->PosFromLine(line) + range.GetStart().GetCharacter());
+        editor->SetCaretAt(clSTCHelper::PositionFromLSP(editor->GetCtrl(), range.GetStart()));
         editor->CenterLine(line);
     } else {
         editor->SelectRangeAfter(range);

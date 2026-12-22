@@ -249,8 +249,9 @@ int clSTCHelper::PositionFromLSP(wxStyledTextCtrl* ctrl, const LSP::Position& po
     }
     const int line_start = ctrl->PositionFromLine(position.GetLine());
     const int line_end = ctrl->GetLineEndPosition(position.GetLine());
-    // `PositionRelative` returns 0 when it goes past the end of the document
-    const int pos =
-        position.GetCharacter() == 0 ? line_start : ctrl->PositionRelative(line_start, position.GetCharacter());
+    // The protocol counts UTF-16 code units: an emoji counts as 2. `PositionRelativeCodeUnits` returns 0 when it goes
+    // past the end of the document
+    const int pos = position.GetCharacter() == 0 ? line_start
+                                                 : ctrl->PositionRelativeCodeUnits(line_start, position.GetCharacter());
     return pos < line_start || pos > line_end ? line_end : pos;
 }

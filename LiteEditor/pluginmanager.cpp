@@ -56,6 +56,7 @@
 
 #include <memory>
 #include <optional>
+#include <unordered_set>
 #include <wx/dir.h>
 #include <wx/filename.h>
 #include <wx/xrc/xmlres.h>
@@ -139,6 +140,12 @@ void PluginManager::Load()
     else if (pp == CodeLiteApp::PP_FromList) {
         allowedPlugins = app->GetAllowedPlugins();
     }
+
+    // Completion, the git markers and the debugger need these plugins. Enable them once, also for a user who already
+    // has settings. After that, the choice in the plugins dialog counts
+    static const std::unordered_set<wxString> core_plugins = {
+        "LanguageServerPlugin", "SmartCompletion", "Git", "DebugAdapterClient", "Source Code Formatter"};
+    const bool enable_core_plugins = clConfig::Get().Read("plugins/enable-core-plugins-on-first-time", true);
 
     wxString pluginsDir = clStandardPaths::Get().GetPluginsDirectory();
     if (wxDir::Exists(pluginsDir)) {
@@ -226,6 +233,10 @@ void PluginManager::Load()
                 continue;
             }
 
+            if (enable_core_plugins && core_plugins.contains(pluginInfo->GetName())) {
+                m_pluginsData.EnablePlugin(pluginInfo->GetName());
+            }
+
             if (pluginInfo->GetName() == "AgentHost") {
                 bool forceLoadClaudeCode = clConfig::Get().Read("plugins/load-agent-host-on-first-time", true);
                 if (forceLoadClaudeCode) {
@@ -275,6 +286,9 @@ void PluginManager::Load()
 
         // save the plugins data
         conf.WriteItem(m_pluginsData);
+        if (enable_core_plugins && pp == CodeLiteApp::PP_All) {
+            clConfig::Get().Write("plugins/enable-core-plugins-on-first-time", false);
+        }
     }
 
     // Now that all the plugins are loaded, load from the configuration file
