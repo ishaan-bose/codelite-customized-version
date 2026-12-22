@@ -25,114 +25,40 @@
 
 #include "editorsettingsmiscpanel.h"
 
-#include "clLocaleManager.hpp"
 #include "cl_config.h"
 #include "file_logger.h"
-#include "fileutils.h"
 #include "frame.h"
 #include "manager.h"
 
-#include <wx/fontmap.h>
 #include <wx/msgdlg.h>
-#include <wx/translation.h>
 
-EditorSettingsMiscPanel::EditorSettingsMiscPanel(wxWindow* parent, OptionsConfigPtr options)
-    : OptionsConfigPage(parent, options)
+EditorSettingsMiscPanel::EditorSettingsMiscPanel(clPropertiesPage* page, OptionsConfigPtr options)
+    : OptionsConfigPage(page, options)
 {
-    AddHeader(_("General"));
-    AddProperty(_("Allow only single instance"),
-                clConfig::Get().Read(kConfigSingleInstance, false),
-                UPDATE_CLCONFIG_BOOL_CB(kConfigSingleInstance));
+    AddHeader(_("Web"));
     AddProperty(_("Web search URL"), m_options->GetWebSearchPrefix(), UPDATE_TEXT_CB(SetWebSearchPrefix));
-#ifdef __WXMSW__
-    AddProperty(_("Use Direct2D editor drawings"),
-                clConfig::Get().Read("Editor/UseDirect2D", true),
-                UPDATE_CLCONFIG_BOOL_CB("Editor/UseDirect2D"));
-#endif
-    AddProperty(_("Frame title"),
-                clConfig::Get().Read(kConfigFrameTitlePattern, wxString(kFrameTitleDefaultPattern)),
-                UPDATE_CLCONFIG_TEXT_CB(kConfigFrameTitlePattern));
-    AddHeader(_("File path handling"));
-    AddProperty(_("Resolve symlinks in file paths"),
-                clConfig::Get().Read(kRealPathResolveSymlinks, true),
-                [](const wxString& label, const wxAny& value) {
-                    wxUnusedVar(label);
-                    bool value_bool = true;
-                    if (value.GetAs(&value_bool)) {
-                        clConfig::Get().Write(kRealPathResolveSymlinks, value_bool);
-                    }
-                    FileUtils::RealPathSetModeResolveSymlinks(value_bool);
-                });
-    AddHeader(_("Startup"));
+    Describe(_("The start of the address for Edit > Search Selection on the Web."), _("google internet"));
+    MoveToAdditional();
+    AddHeader(_("Updates"));
     AddProperty(_("Check for new version on startup"),
                 clConfig::Get().Read(kConfigCheckForNewVersion, true),
                 UPDATE_CLCONFIG_BOOL_CB(kConfigCheckForNewVersion));
+    Describe(wxEmptyString, _("update"));
     AddProperty(_("Only prompt for stable releases"),
                 clConfig::Get().Read("PromptForNewReleaseOnly", false),
                 UPDATE_CLCONFIG_BOOL_CB("PromptForNewReleaseOnly"));
-    AddProperty(_("Load last session on startup"),
-                clConfig::Get().Read(kConfigRestoreLastSession, true),
-                UPDATE_CLCONFIG_BOOL_CB(kConfigRestoreLastSession));
-    AddProperty(_("Show splashscreen"),
-                clConfig::Get().Read("ShowSplashScreen", true),
-                UPDATE_CLCONFIG_BOOL_CB("ShowSplashScreen"));
-
-    AddHeader(_("Status bar"));
-    AddProperty(_("Show current line number"),
-                clConfig::Get().Read(kConfigStatusbarShowLine, true),
-                UPDATE_CLCONFIG_BOOL_CB(kConfigStatusbarShowLine));
-    AddProperty(_("Show current column"),
-                clConfig::Get().Read(kConfigStatusbarShowColumn, true),
-                UPDATE_CLCONFIG_BOOL_CB(kConfigStatusbarShowColumn));
-    AddProperty(_("Show number of lines"),
-                clConfig::Get().Read(kConfigStatusbarShowLineCount, false),
-                UPDATE_CLCONFIG_BOOL_CB(kConfigStatusbarShowLineCount));
-    AddProperty(_("Show current position"),
-                clConfig::Get().Read(kConfigStatusbarShowPosition, true),
-                UPDATE_CLCONFIG_BOOL_CB(kConfigStatusbarShowPosition));
-    AddProperty(_("Show file length"),
-                clConfig::Get().Read(kConfigStatusbarShowLength, false),
-                UPDATE_CLCONFIG_BOOL_CB(kConfigStatusbarShowLength));
-    AddProperty(_("Show number of selected chars"),
-                clConfig::Get().Read(kConfigStatusbarShowSelectedChars, true),
-                UPDATE_CLCONFIG_BOOL_CB(kConfigStatusbarShowSelectedChars));
-    AddProperty(_("Show number of selected lines"),
-                clConfig::Get().Read(kConfigStatusbarShowSelectedLines, true),
-                UPDATE_CLCONFIG_BOOL_CB(kConfigStatusbarShowSelectedLines));
-
-    AddHeader(_("Tool bar"));
-    AddProperty(_("Space between button groups"),
-                clConfig::Get().Read(kConfigToolbarGroupSpacing, 30),
-                UPDATE_CLCONFIG_INT_CB(kConfigToolbarGroupSpacing));
-    wxArrayString locales;
-    int selected_locale = FindAvailableLocales(&locales);
-    wxArrayString astrEncodings;
-    wxFontEncoding fontEnc;
-    int selected_encoding = 0;
-    size_t iEncCnt = wxFontMapper::GetSupportedEncodingsCount();
-    for (size_t i = 0; i < iEncCnt; i++) {
-        fontEnc = wxFontMapper::GetEncoding(i);
-        if (wxFONTENCODING_SYSTEM == fontEnc) { // skip system, it is changed to UTF-8 in optionsconfig
-            continue;
-        }
-        astrEncodings.Add(wxFontMapper::GetEncodingName(fontEnc));
-        if (fontEnc == options->GetFileFontEncoding()) {
-            selected_encoding = i;
-        }
-    }
+    Describe(_("No messages about test versions."), _("update beta"));
 
     AddHeader(_("Launch"));
     AddProperty(_("Clear output before launch"),
                 clConfig::Get().Read(kConfigClearOutputOnLaunch, false),
                 UPDATE_CLCONFIG_BOOL_CB(kConfigClearOutputOnLaunch));
+    Describe(_("Empty the Output tab before a program starts."), _("run"));
     AddProperty(_("Switch to output on launch"),
                 clConfig::Get().Read(kConfigShowOutputOnLaunch, true),
                 UPDATE_CLCONFIG_BOOL_CB(kConfigShowOutputOnLaunch));
+    Describe(_("Show the Output tab when a program starts."), _("run"));
 
-    AddHeader(_("Locale"));
-    AddProperty(_("File text encoding"), astrEncodings, selected_encoding, UPDATE_TEXT_CB(SetFileFontEncoding));
-    AddProperty(_("Enable localization"), m_options->GetUseLocale(), UPDATE_BOOL_CB(SetUseLocale));
-    AddProperty(_("Locale to use"), locales, selected_locale, UPDATE_TEXT_CB(SetPreferredLocale));
     AddHeader(_("Log"));
 
     std::vector<wxString> log_levels = {
@@ -156,10 +82,14 @@ EditorSettingsMiscPanel::EditorSettingsMiscPanel(wxWindow* parent, OptionsConfig
                         FileLogger::SetGlobalLogVerbosity(FileLogger::GetVerbosityAsNumber(str));
                     }
                 });
+    Describe(_("How much CodeLite writes to its own log file."), _("debug trace"));
+    MoveToAdditional();
 #ifdef __WXGTK__
     AddProperty(_("Redirect stdout/stderr to file"),
                 clConfig::Get().Read(kConfigRedirectLogOutput, true),
                 UPDATE_CLCONFIG_BOOL_CB(kConfigRedirectLogOutput));
+    Describe(_("Messages of CodeLite go to a file and not to the terminal it was started from."), _("log"));
+    MoveToAdditional();
 #endif
 
     AddHeader(_("History"));
@@ -170,6 +100,7 @@ EditorSettingsMiscPanel::EditorSettingsMiscPanel(wxWindow* parent, OptionsConfig
             clMainFrame::Get()->GetMainBook()->ClearFileHistory();
             wxMessageBox(_("Success!"));
         });
+    Describe(_("Empties the lists of recent files and workspaces."), _("history recent"));
 
     AddPropertyButton(
         _("Reset annoying dialogs answers"), _("Clear ") + wxT("\u232B"), [](const wxString&, const wxAny& value) {
@@ -177,24 +108,5 @@ EditorSettingsMiscPanel::EditorSettingsMiscPanel(wxWindow* parent, OptionsConfig
             clConfig::Get().ClearAnnoyingDlgAnswers();
             wxMessageBox(_("Success!"));
         });
-}
-
-int EditorSettingsMiscPanel::FindAvailableLocales(wxArrayString* locales)
-{
-    const wxArrayString& cached_locales = clLocaleManager::get().GetCachedLocales();
-    int system_default_locale = clLocaleManager::get().GetSystemDefaultLocale();
-    wxString preferred_locale = m_options->GetPreferredLocale();
-
-    int select = wxNOT_FOUND;
-    // find the selection
-    for (size_t i = 0; i < cached_locales.size(); ++i) {
-        if (cached_locales[i] == preferred_locale) {
-            select = static_cast<int>(i);
-            break;
-        }
-    }
-
-    locales->reserve(cached_locales.size());
-    locales->insert(locales->end(), cached_locales.begin(), cached_locales.end());
-    return (select != wxNOT_FOUND) ? select : system_default_locale;
+    Describe(_("Ask again the questions that you answered with \"Do not show again\"."), _("warnings"));
 }

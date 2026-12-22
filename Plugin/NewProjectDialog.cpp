@@ -28,6 +28,9 @@ bool SetChoiceOptions(wxChoice* choice, const wxArrayString& values, const wxStr
 
     if (match != wxNOT_FOUND) {
         choice->SetSelection(match);
+    } else if (!choice->IsEmpty()) {
+        // Nothing is remembered: an empty choice only makes one more thing to fill in
+        choice->SetSelection(0);
     }
     return (match != wxNOT_FOUND);
 }
@@ -40,6 +43,8 @@ wxString CONFIG_USE_SEPARATE_FOLDER = "NewProjectDialog/UseSeparateFolder";
 wxString CONFIG_LAST_COMPILER = "NewProjectDialog/LastCompiler";
 wxString CONFIG_LAST_DEBUGGER = "NewProjectDialog/LastDebugger";
 wxString CONFIG_LAST_BUILD_SYSTEM = "NewProjectDialog/LastBuildSystem";
+wxString CONFIG_LAST_FOLDER = "NewProjectDialog/LastFolder";
+wxString DEFAULT_TYPE = "Simple executable (g++)";
 } // namespace
 
 NewProjectDialog::NewProjectDialog(wxWindow* parent)
@@ -51,6 +56,9 @@ NewProjectDialog::NewProjectDialog(wxWindow* parent)
         const wxFileName& fn = clWorkspaceManager::Get().GetWorkspace()->GetFileName();
         m_dirPicker->SetPath(fn.GetPath());
         m_textCtrlName->ChangeValue(fn.GetDirs().Last());
+    } else {
+        const wxString lastFolder = clConfig::Get().Read(CONFIG_LAST_FOLDER, wxString());
+        m_dirPicker->SetPath(wxFileName::DirExists(lastFolder) ? lastFolder : wxGetHomeDir());
     }
 
     wxString lastBuildSystem = GENERATOR_DEFAULT;
@@ -96,9 +104,16 @@ NewProjectDialog::NewProjectDialog(wxWindow* parent)
         arr.Add(proj->GetName());
     }
 
-    if (SetChoiceOptions(m_choiceCategory, categories, lastCategory)) {
+    if (categories.Index(lastCategory) == wxNOT_FOUND && categories.Index("Console") != wxNOT_FOUND) {
+        lastCategory = "Console";
+    }
+    SetChoiceOptions(m_choiceCategory, categories, lastCategory);
+    if (m_choiceCategory->GetSelection() != wxNOT_FOUND) {
         // Load all the projects belong to this category
-        wxArrayString types = GetProjectsTypesForCategory(lastCategory);
+        wxArrayString types = GetProjectsTypesForCategory(m_choiceCategory->GetStringSelection());
+        if (types.Index(lastType) == wxNOT_FOUND) {
+            lastType = DEFAULT_TYPE;
+        }
         SetChoiceOptions(m_choiceType, types, lastType);
     }
 
@@ -147,6 +162,9 @@ NewProjectDialog::~NewProjectDialog()
     clConfig::Get().Write(CONFIG_LAST_BUILD_SYSTEM, m_choiceBuild->GetStringSelection());
     clConfig::Get().Write(CONFIG_LAST_DEBUGGER, m_choiceDebugger->GetStringSelection());
     clConfig::Get().Write(CONFIG_USE_SEPARATE_FOLDER, m_checkBoxSepFolder->IsChecked());
+    if (!clWorkspaceManager::Get().IsWorkspaceOpened()) {
+        clConfig::Get().Write(CONFIG_LAST_FOLDER, m_dirPicker->GetPath());
+    }
 }
 
 wxArrayString NewProjectDialog::GetProjectsTypesForCategory(const wxString& category)

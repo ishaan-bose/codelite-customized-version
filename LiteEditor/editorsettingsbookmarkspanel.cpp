@@ -27,19 +27,22 @@
 
 #include "globals.h"
 
-EditorSettingsBookmarksPanel::EditorSettingsBookmarksPanel(wxWindow* parent, OptionsConfigPtr options)
-    : OptionsConfigPage(parent, options)
+EditorSettingsBookmarksPanel::EditorSettingsBookmarksPanel(clPropertiesPage* page, OptionsConfigPtr options)
+    : OptionsConfigPage(page, options)
 {
     AddHeader(_("Symbol margin"));
     AddProperty(_("Display the symbol margin"),
                 m_options->GetDisplayBookmarkMargin(),
                 UPDATE_BOOL_CB(SetDisplayBookmarkMargin));
+    Describe(_("The place for breakpoints, bookmarks and error marks."), _("gutter"));
 
     AddHeader(_("Bookmarks"));
     const std::vector<wxString> UnlocalisedShapes = {
         wxT("Small Rectangle"), wxT("Rounded Rectangle"), wxT("Circle"), wxT("Small Arrow"), wxT("Bookmark")};
 
     AddProperty(_("Shape"), UnlocalisedShapes, m_options->GetBookmarkShape(), UPDATE_TEXT_CB(SetBookmarkShape));
+    Describe(wxEmptyString, _("bookmark"));
+    MoveToAdditional();
 
     for (size_t n = 0; n < CL_N0_OF_BOOKMARK_TYPES; ++n) {
         wxColour col = m_options->GetBookmarkBgColour(n);
@@ -61,7 +64,11 @@ EditorSettingsBookmarksPanel::EditorSettingsBookmarksPanel(wxWindow* parent, Opt
             }
         };
         AddProperty(name + _(" colour"), col, update_colours);
+        Describe(wxEmptyString, _("bookmark"));
+        MoveToAdditional();
         AddProperty(name + _(" label"), m_options->GetBookmarkLabel(n), update_label);
+        Describe(wxEmptyString, _("bookmark"));
+        MoveToAdditional();
     }
 
     AddHeader(_("Highlight matches"));
@@ -74,7 +81,9 @@ EditorSettingsBookmarksPanel::EditorSettingsBookmarksPanel(wxWindow* parent, Opt
                             wxT("WordHighlightColour"), colour_value.GetAsString(wxC2S_HTML_SYNTAX));
                     }
                 });
+    Describe(_("The colour behind the words that match."), _("highlight matching word"));
     AddProperty(_("Find/Find Next clears highlighted matching words"),
                 m_options->GetClearHighlightedWordsOnFind(),
                 UPDATE_BOOL_CB(SetClearHighlightedWordsOnFind));
+    Describe(wxEmptyString, _("search"));
 }

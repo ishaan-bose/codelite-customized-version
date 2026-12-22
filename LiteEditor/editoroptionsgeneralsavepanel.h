@@ -30,7 +30,6 @@
 class EditorOptionsGeneralSavePanel : public OptionsConfigPage
 {
 public:
-    EditorOptionsGeneralSavePanel(wxWindow* parent, OptionsConfigPtr options);
+    EditorOptionsGeneralSavePanel(clPropertiesPage* page, OptionsConfigPtr options);
     ~EditorOptionsGeneralSavePanel() override = default;
 };
-

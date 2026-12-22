@@ -98,7 +98,7 @@
         {
           "type": "string",
           "m_label": "Title:",
-          "m_value": "Debug a core dump"
+          "m_value": "Open Core Dump"
         },
         {
           "type": "virtualFolderPicker",

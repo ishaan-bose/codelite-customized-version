@@ -28,18 +28,24 @@
 #include "cl_config.h"
 #include "globals.h"
 
-EditorOptionsGeneralIndentationPanel::EditorOptionsGeneralIndentationPanel(wxWindow* parent, OptionsConfigPtr options)
-    : OptionsConfigPage(parent, options)
+EditorOptionsGeneralIndentationPanel::EditorOptionsGeneralIndentationPanel(clPropertiesPage* page,
+                                                                           OptionsConfigPtr options)
+    : OptionsConfigPage(page, options)
 {
     AddHeader(_("Indentation settings"));
     AddProperty(
         _("Disable Smart Indentation"), m_options->GetDisableSmartIndent(), UPDATE_BOOL_CB(SetDisableSmartIndent));
+    Describe(_("When on, a new line is not indented for you."), _("auto indent"));
     AddProperty(_("Use tabs"), m_options->GetIndentUsesTabs(), UPDATE_BOOL_CB(SetIndentUsesTabs));
+    Describe(_("Indent with tabs and not with spaces."), _("spaces"));
     AddProperty(_("Columns per indentation level"), m_options->GetIndentWidth(), UPDATE_INT_CB(SetIndentWidth));
+    Describe(_("How many columns one press of the Tab key adds."), _("indent size spaces"));
     AddProperty(_("Tab width"), m_options->GetTabWidth(), UPDATE_INT_CB(SetTabWidth));
+    Describe(_("How wide a tab character is shown."), _("indent size"));
 
     AddHeader(_("Project style"));
     AddProperty(_("Use the .clang-format file"),
                 clConfig::Get().Read(kConfigUseClangFormatFile, true),
                 UPDATE_CLCONFIG_BOOL_CB(kConfigUseClangFormatFile));
+    Describe(_("When a project has this file, its indentation is used and not the values above."), _("project style"));
 }

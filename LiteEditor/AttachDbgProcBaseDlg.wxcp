@@ -98,7 +98,7 @@
         {
           "type": "string",
           "m_label": "Title:",
-          "m_value": "Attach debugger to process:"
+          "m_value": "Attach to Process"
         },
         {
           "type": "virtualFolderPicker",

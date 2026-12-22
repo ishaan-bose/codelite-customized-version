@@ -5,6 +5,6 @@
 class EditorOptionsGeneralGuidesPanel : public OptionsConfigPage
 {
 public:
-    EditorOptionsGeneralGuidesPanel(wxWindow* parent, OptionsConfigPtr options);
+    EditorOptionsGeneralGuidesPanel(clPropertiesPage* page, OptionsConfigPtr options);
     ~EditorOptionsGeneralGuidesPanel() override = default;
 };

@@ -30,8 +30,8 @@
 #include "editor_config.h"
 #include "exelocator.h"
 
-EditorSettingsTerminal::EditorSettingsTerminal(wxWindow* parent, OptionsConfigPtr options)
-    : OptionsConfigPage(parent, options)
+EditorSettingsTerminal::EditorSettingsTerminal(clPropertiesPage* page, OptionsConfigPtr options)
+    : OptionsConfigPage(page, options)
 {
     wxArrayString terminals = clConsoleBase::GetAvailableTerminals();
 #if defined(__WXGTK__)
@@ -53,4 +53,5 @@ EditorSettingsTerminal::EditorSettingsTerminal(wxWindow* parent, OptionsConfigPt
             clConfig::Get().Write("Terminal", value_str);
         }
     });
+    Describe(_("The program that opens when CodeLite needs a terminal window."), _("console shell xterm"));
 }

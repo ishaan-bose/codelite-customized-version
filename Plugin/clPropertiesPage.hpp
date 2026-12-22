@@ -4,13 +4,13 @@
 #include "codelite_exports.h"
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <unordered_map>
 #include <vector>
 #include <wx/any.h>
 #include <wx/arrstr.h>
 #include <wx/colour.h>
-#include <wx/dataview.h>
 #include <wx/panel.h>
 #include <wx/window.h>
 
@@ -34,9 +34,11 @@ struct WXDLLIMPEXP_SDK LineData {
 };
 
 struct clPropertiesCell; // the data of a row (private to clPropertiesPage.cpp)
+class clPropertiesView;  // draws the rows (private to clPropertiesPage.cpp)
 
-/// A page of "name | value" properties, shown in a native wxDataViewListCtrl. A value is activated by a click (or by
-/// pressing Enter on its row): a checkbox is toggled, any other value is changed with a menu or a dialog
+/// A page of settings. Each row shows a name, an optional description below it, and its value at the right. A click
+/// anywhere on the row (or Space / Enter) changes the value: a checkbox is toggled, a text is edited in place, any
+/// other value is changed with a menu or a dialog
 class WXDLLIMPEXP_SDK clPropertiesPage : public wxPanel
 {
 public:
@@ -82,6 +84,28 @@ public:
     void AddPropertyButton(const wxString& label, const wxString& button_label, clPropertiesPage::Callback_t update_cb);
     void AddHeader(const wxString& label);
 
+    /// Explain the row that was added last. `keywords` are not shown, but SetFilter() finds them
+    void Describe(const wxString& description, const wxString& keywords = wxEmptyString);
+    /// The row that was added last is rarely used: show it below the "Additional" line at the end of the page. The rows
+    /// there are hidden until the user opens it
+    void MoveToAdditional();
+    /// The line of the row that was added last
+    size_t GetLastLine() const { return m_cells.size() - 1; }
+    /// Change the texts of a row that was added with AddPropertyButton()
+    void SetButtonTexts(size_t line, const wxString& label, const wxString& button_label);
+
+    /// Show only the rows that match all the words of `text`. Returns the number of matching rows
+    size_t SetFilter(const wxString& text);
+
+    /// When set, the callbacks are called by ApplyChanges() and not immediately. Buttons are not affected
+    void SetDeferChanges(bool defer) { m_deferChanges = defer; }
+    void ApplyChanges();
+    bool HasPendingChanges() const { return !m_pending.empty(); }
+    /// Give the keyboard to the first row
+    void SetFocusOnFirstRow();
+    /// Save the value that is being typed now, if any
+    void EndEdit();
+
     bool IsModified() const { return m_isModified; }
     void ClearModified();
 
@@ -103,16 +127,12 @@ public:
     void NotifyChange(size_t line);
 
 protected:
-    void OnItemActivated(wxDataViewEvent& event);
-#ifdef __WXMAC__
-    /// macOS: the native control activates a custom cell only on a double click. Activate a value on a single click
-    void OnViewLeftUp(wxMouseEvent& event);
-#endif
+    friend class clPropertiesView;
 
-    /// Called by the renderers when the user activates (clicks) an item
-    void OnActivateItem(const wxDataViewItem& item);
+    /// The user clicked a row. `more`: on the "..." at its right side
+    void OnActivateLine(size_t line, bool more);
     /// Do the action of a row: toggle it, or show its menu or dialog
-    void ActivateRow(size_t line);
+    void ActivateRow(size_t line, bool more);
 
     // Helpers
     void ShowColourPicker(size_t line, const wxColour& colour);
@@ -121,8 +141,10 @@ protected:
     void ShowStringSelectionMenu(size_t line, const wxArrayString& options);
     void ShowFilePicker(size_t line, const wxString& path);
     void ShowDirPicker(size_t line, const wxString& path);
-    void ShowNumberPicker(size_t line, long number);
-    void DoButtonClicked(size_t line);
+    void SetNumber(size_t line, const wxString& text);
+    void SetText(size_t line, const wxString& text);
+    /// Call the callback of a line, now or in ApplyChanges()
+    void Commit(size_t line, const wxAny& value);
     void SetModified();
 
     bool GetLineData(size_t line, const LineData** data) const;
@@ -155,14 +177,17 @@ protected:
     }
 
 private:
-    /// Add a row to the view. Returns its line number
-    size_t AppendRow(const wxString& label, std::unique_ptr<clPropertiesCell> cell, bool is_header = false);
+    void AppendRow(const wxString& label, std::unique_ptr<clPropertiesCell> cell);
     /// Change the displayed text of the value of a line and repaint it
     void SetCellText(size_t line, const wxString& text);
+    void OnColoursChanged(clCommandEvent& event);
 
-    wxDataViewListCtrl* m_view{nullptr};
+    clPropertiesView* m_view{nullptr};
     std::vector<std::unique_ptr<clPropertiesCell>> m_cells; // one for each line
     std::unordered_map<size_t, LineData> m_lines;
+    std::map<size_t, wxAny> m_pending; // the new values that ApplyChanges() will use
+    wxString m_header;                 // the header of the rows that are added now
+    bool m_deferChanges{false};
     bool m_isModified{false};
     bool m_activating{false}; // a dialog or a menu of a line is pending or shown
     bool m_frozen{false};
@@ -187,16 +212,12 @@ public:
     void SetPage(clPropertiesPage* page) { this->m_page = page; }
     clPropertiesPage* GetPage() { return m_page; }
 
-    void SetItem(const wxDataViewItem& item) { this->m_item = item; }
-    const wxDataViewItem& GetItem() const { return m_item; }
-
     void SetLabel(const wxString& label) { this->m_label = label; }
     const wxString& GetLabel() const { return m_label; }
 
 private:
     const LineData* m_lineData{nullptr};
     clPropertiesPage* m_page{nullptr};
-    wxDataViewItem m_item{nullptr};
     wxString m_label;
 };
 

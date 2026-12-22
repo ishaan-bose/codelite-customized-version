@@ -41,8 +41,8 @@ clPropertiesPage::Callback_t SaveTo(wxString* setting, const Choices& choices)
 }
 } // namespace
 
-EditorSettingsAppearance::EditorSettingsAppearance(wxWindow* parent, OptionsConfigPtr options)
-    : OptionsConfigPage(parent, options)
+EditorSettingsAppearance::EditorSettingsAppearance(clPropertiesPage* page, OptionsConfigPtr options)
+    : OptionsConfigPage(page, options)
     , m_settings(clThemeManager::Get().GetSettings())
     , m_savedSettings(m_settings)
 {
@@ -72,16 +72,21 @@ void EditorSettingsAppearance::Build()
 
     AddHeader(_("Colours"));
     AddProperty(_("App colours"), app.labels, app.Find(m_settings.app_scheme), SaveTo(&m_settings.app_scheme, app));
+    Describe(_("Colours of the window, panels, menus and dialogs."), _("theme dark light colour scheme"));
     AddProperty(_("Code editor colours"),
                 editor.labels,
                 editor.Find(m_settings.editor_scheme),
                 SaveTo(&m_settings.editor_scheme, editor));
+    Describe(_("Colours of the code only. \"Same as app\" keeps both together."),
+             _("theme dark light syntax highlighting colours and fonts"));
 
     AddHeader(_("When the app follows the system"));
     AddProperty(
         _("Dark system"), dark.labels, dark.Find(m_settings.dark_scheme), SaveTo(&m_settings.dark_scheme, dark));
+    Describe(_("Used when \"App colours\" follows the system and the desktop is dark."), _("theme night"));
     AddProperty(
         _("Light system"), light.labels, light.Find(m_settings.light_scheme), SaveTo(&m_settings.light_scheme, light));
+    Describe(_("Used when \"App colours\" follows the system and the desktop is light."), _("theme day"));
 
     AddHeader(_("Size"));
     wxArrayString zoom_levels;
@@ -99,6 +104,7 @@ void EditorSettingsAppearance::Build()
             m_settings.zoom = static_cast<int>(percent);
         }
     });
+    Describe(_("Makes text, icons and spacing bigger or smaller, everywhere."), _("scale size font"));
 
     const wxString comfortable = _("Comfortable");
     wxArrayString heights;
@@ -113,43 +119,43 @@ void EditorSettingsAppearance::Build()
                         m_settings.comfortable_rows = text == comfortable;
                     }
                 });
+    Describe(_("Comfortable leaves more space between the rows."), _("density compact spacing"));
 
     AddHeader(_("Interface font (menus, lists, buttons)"));
-    const bool own_font = m_settings.ui_font.IsOk();
-    const wxFont font = own_font ? m_settings.ui_font : wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
-    AddPropertyButton(wxString::Format("%s, %d", font.GetFaceName(), font.GetPointSize()),
-                      _("Choose..."),
-                      [this](const wxString&, const wxAny&) { CallAfter(&EditorSettingsAppearance::OnChooseFont); });
-    if (own_font) {
-        AddPropertyButton(_("Font of the system"), _("Reset"), [this](const wxString&, const wxAny&) {
-            CallAfter(&EditorSettingsAppearance::OnResetFont);
-        });
-    }
+    AddPropertyButton(GetFontText(), _("Choose..."), [this](const wxString&, const wxAny&) {
+        CallAfter(&EditorSettingsAppearance::OnChooseFont);
+    });
+    Describe(
+        _("Used for menus, lists and buttons. The font of the code is in \"Theme and Fonts\"."), _("font size text"));
+    m_fontLine = GetPage()->GetLastLine();
+    AddPropertyButton(_("Font of the system"), _("Reset"), [this](const wxString&, const wxAny&) {
+        CallAfter(&EditorSettingsAppearance::OnResetFont);
+    });
+    Describe(_("Go back to the font of the desktop."), _("font default"));
 }
 
-void EditorSettingsAppearance::Rebuild()
+wxString EditorSettingsAppearance::GetFontText() const
 {
-    Clear();
-    Begin();
-    Build();
-    Finalize();
+    const wxFont font =
+        m_settings.ui_font.IsOk() ? m_settings.ui_font : wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
+    return wxString::Format("%s, %d", font.GetFaceName(), font.GetPointSize());
 }
 
 void EditorSettingsAppearance::OnChooseFont()
 {
     const wxFont current =
         m_settings.ui_font.IsOk() ? m_settings.ui_font : wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
-    const wxFont font = wxGetFontFromUser(wxGetTopLevelParent(this), current, _("Interface font"));
+    const wxFont font = wxGetFontFromUser(wxGetTopLevelParent(GetPage()), current, _("Interface font"));
     if (font.IsOk()) {
         m_settings.ui_font = font;
-        Rebuild();
+        GetPage()->SetButtonTexts(m_fontLine, GetFontText(), _("Choose..."));
     }
 }
 
 void EditorSettingsAppearance::OnResetFont()
 {
     m_settings.ui_font = wxNullFont;
-    Rebuild();
+    GetPage()->SetButtonTexts(m_fontLine, GetFontText(), _("Choose..."));
 }
 
 void EditorSettingsAppearance::OnConfigChanged(wxCommandEvent& event)

@@ -100,7 +100,7 @@
         {
           "type": "string",
           "m_label": "Title:",
-          "m_value": "Code Completion"
+          "m_value": "Code Intelligence"
         },
         {
           "type": "virtualFolderPicker",

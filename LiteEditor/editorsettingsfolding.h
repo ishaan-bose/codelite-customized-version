@@ -30,7 +30,6 @@
 class EditorSettingsFolding : public OptionsConfigPage
 {
 public:
-    EditorSettingsFolding(wxWindow* parent, OptionsConfigPtr options);
+    EditorSettingsFolding(clPropertiesPage* page, OptionsConfigPtr options);
     ~EditorSettingsFolding() override = default;
 };
-

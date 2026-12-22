@@ -31,7 +31,7 @@ The statusbar displays which bookmark type is currently active.
 
 ![3](images/bk_3.png)
 
-Bookmarks can be configured from 'Bookmarks' section of `Settings` > `Global Editor Preferences`
+Bookmarks can be configured in `File` > `Preferences` > `Settings`, on the page `Editor`: open `Additional` at the end of the page, or search for "bookmark"
 You can change the shape of the marker, which affects all bookmark types. You can also set the colours of each type of bookmark, and optionally give each a more-helpful label ('Find' already comes with one).
 
 When changing colours, note that scintilla reverses the normal the meanings of 'Background' and 'Foreground': the background is the centre of the shape, the foreground the outer rim. 

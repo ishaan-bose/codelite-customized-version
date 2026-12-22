@@ -17,8 +17,8 @@ clPropertiesPage::Callback_t SaveTo(T* setting)
 }
 } // namespace
 
-EditorSettingsPython::EditorSettingsPython(wxWindow* parent, OptionsConfigPtr options)
-    : OptionsConfigPage(parent, options)
+EditorSettingsPython::EditorSettingsPython(clPropertiesPage* page, OptionsConfigPtr options)
+    : OptionsConfigPage(page, options)
     , m_settings(PythonTools::Settings::Load())
     , m_savedSettings(m_settings)
 {
@@ -34,9 +34,11 @@ EditorSettingsPython::~EditorSettingsPython()
 void EditorSettingsPython::Build()
 {
     AddHeader(_("Python tools (basedpyright and ruff)"));
-    AddPropertyButton(PythonTools::GetStatusText(),
-                      PythonTools::IsInstalled() ? _("Update...") : _("Install..."),
-                      [this](const wxString&, const wxAny&) { CallAfter(&EditorSettingsPython::OnInstall); });
+    AddPropertyButton(PythonTools::GetStatusText(), GetInstallText(), [this](const wxString&, const wxAny&) {
+        CallAfter(&EditorSettingsPython::OnInstall);
+    });
+    Describe(_("These two free programs find errors and format Python code."), _("python basedpyright ruff"));
+    m_statusLine = GetPage()->GetLastLine();
     AddProperty(_("Use these tools for Python"), m_settings.enabled, SaveTo(&m_settings.enabled));
 
     wxArrayString modes;
@@ -52,29 +54,37 @@ void EditorSettingsPython::Build()
             m_settings.type_checking = TYPE_CHECKING_MODES[index];
         }
     });
+    Describe(_("How strict the checks of the types are."), _("python pyright"));
     AddProperty(_("Show code style warnings"), m_settings.lint, SaveTo(&m_settings.lint));
+    Describe(wxEmptyString, _("python lint ruff"));
     AddProperty(_("Python program (empty: find it, also in .venv folders)"),
                 m_settings.interpreter,
                 SaveTo(&m_settings.interpreter));
+    Describe(_("Leave it empty and CodeLite finds Python for you."), _("interpreter venv"));
 
     AddHeader(_("Format"));
     AddProperty(_("Format Python files with ruff"), m_settings.format, SaveTo(&m_settings.format));
+    Describe(wxEmptyString, _("python"));
     AddProperty(_("Format when a file is saved"), m_settings.format_on_save, SaveTo(&m_settings.format_on_save));
+    Describe(wxEmptyString, _("python"));
     AddProperty(_("Longest line"), m_settings.line_length, SaveTo(&m_settings.line_length));
+    Describe(_("Longer lines are split when the file is formatted."), _("python line length"));
+}
+
+wxString EditorSettingsPython::GetInstallText()
+{
+    return PythonTools::IsInstalled() ? _("Update...") : _("Install...");
 }
 
 void EditorSettingsPython::OnInstall()
 {
-    if (!PythonTools::Install(wxGetTopLevelParent(this))) {
+    if (!PythonTools::Install(wxGetTopLevelParent(GetPage()))) {
         return;
     }
     wxCommandEvent event{wxEVT_PYTHON_TOOLS_CHANGED};
     EventNotifier::Get()->QueueEvent(event.Clone());
 
-    Clear();
-    Begin();
-    Build();
-    Finalize();
+    GetPage()->SetButtonTexts(m_statusLine, PythonTools::GetStatusText(), GetInstallText());
 }
 
 void EditorSettingsPython::OnConfigChanged(wxCommandEvent& event)
