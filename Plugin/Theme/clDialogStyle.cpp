@@ -12,10 +12,16 @@
 #include <wx/eventfilter.h>
 #include <wx/panel.h>
 #include <wx/sizer.h>
+#include <wx/spinctrl.h>
 #include <wx/splitter.h>
 #include <wx/statbox.h>
 #include <wx/stattext.h>
+#include <wx/textctrl.h>
 #include <wx/weakref.h>
+
+#ifdef __WXGTK__
+#include <gtk/gtk.h>
+#endif
 
 namespace
 {
@@ -263,6 +269,39 @@ wxRect GetScreen(const wxWindow* window)
     return wxDisplay(index == wxNOT_FOUND ? 0u : static_cast<unsigned>(index)).GetClientArea();
 }
 
+/// On some desktops (GNOME) the size of the title bar is not known before the dialog is on the screen. wxWidgets then
+/// keeps the size of the whole window, so the content gets smaller and the lower part is cut. Make it large enough
+/// again
+void KeepContentVisible(wxDialog* dialog)
+{
+    if (!dialog->GetSizer() || dialog->IsMaximized()) {
+        return;
+    }
+    const wxWindow* parent = dialog->GetParent() ? wxGetTopLevelParent(dialog->GetParent()) : nullptr;
+    wxSize needed = dialog->GetSizer()->GetMinSize();
+    needed.DecTo(GetScreen(parent ? parent : dialog).GetSize() - wxSize(clTheme::Scale(40), clTheme::Scale(100)));
+
+    wxSize client = dialog->GetClientSize();
+    if (client.x >= needed.x && client.y >= needed.y) {
+        return;
+    }
+    client.IncTo(needed);
+
+    // wxTextEntryDialog also sets a maximum height, too early in the same way. It would stop the change
+    const wxSize needed_window = dialog->ClientToWindowSize(needed);
+    wxSize maximum = dialog->GetMaxSize();
+    if (maximum.x != wxDefaultCoord) {
+        maximum.x = std::max(maximum.x, needed_window.x);
+    }
+    if (maximum.y != wxDefaultCoord) {
+        maximum.y = std::max(maximum.y, needed_window.y);
+    }
+    dialog->SetMaxSize(maximum);
+    dialog->SetMinSize(needed_window);
+    dialog->SetClientSize(client);
+    dialog->Layout();
+}
+
 /// Large enough for everything in the dialog, but not larger than the screen. In the middle of the main window
 void ArrangeDialog(wxDialog* dialog)
 {
@@ -287,6 +326,7 @@ void ArrangeDialog(wxDialog* dialog)
     dialog->SetMinSize(best);
     dialog->SetSize(size);
     dialog->Layout();
+    KeepContentVisible(dialog);
     if (!parent) {
         dialog->CentreOnScreen();
         return;
@@ -314,6 +354,54 @@ bool IsStyled(const wxDialog* dialog)
 {
     return std::ranges::any_of(styled_dialogs, [dialog](const auto& ref) { return ref.get() == dialog; });
 }
+
+/// The control that has the focus inside the dialog, or gets it when the dialog becomes active. Null when there is none
+wxWindow* GetFocusOf(wxDialog* dialog)
+{
+    wxWindow* focus = wxWindow::FindFocus();
+#ifdef __WXGTK__
+    if (!focus || wxGetTopLevelParent(focus) != dialog) {
+        // The desktop did not activate the dialog yet: GTK knows which control the dialog chose
+        focus = nullptr;
+        GtkWidget* widget = gtk_window_get_focus(GTK_WINDOW(dialog->GetHandle()));
+        std::vector<wxWindow*> windows{dialog};
+        while (widget && !windows.empty()) {
+            wxWindow* window = windows.back();
+            windows.pop_back();
+            if (window->GetHandle() == widget || gtk_widget_is_ancestor(widget, window->GetHandle())) {
+                // Maybe one of its children is a better answer
+                focus = window;
+                windows.assign(window->GetChildren().begin(), window->GetChildren().end());
+            }
+        }
+    }
+#endif
+    // A plain panel can have the focus by mistake, but gets no keys
+    if (!focus || focus == dialog || focus->GetClassInfo() == wxCLASSINFO(wxPanel) ||
+        wxGetTopLevelParent(focus) != dialog) {
+        return nullptr;
+    }
+    return focus;
+}
+
+/// The first field where the user can type
+wxWindow* FindTextField(wxWindow* parent)
+{
+    for (wxWindow* child : parent->GetChildren()) {
+        if (!child->IsShown() || !child->IsEnabled() || child->IsTopLevel()) {
+            continue;
+        }
+        const auto text = dynamic_cast<wxTextCtrl*>(child);
+        if ((text && text->IsEditable()) || dynamic_cast<wxSpinCtrl*>(child)) {
+            return child;
+        }
+        if (wxWindow* field = FindTextField(child)) {
+            return field;
+        }
+    }
+    return nullptr;
+}
+
 /// Sees the events of all the windows of the program
 class DialogFilter : public wxEventFilter
 {
@@ -377,18 +465,33 @@ void clDialogStyle::Apply(wxDialog* dialog)
     }
     dialog->Bind(wxEVT_CHAR_HOOK, &OnCharHook);
     ArrangeDialog(dialog);
+    dialog->Bind(wxEVT_SIZE, [dialog, count = 0](wxSizeEvent& event) mutable {
+        event.Skip();
+        // Only when the dialog opens. Later changes are made by the user
+        constexpr int MAX_CHECKS = 5;
+        if (dialog->IsShown() && count < MAX_CHECKS) {
+            ++count;
+            dialog->CallAfter([dialog]() { KeepContentVisible(dialog); });
+        }
+    });
 
     // The keyboard, so also Esc, only works when something in the dialog has the focus
     dialog->CallAfter([dialog]() {
-        const wxWindow* focus = wxWindow::FindFocus();
-        // A plain panel can have it by mistake, but gets no keys
-        const bool in_control = focus && focus != dialog && focus->GetClassInfo() != wxCLASSINFO(wxPanel) &&
-                                wxGetTopLevelParent(const_cast<wxWindow*>(focus)) == dialog;
-        wxWindow* target = dialog->GetDefaultItem();
-        // An extra button must not be the one that Enter presses
-        const bool on_extra_button = dynamic_cast<const wxButton*>(focus) && target && focus != target;
-        if (dialog->IsShown() && (!in_control || on_extra_button)) {
-            (target ? target : dialog)->SetFocus();
+        if (!dialog->IsShown()) {
+            return;
         }
+        const wxWindow* focus = GetFocusOf(dialog);
+        wxWindow* main_button = dialog->GetDefaultItem();
+        // An extra button must not be the one that Enter presses
+        const bool on_extra_button = dynamic_cast<const wxButton*>(focus) && main_button && focus != main_button;
+        if (focus && !on_extra_button) {
+            return;
+        }
+        // The user wants to type at once
+        wxWindow* target = focus ? nullptr : FindTextField(dialog);
+        if (!target) {
+            target = main_button ? main_button : dialog;
+        }
+        target->SetFocus();
     });
 }
