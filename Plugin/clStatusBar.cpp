@@ -175,6 +175,7 @@ clStatusBar::clStatusBar(wxWindow* parent, IManager* mgr)
     EventNotifier::Get()->Bind(wxEVT_DEBUG_ENDED, &clStatusBar::OnDebugEnded, this);
     EventNotifier::Get()->Bind(wxEVT_BITMAPS_UPDATED, &clStatusBar::OnBitmapsUpdated, this);
     LoadBitmaps();
+    CallAfter(&clStatusBar::DoUpdateHeight);
 }
 
 clStatusBar::~clStatusBar()
@@ -199,6 +200,7 @@ void clStatusBar::OnBitmapsUpdated(clCommandEvent& event)
 {
     event.Skip();
     LoadBitmaps();
+    DoUpdateHeight();
 }
 
 void clStatusBar::LoadBitmaps()
@@ -273,6 +275,18 @@ void clStatusBar::OnThemeChanged(wxCommandEvent& event)
 {
     event.Skip();
     DoUpdateColour();
+    DoUpdateHeight();
+}
+
+void clStatusBar::DoUpdateHeight()
+{
+    const int text_height = GetTextExtent("Tp").GetHeight() + clTheme::Get(clThemeSize::kPadding);
+    const int height = std::max(text_height, clTheme::Get(clThemeSize::kButton));
+    if (GetSize().GetHeight() != height) {
+        SetMinSize(wxSize(wxDefaultCoord, height));
+        SetSize(wxDefaultCoord, wxDefaultCoord, wxDefaultCoord, height);
+        GetParent()->SendSizeEvent();
+    }
 }
 
 void clStatusBar::DoUpdateColour()

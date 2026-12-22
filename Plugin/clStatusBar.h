@@ -61,6 +61,7 @@ protected:
     void OnGotoAnythingShowing(clGotoEvent& e);
     void OnActionSelected(clGotoEvent& e);
     void DoUpdateColour();
+    void DoUpdateHeight();
     void OnDebugStarted(clDebugEvent& event);
     void OnDebugEnded(clDebugEvent& event);
     void OnBitmapsUpdated(clCommandEvent& event);
