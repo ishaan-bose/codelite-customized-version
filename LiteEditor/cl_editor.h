@@ -674,6 +674,9 @@ public:
 
     bool IsContextMenuOn() const { return m_popupIsOn; }
 
+    /// The run icon has its own margin, which is visible only if the file has a run icon
+    void UpdateRunMargin();
+
     bool IsDragging() const { return m_isDragging; }
 
     /**
@@ -1095,6 +1098,26 @@ private:
     void OnKeyUp(wxKeyEvent& event);
     void OnLeftDown(wxMouseEvent& event);
     void OnMotion(wxMouseEvent& event);
+    void OnCaptureLost(wxMouseCaptureLostEvent& event);
+    void OnCalltipTimer(wxTimerEvent& event);
+
+    /// The margin under `pt`, or wxNOT_FOUND if this is not a margin
+    int GetMarginAt(const wxPoint& pt) const;
+    /// The line at this height, or wxNOT_FOUND if it is below the last line
+    int GetLineAtY(int y) const;
+    /// Update everything in the margins that depends on the mouse position
+    void UpdateMarginsHover(const wxPoint& pt);
+    void ClearMarginsHover();
+    void ShowHoverBreakpoint(int line);
+    void ShowFoldArrows(bool show);
+    void SetChangesMarginGrown(bool grown);
+    /// Is the point on, or slightly beside, the strip of a changed line?
+    bool IsNearChangesStrip(const wxPoint& pt, int line) const;
+    bool ClickRunIcon(int line);
+    void MoveBreakpoint(int from_line, int to_line);
+    void EndBreakpointDrag();
+    /// Find the link under the mouse, a click slightly beside the word is accepted. Return its position or wxNOT_FOUND
+    int FindLinkAt(const wxPoint& pt, int& start, int& end);
     void OnLeftUp(wxMouseEvent& event);
     void OnLeaveWindow(wxMouseEvent& event);
     void OnMouseWheel(wxMouseEvent& event);
@@ -1130,6 +1153,25 @@ private:
     bool m_isDragging;
     /// The left button down event was handled by us (go to definition, add a caret): ignore the matching button up
     bool m_ignoreLeftUp = false;
+
+    // The margins: what is shown only while the mouse is there
+    int m_hoverBreakpointLine = wxNOT_FOUND;
+    int m_hoverBreakpointHandle = wxNOT_FOUND;
+    bool m_foldArrowsOnHover = false;
+    bool m_foldArrowsShown = false;
+    bool m_changesMarginGrown = false;
+
+    // Pressing the mouse on a breakpoint: a click removes it, a drag moves it
+    int m_pressedBreakpointLine = wxNOT_FOUND;
+    wxPoint m_pressedBreakpointPt;
+    bool m_draggingBreakpoint = false;
+
+    // Keep the tip open while the mouse moves to it
+    wxTimer m_calltipTimer;
+    wxPoint m_dwellPt;
+    int m_calltipFirstLine = 0;
+    int m_calltipDistance = 0;
+    int m_calltipTicks = 0;
     time_t m_modifyTime;
     wxUint64 m_modificationCount;
     std::map<int, wxString> m_customCmds;

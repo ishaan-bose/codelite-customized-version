@@ -34,6 +34,8 @@ clHeaderBar::clHeaderBar(clControlWithItems* parent, const clColours& colours)
     Bind(wxEVT_LEFT_DOWN, &clHeaderBar::OnMouseLeftDown, this);
     Bind(wxEVT_MOTION, &clHeaderBar::OnMotion, this);
     Bind(wxEVT_LEFT_UP, &clHeaderBar::OnMouseLeftUp, this);
+    Bind(wxEVT_LEFT_DCLICK, &clHeaderBar::OnMouseLeftDClick, this);
+    Bind(wxEVT_MOUSE_CAPTURE_LOST, &clHeaderBar::OnCaptureLost, this);
     GetParent()->Bind(wxEVT_SIZE, &clHeaderBar::OnSize, this);
     Bind(wxEVT_ERASE_BACKGROUND, [](wxEraseEvent& event) { wxUnusedVar(event); });
 }
@@ -147,35 +149,66 @@ void clHeaderBar::UpdateColWidthIfNeeded(size_t col, int width, bool force)
     }
 }
 
+int clHeaderBar::GetScrolledX(const wxMouseEvent& event) const
+{
+    auto* parent = dynamic_cast<clControlWithItems*>(GetParent());
+    return event.GetX() + (parent ? parent->GetFirstColumn() : 0);
+}
+
+void clHeaderBar::UpdateCursor(int x)
+{
+    const bool resize = m_isDragging || HitBorder(x) != wxNOT_FOUND;
+    if (resize != m_resizeCursor) {
+        m_resizeCursor = resize;
+        SetCursor(resize ? wxCursor(wxCURSOR_SIZEWE) : wxNullCursor);
+    }
+}
+
 void clHeaderBar::OnMouseLeftDown(wxMouseEvent& event)
 {
     event.Skip();
 
-    clControlWithItems* parent = dynamic_cast<clControlWithItems*>(GetParent());
-    int x = event.GetX() + parent->GetFirstColumn();
+    const int x = GetScrolledX(event);
     m_draggedCol = HitBorder(x);
     if (m_draggedCol > wxNOT_FOUND) {
         // Get ready to drag
-        m_previousCursor = GetCursor();
-        SetCursor(wxCursor(wxCURSOR_SIZEWE));
+        m_dragOffset = x - Item(m_draggedCol).GetRect().GetRight();
         m_isDragging = true;
+        UpdateCursor(x);
         CaptureMouse();
     }
+}
+
+void clHeaderBar::OnMouseLeftDClick(wxMouseEvent& event)
+{
+    const int col = HitBorder(GetScrolledX(event));
+    auto* parent = dynamic_cast<clControlWithItems*>(GetParent());
+    if (col == wxNOT_FOUND || !parent) {
+        event.Skip();
+        return;
+    }
+    // Fit the column to its content
+    const int label_width = GetTextSize(Item(col).GetLabel()).GetWidth() + (2 * clHeaderItem::X_SPACER);
+    Item(col).SetWidthByUser(true);
+    parent->SetColumnWidth(col, wxMax(label_width, parent->GetBestColumnWidth(col)));
 }
 
 void clHeaderBar::OnMotion(wxMouseEvent& event)
 {
     event.Skip();
     clControlWithItems* parent = dynamic_cast<clControlWithItems*>(GetParent());
-    int x = event.GetX() + parent->GetFirstColumn();
+    const int x = GetScrolledX(event);
     if (m_isDragging) {
         wxCHECK_RET(m_draggedCol > -1 && m_draggedCol < (int)m_columns.size(), "Dragging but the column is invalid");
-        int delta = x - Item(m_draggedCol).GetRect().GetRight();
-        // Compare with COL_MIN_SIZE as we don't want to shrink the col to nothing (or beyond!)
-        const static int COL_MIN_SIZE = 7;
-        if ((int)(Item(m_draggedCol).GetWidth()) + delta > COL_MIN_SIZE) {
-            parent->SetColumnWidth(m_draggedCol, Item(m_draggedCol).GetWidth() + delta);
+        const int delta = x - m_dragOffset - Item(m_draggedCol).GetRect().GetRight();
+        if (delta != 0) {
+            // Keep the column wide enough to see it and to grab its border again
+            const int width = wxMax(FromDIP(30), static_cast<int>(Item(m_draggedCol).GetWidth()) + delta);
+            Item(m_draggedCol).SetWidthByUser(true);
+            parent->SetColumnWidth(m_draggedCol, width);
         }
+    } else {
+        UpdateCursor(x);
     }
 }
 
@@ -183,19 +216,30 @@ void clHeaderBar::OnMouseLeftUp(wxMouseEvent& event)
 {
     event.Skip();
     DoCancelDrag();
+    UpdateCursor(GetScrolledX(event));
 }
 
-int clHeaderBar::HitBorder(int x) const // Returns the column whose *right*-hand edge contains the cursor
+void clHeaderBar::OnCaptureLost(wxMouseCaptureLostEvent& event)
 {
+    wxUnusedVar(event);
+    DoCancelDrag();
+}
+
+int clHeaderBar::HitBorder(int x) const // Returns the column whose *right*-hand edge is near the cursor
+{
+    const int tolerance = FromDIP(8);
+    int nearest = wxNOT_FOUND;
+    int nearest_distance = tolerance + 1;
     int xpos(0);
     for (size_t i = 0; i < size(); ++i) {
         xpos += Item(i).GetWidth();
-        if (abs(x - xpos) < 5) {
-            return i;
+        const int distance = abs(x - xpos);
+        if (distance < nearest_distance) {
+            nearest = i;
+            nearest_distance = distance;
         }
     }
-
-    return wxNOT_FOUND;
+    return nearest;
 }
 
 size_t clHeaderBar::GetWidth() const
@@ -248,9 +292,7 @@ bool clHeaderBar::Show(bool show)
 void clHeaderBar::DoCancelDrag()
 {
     m_isDragging = false;
-    m_draggedCol = -1;
-    SetCursor(m_previousCursor);
-    m_previousCursor = wxCursor();
+    m_draggedCol = wxNOT_FOUND;
     if (HasCapture()) {
         ReleaseMouse();
     }
@@ -266,7 +308,9 @@ void clHeaderBar::SetColumnsWidth(const std::vector<size_t>& v_width)
     for (size_t i = 0; i < m_columns.size(); ++i) {
         auto& column = m_columns[i];
         column.SetX(x);
-        column.SetWidthValue(v_width[i]);
-        x += v_width[i];
+        if (!column.IsWidthByUser()) {
+            column.SetWidthValue(v_width[i]);
+        }
+        x += column.GetWidth();
     }
 }

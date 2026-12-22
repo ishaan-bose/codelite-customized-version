@@ -102,6 +102,7 @@ void clTreeCtrl::DoInitialize()
     Bind(wxEVT_LEFT_DOWN, &clTreeCtrl::OnMouseLeftDown, this);
     Bind(wxEVT_LEFT_UP, &clTreeCtrl::OnMouseLeftUp, this);
     Bind(wxEVT_LEFT_DCLICK, &clTreeCtrl::OnMouseLeftDClick, this);
+    Bind(wxEVT_MOTION, &clTreeCtrl::OnHoverMotion, this);
     Bind(wxEVT_LEAVE_WINDOW, &clTreeCtrl::OnLeaveWindow, this);
     Bind(wxEVT_ENTER_WINDOW, &clTreeCtrl::OnEnterWindow, this);
     Bind(wxEVT_CONTEXT_MENU, &clTreeCtrl::OnContextMenu, this);
@@ -124,6 +125,7 @@ clTreeCtrl::~clTreeCtrl()
     Unbind(wxEVT_LEFT_DOWN, &clTreeCtrl::OnMouseLeftDown, this);
     Unbind(wxEVT_LEFT_UP, &clTreeCtrl::OnMouseLeftUp, this);
     Unbind(wxEVT_LEFT_DCLICK, &clTreeCtrl::OnMouseLeftDClick, this);
+    Unbind(wxEVT_MOTION, &clTreeCtrl::OnHoverMotion, this);
     Unbind(wxEVT_LEAVE_WINDOW, &clTreeCtrl::OnLeaveWindow, this);
     Unbind(wxEVT_ENTER_WINDOW, &clTreeCtrl::OnEnterWindow, this);
     Unbind(wxEVT_CONTEXT_MENU, &clTreeCtrl::OnContextMenu, this);
@@ -402,18 +404,19 @@ void clTreeCtrl::OnMouseLeftDown(wxMouseEvent& event)
 
             bool has_multiple_selection = (m_model.GetSelectionsCount() > 1);
             if (HasStyle(wxTR_MULTIPLE)) {
-                if (event.ControlDown()) {
+                if (event.ControlDown() && event.ShiftDown()) {
+                    // Add a range to the selection
+                    SelectRange(pNode, true);
+                } else if (event.ControlDown()) {
                     // Toggle the selection
                     m_model.SelectItem(where, !pNode->IsSelected(), true);
+                    m_model.SetAnchor(pNode);
                 } else if (event.ShiftDown()) {
                     // Range selection
-                    clRowEntry::Vec_t range;
-                    m_model.GetRange(pNode, m_model.ToPtr(m_model.GetSingleSelection()), range);
-                    for (clRowEntry* p : range) {
-                        m_model.AddSelection(wxTreeItemId(p));
-                    }
+                    SelectRange(pNode, false);
                 } else {
                     // The default, single selection
+                    m_model.SetAnchor(pNode);
                     if (!has_multiple_selection && pNode->IsSelected()) {
                         // Nothing to be done here
                     } else if (!has_multiple_selection && !pNode->IsSelected()) {
@@ -441,12 +444,44 @@ void clTreeCtrl::OnMouseLeftDown(wxMouseEvent& event)
             }
         }
         Refresh();
+    } else if (HasStyle(wxTR_MULTIPLE) && !event.HasAnyModifiers() && m_model.GetSelectionsCount() > 0) {
+        // A click on the empty area below the rows
+        m_model.ClearSelections(true);
+        Refresh();
     }
+}
+
+void clTreeCtrl::SelectRange(clRowEntry* item, bool keep_selection)
+{
+    clRowEntry* anchor = m_model.GetAnchor();
+    if (!keep_selection && !m_model.ClearSelections(true)) {
+        // Vetoed
+        return;
+    }
+
+    clRowEntry::Vec_t range;
+    if (anchor) {
+        m_model.GetRange(anchor, item, range);
+    } else {
+        range.push_back(item);
+    }
+    for (clRowEntry* p : range) {
+        if (p != item) {
+            m_model.AddSelection(wxTreeItemId(p));
+        }
+    }
+    // The clicked row is the "focused" one, so it must be the last
+    m_model.AddSelection(wxTreeItemId(item));
+    m_model.SetAnchor(anchor ? anchor : item);
 }
 
 void clTreeCtrl::OnMouseLeftUp(wxMouseEvent& event)
 {
     event.Skip();
+    if (IsDraggingRows()) {
+        // This is a drop, not a click
+        return;
+    }
     int flags = 0;
     wxPoint pt = DoFixPoint(event.GetPosition());
     int column = wxNOT_FOUND;
@@ -480,11 +515,11 @@ wxTreeItemId clTreeCtrl::HitTest(const wxPoint& point, int& flags, int& column) 
     for (size_t i = 0; i < m_model.GetOnScreenItems().size(); ++i) {
         const clRowEntry* item = m_model.GetOnScreenItems()[i];
 
-        {
-            wxRect buttonRect = item->GetButtonRect();
-            // Adjust the coordiantes incase we got h-scroll
-            buttonRect.SetX(buttonRect.GetX() - GetFirstColumn());
-            if (buttonRect.Contains(point)) {
+        const wxRect& buttonRect = item->GetButtonRect();
+        if (!buttonRect.IsEmpty() && item->GetItemRect().Contains(point)) {
+            // Everything between the left side of the row and the text is part of the button (adjust the coordinates in
+            // case we got h-scroll)
+            if (point.x <= buttonRect.GetRight() - GetFirstColumn() + FromDIP(2)) {
                 flags = wxTREE_HITTEST_ONITEMBUTTON;
                 // The button is always on column 0
                 column = 0;
@@ -507,6 +542,10 @@ wxTreeItemId clTreeCtrl::HitTest(const wxPoint& point, int& flags, int& column) 
                         if (!checkboxRect.IsEmpty()) {
                             // Adjust the coordinates in-case we got h-scroll
                             checkboxRect.SetX(checkboxRect.GetX() - GetFirstColumn());
+                            // Accept a click slightly off the checkbox: use the full row height
+                            checkboxRect.Inflate(FromDIP(4), 0);
+                            checkboxRect.SetY(cellRect.GetY());
+                            checkboxRect.SetHeight(cellRect.GetHeight());
                             if (checkboxRect.Contains(point)) {
                                 flags |= wxTREE_HITTEST_ONITEMSTATEICON;
                             }
@@ -586,6 +625,15 @@ void clTreeCtrl::OnMouseLeftDClick(wxMouseEvent& event)
     int column = wxNOT_FOUND;
     wxTreeItemId where = HitTest(pt, flags, column);
     if (where.IsOk()) {
+        if (flags & wxTREE_HITTEST_ONITEMBUTTON) {
+            // The first click already expanded or collapsed the item
+            return;
+        }
+        if (flags & wxTREE_HITTEST_ONITEMSTATEICON) {
+            // Two fast clicks on a checkbox are just two clicks
+            Check(where, !IsChecked(where, column), column);
+            return;
+        }
         SelectItem(where, true);
 
         // Let subclass handle this first
@@ -844,30 +892,27 @@ void clTreeCtrl::ProcessIdle()
         // pass the focus to the top level window
         // https://github.com/eranif/codelite/issues/3152
         wxTheApp->GetTopWindow()->CallAfter(&wxWindow::SetFocus);
+    }
+}
 
-    } else {
-        if (HasStyle(wxTR_FULL_ROW_HIGHLIGHT)) {
-            CHECK_ROOT_RET();
-            int flags = 0;
-            wxPoint pt = ScreenToClient(::wxGetMousePosition());
-            int column = wxNOT_FOUND;
-            wxTreeItemId item = HitTest(pt, flags, column);
-            if (item.IsOk()) {
-                clRowEntry::Vec_t& items = m_model.GetOnScreenItems();
-                clRowEntry* hoveredNode = m_model.ToPtr(item);
-                bool refreshNeeded = false;
-                for (size_t i = 0; i < items.size(); ++i) {
-                    bool new_state = hoveredNode == items[i];
-                    bool old_state = items[i]->IsHovered();
-                    if (!refreshNeeded) {
-                        refreshNeeded = (new_state != old_state);
-                    }
-                    items[i]->SetHovered(hoveredNode == items[i]);
-                }
-                if (refreshNeeded) {
-                    Refresh();
-                }
-            }
+void clTreeCtrl::OnHoverMotion(wxMouseEvent& event)
+{
+    event.Skip();
+    m_mouseInside = true;
+    UpdateHover(event.GetPosition());
+}
+
+void clTreeCtrl::UpdateHover(const wxPoint& pt)
+{
+    CHECK_ROOT_RET();
+    int flags = 0;
+    int column = wxNOT_FOUND;
+    const clRowEntry* hovered = IsDraggingRows() ? m_dropTarget : m_model.ToPtr(HitTest(pt, flags, column));
+    for (const clRowEntry* item : m_model.GetOnScreenItems()) {
+        if (item->IsHovered() != (item == hovered)) {
+            // The flags are updated when painting
+            Refresh();
+            break;
         }
     }
 }
@@ -875,12 +920,87 @@ void clTreeCtrl::ProcessIdle()
 void clTreeCtrl::OnLeaveWindow(wxMouseEvent& event)
 {
     event.Skip();
-    CHECK_ROOT_RET();
-    clRowEntry::Vec_t& items = m_model.GetOnScreenItems();
-    for (size_t i = 0; i < items.size(); ++i) {
-        items[i]->SetHovered(false);
+    m_mouseInside = false;
+    Refresh();
+}
+
+wxTreeItemId clTreeCtrl::GetNearestRow(const wxPoint& pt) const
+{
+    const auto& items = m_model.GetOnScreenItems();
+    wxRect area = GetItemsRect();
+    const int margin = GetLineHeight() * 2;
+    if (items.empty() || !wxRect(area).Inflate(margin, margin).Contains(pt)) {
+        // Too far
+        return wxTreeItemId();
     }
-    Update();
+
+    const clRowEntry* nearest = nullptr;
+    for (const clRowEntry* item : items) {
+        if (item->IsHidden() || item->GetItemRect().IsEmpty()) {
+            continue;
+        }
+        if (nearest && item->GetItemRect().GetTop() > pt.y) {
+            break;
+        }
+        nearest = item;
+    }
+    return wxTreeItemId(const_cast<clRowEntry*>(nearest));
+}
+
+void clTreeCtrl::OnDropTargetChanged(const wxTreeItemId& item)
+{
+    clRowEntry* target = m_model.ToPtr(item);
+    if (m_dropTarget != target) {
+        m_dropTarget = target;
+        Refresh();
+    }
+}
+
+void clTreeCtrl::OnDragging(const wxPoint& pt)
+{
+    CHECK_ROOT_RET();
+    const auto& items = m_model.GetOnScreenItems();
+    if (items.empty()) {
+        return;
+    }
+
+    // Scroll when the mouse is near the top or the bottom
+    const wxRect area = GetItemsRect();
+    if (pt.y < area.GetTop() + GetLineHeight() / 2) {
+        if (m_model.GetRowBefore(GetFirstItemOnScreen(), true)) {
+            ScrollToRow(std::max(0, GetFirstItemPosition() - 1));
+        }
+        return;
+    }
+    if (pt.y > area.GetBottom() - GetLineHeight() / 2) {
+        if (!IsItemFullyVisible(items.back()) || m_model.GetRowAfter(items.back(), true)) {
+            ScrollToRow(GetFirstItemPosition() + 1);
+        }
+        return;
+    }
+
+    // Open a closed folder when the mouse waits on it
+    clRowEntry* item = m_model.ToPtr(GetNearestRow(pt));
+    if (item != m_waitingItem) {
+        m_waitingItem = item;
+        m_waitingTicks = 0;
+    } else if (item && ++m_waitingTicks == 12 && item->HasChildren() && !item->IsExpanded()) {
+        Expand(wxTreeItemId(item));
+    }
+}
+
+int clTreeCtrl::GetBestColumnWidth(size_t col)
+{
+    wxClientDC dc(this);
+    dc.SetFont(GetDefaultFont());
+    size_t width = 0;
+    for (clRowEntry* item : m_model.GetOnScreenItems()) {
+        const auto widths = item->GetColumnWidths(this, dc);
+        if (col < widths.size()) {
+            width = std::max(width, widths[col]);
+        }
+    }
+    return static_cast<int>(width);
 }
 
 void clTreeCtrl::ExpandAllChildren(const wxTreeItemId& item)
@@ -1662,11 +1782,18 @@ void clTreeCtrl::UpdateButtonState(clRowEntry::Vec_t& lines)
     wxTreeItemId item = HitTest(pt, flags, column);
     clRowEntry* hovered_line = m_model.ToPtr(item);
 
+    if (IsDraggingRows()) {
+        hovered_line = m_dropTarget;
+    } else if (!m_mouseInside) {
+        hovered_line = nullptr;
+    }
+
     bool is_on_button = flags & wxTREE_HITTEST_ONACTIONBUTTON;
     for (auto line : lines) {
         if (!line) {
             continue;
         }
+        line->SetHovered(line == hovered_line);
         for (size_t i = 0; i < line->GetColumnCount(); ++i) {
             // if we are:
             // - mouse left button IS DOWN and..

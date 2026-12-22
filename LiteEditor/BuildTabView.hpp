@@ -53,6 +53,7 @@ protected:
     void OnContextMenu(wxContextMenuEvent& e);
     void OnLeftDown(wxMouseEvent& e);
     void OnLeftUp(wxMouseEvent& e);
+    void OnLeftDClick(wxMouseEvent& e);
     void DoPatternClicked(const wxString& pattern, int pattern_line);
     void OnNextBuildError(wxCommandEvent& event);
     void OnNextBuildErrorUI(wxUpdateUIEvent& event);

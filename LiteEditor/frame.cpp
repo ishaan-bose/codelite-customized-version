@@ -1357,7 +1357,7 @@ void clMainFrame::CreateGUIControls()
 
     m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_PANE_BORDER_SIZE, 0);
     m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_PANE_BUTTON_SIZE, GetBestXButtonSize(this));
-    m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_SASH_SIZE, 6);
+    m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_SASH_SIZE, 4);
 
     // add menu bar
     m_mainMenuBar = wxXmlResource::Get()->LoadMenuBar("main_menu");
@@ -1452,15 +1452,15 @@ void clMainFrame::CreateGUIControls()
 
     container->GetSizer()->Add(navbar, 0, wxEXPAND);
 
-    // Add the debugger toolbar
-    m_debuggerToolbar = new DebuggerToolBar(container);
-    container->GetSizer()->Add(m_debuggerToolbar, 0, wxALIGN_LEFT);
-
     m_mainBook = new MainBook(container);
 
     m_infoBar = new clInfoBar(container);
     container->GetSizer()->Add(m_mainBook, 1, wxEXPAND);
     container->GetSizer()->Add(m_infoBar, 0, wxEXPAND);
+
+    // The debugger toolbar floats above the editor, so it is not part of the sizer
+    m_debuggerToolbar = new DebuggerToolBar(container);
+
     FindAndReplaceDialog* findbar = new FindAndReplaceDialog(this);
     m_mainBook->SetFindBar(findbar);
     m_mainBook->SetEditorBar(navbar);

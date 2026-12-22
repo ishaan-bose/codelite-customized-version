@@ -236,6 +236,15 @@ public:
      */
     virtual int GetFirstItemPosition() const = 0;
 
+    /**
+     * @brief return the width needed to show the visible cells of a column
+     */
+    virtual int GetBestColumnWidth(size_t col)
+    {
+        wxUnusedVar(col);
+        return 0;
+    }
+
     void SearchControlDismissed();
 };
 

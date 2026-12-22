@@ -236,6 +236,16 @@ void clAuiBook::OnPageRightDown(wxAuiNotebookEvent& event)
         return;
     }
 
+    // The menu commands (for example "Close") work on the active tab, so activate the tab that was clicked
+    const int clicked = event.GetSelection();
+    if (clicked != wxNOT_FOUND && clicked != GetSelection()) {
+        SetSelection(clicked);
+        if (GetSelection() != clicked) {
+            // Vetoed
+            return;
+        }
+    }
+
     wxBookCtrlEvent menuEvent(wxEVT_BOOK_TAB_CONTEXT_MENU);
     menuEvent.SetEventObject(this);
     menuEvent.SetSelection(GetSelection());

@@ -222,6 +222,9 @@ wxCustomStatusBar::wxCustomStatusBar(wxWindow* parent, wxWindowID id, long style
     Bind(wxEVT_PAINT, &wxCustomStatusBar::OnPaint, this);
     Bind(wxEVT_ERASE_BACKGROUND, &wxCustomStatusBar::OnEraseBackground, this);
     Bind(wxEVT_LEFT_DOWN, &wxCustomStatusBar::OnLeftDown, this);
+    Bind(wxEVT_LEFT_DCLICK, &wxCustomStatusBar::OnLeftDown, this);
+    Bind(wxEVT_LEFT_UP, &wxCustomStatusBar::OnLeftUp, this);
+    Bind(wxEVT_LEAVE_WINDOW, &wxCustomStatusBar::OnLeaveWindow, this);
     Bind(wxEVT_MOTION, &wxCustomStatusBar::OnMouseMotion, this);
     m_timer = new wxTimer(this);
     Bind(wxEVT_TIMER, &wxCustomStatusBar::OnTimer, this, m_timer->GetId());
@@ -242,6 +245,9 @@ wxCustomStatusBar::~wxCustomStatusBar()
     Unbind(wxEVT_PAINT, &wxCustomStatusBar::OnPaint, this);
     Unbind(wxEVT_ERASE_BACKGROUND, &wxCustomStatusBar::OnEraseBackground, this);
     Unbind(wxEVT_LEFT_DOWN, &wxCustomStatusBar::OnLeftDown, this);
+    Unbind(wxEVT_LEFT_DCLICK, &wxCustomStatusBar::OnLeftDown, this);
+    Unbind(wxEVT_LEFT_UP, &wxCustomStatusBar::OnLeftUp, this);
+    Unbind(wxEVT_LEAVE_WINDOW, &wxCustomStatusBar::OnLeaveWindow, this);
     Unbind(wxEVT_MOTION, &wxCustomStatusBar::OnMouseMotion, this);
 }
 
@@ -308,20 +314,65 @@ void wxCustomStatusBar::RemoveField(size_t index)
     Refresh();
 }
 
+int wxCustomStatusBar::FindField(const wxPoint& point) const
+{
+    for (size_t i = 0; i < m_fields.size(); ++i) {
+        if (m_fields.at(i)->HitTest(point)) {
+            return static_cast<int>(i);
+        }
+    }
+    return wxNOT_FOUND;
+}
+
+void wxCustomStatusBar::SetHoveredField(int index)
+{
+    if (index != wxNOT_FOUND && !m_fields.at(index)->IsClickable()) {
+        index = wxNOT_FOUND;
+    }
+    if (index == m_hoveredField) {
+        return;
+    }
+    m_hoveredField = index;
+    for (size_t i = 0; i < m_fields.size(); ++i) {
+        m_fields.at(i)->SetHovered(static_cast<int>(i) == index);
+    }
+    SetCursor(index == wxNOT_FOUND ? wxNullCursor : wxCursor(wxCURSOR_HAND));
+    Refresh();
+}
+
 void wxCustomStatusBar::OnLeftDown(wxMouseEvent& event)
 {
     event.Skip();
-    wxPoint point = event.GetPosition();
-    for (size_t i = 0; i < m_fields.size(); ++i) {
-        if (m_fields.at(i)->HitTest(point)) {
-            // fire an event
-            clCommandEvent event(wxEVT_STATUSBAR_CLICKED);
-            event.SetEventObject(this);
-            event.SetInt(i);
-            GetEventHandler()->ProcessEvent(event);
-            break;
-        }
+    m_pressedField = FindField(event.GetPosition());
+
+    // The tooltip hides the menu that the click opens
+    m_hideTooltip = true;
+    UnsetToolTip();
+}
+
+void wxCustomStatusBar::OnLeftUp(wxMouseEvent& event)
+{
+    event.Skip();
+    const int pressed = m_pressedField;
+    m_pressedField = wxNOT_FOUND;
+    if (pressed == wxNOT_FOUND || FindField(event.GetPosition()) != pressed) {
+        // Press and release must be on the same field
+        return;
     }
+
+    // fire an event
+    clCommandEvent click_event(wxEVT_STATUSBAR_CLICKED);
+    click_event.SetEventObject(this);
+    click_event.SetInt(pressed);
+    GetEventHandler()->ProcessEvent(click_event);
+}
+
+void wxCustomStatusBar::OnLeaveWindow(wxMouseEvent& event)
+{
+    event.Skip();
+    m_hideTooltip = false;
+    SetHoveredField(wxNOT_FOUND);
+    UnsetToolTip();
 }
 
 void wxCustomStatusBar::ClearText()
@@ -379,29 +430,26 @@ void wxCustomStatusBar::SetText(const wxString& message, int secondsToLive)
 
     m_text.push_back({message, time(nullptr) + secondsToLive});
 
-#ifndef __WXMAC__
-    // for some reason, macos tooltips are shown in the middle of the screen :)
-    SetToolTip(message);
-#endif
-
     UpdateMainTextField();
 }
 
 void wxCustomStatusBar::OnMouseMotion(wxMouseEvent& event)
 {
     event.Skip();
-    wxString current_tip = GetToolTipText();
-    wxString tip_text;
-    wxPoint point = event.GetPosition();
-    for (size_t i = 0; i < m_fields.size(); ++i) {
-        if (m_fields.at(i)->HitTest(point)) {
-            tip_text = m_fields.at(i)->GetTooltip();
-            break;
-        }
+    const int index = FindField(event.GetPosition());
+    const int old_hovered = m_hoveredField;
+    SetHoveredField(index);
+    if (old_hovered != m_hoveredField) {
+        m_hideTooltip = false;
     }
 
-    if (current_tip != tip_text) {
-        SetToolTip(tip_text);
+    const wxString tip_text = (index == wxNOT_FOUND || m_hideTooltip) ? wxString() : m_fields.at(index)->GetTooltip();
+    if (GetToolTipText() != tip_text) {
+        if (tip_text.empty()) {
+            UnsetToolTip();
+        } else {
+            SetToolTip(tip_text);
+        }
     }
 }
 

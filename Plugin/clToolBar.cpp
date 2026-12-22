@@ -158,7 +158,7 @@ clToolBarGeneric::~clToolBarGeneric()
     }
 }
 
-#define CL_TOOL_BAR_CHEVRON_SIZE 16
+int clToolBarGeneric::GetChevronSize() const { return FromDIP(24); }
 
 void clToolBarGeneric::OnPaint(wxPaintEvent& event)
 {
@@ -179,7 +179,7 @@ void clToolBarGeneric::OnPaint(wxPaintEvent& event)
     wxColour tbBgColour;
     DrawingUtils::FillMenuBarBgColour(gcdc, clientRect, HasFlag(kMiniToolBar));
     if (m_hasOverflowButton) {
-        clientRect.SetWidth(clientRect.GetWidth() - CL_TOOL_BAR_CHEVRON_SIZE);
+        clientRect.SetWidth(clientRect.GetWidth() - GetChevronSize());
         DrawingUtils::FillMenuBarBgColour(gcdc, clientRect, HasFlag(kMiniToolBar));
     }
     tbBgColour = DrawingUtils::GetMenuBarBgColour(HasFlag(kMiniToolBar));
@@ -197,8 +197,8 @@ void clToolBarGeneric::OnPaint(wxPaintEvent& event)
 
     if (m_hasOverflowButton) {
         wxRect chevronRect = GetClientRect();
-        chevronRect.SetX(chevronRect.GetX() + (chevronRect.GetWidth() - CL_TOOL_BAR_CHEVRON_SIZE));
-        chevronRect.SetWidth(CL_TOOL_BAR_CHEVRON_SIZE);
+        chevronRect.SetX(chevronRect.GetX() + (chevronRect.GetWidth() - GetChevronSize()));
+        chevronRect.SetWidth(GetChevronSize());
 
         // If we have overflow buttons, draw an arrow to the right
         if (!m_overflowButtons.empty() || IsCustomisationEnabled()) {
@@ -251,7 +251,7 @@ wxRect clToolBarGeneric::CalculateRect(wxDC& dc) const
         rect.height = wxMax(rect.GetHeight(), buttonSize.GetHeight());
     }
     if (m_hasOverflowButton) {
-        rect.width += CL_TOOL_BAR_CHEVRON_SIZE;
+        rect.width += GetChevronSize();
     }
     rect.width += 2;
     return rect;
@@ -270,115 +270,126 @@ void clToolBarGeneric::Realize()
     Refresh();
 }
 
+clToolBarButtonBase* clToolBarGeneric::FindButtonAt(const wxPoint& pos) const
+{
+    for (clToolBarButtonBase* button : m_visibleButtons) {
+        if (!button->IsSeparator() && !button->IsSpacer() && !button->IsStretchableSpace() && button->Contains(pos)) {
+            return button;
+        }
+    }
+    return nullptr;
+}
+
 void clToolBarGeneric::OnLeftUp(wxMouseEvent& event)
 {
-    wxPoint pos = event.GetPosition();
-    if (m_chevronRect.Contains(pos)) {
-        DoShowOverflowMenu();
-    } else {
-        for (size_t i = 0; i < m_visibleButtons.size(); ++i) {
-            clToolBarButtonBase* btn = m_visibleButtons[i];
-            if (btn->Contains(pos)) {
-                if (!btn->IsEnabled()) {
-                    // events are not fired for disabled buttons
-                    return;
-                }
-                if (btn->IsToggle()) {
-                    // Change the button state
-                    btn->Check(!btn->IsChecked());
+    const wxPoint pos = event.GetPosition();
+    clToolBarButtonBase* btn = m_pressedButton;
+    const bool chevron_pressed = m_chevronPressed;
+    m_pressedButton = nullptr;
+    m_chevronPressed = false;
 
-                    // The hover state is the opposite to the check status
-                    btn->SetHover(!btn->IsChecked());
+    if (chevron_pressed) {
+        if (m_chevronRect.Contains(pos)) {
+            DoShowOverflowMenu();
+        }
+        return;
+    }
 
-                    // Fire an event with proper IsChecked() set
-                    wxCommandEvent clicked(wxEVT_TOOL, btn->GetId());
-                    clicked.SetEventObject(this);
-                    clicked.SetInt(btn->IsChecked() ? 1 : 0);
-                    GetEventHandler()->AddPendingEvent(clicked);
-                    Refresh();
+    // Press and release must be on the same button. Moving away before the release cancels the click
+    if (!btn || FindButtonAt(pos) != btn || !btn->IsEnabled()) {
+        if (btn && !btn->IsToggle()) {
+            btn->SetPressed(false);
+        }
+        Refresh();
+        return;
+    }
 
-                } else if (btn->InsideMenuButton(pos)) {
-                    wxMenu* menu = btn->GetMenu();
-                    if (menu) {
+    if (btn->IsToggle()) {
+        // Change the button state
+        btn->Check(!btn->IsChecked());
+
+        // The hover state is the opposite to the check status
+        btn->SetHover(!btn->IsChecked());
+
+        // Fire an event with proper IsChecked() set
+        wxCommandEvent clicked(wxEVT_TOOL, btn->GetId());
+        clicked.SetEventObject(this);
+        clicked.SetInt(btn->IsChecked() ? 1 : 0);
+        GetEventHandler()->AddPendingEvent(clicked);
+        Refresh();
+        return;
+    }
+
+    btn->SetPressed(false);
+    btn->SetHover(true);
+    Refresh();
+    if (btn->InsideMenuButton(pos)) {
+        wxMenu* menu = btn->GetMenu();
+        if (menu) {
 // We got the menu, show it
 #ifdef __WXOSX__
-                        CallAfter(&clToolBarGeneric::ShowMenuForButton, btn->GetId(), menu);
+            CallAfter(&clToolBarGeneric::ShowMenuForButton, btn->GetId(), menu);
 #else
-                        ShowMenuForButton(btn->GetId(), menu);
+            ShowMenuForButton(btn->GetId(), menu);
 #endif
-                    } else {
-                        wxCommandEvent clicked(wxEVT_TOOL_DROPDOWN, btn->GetId());
-                        clicked.SetEventObject(this);
+        } else {
+            wxCommandEvent clicked(wxEVT_TOOL_DROPDOWN, btn->GetId());
+            clicked.SetEventObject(this);
 #ifdef __WXOSX__
-                        GetEventHandler()->AddPendingEvent(clicked);
+            GetEventHandler()->AddPendingEvent(clicked);
 #else
-                        GetEventHandler()->ProcessEvent(clicked);
+            GetEventHandler()->ProcessEvent(clicked);
 #endif
-                    }
-                    btn->SetPressed(false);
-                    Refresh();
-                } else {
-                    wxCommandEvent clicked(wxEVT_TOOL, btn->GetId());
-                    clicked.SetEventObject(this);
-                    GetEventHandler()->AddPendingEvent(clicked);
-                    btn->SetPressed(false);
-                    Refresh();
-                }
-                break;
-            }
         }
+    } else {
+        wxCommandEvent clicked(wxEVT_TOOL, btn->GetId());
+        clicked.SetEventObject(this);
+        GetEventHandler()->AddPendingEvent(clicked);
     }
 }
 
 void clToolBarGeneric::OnLeftDown(wxMouseEvent& event)
 {
     event.Skip();
-    wxPoint pos = event.GetPosition();
-    for (size_t i = 0; i < m_visibleButtons.size(); ++i) {
-        m_visibleButtons[i]->ClearRenderFlags();
-        if (m_visibleButtons[i]->Contains(pos)) {
-            m_visibleButtons[i]->SetPressed(true);
-        }
+    const wxPoint pos = event.GetPosition();
+    m_chevronPressed = m_chevronRect.Contains(pos);
+    m_pressedButton = m_chevronPressed ? nullptr : FindButtonAt(pos);
+    for (clToolBarButtonBase* button : m_visibleButtons) {
+        button->ClearRenderFlags();
+    }
+    if (m_pressedButton) {
+        m_pressedButton->SetPressed(true);
     }
     Refresh();
 }
 
 void clToolBarGeneric::OnMotion(wxMouseEvent& event)
 {
-    wxPoint pos = event.GetPosition();
+    if (!event.LeftIsDown()) {
+        m_pressedButton = nullptr;
+        m_chevronPressed = false;
+    }
+
+    clToolBarButtonBase* hovered = FindButtonAt(event.GetPosition());
     bool refreshNeeded = false;
-    bool tooltipValid = false;
-    for (size_t i = 0; i < m_visibleButtons.size(); ++i) {
-        clToolBarButtonBase* button = m_visibleButtons[i];
-        if (button->Contains(pos)) {
-            if (!button->IsHover()) {
-                // a refresh is needed
-                button->SetHover(true);
-                refreshNeeded = true;
-            }
-            if (button->IsSeparator() || button->IsSpacer()) {
-                // No tooltip for UI elements
-                UnsetToolTip();
-            } else {
-                // button->SetHover(true);
-                tooltipValid = true;
-                if (button->GetLabel().IsEmpty()) {
-                    UnsetToolTip();
-                } else {
-                    SetToolTip(button->GetLabel());
-                }
-            }
-        } else {
-            if (button->IsHover()) {
-                // a refresh is needed
-                refreshNeeded = true;
-            }
-            // Clear the hover flag
-            button->SetHover(false);
+    for (clToolBarButtonBase* button : m_visibleButtons) {
+        // While the mouse button is down, only the pressed button reacts
+        const bool pressed = m_pressedButton && button == m_pressedButton && button == hovered;
+        const bool hover = button == hovered && !m_pressedButton && !m_chevronPressed;
+        if (button->IsPressed() != pressed || button->IsHover() != hover) {
+            button->SetPressed(pressed); // clears the hover flag
+            button->SetHover(hover);
+            refreshNeeded = true;
         }
     }
-    if (!tooltipValid) {
-        UnsetToolTip();
+
+    const wxString tip = hovered ? hovered->GetLabel() : wxString();
+    if (tip != GetToolTipText()) {
+        if (tip.empty()) {
+            UnsetToolTip();
+        } else {
+            SetToolTip(tip);
+        }
     }
     if (refreshNeeded) {
         Refresh();
@@ -496,6 +507,14 @@ bool clToolBarGeneric::DeleteById(wxWindowID id)
         return false;
     }
     clToolBarButtonBase* button = (*iter);
+    if (m_pressedButton == button) {
+        m_pressedButton = nullptr;
+    }
+    // The visible buttons are collected again on the next paint
+    m_visibleButtons.erase(
+        std::remove(m_visibleButtons.begin(), m_visibleButtons.end(), button), m_visibleButtons.end());
+    m_overflowButtons.erase(
+        std::remove(m_overflowButtons.begin(), m_overflowButtons.end(), button), m_overflowButtons.end());
     delete button;
     m_buttons.erase(iter);
     return true;
@@ -555,7 +574,8 @@ void clToolBarGeneric::DoIdleUpdate()
         if (GetEventHandler()->ProcessEvent(event)) {
             bool oldCheck = button->IsChecked();
             bool oldEnabled = button->IsEnabled();
-            if (button->IsToggle()) {
+            if (button->IsToggle() && oldCheck != event.GetChecked()) {
+                // Only when needed: it also clears the "hover" state
                 button->Check(event.GetChecked());
             }
             button->Enable(event.GetEnabled());

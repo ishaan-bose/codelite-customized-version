@@ -59,7 +59,7 @@ ignored or disabled, and can be associated with command-lists. Breakpoints can b
 
 This is the commonest type of breakpoint, and there are three ways to set one. The easiest is to click on the left margin
 of that line, just to the right of the line-number. This creates a new breakpoint on that line. Clicking on a line which
-already has a breakpoint deletes the breakpoint. Exactly the same could be done by using the `Debug` &#8594; `Toggle Breakpoint`
+already has a breakpoint deletes the breakpoint, and dragging a breakpoint moves it to another line. Exactly the same could be done by using the `Debug` &#8594; `Toggle Breakpoint`
 menuitem, or the associated shortcut, ++f9++ by default.
 
 Another way is via the margin's context menu. As well as adding a normal breakpoint, this also lets you add a temporary

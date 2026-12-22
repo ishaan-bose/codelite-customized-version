@@ -66,6 +66,16 @@ void GetWhitespaceInfo(wxStyledTextCtrl* ctrl, wxString& whitespace, wxString& e
     }
 }
 } // namespace
+
+namespace
+{
+/// Tell the user what a click on the field does. An empty text means that a click does nothing
+void SetFieldAction(wxCustomStatusBarField::Ptr_t field, const wxString& action)
+{
+    field->SetTooltip(action);
+    field->SetClickable(!action.empty());
+}
+} // namespace
 using clStatusBarArtNormal = wxCustomStatusBarArt;
 
 clStatusBar::clStatusBar(wxWindow* parent, IManager* mgr)
@@ -197,7 +207,7 @@ void clStatusBar::SetLanguage(const wxString& lang)
 
     wxString ucLang = lang.Upper();
     field->Cast<wxCustomStatusBarFieldText>()->SetText(ucLang);
-    field->SetTooltip(lang);
+    SetFieldAction(field, lang.empty() ? wxString() : _("Change the language or the colour theme"));
 }
 
 void clStatusBar::SetLinePosColumn(const wxString& lineCol) { CallAfter(&clStatusBar::DoSetLinePosColumn, lineCol); }
@@ -211,7 +221,7 @@ void clStatusBar::DoSetLinePosColumn(const wxString& message)
     if (line_col_text->GetText() != message) {
         // new message, set it
         field->Cast<wxCustomStatusBarFieldText>()->SetText(message);
-        field->SetTooltip(message);
+        SetFieldAction(field, message.empty() ? wxString() : _("Go to line"));
     }
 }
 
@@ -258,6 +268,7 @@ void clStatusBar::SetBuildBitmap(const wxBitmap& bmp, const wxString& tooltip)
     CHECK_PTR_RET(field);
     field->Cast<wxCustomStatusBarBitmapField>()->SetBitmap(bmp);
     field->SetTooltip(tooltip);
+    field->SetClickable(bmp.IsOk());
     Refresh();
 }
 
@@ -300,7 +311,7 @@ void clStatusBar::SetWhitespaceInfo()
 
         wxString ws = whitespaceInfo.Upper();
         field->Cast<wxCustomStatusBarFieldText>()->SetText(ws);
-        field->SetTooltip(ws);
+        SetFieldAction(field, _("Use tabs or spaces, convert the indentation"));
     }
 
     {
@@ -309,7 +320,7 @@ void clStatusBar::SetWhitespaceInfo()
 
         wxString ws = eolMode.Upper();
         field->Cast<wxCustomStatusBarFieldText>()->SetText(ws);
-        field->SetTooltip(ws);
+        SetFieldAction(field, _("Change the line endings"));
     }
 }
 
@@ -327,6 +338,7 @@ void clStatusBar::SetSourceControlBitmap(const wxBitmap& bmp,
     field->Cast<wxCustomStatusBarBitmapField>()->SetBitmap(m_bmpSourceControl);
     field->Cast<wxCustomStatusBarBitmapField>()->SetTooltip(tooltip);
     field->Cast<wxCustomStatusBarBitmapField>()->SetLabel(label);
+    field->SetClickable(bmp.IsOk() && !outputTabName.empty());
 }
 
 void clStatusBar::ClearWhitespaceInfo()
@@ -336,7 +348,7 @@ void clStatusBar::ClearWhitespaceInfo()
         CHECK_PTR_RET(field);
 
         field->Cast<wxCustomStatusBarFieldText>()->SetText(wxEmptyString);
-        field->SetTooltip(wxEmptyString);
+        SetFieldAction(field, wxEmptyString);
     }
 
     {
@@ -344,7 +356,7 @@ void clStatusBar::ClearWhitespaceInfo()
         CHECK_PTR_RET(field);
 
         field->Cast<wxCustomStatusBarFieldText>()->SetText(wxEmptyString);
-        field->SetTooltip(wxEmptyString);
+        SetFieldAction(field, wxEmptyString);
     }
 }
 
@@ -356,7 +368,7 @@ void clStatusBar::SetEncoding(const wxString& enc)
 
     wxString ucEnc = enc.Upper();
     field->Cast<wxCustomStatusBarFieldText>()->SetText(ucEnc);
-    field->SetTooltip(ucEnc);
+    SetFieldAction(field, enc.empty() ? wxString() : _("Change the encoding of the file"));
 }
 
 void clStatusBar::OnEditorSettingsChanged(wxCommandEvent& event)
@@ -388,7 +400,12 @@ void clStatusBar::DoUpdateView()
 
 void clStatusBar::DoFieldClicked(size_t fieldIndex)
 {
-    if (fieldIndex == STATUSBAR_SCM_IDX) {
+    if (fieldIndex == STATUSBAR_LINE_COL_IDX) {
+        if (m_mgr->GetActiveEditor()) {
+            wxCommandEvent evt(wxEVT_MENU, XRCID("goto_linenumber"));
+            wxTheApp->GetTopWindow()->GetEventHandler()->AddPendingEvent(evt);
+        }
+    } else if (fieldIndex == STATUSBAR_SCM_IDX) {
         if (m_sourceControlTabName.IsEmpty())
             return;
         wxCustomStatusBarField::Ptr_t field = GetField(STATUSBAR_SCM_IDX);

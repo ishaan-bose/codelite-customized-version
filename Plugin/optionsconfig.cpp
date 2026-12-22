@@ -52,7 +52,7 @@ wxString SetDefaultBookmarkColours()
 }
 
 OptionsConfig::OptionsConfig(wxXmlNode* node)
-    : m_displayFoldMargin(false)
+    : m_displayFoldMargin(true)
     , m_underlineFoldLine(false)
     , m_scrollBeyondLastLine(true)
     , m_foldStyle("Arrows")
@@ -138,7 +138,10 @@ OptionsConfig::OptionsConfig(wxXmlNode* node)
         SetFileFontEncoding(
             XmlUtils::ReadString(node, wxT("FileFontEncoding"), wxFontMapper::GetEncodingName(wxFONTENCODING_UTF8)));
 
-        m_displayFoldMargin = XmlUtils::ReadBool(node, wxT("DisplayFoldMargin"), m_displayFoldMargin);
+        // The margin used to be hidden by default: ignore the value of an old file
+        if (node->HasAttribute("FoldArrowsOnHover")) {
+            m_displayFoldMargin = XmlUtils::ReadBool(node, wxT("DisplayFoldMargin"), m_displayFoldMargin);
+        }
         m_underlineFoldLine = XmlUtils::ReadBool(node, wxT("UnderlineFoldedLine"), m_underlineFoldLine);
         m_foldStyle = XmlUtils::ReadString(node, wxT("FoldStyle"), m_foldStyle);
         m_displayBookmarkMargin = XmlUtils::ReadBool(node, wxT("DisplayBookmarkMargin"), m_displayBookmarkMargin);
@@ -265,6 +268,7 @@ wxXmlNode* OptionsConfig::ToXml() const
 {
     wxXmlNode* n = new wxXmlNode(nullptr, wxXML_ELEMENT_NODE, wxT("Options"));
     n->AddAttribute(wxT("DisplayFoldMargin"), BoolToString(m_displayFoldMargin));
+    n->AddAttribute("FoldArrowsOnHover", "yes");
     n->AddAttribute(wxT("UnderlineFoldedLine"), BoolToString(m_underlineFoldLine));
     n->AddAttribute(wxT("FoldStyle"), m_foldStyle);
     n->AddAttribute(wxT("DisplayBookmarkMargin"), BoolToString(m_displayBookmarkMargin));

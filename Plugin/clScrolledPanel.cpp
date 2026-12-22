@@ -4,7 +4,6 @@
 #include "clScrollBar.h"
 #include "drawingutils.h"
 
-#include <optional>
 #include <wx/dcscreen.h>
 #include <wx/log.h>
 #include <wx/settings.h>
@@ -13,6 +12,8 @@
 #ifdef __WXGTK__
 #include <gtk/gtk.h>
 #endif
+
+wxDEFINE_EVENT(wxEVT_TREE_DRAG_OVER, wxTreeEvent);
 
 clScrolledPanel::clScrolledPanel(wxWindow* parent, wxWindowID id, const wxPoint& pos, const wxSize& size, long style)
 {
@@ -74,7 +75,9 @@ void clScrolledPanel::DoInitialize()
     Bind(wxEVT_LEFT_DOWN, &clScrolledPanel::OnLeftDown, this);
     Bind(wxEVT_LEFT_UP, &clScrolledPanel::OnLeftUp, this);
     Bind(wxEVT_MOTION, &clScrolledPanel::OnMotion, this);
-    Bind(wxEVT_LEAVE_WINDOW, &clScrolledPanel::OnLeaveWindow, this);
+    Bind(wxEVT_MOUSE_CAPTURE_LOST, &clScrolledPanel::OnDragCaptureLost, this);
+    m_dragTimer.SetOwner(this);
+    Bind(wxEVT_TIMER, &clScrolledPanel::OnDragTimer, this, m_dragTimer.GetId());
     Bind(wxEVT_SIZE, &clScrolledPanel::OnSize, this);
 
     Bind(wxEVT_SET_FOCUS, [&](wxFocusEvent& event) {
@@ -128,7 +131,9 @@ clScrolledPanel::~clScrolledPanel()
     Unbind(wxEVT_LEFT_DOWN, &clScrolledPanel::OnLeftDown, this);
     Unbind(wxEVT_LEFT_UP, &clScrolledPanel::OnLeftUp, this);
     Unbind(wxEVT_MOTION, &clScrolledPanel::OnMotion, this);
-    Unbind(wxEVT_LEAVE_WINDOW, &clScrolledPanel::OnLeaveWindow, this);
+    Unbind(wxEVT_MOUSE_CAPTURE_LOST, &clScrolledPanel::OnDragCaptureLost, this);
+    m_dragTimer.Stop();
+    Unbind(wxEVT_TIMER, &clScrolledPanel::OnDragTimer, this, m_dragTimer.GetId());
 }
 
 #if wxUSE_NATIVE_SCROLLBAR
@@ -241,6 +246,10 @@ void clScrolledPanel::UpdateVScrollBar(int position, int thumbSize, int rangeSiz
 
 void clScrolledPanel::OnCharHook(wxKeyEvent& event)
 {
+    if (m_dragging && event.GetKeyCode() == WXK_ESCAPE) {
+        DoCancelDrag();
+        return;
+    }
     event.Skip();
     wxKeyEvent keyDown = event;
     keyDown.SetEventType(wxEVT_KEY_DOWN);
@@ -323,35 +332,82 @@ void clScrolledPanel::OnLeftDown(wxMouseEvent& event)
 void clScrolledPanel::OnLeftUp(wxMouseEvent& event)
 {
     event.Skip();
-    if (m_dragging) {
-        wxTreeItemId dropTarget = GetRow(event.GetPosition());
-        if (dropTarget.IsOk()) {
-            wxTreeEvent event(wxEVT_TREE_END_DRAG);
-            event.SetEventObject(this);
-            event.SetItem(dropTarget);
-            GetEventHandler()->ProcessEvent(event);
-        }
+    const bool dragging = m_dragging;
+    wxTreeItemId target;
+    if (dragging) {
+        target = FindDropTarget(event.GetPosition());
     }
     DoCancelDrag();
+    if (target.IsOk()) {
+        wxTreeEvent end_event(wxEVT_TREE_END_DRAG);
+        end_event.SetEventObject(this);
+        end_event.SetItem(target);
+        GetEventHandler()->ProcessEvent(end_event);
+    }
 }
 
 void clScrolledPanel::OnMotion(wxMouseEvent& event)
 {
     event.Skip();
-    if (m_dragStartTime.IsValid() && event.LeftIsDown() &&
-        !m_dragging) { // If we're tugging on the tab, consider starting D'n'D
-        wxTimeSpan diff = wxDateTime::UNow() - m_dragStartTime;
-        if (diff.GetMilliseconds() > 100 && // We need to check both x and y distances as tabs may be vertical
-            ((abs(m_dragStartPos.x - event.GetX()) > 5) || (abs(m_dragStartPos.y - event.GetY()) > 5))) {
-            DoBeginDrag(); // Sufficient time and distance since the LeftDown for a believable D'n'D start
+    if (!event.LeftIsDown()) {
+        // The button was released outside of this window
+        if (m_dragging || m_dragDenied || m_dragStartTime.IsValid()) {
+            DoCancelDrag();
+        }
+        return;
+    }
+
+    if (m_dragging) {
+        UpdateDropTarget(event.GetPosition());
+        return;
+    }
+
+    if (m_dragStartTime.IsValid()) { // consider starting D'n'D
+        const int threshold = FromDIP(5);
+        if (abs(m_dragStartPos.x - event.GetX()) > threshold || abs(m_dragStartPos.y - event.GetY()) > threshold) {
+            DoBeginDrag();
         }
     }
 }
 
-void clScrolledPanel::OnLeaveWindow(wxMouseEvent& event)
+void clScrolledPanel::OnDragCaptureLost(wxMouseCaptureLostEvent& event)
 {
-    event.Skip();
-    DoCancelDrag();
+    if (m_dragging) {
+        DoCancelDrag();
+    } else {
+        event.Skip();
+    }
+}
+
+void clScrolledPanel::OnDragTimer(wxTimerEvent& event)
+{
+    wxUnusedVar(event);
+    if (m_dragging) {
+        const wxPoint pt = ScreenToClient(::wxGetMousePosition());
+        OnDragging(pt);
+        UpdateDropTarget(pt);
+    }
+}
+
+wxTreeItemId clScrolledPanel::FindDropTarget(const wxPoint& pt)
+{
+    const wxTreeItemId row = GetNearestRow(pt);
+    if (!row.IsOk()) {
+        return row;
+    }
+    // Let the owner of the data pick the nearest valid target
+    wxTreeEvent event(wxEVT_TREE_DRAG_OVER);
+    event.SetEventObject(this);
+    event.SetItem(row);
+    GetEventHandler()->ProcessEvent(event);
+    return event.IsAllowed() ? event.GetItem() : wxTreeItemId();
+}
+
+void clScrolledPanel::UpdateDropTarget(const wxPoint& pt)
+{
+    const wxTreeItemId target = FindDropTarget(pt);
+    SetCursor(wxCursor(target.IsOk() ? wxCURSOR_HAND : wxCURSOR_NO_ENTRY));
+    OnDropTargetChanged(target);
 }
 
 void clScrolledPanel::DoBeginDrag()
@@ -363,33 +419,49 @@ void clScrolledPanel::DoBeginDrag()
 
     wxTreeEvent event(wxEVT_TREE_BEGIN_DRAG);
     event.SetEventObject(this);
-    GetEventHandler()->ProcessEvent(event);
-    if (!event.IsAllowed()) {
+    const bool supported = GetEventHandler()->ProcessEvent(event);
+    if (!supported) {
+        // Nobody can handle the drop
+        DoCancelDrag();
         return;
     }
 
-    // Change the cursor indicating DnD in progress
-    static std::optional<wxCursor> curHand{std::nullopt};
-    if (!curHand) {
-        curHand = wxCursor{wxCURSOR_HAND};
+    m_dragStartTime.Set((time_t)-1);
+    if (!event.IsAllowed()) {
+        // Show it until the button is released
+        m_dragDenied = true;
+        SetCursor(wxCursor(wxCURSOR_NO_ENTRY));
+        return;
     }
-    SetCursor(curHand.value());
+
     m_dragging = true;
+    if (!HasCapture()) {
+        // Leaving the window does not cancel the drag
+        CaptureMouse();
+    }
+    m_dragTimer.Start(60);
+    UpdateDropTarget(ScreenToClient(::wxGetMousePosition()));
 }
 
 void clScrolledPanel::DoCancelDrag()
 {
     m_dragStartTime.Set((time_t)-1); // Reset the saved values
     m_dragStartPos = wxPoint();
-
-    // Change the cursor indicating DnD in progress
-    static std::optional<wxCursor> curDefault{std::nullopt};
-    if (!curDefault) {
-        curDefault = wxCursor{wxCURSOR_DEFAULT};
+    if (!m_dragging && !m_dragDenied) {
+        return;
     }
 
-    SetCursor(curDefault.value());
+    const bool was_dragging = m_dragging;
     m_dragging = false;
+    m_dragDenied = false;
+    m_dragTimer.Stop();
+    SetCursor(wxCursor(wxCURSOR_DEFAULT));
+    if (was_dragging) {
+        if (HasCapture()) {
+            ReleaseMouse();
+        }
+        OnDropTargetChanged(wxTreeItemId());
+    }
 }
 
 wxFont clScrolledPanel::GetDefaultFont()

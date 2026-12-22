@@ -27,5 +27,6 @@ wxSize clToolBarButton::CalculateSize(wxDC& dc) const
         sz.y = wxMax(sz.GetHeight(), height);
     }
     sz.y += (2 * m_toolbar->GetYSpacer());
+    sz.IncTo(wxSize(GetMinTargetSize(), GetMinTargetSize()));
     return sz;
 }

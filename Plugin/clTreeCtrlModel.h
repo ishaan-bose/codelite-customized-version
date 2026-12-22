@@ -16,6 +16,7 @@ class WXDLLIMPEXP_SDK clTreeCtrlModel
     clTreeCtrl* m_tree = nullptr;
     clRowEntry* m_root = nullptr;
     clRowEntry::Vec_t m_selectedItems;
+    clRowEntry* m_anchor = nullptr;
     clRowEntry::Vec_t m_onScreenItems;
     clRowEntry* m_firstItemOnScreen = nullptr;
     int m_indentSize = 16;
@@ -91,6 +92,12 @@ public:
      * this function fires an event
      */
     void AddSelection(const wxTreeItemId& item);
+
+    /**
+     * @brief the item from which a range selection (SHIFT + click) starts
+     */
+    void SetAnchor(clRowEntry* item) { m_anchor = item; }
+    clRowEntry* GetAnchor() const;
 
     /**
      * @brief clear all selections, return true on success, this function fires the changing event

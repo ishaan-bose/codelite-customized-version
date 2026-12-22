@@ -46,7 +46,7 @@ PluginMgrDlg::PluginMgrDlg(wxWindow* parent)
     m_typeHelper = std::make_unique<DataViewTypeHelper>(m_dvListCtrl);
     ::clSetSmallDialogBestSizeAndPosition(*this);
     ::AdjustDataViewAlternateColour(m_dvListCtrl);
-    m_splitter->SetSashPosition(350);
+    m_splitter->SetSashRatio(0.4, "plugin-manager");
 }
 
 void PluginMgrDlg::Initialize()

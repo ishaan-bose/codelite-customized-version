@@ -14,7 +14,8 @@ class WXDLLIMPEXP_SDK clHeaderBar : public wxPanel
     int m_flags = 0;
     bool m_isDragging = false;
     int m_draggedCol = wxNOT_FOUND;
-    wxCursor m_previousCursor;
+    int m_dragOffset = 0;
+    bool m_resizeCursor = false;
     wxFont m_headerFont = wxNullFont;
 
 protected:
@@ -23,7 +24,11 @@ protected:
     int HitBorder(int x) const;
     void OnPaint(wxPaintEvent& event);
     void OnSize(wxSizeEvent& event);
+    void OnMouseLeftDClick(wxMouseEvent& event);
+    void OnCaptureLost(wxMouseCaptureLostEvent& event);
     void DoCancelDrag();
+    void UpdateCursor(int x);
+    int GetScrolledX(const wxMouseEvent& event) const;
 
 public:
     clHeaderBar(clControlWithItems* parent, const clColours& colours);

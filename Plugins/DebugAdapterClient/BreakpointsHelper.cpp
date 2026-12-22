@@ -1,6 +1,7 @@
 #include "BreakpointsHelper.hpp"
 
 #include "DapLogger.hpp"
+#include "Debugger/clBreakpointEvents.hpp"
 #include "RunDebug/Logpoint.hpp"
 #include "clWorkspaceManager.h"
 #include "codelite_events.h"
@@ -75,6 +76,7 @@ BreakpointsHelper::BreakpointsHelper(dap::Client& client, const DebugSession& se
 
     clGetManager()->DeleteAllBreakpoints();
     EventNotifier::Get()->Bind(wxEVT_DBG_UI_TOGGLE_BREAKPOINT, &BreakpointsHelper::OnToggleBreakpoint, this);
+    EventNotifier::Get()->Bind(wxEVT_DBG_UI_MOVE_BREAKPOINT, &BreakpointsHelper::OnMoveBreakpoint, this);
 }
 
 BreakpointsHelper::~BreakpointsHelper()
@@ -93,6 +95,7 @@ BreakpointsHelper::~BreakpointsHelper()
 
     // refresh markers
     EventNotifier::Get()->Unbind(wxEVT_DBG_UI_TOGGLE_BREAKPOINT, &BreakpointsHelper::OnToggleBreakpoint, this);
+    EventNotifier::Get()->Unbind(wxEVT_DBG_UI_MOVE_BREAKPOINT, &BreakpointsHelper::OnMoveBreakpoint, this);
 }
 
 void BreakpointsHelper::OnToggleBreakpoint(clDebugEvent& event)
@@ -121,6 +124,23 @@ void BreakpointsHelper::OnToggleBreakpoint(clDebugEvent& event)
 
     // need to apply the breakpoints for this file
     ApplyBreakpoints(event.GetFileName());
+}
+
+void BreakpointsHelper::OnMoveBreakpoint(clDebugEvent& event)
+{
+    event.Skip();
+    auto file_breakpoints = m_ui_breakpoints.find(event.GetFileName());
+    if (file_breakpoints == m_ui_breakpoints.end()) {
+        return;
+    }
+    // Only the line is changed: the condition, the hit count etc. are kept
+    for (auto& bp : file_breakpoints->second) {
+        if (bp.lineno == event.GetLineNumber()) {
+            bp.lineno = event.GetInt();
+            ApplyBreakpoints(event.GetFileName());
+            break;
+        }
+    }
 }
 
 void BreakpointsHelper::ApplyBreakpoints(const wxString& path)

@@ -103,6 +103,8 @@ private:
     ToolVect_t m_buttons;
     ToolVect_t m_overflowButtons;
     ToolVect_t m_visibleButtons;
+    clToolBarButtonBase* m_pressedButton = nullptr;
+    bool m_chevronPressed = false;
     bool m_popupShown = false;
     size_t m_flags = 0;
     wxRect m_chevronRect;
@@ -132,6 +134,9 @@ protected:
     void OnSize(wxSizeEvent& event);
     void UpdateWindowUI(long flags = wxUPDATE_UI_NONE) override;
     void DoIdleUpdate();
+    int GetChevronSize() const;
+    /// Return the button under `pos`, or nullptr if there is none that can be clicked
+    clToolBarButtonBase* FindButtonAt(const wxPoint& pos) const;
     wxRect CalculateRect(wxDC& dc) const;
     void DoShowOverflowMenu();
     void PrepareForDrawings(wxDC& dc, std::vector<ToolVect_t>& G, const wxRect& rect);

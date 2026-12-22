@@ -35,7 +35,7 @@ void init_from_colour(clColours* colours, const wxColour& baseColour)
 
     if (is_light) {
         colours->alternateColour = colours->bgColour.ChangeLightness(FACTOR_ALTROW_LIGHT);
-        colours->hoverBgColour = colours->bgColour.ChangeLightness(110);
+        colours->hoverBgColour = colours->bgColour.ChangeLightness(92);
         colours->headerBgColour = colours->bgColour.ChangeLightness(96);
         colours->headerHBorderColour = colours->headerBgColour.ChangeLightness(90);
         colours->headerVBorderColour = colours->headerBgColour.ChangeLightness(90);
@@ -51,7 +51,7 @@ void init_from_colour(clColours* colours, const wxColour& baseColour)
         colours->grayText = colours->itemTextColour.ChangeLightness(150);
     } else {
         colours->alternateColour = colours->bgColour.ChangeLightness(FACTOR_ALTROW_DARK);
-        colours->hoverBgColour = colours->bgColour.ChangeLightness(90);
+        colours->hoverBgColour = colours->bgColour.ChangeLightness(108);
         colours->headerBgColour = colours->bgColour.ChangeLightness(105);
         colours->headerHBorderColour = colours->headerBgColour.ChangeLightness(112);
         colours->headerVBorderColour = colours->headerBgColour.ChangeLightness(112);
