@@ -1,5 +1,6 @@
 #include "clTabRendererMinimal.hpp"
 
+#include "Theme/clTheme.hpp"
 #include "clSystemSettings.h"
 #include "drawingutils.h"
 #include "globals.h"
@@ -11,33 +12,13 @@
 
 namespace
 {
-#ifdef __WXMAC__
-constexpr int BOTTOM_PEN_LIGHNTESS = 80;
-constexpr int SIDE_PEN_LIGHNTESS_WHEN_DARK = 115;
-constexpr int SIDE_PEN_LIGHNTESS_WHEN_LIGHT = 70;
-#else
-constexpr int BOTTOM_PEN_LIGHNTESS = 80;
-constexpr int SIDE_PEN_LIGHNTESS_WHEN_DARK = 115;
-constexpr int SIDE_PEN_LIGHNTESS_WHEN_LIGHT = 80;
-#endif
-
 void GetTabColours(const clTabColours& colours, size_t style, wxColour* activeTabBgColour, wxColour* bgColour)
 {
-    if (!wxSystemSettings::GetAppearance().IsDark()) {
-        // light theme
-        *bgColour = clSystemSettings::GetDefaultPanelColour();
-        *activeTabBgColour = *wxWHITE;
-    } else {
-        // dark
-        *bgColour = colours.tabAreaColour;
-        *activeTabBgColour = colours.activeTabBgColour;
-#ifdef __WXMAC__
-        // Make the active tab a bit brighter
-        if (wxSystemSettings::GetAppearance().IsDark()) {
-            *activeTabBgColour = (*activeTabBgColour).ChangeLightness(110);
-        }
-#endif
-    }
+    wxUnusedVar(colours);
+    wxUnusedVar(style);
+    // Flat tabs: the selected one has the colour of the page below it
+    *bgColour = clTheme::Get(clThemeColour::kBarBg);
+    *activeTabBgColour = clTheme::Get(clThemeColour::kPanelBg);
 }
 } // namespace
 
@@ -133,9 +114,6 @@ wxRect clTabRendererMinimal::DoDraw(wxWindow* parent,
     wxColour bgColour, activeTabBgColour;
     GetTabColours(colours, style, &activeTabBgColour, &bgColour);
 
-    // update the is_dark flag now that we set a bgColour
-    bool is_dark = DrawingUtils::IsDark(bgColour);
-
     // the visible tab is the part of the rect that is actually seen
     // on the tab area. the tabRect might have negative coordinates for
     // hiding unwanted curves parts of the rect
@@ -150,7 +128,9 @@ wxRect clTabRendererMinimal::DoDraw(wxWindow* parent,
     wxColour brush_colour = tabInfo.IsActive() ? activeTabBgColour : bgColour;
     switch (tabState) {
     case eButtonState::kHover:
-        brush_colour = brush_colour.ChangeLightness(is_dark ? 105 : 95);
+        if (!tabInfo.IsActive()) {
+            brush_colour = clTheme::Get(clThemeColour::kHoverBg);
+        }
         break;
     default:
         break;
@@ -158,11 +138,11 @@ wxRect clTabRendererMinimal::DoDraw(wxWindow* parent,
 
     dc.SetPen(tabInfo.IsActive() ? activeTabBgColour : bgColour);
     dc.SetBrush(brush_colour);
-    dc.DrawRoundedRectangle(tabRect, TAB_RADIUS);
+    dc.DrawRectangle(tabRect);
 
     if (!tabInfo.IsActive() && (tabIndex + 1) != activeTabIndex /* not to the LEFT of the active tab */) {
         // draw a line at the right side of the tab
-        wxColour marker_colour = brush_colour.ChangeLightness(is_dark ? 105 : 95);
+        wxColour marker_colour = clTheme::Get(clThemeColour::kBorder);
         wxDCPenChanger pc(dc, marker_colour);
 
         auto from = tabRect.GetRightTop();
@@ -173,7 +153,7 @@ wxRect clTabRendererMinimal::DoDraw(wxWindow* parent,
 
     if (!tabInfo.IsActive()) {
         // draw a line at the right side of the tab
-        wxColour pen_colour = is_dark ? *wxBLACK : wxSystemSettings::GetColour(wxSYS_COLOUR_3DSHADOW);
+        wxColour pen_colour = clTheme::Get(clThemeColour::kBorder);
         wxDCPenChanger pc(dc, pen_colour);
 
         auto from = tabRect.GetLeftBottom();
@@ -206,27 +186,25 @@ wxRect clTabRendererMinimal::DoDraw(wxWindow* parent,
     }
 
     if (tabInfo.IsActive()) {
-        wxPen bottom_pen = activeTabBgColour.ChangeLightness(BOTTOM_PEN_LIGHNTESS);
-        wxPen side_pen =
-            activeTabBgColour.ChangeLightness(is_dark ? SIDE_PEN_LIGHNTESS_WHEN_DARK : SIDE_PEN_LIGHNTESS_WHEN_LIGHT);
+        wxPen side_pen = clTheme::Get(clThemeColour::kBorder);
         {
             wxDCPenChanger pen_changer(dc, side_pen);
             dc.DrawLine(tabRect.GetTopLeft(), tabRect.GetBottomLeft());
             dc.DrawLine(tabRect.GetRightTop(), tabRect.GetRightBottom());
         }
         {
-            wxDCPenChanger pen_changer(dc, side_pen);
-            if (style & kNotebook_BottomTabs) {
-                dc.DrawLine(tabRect.GetTopLeft(), tabRect.GetTopRight());
-            } else {
-                dc.DrawLine(tabRect.GetBottomLeft(), tabRect.GetBottomRight());
-            }
+            // the accent line, at the outer edge of the tab
+            const wxColour accent = clTheme::Get(clThemeColour::kAccent);
+            wxDCPenChanger pen_changer(dc, accent);
+            wxDCBrushChanger brush_changer(dc, accent);
+            const int height = clTheme::Get(clThemeSize::kAccentLine);
+            const int y = (style & kNotebook_BottomTabs) ? tabRect.GetBottom() - height + 1 : tabRect.GetTop();
+            dc.DrawRectangle(tabRect.GetLeft(), y, tabRect.GetWidth(), height);
         }
     }
 
     wxFont font = GetTabFont(tabInfo.IsActive() && IsUseBoldFont());
-    wxColour text_colour =
-        is_dark ? (tabInfo.IsActive() ? *wxWHITE : bgColour.ChangeLightness(170)) : bgColour.ChangeLightness(30);
+    wxColour text_colour = clTheme::Get(tabInfo.IsActive() ? clThemeColour::kText : clThemeColour::kDimText);
 
     bool is_modified = false;
     if (tabInfo.GetWindow()) {
@@ -239,7 +217,7 @@ wxRect clTabRendererMinimal::DoDraw(wxWindow* parent,
     if (is_modified) {
         // no close button, and a modified tab: use different colour for drawing
         // the tab label
-        text_colour = is_dark ? "PINK" : "RED";
+        text_colour = clTheme::Get(clThemeColour::kWarning);
     }
 
     fontDC.SetTextForeground(text_colour);

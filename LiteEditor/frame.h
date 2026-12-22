@@ -340,6 +340,7 @@ protected:
     void InitializeLogo();
     void DoShowMenuBar(bool show);
     void OnSysColoursChanged(clCommandEvent& event);
+    void OnBitmapsUpdated(clCommandEvent& event);
     void RestoreFrameSizeAndPosition();
     void UpdateMainToolbarOrientation(int newOrientation);
     void ShowNavDialog();
@@ -713,4 +714,3 @@ private:
     std::unique_ptr<UIHangDetector> m_uiHangDetector;
     std::unique_ptr<RunDebugManager> m_runDebugManager;
 };
-

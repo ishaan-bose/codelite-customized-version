@@ -25,6 +25,7 @@
 
 #include "cl_aui_dock_art.h"
 
+#include "Theme/clTheme.hpp"
 #include "clStatusBar.h"
 #include "clSystemSettings.h"
 #include "cl_command_event.h"
@@ -77,31 +78,6 @@ wxString wxAuiChopText(wxDC& dc, const wxString& text, int max_size)
     return ret;
 }
 
-void Draw3DSash(wxDC& dc,
-                const wxRect& rect,
-                int orientation,
-                const wxColour& bg,
-                const wxColour& light_colour,
-                const wxColour& dark_colour)
-{
-    dc.SetPen(bg);
-    dc.SetBrush(bg);
-    dc.DrawRectangle(rect);
-
-    if (orientation == wxVERTICAL) {
-        dc.SetPen(dark_colour);
-        dc.DrawLine(rect.GetTopRight(), rect.GetBottomRight());
-
-        dc.SetPen(light_colour);
-        dc.DrawLine(rect.GetTopLeft(), rect.GetBottomLeft());
-    } else {
-        dc.SetPen(dark_colour);
-        dc.DrawLine(rect.GetBottomLeft(), rect.GetBottomRight());
-
-        dc.SetPen(light_colour);
-        dc.DrawLine(rect.GetTopLeft(), rect.GetTopRight());
-    }
-}
 } // namespace
 
 // ------------------------------------------------------------
@@ -253,7 +229,7 @@ void clAuiDockArt::DrawCaption(
         tmpRect.Inflate(2);
         memDc.DrawRectangle(tmpRect);
 
-        int caption_offset = 5;
+        int caption_offset = clTheme::Get(clThemeSize::kPadding);
         wxRect clip_rect = tmpRect;
         clip_rect.width -= caption_offset; // text offset
         clip_rect.width -= 2;              // button padding
@@ -320,52 +296,28 @@ void clAuiDockArt::DrawBorder(wxDC& dc, wxWindow* window, const wxRect& rect, wx
 
 void clAuiDockArt::DrawSash(wxDC& dc, wxWindow* window, int orientation, const wxRect& rect)
 {
-    wxUnusedVar(orientation);
     wxUnusedVar(window);
 
-    bool isDark = clSystemSettings::IsDark();
-#if defined(__WXGTK__)
-    if (isDark) {
-        auto bg_colour = clSystemSettings::GetDefaultPanelColour().ChangeLightness(120);
-        auto light_col = bg_colour.ChangeLightness(50);
-        auto dark_col = bg_colour.ChangeLightness(50);
-        Draw3DSash(dc, rect, orientation, bg_colour, light_col, dark_col);
+    // One thin line in the middle. The rest of the sash is only there to make it easy to catch with the mouse
+    dc.SetPen(*wxTRANSPARENT_PEN);
+    dc.SetBrush(clTheme::Get(clThemeColour::kPanelBg));
+    dc.DrawRectangle(rect);
 
+    dc.SetBrush(clTheme::Get(clThemeColour::kBorder));
+    if (orientation == wxVERTICAL) {
+        dc.DrawRectangle(rect.GetX() + rect.GetWidth() / 2, rect.GetY(), 1, rect.GetHeight());
     } else {
-        auto bg_colour = clSystemSettings::GetColour(wxSYS_COLOUR_3DFACE).ChangeLightness(110);
-        auto dark_col = bg_colour.ChangeLightness(50);
-        auto light_col = *wxWHITE;
-        Draw3DSash(dc, rect, orientation, bg_colour, light_col, dark_col);
+        dc.DrawRectangle(rect.GetX(), rect.GetY() + rect.GetHeight() / 2, rect.GetWidth(), 1);
     }
-#elif defined(__WXMAC__) || defined(__WXMSW__)
-
-    if (isDark) {
-        auto bg_colour = clSystemSettings::GetColour(wxSYS_COLOUR_3DFACE);
-        auto light_col = bg_colour.ChangeLightness(110);
-        auto dark_col = bg_colour.ChangeLightness(90);
-        Draw3DSash(dc, rect, orientation, bg_colour, light_col, dark_col);
-    } else {
-        auto dark_col = wxColour("LIGHT GREY");
-        auto light_col = wxColour("WHITE");
-        auto bg_colour = clSystemSettings::GetColour(wxSYS_COLOUR_3DFACE);
-        Draw3DSash(dc, rect, orientation, bg_colour, light_col, dark_col);
-    }
-#endif
 }
 
 void clAuiDockArt::OnSettingsChanged(clCommandEvent& event)
 {
     event.Skip();
     m_bgColour = clSystemSettings::GetDefaultPanelColour();
-    if (DrawingUtils::IsDark(m_bgColour)) {
-        m_captionTextColour = wxColour(*wxWHITE).ChangeLightness(80);
-    } else {
-        m_captionTextColour = wxColour(*wxBLACK).ChangeLightness(120);
-    }
-
-    m_captionColour = clSystemSettings::GetColour(wxSYS_COLOUR_HIGHLIGHT);
-    m_captionTextColour = clSystemSettings::GetColour(wxSYS_COLOUR_HIGHLIGHTTEXT);
-    m_penColour = clSystemSettings::GetColour(wxSYS_COLOUR_HIGHLIGHTTEXT);
+    m_captionColour = clTheme::Get(clThemeColour::kBarBg);
+    m_captionTextColour = clTheme::Get(clThemeColour::kText);
+    m_penColour = clTheme::Get(clThemeColour::kIcon);
 
     // trigger a refresh
     clGetManager()->GetDockingManager()->Update();

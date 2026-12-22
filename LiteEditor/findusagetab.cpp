@@ -30,6 +30,7 @@
 #include "clSFTPManager.hpp"
 #include "clSTCHelper.hpp"
 #include "clStrings.h"
+#include "clSystemSettings.h"
 #include "clWorkspaceManager.h"
 #include "codelite_events.h"
 #include "drawingutils.h"
@@ -171,7 +172,7 @@ int Utf8Length(const wxString& text) { return static_cast<int>(text.ToUTF8().len
 FindUsageTab::FindUsageTab(wxWindow* parent)
     : OutputTabWindow(parent, wxID_ANY, SHOW_USAGE)
 {
-    SetBackgroundColour(wxSystemSettings::GetColour(wxSYS_COLOUR_3DFACE));
+    SetBackgroundColour(clSystemSettings::GetColour(wxSYS_COLOUR_3DFACE));
 
     // The width of the horizontal scrollbar is calculated once, when the view is filled
     m_sci->SetScrollWidthTracking(false);

@@ -25,6 +25,7 @@
 
 #include "clAuiToolBarArt.h"
 
+#include "Theme/clTheme.hpp"
 #include "clSystemSettings.h"
 #include "codelite_events.h"
 #include "drawingutils.h"
@@ -34,6 +35,29 @@
 #include <wx/bitmap.h>
 #include <wx/dcmemory.h>
 #include <wx/settings.h>
+
+namespace
+{
+/// Draw the flat background of a tool that is pressed, switched on or under the mouse. Returns the tool without that
+/// state: wxWidgets draws only the icon and the text
+wxAuiToolBarItem DrawToolBackground(wxDC& dc, const wxAuiToolBarItem& item, const wxRect& rect)
+{
+    constexpr int ACTIVE = wxAUI_BUTTON_STATE_PRESSED | wxAUI_BUTTON_STATE_CHECKED;
+    wxAuiToolBarItem flat = item;
+    const int state = item.GetState();
+    if ((state & wxAUI_BUTTON_STATE_DISABLED) == 0) {
+        const bool active = (state & ACTIVE) != 0;
+        if (active || (state & wxAUI_BUTTON_STATE_HOVER) != 0 || item.IsSticky()) {
+            dc.SetPen(*wxTRANSPARENT_PEN);
+            dc.SetBrush(clTheme::Get(active ? clThemeColour::kPressedBg : clThemeColour::kHoverBg));
+            dc.DrawRoundedRectangle(rect, clTheme::Get(clThemeSize::kRadius));
+        }
+    }
+    flat.SetState(state & ~(ACTIVE | wxAUI_BUTTON_STATE_HOVER));
+    flat.SetSticky(false);
+    return flat;
+}
+} // namespace
 
 clAuiToolBarArt::clAuiToolBarArt()
 {
@@ -48,19 +72,9 @@ clAuiToolBarArt::~clAuiToolBarArt()
 void clAuiToolBarArt::DrawPlainBackground(wxDC& dc, wxWindow* wnd, const wxRect& rect)
 {
     wxUnusedVar(wnd);
-    static wxColour bg_colour;
-    if (!bg_colour.IsOk()) {
-        bg_colour = clSystemSettings::GetDefaultPanelColour();
-    }
-
-    wxBitmap bmp(rect.GetSize());
-    wxMemoryDC dcMem;
-    dcMem.SelectObject(bmp);
-    dcMem.SetPen(clSystemSettings::GetDefaultPanelColour());
-    dcMem.SetBrush(clSystemSettings::GetDefaultPanelColour());
-    dcMem.DrawRectangle(rect);
-    dcMem.SelectObject(wxNullBitmap);
-    dc.DrawBitmap(bmp, wxPoint(0, 0));
+    dc.SetPen(*wxTRANSPARENT_PEN);
+    dc.SetBrush(clTheme::Get(clThemeColour::kPanelBg));
+    dc.DrawRectangle(rect);
 }
 
 void clAuiToolBarArt::DrawBackground(wxDC& dc, wxWindow* wnd, const wxRect& rect)
@@ -70,15 +84,19 @@ void clAuiToolBarArt::DrawBackground(wxDC& dc, wxWindow* wnd, const wxRect& rect
 
 void clAuiToolBarArt::DrawButton(wxDC& dc, wxWindow* wnd, const wxAuiToolBarItem& item, const wxRect& rect)
 {
-    wxAuiDefaultToolBarArt::DrawButton(dc, wnd, item, rect);
+    wxAuiDefaultToolBarArt::DrawButton(dc, wnd, DrawToolBackground(dc, item, rect), rect);
 }
 
 void clAuiToolBarArt::DrawDropDownButton(wxDC& dc, wxWindow* wnd, const wxAuiToolBarItem& item, const wxRect& rect)
 {
-    wxAuiDefaultToolBarArt::DrawDropDownButton(dc, wnd, item, rect);
+    wxAuiDefaultToolBarArt::DrawDropDownButton(dc, wnd, DrawToolBackground(dc, item, rect), rect);
 }
 
-void clAuiToolBarArt::OnThemeChanged(wxCommandEvent& event) { event.Skip(); }
+void clAuiToolBarArt::OnThemeChanged(wxCommandEvent& event)
+{
+    event.Skip();
+    UpdateColoursFromSystem();
+}
 
 void clAuiToolBarArt::DrawGripper(wxDC& dc, wxWindow* wnd, const wxRect& rect)
 {

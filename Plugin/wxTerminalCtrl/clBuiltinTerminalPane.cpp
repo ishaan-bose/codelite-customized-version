@@ -5,6 +5,8 @@
 #include "Platform/MSYS2.hpp"
 #include "Platform/Platform.hpp"
 #include "TabStatusIcon.hpp"
+#include "Theme/clTheme.hpp"
+#include "aui/clAuiToolBarArt.h"
 #include "bitmap_loader.h"
 #include "clAuiBook.hpp"
 #include "clINIParser.hpp"
@@ -118,6 +120,19 @@ std::vector<std::pair<wxString, wxString>> LocateDefaultTerminals()
     return terminals;
 }
 
+/// The colours of the program, for the terminal
+wxTerminalTheme MakeAppTheme()
+{
+    wxTerminalTheme theme = clTheme::IsDark() ? wxTerminalTheme::MakeDarkTheme() : wxTerminalTheme::MakeLightTheme();
+    theme.bg = clTheme::Get(clThemeColour::kPanelBg);
+    theme.fg = clTheme::Get(clThemeColour::kText);
+    theme.selectionBg = clTheme::Get(clThemeColour::kSelectionBg);
+    theme.selectionFg = clTheme::Get(clThemeColour::kSelectionText);
+    theme.cursorColour = clTheme::Get(clThemeColour::kText);
+    theme.linkColour = clTheme::Get(clThemeColour::kLink);
+    theme.isBlockCursor = true;
+    return theme;
+}
 } // namespace
 
 wxDEFINE_EVENT(wxEVT_BUILTIN_TERMINAL_TERMINATED, clCommandEvent);
@@ -192,6 +207,7 @@ clBuiltinTerminalPane::clBuiltinTerminalPane(wxWindow* parent, wxWindowID id)
     UpdateTabArt();
 
     m_toolbar = new wxAuiToolBar(this);
+    m_toolbar->SetArtProvider(new clAuiToolBarArt());
     GetSizer()->Add(m_toolbar, wxSizerFlags().Expand().Proportion(0));
     GetSizer()->Add(m_book, wxSizerFlags().Expand().Proportion(1));
 
@@ -364,7 +380,7 @@ TerminalHost* clBuiltinTerminalPane::DoCreateTerminal(wxWindow* parent,
 
     ctrl->SetBufferSize(m_terminalSettings.m_scrollBackLines);
     ctrl->SetSelectionDelimChars(" \t\n\r()[]{}<>,;'\"|*!`");
-    ctrl->SetTheme(m_activeTheme.has_value() ? *m_activeTheme : wxTerminalTheme::MakeDarkTheme());
+    ctrl->SetTheme(GetActiveTheme());
 
     // wxTerminalViewCtrl's own wxEVT_CHAR_HOOK handler (bound in its constructor, above) swallows
     // some keys unconditionally regardless of modifiers (e.g. Tab) or sends Ctrl+<punctuation> as
@@ -745,6 +761,9 @@ const std::vector<std::pair<int, clKeyboardShortcut>>& clBuiltinTerminalPane::Ge
             XRCID("find_symbol"),
             XRCID("ID_GOTO_ANYTHING"),
             XRCID("ID_SHOW_DESIGNER"), // Ctrl-Shift-F12
+            XRCID("app_zoom_in"),
+            XRCID("app_zoom_out"),
+            XRCID("app_zoom_reset"),
             wxID_ZOOM_IN,
             wxID_ZOOM_OUT,
             wxID_ZOOM_FIT,
@@ -1018,21 +1037,17 @@ std::optional<wxTerminalTheme> clBuiltinTerminalPane::FromTOML(const wxString& n
 void clBuiltinTerminalPane::ThemesUpdated()
 {
     m_choice_themes->Clear();
-    if (m_themes.empty()) {
-        return;
-    }
+    m_choice_themes->Append(_("Same as app"));
     for (const auto& [theme_name, _] : m_themes) {
         m_choice_themes->Append(theme_name);
     }
 
-    wxString selected_theme = m_themes.begin()->first;
-    selected_theme = clConfig::Get().Read("terminal/theme", selected_theme);
-    m_choice_themes->SetStringSelection(selected_theme);
-
+    // Empty: the same colours as the program
+    const wxString selected_theme = clConfig::Get().Read("terminal/theme", wxString());
     if (m_themes.contains(selected_theme)) {
-        m_activeTheme = m_themes[selected_theme];
+        m_choice_themes->SetStringSelection(selected_theme);
     } else {
-        m_activeTheme = wxTerminalTheme::MakeDarkTheme();
+        m_choice_themes->SetSelection(0);
     }
     ApplyThemeChanges();
 }
@@ -1040,14 +1055,9 @@ void clBuiltinTerminalPane::ThemesUpdated()
 void clBuiltinTerminalPane::OnChoiceTheme(wxCommandEvent& event)
 {
     wxUnusedVar(event);
-    wxString selected_theme = m_choice_themes->GetStringSelection();
-    if (m_themes.contains(selected_theme)) {
-        m_activeTheme = m_themes[selected_theme];
-        clConfig::Get().Write("terminal/theme", selected_theme);
-        clConfig::Get().Save();
-    } else {
-        m_activeTheme = wxTerminalTheme::MakeDarkTheme();
-    }
+    const wxString selected_theme = m_choice_themes->GetSelection() > 0 ? m_choice_themes->GetStringSelection() : "";
+    clConfig::Get().Write("terminal/theme", selected_theme);
+    clConfig::Get().Save();
     ApplyThemeChanges();
 }
 
@@ -1104,8 +1114,11 @@ void clBuiltinTerminalPane::UpdateTabArt(const wxString& outlineColour)
 
 void clBuiltinTerminalPane::ApplyThemeChanges()
 {
-    if (!m_activeTheme.has_value()) {
-        return;
+    const wxString selected_theme = m_choice_themes->GetStringSelection();
+    if (m_choice_themes->GetSelection() > 0 && m_themes.contains(selected_theme)) {
+        m_activeTheme = m_themes[selected_theme];
+    } else {
+        m_activeTheme = MakeAppTheme();
     }
 
     m_activeTheme.value().font = m_activeFont;
@@ -1246,5 +1259,5 @@ void clBuiltinTerminalPane::DoOpenLink(const wxString& linkText) { OpenLink(link
 
 wxTerminalTheme clBuiltinTerminalPane::GetActiveTheme() const
 {
-    return m_activeTheme.value_or(wxTerminalTheme::MakeDarkTheme());
+    return m_activeTheme.has_value() ? *m_activeTheme : MakeAppTheme();
 }

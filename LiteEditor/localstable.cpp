@@ -26,6 +26,7 @@
 #include "localstable.h"
 
 #include "Debugger/debuggermanager.h"
+#include "Theme/clTheme.hpp"
 #include "debuggerconfigtool.h"
 #include "event_notifier.h"
 #include "frame.h"
@@ -354,7 +355,7 @@ void LocalsTable::DoUpdateLocals(const LocalVariables& localsUnSorted, size_t ki
 
                 std::map<wxString, wxString>::iterator iter = oldValues.find(locals[i].name);
                 if (iter != oldValues.end() && iter->second != locals[i].value) {
-                    m_listTable->SetItemTextColour(item, *wxRED, 1);
+                    m_listTable->SetItemTextColour(item, clTheme::Get(clThemeColour::kError), 1);
                 }
 
                 if (HasMembers(locals[i])) {
@@ -459,7 +460,7 @@ void LocalsTable::UpdateFuncReturnValue(const wxString& retValueGdbId)
 
     m_listTable->SetItemText(item, retValueGdbId, 1);
     m_listTable->SetItemText(item, wxT(""), 2);
-    m_listTable->SetItemTextColour(item, *wxRED, 1);
+    m_listTable->SetItemTextColour(item, clTheme::Get(clThemeColour::kError), 1);
 
     m_listTable->AppendItem(item, wxT("<dummy>"));
     m_listTable->Collapse(item);

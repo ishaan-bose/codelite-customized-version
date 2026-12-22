@@ -2,6 +2,7 @@
 
 #include "ColoursAndFontsManager.h"
 #include "CustomControls/IndicatorPanel.hpp"
+#include "Theme/clTheme.hpp"
 #include "aui/clAuiToolBarArt.h"
 #include "bitmap_loader.h"
 #include "clStrings.h"
@@ -164,7 +165,29 @@ void clStatusBar::OnPageChanged(wxCommandEvent& event)
 void clStatusBar::OnThemeChanged(wxCommandEvent& event)
 {
     event.Skip();
+    DoUpdateWidths();
     DoUpdateColour();
+}
+
+void clStatusBar::DoUpdateWidths()
+{
+    const auto set_width = [this](size_t index, int width) {
+        if (auto text = GetField(index)->Cast<wxCustomStatusBarFieldText>()) {
+            text->SetWidth(width);
+        } else if (auto bitmap = GetField(index)->Cast<wxCustomStatusBarBitmapField>()) {
+            bitmap->SetWidth(width);
+        }
+    };
+    // width to include a possible label
+    set_width(STATUSBAR_SCM_IDX, clGetScaledSize(30) + GetTextWidth("_git_source_control_with_long_name"));
+    set_width(STATUSBAR_LINE_COL_IDX,
+              GetTextWidth("Ln 123456, Col 123, Lns 123456, Pos 12345678, Len 12345678, Sel 1234567, SelLn 12345"));
+    set_width(STATUSBAR_WHITESPACE_INFO_IDX, clGetScaledSize(80));
+    set_width(STATUSBAR_EOL_COL_IDX, clGetScaledSize(50));
+    // The longest language that we have is "properties"
+    set_width(STATUSBAR_LANG_COL_IDX, GetTextWidth("_properties_"));
+    set_width(STATUSBAR_ENCODING_COL_IDX, clGetScaledSize(80));
+    set_width(STATUSBAR_ICON_COL_IDX, clGetScaledSize(30));
 }
 
 void clStatusBar::DoUpdateColour()
@@ -469,8 +492,7 @@ void clStatusBar::DoFieldClicked(size_t fieldIndex)
                 if (themesMap.count(selectedId)) {
                     // change the colour theme
                     wxBusyCursor bc;
-                    ColoursAndFontsManager::Get().SetTheme(themesMap.find(selectedId)->second);
-                    ColoursAndFontsManager::Get().Save();
+                    clThemeManager::Get().SetEditorScheme(themesMap.find(selectedId)->second);
 
                 } else if (langsMap.count(selectedId)) {
                     // change the syntax highlight for the file
@@ -618,8 +640,7 @@ void clStatusBar::OnActionSelected(clGotoEvent& e)
         editor->SetSyntaxHighlight(lang);
         SetLanguage(lang.Upper());
     } else if (m_gotoAnythingTableThemes.count(desc)) {
-        ColoursAndFontsManager::Get().SetTheme(m_gotoAnythingTableThemes[desc]);
-        ColoursAndFontsManager::Get().Save();
+        clThemeManager::Get().SetEditorScheme(m_gotoAnythingTableThemes[desc]);
     }
 }
 

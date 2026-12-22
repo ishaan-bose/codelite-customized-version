@@ -1,5 +1,6 @@
 #include "clCustomScrollBar.h"
 
+#include "Theme/clTheme.hpp"
 #include "drawingutils.h"
 
 #include <wx/dcbuffer.h>
@@ -81,11 +82,9 @@ void clCustomScrollBar::OnPaint(wxPaintEvent& e)
 
     wxRect rect = GetClientRect();
 
-    bool isDark = DrawingUtils::IsDark(m_colours.GetBgColour());
-
-    wxColour thumbColour = m_colours.GetBorderColour();
-    wxColour bgColour = thumbColour.ChangeLightness(isDark ? 40 : 160);
-    thumbColour = isDark ? thumbColour.ChangeLightness(110) : thumbColour.ChangeLightness(90);
+    // A flat bar: no separate colour behind the thumb
+    wxColour bgColour = clTheme::Get(clThemeColour::kPanelBg);
+    wxColour thumbColour = clTheme::Blend(bgColour, clTheme::Get(clThemeColour::kText), m_dragging ? 45 : 25);
     dc.SetBrush(bgColour);
     dc.SetPen(bgColour);
     dc.DrawRectangle(rect);

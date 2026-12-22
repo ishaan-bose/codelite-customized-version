@@ -32,6 +32,7 @@
 #define __PERF_IF_ENABLED __PERF_DISABLE
 
 #include "BreakpointsView.hpp"
+#include "clSystemSettings.h"
 #include "ClangFormatFile.hpp"
 #include "ColoursAndFontsManager.h"
 #include "CompletionHelper.hpp"
@@ -767,8 +768,8 @@ void clEditor::SetProperties()
     int lineSpacing = clConfig::Get().Read("extra_line_spacing", 0);
     SetExtraAscent(lineSpacing);
     SetExtraDescent(lineSpacing);
-    CallTipSetBackground(wxSystemSettings::GetColour(wxSYS_COLOUR_INFOBK));
-    CallTipSetForeground(wxSystemSettings::GetColour(wxSYS_COLOUR_INFOTEXT));
+    CallTipSetBackground(clSystemSettings::GetColour(wxSYS_COLOUR_INFOBK));
+    CallTipSetForeground(clSystemSettings::GetColour(wxSYS_COLOUR_INFOTEXT));
     MarkerEnableHighlight(options->IsHighlightFoldWhenActive());
 
     m_hightlightMatchedBraces = options->GetHighlightMatchedBraces();
@@ -1079,8 +1080,8 @@ void clEditor::SetProperties()
     MarkerSetForeground(smt_error, wxColor(128, 0, 0));
     MarkerSetBackground(smt_error, wxColor(255, 0, 0));
 
-    CallTipSetBackground(wxSystemSettings::GetColour(wxSYS_COLOUR_INFOBK));
-    CallTipSetForeground(wxSystemSettings::GetColour(wxSYS_COLOUR_INFOTEXT));
+    CallTipSetBackground(clSystemSettings::GetColour(wxSYS_COLOUR_INFOBK));
+    CallTipSetForeground(clSystemSettings::GetColour(wxSYS_COLOUR_INFOTEXT));
 
     SetTwoPhaseDraw(true);
 

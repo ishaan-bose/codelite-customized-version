@@ -410,14 +410,24 @@
           <checkable>1</checkable>
         </object>
         <object class="wxMenuItem" name="wxID_SEPARATOR"/>
-        <object class="wxMenuItem" name="wxID_ZOOM_IN">
+        <object class="wxMenuItem" name="app_zoom_in">
           <label>Zoom &amp;In</label>
         </object>
-        <object class="wxMenuItem" name="wxID_ZOOM_OUT">
+        <object class="wxMenuItem" name="app_zoom_out">
           <label>Zoom &amp;Out</label>
         </object>
-        <object class="wxMenuItem" name="wxID_ZOOM_FIT">
+        <object class="wxMenuItem" name="app_zoom_reset">
           <label>&amp;Reset Zoom</label>
+        </object>
+        <object class="wxMenuItem" name="wxID_SEPARATOR"/>
+        <object class="wxMenuItem" name="wxID_ZOOM_IN">
+          <label>Code Editor: Zoom In</label>
+        </object>
+        <object class="wxMenuItem" name="wxID_ZOOM_OUT">
+          <label>Code Editor: Zoom Out</label>
+        </object>
+        <object class="wxMenuItem" name="wxID_ZOOM_FIT">
+          <label>Code Editor: Reset Zoom</label>
         </object>
       </object>
       <object class="wxMenu" name="wxID_ANY">

@@ -1,6 +1,7 @@
 #include "clStickyScroll.hpp"
 
 #include "StickyScopes.hpp"
+#include "clSystemSettings.h"
 #include "drawingutils.h"
 
 #include <algorithm>
@@ -315,7 +316,7 @@ void clStickyScroll::OnPaint(wxPaintEvent& event)
     wxAutoBufferedPaintDC dc(this);
     const wxRect rect = GetClientRect();
     const wxColour background =
-        m_ctrl ? m_ctrl->StyleGetBackground(wxSTC_STYLE_DEFAULT) : wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
+        m_ctrl ? m_ctrl->StyleGetBackground(wxSTC_STYLE_DEFAULT) : clSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
     dc.SetPen(*wxTRANSPARENT_PEN);
     dc.SetBrush(background);
     dc.DrawRectangle(rect);

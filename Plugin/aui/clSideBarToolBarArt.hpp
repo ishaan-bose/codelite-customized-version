@@ -20,16 +20,7 @@
 class WXDLLIMPEXP_SDK clSideBarToolBarArt : public wxAuiGenericToolBarArt
 {
 public:
-    enum class Style {
-        Soft,      // A tint of the bar colour (lighter or darker)
-        Accent,    // A fill with the accent colour, stronger when pressed
-        Outline,   // A ring of the accent colour, with a soft fill when checked
-        Indicator, // A tint, and an accent bar on the outer edge when checked
-        Circle,    // A round tint, with a ring of the accent colour when checked
-    };
-
-    /// `large`: bigger tools (more room around the icons)
-    explicit clSideBarToolBarArt(Style style = Style::Circle, bool large = false);
+    clSideBarToolBarArt();
 
     wxAuiToolBarArt* Clone() override { return new clSideBarToolBarArt(*this); }
 
@@ -48,9 +39,6 @@ private:
     void DrawHighlight(wxDC& dc, wxWindow* wnd, const wxRect& box, bool hover, bool pressed, bool checked) const;
     /// The highlight of a tool in `rect`, when it needs one
     void DrawToolHighlight(wxDC& dc, wxWindow* wnd, const wxAuiToolBarItem& item, const wxRect& rect);
-
-    Style m_style;
-    bool m_large;
 };
 
 #endif // wxCHECK_VERSION(3, 3, 0)

@@ -80,6 +80,8 @@ protected:
     void UpdateScrollBar() override;
     void DoAddHeader(const wxString& label, const wxBitmap& bmp, int width = wxCOL_WIDTH_AUTOSIZE);
     void UpdateLineHeight();
+    /// Space above and below the text of a row, together
+    int GetRowPadding() const;
 
 public:
     int GetFirstItemPosition() const override;
@@ -500,4 +502,3 @@ wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_TREE_ACTIONBUTTON_CLICKED, wxTre
 #if defined(__clang__) || defined(__GNUC__)
 #pragma GCC diagnostic pop
 #endif
-

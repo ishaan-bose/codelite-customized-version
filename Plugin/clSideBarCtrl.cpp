@@ -62,7 +62,7 @@ bool IsWindows11DarkMode()
     if (major == wxNOT_FOUND) {
         ::wxGetOsVersion(&major, &min, &build);
     }
-    return major == 10 && build >= 22000 && clSystemSettings::GetAppearance().IsDark();
+    return major == 10 && build >= 22000 && clSystemSettings::IsDark();
 #else
     return false;
 #endif
@@ -161,12 +161,14 @@ clSideBarCtrl::clSideBarCtrl(wxWindow* parent, wxWindowID id, const wxPoint& pos
     PlaceButtons();
     Bind(wxEVT_SIZE, &clSideBarCtrl::OnSize, this);
     Bind(wxEVT_DPI_CHANGED, &clSideBarCtrl::OnDPIChangedEvent, this);
+    EventNotifier::Get()->Bind(wxEVT_BITMAPS_UPDATED, &clSideBarCtrl::OnBitmapsUpdated, this);
 }
 
 clSideBarCtrl::~clSideBarCtrl()
 {
     Unbind(wxEVT_SIZE, &clSideBarCtrl::OnSize, this);
     Unbind(wxEVT_DPI_CHANGED, &clSideBarCtrl::OnDPIChangedEvent, this);
+    EventNotifier::Get()->Unbind(wxEVT_BITMAPS_UPDATED, &clSideBarCtrl::OnBitmapsUpdated, this);
 }
 
 const clSideBarToolData* clSideBarCtrl::GetToolData(long id) const
@@ -284,7 +286,7 @@ void clSideBarCtrl::AddTool(const wxString& label, const wxString& bmpname, size
         clWARNING() << "clSideBarCtrl::AddPage(): Invalid bitmap:" << bmpname << endl;
     }
 
-    const wxBitmap& bmp = clSystemSettings::GetAppearance().IsDark() ? dark_theme_bmp : light_theme_bmp;
+    const wxBitmap& bmp = clSystemSettings::IsDark() ? dark_theme_bmp : light_theme_bmp;
 
     auto tool = m_buttonsBar->GetToolBar()->AddTool(wxID_ANY, label, wxBitmapBundle(bmp), label, wxITEM_CHECK);
     auto tool_id = tool->GetId();
@@ -329,7 +331,7 @@ void clSideBarCtrl::AddActionButton(const wxString& bmpname,
 
     auto tb = m_buttonsBar->GetButtonsToolBar();
     const wxString displayed_tooltip = BuildActionButtonTooltip(tooltip, action_name);
-    const wxBitmap& bmp = clSystemSettings::GetAppearance().IsDark() ? dark_theme_bmp : light_theme_bmp;
+    const wxBitmap& bmp = clSystemSettings::IsDark() ? dark_theme_bmp : light_theme_bmp;
     auto tool = tb->AddTool(wxID_ANY, displayed_tooltip, wxBitmapBundle(bmp), displayed_tooltip);
     m_buttonsBar->SetActionButtonData(
         tool->GetId(),
@@ -467,7 +469,7 @@ void clSideBarCtrl::SetPageBitmap(size_t pos, const wxString& bmpname)
     wxBitmap light_theme_bmp, dark_theme_bmp;
     ::clLoadSidebarBitmap(bmpname, m_buttonsBar->GetToolBar(), &light_theme_bmp, &dark_theme_bmp);
 
-    const wxBitmap& bmp = clSystemSettings::GetAppearance().IsDark()
+    const wxBitmap& bmp = clSystemSettings::IsDark()
                               // Under Windows 11, the toolbar selection is "very light"
                               // so use the light theme bitmap
                               ? (IsWindows11DarkMode() ? light_theme_bmp : dark_theme_bmp)
@@ -572,6 +574,14 @@ void clSideBarCtrl::OnContextMenu(
     menu_event.SetEventObject(this);
     menu_event.SetInt(book_index);
     GetEventHandler()->ProcessEvent(menu_event);
+}
+
+void clSideBarCtrl::OnBitmapsUpdated(clCommandEvent& event)
+{
+    // The colours or the size of the icons changed
+    event.Skip();
+    PlaceButtons();
+    Realize();
 }
 
 void clSideBarCtrl::OnDPIChangedEvent(wxDPIChangedEvent& event)

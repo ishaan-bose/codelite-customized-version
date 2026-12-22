@@ -204,6 +204,7 @@ void OutputTabWindow::CreateGUIControls()
 void OutputTabWindow::CreateAuiToolBar()
 {
     m_auiTb = new wxAuiToolBar(this);
+    m_auiTb->SetArtProvider(new clAuiToolBarArt());
     auto images = clGetManager()->GetStdIcons();
     // clAuiToolBarArt::AddTool also creates the disabled bitmap, according to the theme
     clAuiToolBarArt::AddTool(m_auiTb,

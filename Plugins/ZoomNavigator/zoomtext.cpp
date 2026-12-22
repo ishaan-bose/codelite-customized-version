@@ -34,6 +34,7 @@
 
 #include "ColoursAndFontsManager.h"
 #include "bookmark_manager.h"
+#include "clSystemSettings.h"
 #include "cl_config.h"
 #include "editor_config.h"
 #include "event_notifier.h"
@@ -76,7 +77,7 @@ ZoomText::ZoomText(
         return;
     }
 
-    wxColour bgColour = wxSystemSettings::GetColour(wxSYS_COLOUR_LISTBOX);
+    wxColour bgColour = clSystemSettings::GetColour(wxSYS_COLOUR_LISTBOX);
     for (int i = 0; i < wxSTC_STYLE_MAX; ++i) {
         StyleSetBackground(i, bgColour);
     }

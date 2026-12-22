@@ -198,8 +198,8 @@ wxSize clMarkdownRenderer::DoRender(wxWindow* win, wxDC& dc, const wxString& tex
     const int base_line_height = dc.GetTextExtent("Tp").GetHeight();
 
     // clear the area
-    wxColour pen_colour = wxSystemSettings::GetColour(wxSYS_COLOUR_3DSHADOW);
-    wxColour bg_colour = wxSystemSettings::GetColour(wxSYS_COLOUR_3DFACE);
+    wxColour pen_colour = clSystemSettings::GetColour(wxSYS_COLOUR_3DSHADOW);
+    wxColour bg_colour = clSystemSettings::GetColour(wxSYS_COLOUR_3DFACE);
     bool is_dark = DrawingUtils::IsDark(bg_colour); //.GetLuminance() < 128;
     if (do_draw) {
         dc.Clear();

@@ -30,6 +30,7 @@
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "SelectFileTypesDialog.hpp"
 #include "StringUtils.h"
+#include "Theme/clTheme.hpp"
 #include "clDataViewListCtrl.h"
 #include "clGetTextFromUserDialog.h"
 #include "clTreeCtrl.h"
@@ -881,6 +882,7 @@ wxSize clGetSize(const wxSize& size, const wxWindow* win)
 
 int clGetSize(int size, const wxWindow* win)
 {
+    size = clTheme::Scale(size);
     const wxWindow* winToUse = win ? win : wxTheApp->GetTopWindow();
     if (winToUse == nullptr)
         return size;

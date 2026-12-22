@@ -1,5 +1,6 @@
 #include "clColours.h"
 
+#include "Theme/clTheme.hpp"
 #include "clSystemSettings.h"
 #include "drawingutils.h"
 
@@ -19,12 +20,42 @@
 
 namespace
 {
+void init_from_scheme(clColours* colours)
+{
+    const auto get = [](clThemeColour id) { return clTheme::Get(id); };
+    colours->bgColour = get(clThemeColour::kPanelBg);
+    colours->fillColour = colours->bgColour;
+    colours->itemBgColour = colours->bgColour;
+    colours->alternateColour = colours->bgColour; // no stripes
+    colours->hoverBgColour = get(clThemeColour::kHoverBg);
+    colours->headerBgColour = colours->bgColour;
+    colours->headerHBorderColour = get(clThemeColour::kBorder);
+    colours->headerVBorderColour = get(clThemeColour::kBorder);
+    colours->itemTextColour = get(clThemeColour::kText);
+    colours->selItemBgColour = get(clThemeColour::kSelectionBg);
+    colours->selItemTextColour = get(clThemeColour::kSelectionText);
+    colours->selItemBgColourNoFocus = get(clThemeColour::kSelectionDimBg);
+    colours->selItemTextColourNoFocus = get(clThemeColour::kText);
+    colours->buttonColour = get(clThemeColour::kIcon);
+    colours->selbuttonColour = get(clThemeColour::kSelectionText);
+    colours->grayText = get(clThemeColour::kDimText);
+    colours->matchedItemBgText = get(clThemeColour::kMatchBg);
+    colours->matchedItemText = clTheme::Readable(get(clThemeColour::kText), colours->matchedItemBgText);
+    colours->borderColour = get(clThemeColour::kBorder);
+    colours->darkBorderColour = get(clThemeColour::kInputBorder);
+}
+
 void init_from_colour(clColours* colours, const wxColour& baseColour)
 {
     if (!baseColour.IsOk()) {
         colours->InitDefaults();
         return;
     }
+    if (clTheme::IsSchemeActive() && baseColour == clTheme::Get(clThemeColour::kPanelBg)) {
+        init_from_scheme(colours);
+        return;
+    }
+
     bool is_dark = DrawingUtils::IsDark(baseColour);
     bool is_light = !is_dark;
     colours->bgColour = is_dark ? baseColour : *wxWHITE;
@@ -77,8 +108,10 @@ void init_from_colour(clColours* colours, const wxColour& baseColour)
 void clColours::InitDefaults()
 {
     InitFromColour(clSystemSettings::GetDefaultPanelColour());
-    itemTextColour = wxSystemSettings::GetColour(wxSYS_COLOUR_LISTBOXTEXT);
-    selItemTextColour = wxSystemSettings::GetColour(wxSYS_COLOUR_LISTBOXHIGHLIGHTTEXT);
+    if (!clTheme::IsSchemeActive()) {
+        itemTextColour = wxSystemSettings::GetColour(wxSYS_COLOUR_LISTBOXTEXT);
+        selItemTextColour = wxSystemSettings::GetColour(wxSYS_COLOUR_LISTBOXHIGHLIGHTTEXT);
+    }
 }
 
 bool clColours::IsLightTheme() const

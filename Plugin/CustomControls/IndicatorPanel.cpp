@@ -1,6 +1,6 @@
 #include "IndicatorPanel.hpp"
 
-#include "clSystemSettings.h"
+#include "Theme/clTheme.hpp"
 #include "file_logger.h"
 
 #include <wx/sizer.h>
@@ -13,7 +13,7 @@ IndicatorPanel::IndicatorPanel(wxWindow* parent, const wxString& initialText)
         return;
     }
 
-    SetBackgroundColour(clSystemSettings::GetDefaultPanelColour());
+    SetBackgroundColour(clTheme::Get(clThemeColour::kBarBg));
     SetSizer(new wxBoxSizer(wxVERTICAL));
 
     wxFlexGridSizer* flexGridSizer = new wxFlexGridSizer(1, 3, 0, 0);

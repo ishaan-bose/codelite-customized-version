@@ -1,5 +1,6 @@
 #include "clToolBar.h"
 
+#include "Theme/clTheme.hpp"
 #include "cLToolBarControl.h"
 #include "clSystemSettings.h"
 #include "clToolBarButton.h"
@@ -158,7 +159,7 @@ clToolBarGeneric::~clToolBarGeneric()
     }
 }
 
-#define CL_TOOL_BAR_CHEVRON_SIZE 16
+#define CL_TOOL_BAR_CHEVRON_SIZE clTheme::Get(clThemeSize::kIcon)
 
 void clToolBarGeneric::OnPaint(wxPaintEvent& event)
 {
@@ -176,13 +177,11 @@ void clToolBarGeneric::OnPaint(wxPaintEvent& event)
     clientRect.Inflate(1);
 #endif
 
-    wxColour tbBgColour;
     DrawingUtils::FillMenuBarBgColour(gcdc, clientRect, HasFlag(kMiniToolBar));
     if (m_hasOverflowButton) {
         clientRect.SetWidth(clientRect.GetWidth() - CL_TOOL_BAR_CHEVRON_SIZE);
         DrawingUtils::FillMenuBarBgColour(gcdc, clientRect, HasFlag(kMiniToolBar));
     }
-    tbBgColour = DrawingUtils::GetMenuBarBgColour(HasFlag(kMiniToolBar));
 
     // Prepare for drawings
     std::vector<ToolVect_t> groups;
@@ -208,8 +207,7 @@ void clToolBarGeneric::OnPaint(wxPaintEvent& event)
     }
 
     if (!(m_windowStyle & wxTB_NODIVIDER)) {
-        tbBgColour = tbBgColour.ChangeLightness(70);
-        gcdc.SetPen(tbBgColour);
+        gcdc.SetPen(clTheme::Get(clThemeColour::kBorder));
         gcdc.DrawLine(GetClientRect().GetLeftBottom(), GetClientRect().GetRightBottom());
     }
 }
@@ -745,14 +743,14 @@ void clToolBarGeneric::PrepareForDrawings(wxDC& dc, std::vector<ToolVect_t>& G, 
 int clToolBarGeneric::GetXSpacer() const
 {
     int spacer = HasFlag(kMiniToolBar) ? 3 : 8;
-    spacer = FromDIP(spacer);
+    spacer = clTheme::Scale(FromDIP(spacer));
     return spacer;
 }
 
 int clToolBarGeneric::GetYSpacer() const
 {
     int spacer = HasFlag(kMiniToolBar) ? 6 : 10;
-    spacer = FromDIP(spacer);
+    spacer = clTheme::Scale(FromDIP(spacer));
     return spacer;
 }
 

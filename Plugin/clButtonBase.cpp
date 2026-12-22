@@ -1,5 +1,6 @@
 #include "clButtonBase.h"
 
+#include "Theme/clTheme.hpp"
 #include "clIdleEventThrottler.hpp"
 #include "clSystemSettings.h"
 
@@ -260,13 +261,9 @@ void clButtonBase::Render(wxDC& dc)
         break;
     }
 
-    wxColour btn_face = clSystemSettings::GetColour(wxSYS_COLOUR_BTNFACE).ChangeLightness(isDark ? 110 : 130);
-    wxColour btn_pressed_face = btn_face.ChangeLightness(80);
-#ifdef __WXMAC__
-    wxColour btn_hilite_face = clSystemSettings::GetColour(wxSYS_COLOUR_BTNHIGHLIGHT);
-#else
-    wxColour btn_hilite_face = btn_face.ChangeLightness(isDark ? 110 : 150);
-#endif
+    wxColour btn_face = clTheme::Get(clThemeColour::kButtonBg);
+    wxColour btn_pressed_face = clTheme::Get(clThemeColour::kPressedBg);
+    wxColour btn_hilite_face = clTheme::Get(clThemeColour::kButtonHoverBg);
     // Draw the background
     if (!isDisabled) {
         if (IsNormal()) {
@@ -287,7 +284,7 @@ void clButtonBase::Render(wxDC& dc)
 
     // set the pen and draw the border
     wxColour base_colour = clSystemSettings::GetDefaultPanelColour();
-    wxColour border_colour = base_colour.ChangeLightness(isDark ? 50 : 70);
+    wxColour border_colour = clTheme::Get(clThemeColour::kInputBorder);
 #ifdef __WXMAC__
     if (isDisabled) {
         border_colour = border_colour.ChangeLightness(110);

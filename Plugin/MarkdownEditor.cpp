@@ -39,6 +39,7 @@ MarkdownEditor::MarkdownEditor(wxWindow* parent, const EditorFactory& createEdit
     SetSizer(sizer);
 
     m_toolbar = new wxAuiToolBar(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxAUI_TB_DEFAULT_STYLE);
+    m_toolbar->SetArtProvider(new clAuiToolBarArt());
     sizer->Add(m_toolbar, wxSizerFlags().Expand());
 
     m_book = new wxSimplebook(this, wxID_ANY);

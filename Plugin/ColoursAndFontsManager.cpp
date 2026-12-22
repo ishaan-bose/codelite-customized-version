@@ -4,8 +4,10 @@
 #include "FontUtils.hpp"
 #include "JSON.h"
 #include "StringUtils.h"
+#include "Theme/clTheme.hpp"
 #include "ThemeImporters/ThemeImporterManager.hpp"
 #include "attribute_style.h"
+#include "clSystemSettings.h"
 #include "cl_config.h"
 #include "cl_standard_paths.h"
 #include "codelite_events.h"
@@ -663,6 +665,9 @@ void ColoursAndFontsManager::RestoreDefaults()
 
     SetGlobalFont(font);
     SetGlobalTheme(globalTheme);
+    if (GetAvailableThemesForLexer("text").Index(globalTheme) != wxNOT_FOUND) {
+        SetTheme(globalTheme);
+    }
 }
 
 wxString ColoursAndFontsManager::ImportEclipseTheme(const wxString& theme_file)
@@ -772,7 +777,7 @@ void ColoursAndFontsManager::UpdateLexerColours(LexerConf::Ptr_t lexer, bool for
             // foreground colours
             if (lexer->GetName() != "html" && lexer->GetName() != "text" && lexer->GetName() != "cmake" &&
                 lexer->GetName() != "xml") {
-                lexer->SetDefaultFgColour(wxSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT));
+                lexer->SetDefaultFgColour(clSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT));
             }
         }
     }
@@ -1163,6 +1168,16 @@ LexerConf::Ptr_t ColoursAndFontsManager::DoAddLexer(JSONItem json)
 
     // Upgrade the lexer colours
     UpdateLexerColours(lexer, false);
+
+    // All the older dark themes came with the same orange selection. Unless the user changed it, use a muted blue made
+    // from the background of the theme.
+    auto& selection = lexer->GetProperty(SEL_TEXT_ATTR_ID);
+    if (wxColour(selection.GetBgColour()) == wxColour("#CC9900") &&
+        wxColour(selection.GetFgColour()) == wxColour("#404040")) {
+        const wxColour bg = clTheme::Blend(lexer->GetProperty(0).GetBgColour(), "#2F7FD0", 45);
+        selection.SetBgColour(bg.GetAsString(wxC2S_HTML_SYNTAX));
+        selection.SetFgColour(clTheme::Readable("#E4E4E4", bg).GetAsString(wxC2S_HTML_SYNTAX));
+    }
 
     if (m_lexersMap.count(lexerName) == 0) {
         m_lexersMap.insert({lexerName, ColoursAndFontsManager::Vec_t()});

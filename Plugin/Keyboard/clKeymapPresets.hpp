@@ -286,6 +286,8 @@ inline const std::vector<Preset>& GetAll()
              {"comment_selection", "Ctrl-Shift-/"},
              {"git_revert_change", "Ctrl-Alt-Z"},
              {"match_brace", "Ctrl-Shift-M"},
+             {"app_zoom_in", "Ctrl-Alt-="},
+             {"app_zoom_out", "Ctrl-Alt--"},
              {"fold_current", "Ctrl--"},
              {"unfold_current", "Ctrl-="},
              {"fold_all", "Ctrl-Shift--"},

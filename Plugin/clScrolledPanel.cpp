@@ -2,6 +2,7 @@
 
 #include "clIdleEventThrottler.hpp"
 #include "clScrollBar.h"
+#include "clSystemSettings.h"
 #include "drawingutils.h"
 
 #include <optional>
@@ -24,7 +25,7 @@ bool clScrolledPanel::Create(wxWindow* parent, wxWindowID id, const wxPoint& pos
 {
 #if defined(__WXMSW__)
     // avoid assert
-    if (wxSystemSettings::GetAppearance().IsDark()) {
+    if (clSystemSettings::IsDark()) {
         if (style & wxBORDER_STATIC) {
             style &= ~wxBORDER_STATIC;
         }

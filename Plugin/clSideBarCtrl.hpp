@@ -201,6 +201,7 @@ protected:
     void OnSize(wxSizeEvent& event);
     void AddTool(const wxString& label, const wxString& bmpname, size_t book_index);
     void OnDPIChangedEvent(wxDPIChangedEvent& event);
+    void OnBitmapsUpdated(clCommandEvent& event);
     void OnContextMenu(
 #if USE_NATIVETOOLBAR
         wxCommandEvent& event

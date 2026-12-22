@@ -4,7 +4,8 @@
 
 #if wxCHECK_VERSION(3, 3, 0)
 #if defined(__WXGTK__) || defined(__WXMSW__) || defined(__WXMAC__)
-#include "drawingutils.h"
+#include "Theme/clTheme.hpp"
+#include "clSystemSettings.h"
 #include "editor_config.h"
 
 #include <wx/app.h>
@@ -20,19 +21,8 @@ void IndentPressedBitmap(wxWindow* wnd, wxRect* rect, int button_state)
         rect->Offset(wnd->FromDIP(wxPoint(1, 1)));
     }
 }
-wxColour kBorderShadow = wxNullColour;
 
-wxColour GetBorderColour()
-{
-    if (!kBorderShadow.IsOk()) {
-        if (wxSystemSettings::GetAppearance().IsDark()) {
-            kBorderShadow = wxSystemSettings::GetColour(wxSYS_COLOUR_3DFACE).ChangeLightness(120);
-        } else {
-            kBorderShadow = wxSystemSettings::GetColour(wxSYS_COLOUR_BTNSHADOW);
-        }
-    }
-    return kBorderShadow;
-}
+wxColour GetBorderColour() { return clTheme::Get(clThemeColour::kBorder); }
 } // namespace
 
 // clAuiFlatTabArt
@@ -52,17 +42,13 @@ struct clAuiFlatTabArt::Data {
 
     void InitColours()
     {
-        m_fgActive = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOWTEXT);
-        m_bgActive = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
-
-        bool is_dark = DrawingUtils::IsDark(m_bgActive);
-
-        wxColour colour_face = wxSystemSettings::GetColour(wxSYS_COLOUR_3DFACE);
-        m_fgNormal = wxSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT);
-        m_fgHilite = wxSystemSettings::GetColour(wxSYS_COLOUR_HOTLIGHT);
-        m_bgNormal = colour_face;
+        m_fgActive = clTheme::Get(clThemeColour::kText);
+        m_bgActive = clTheme::Get(clThemeColour::kPanelBg);
+        m_fgNormal = clTheme::Get(clThemeColour::kDimText);
+        m_fgHilite = clTheme::Get(clThemeColour::kAccent);
+        m_bgNormal = clTheme::Get(clThemeColour::kBarBg);
         m_bgWindow = m_bgNormal;
-        m_fgDimmed = wxSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT);
+        m_fgDimmed = m_fgNormal;
     }
 
     // Colours used for drawing.
@@ -139,7 +125,7 @@ void clAuiFlatTabArt::DrawBorder(wxDC& dc, wxWindow* wnd, const wxRect& rect)
 {
 #if defined(__WXMSW__)
     wxDCBrushChanger brush_changer{dc, *wxTRANSPARENT_BRUSH};
-    wxDCPenChanger pen_changer{dc, wxSystemSettings::GetColour(wxSYS_COLOUR_3DFACE)};
+    wxDCPenChanger pen_changer{dc, clSystemSettings::GetColour(wxSYS_COLOUR_3DFACE)};
     dc.DrawRectangle(rect);
 #else
     wxAuiTabArtBase::DrawBorder(dc, wnd, rect);
@@ -164,11 +150,7 @@ int clAuiFlatTabArt::DrawPageTab(wxDC& dc, wxWindow* wnd, wxAuiNotebookPage& pag
         // Use the background colour of the control itself.
         auto stc = dynamic_cast<wxStyledTextCtrl*>(page.window);
         bg = stc->StyleGetBackground(0);
-        if (DrawingUtils::IsDark(bg)) {
-            activeTabTextColour = wxColour("WHITE").ChangeLightness(90);
-        } else {
-            activeTabTextColour = wxColour("BLACK").ChangeLightness(110);
-        }
+        activeTabTextColour = clTheme::Readable(m_data->m_fgActive, bg);
     }
 
     dc.SetBrush(bg);
@@ -185,7 +167,7 @@ int clAuiFlatTabArt::DrawPageTab(wxDC& dc, wxWindow* wnd, wxAuiNotebookPage& pag
         dc.SetPen(*wxTRANSPARENT_PEN);
 
         // 1px border is too thin to be noticeable, so make it thicker.
-        const int THICKNESS = wnd->FromDIP(2);
+        const int THICKNESS = clTheme::Get(clThemeSize::kAccentLine);
 
         const int y = m_flags & wxAUI_NB_BOTTOM ? page.rect.GetBottom() - THICKNESS : page.rect.GetTop();
 
@@ -202,12 +184,12 @@ int clAuiFlatTabArt::DrawPageTab(wxDC& dc, wxWindow* wnd, wxAuiNotebookPage& pag
     }
 
     // Draw the icon, if any.
-    int xStart = rect.x + wnd->FromDIP(Data::PADDING_X);
+    int xStart = rect.x + clTheme::Scale(wnd->FromDIP(Data::PADDING_X));
     if (page.bitmap.IsOk()) {
         const wxBitmap bmp = page.bitmap.GetBitmapFor(wnd);
         const wxSize bitmapSize = bmp.GetLogicalSize();
         dc.DrawBitmap(bmp, xStart, rect.y + (size.y - bitmapSize.y - 1) / 2, true /* use mask */);
-        xStart += bitmapSize.x + wnd->FromDIP(Data::MARGIN);
+        xStart += bitmapSize.x + clTheme::Scale(wnd->FromDIP(Data::MARGIN));
     }
 
     // Draw buttons: start by computing their total width (note that we don't
@@ -223,7 +205,7 @@ int clAuiFlatTabArt::DrawPageTab(wxDC& dc, wxWindow* wnd, wxAuiNotebookPage& pag
     }
 
     // Now draw them and update their rectangles.
-    int xEnd = rect.x + size.x - wnd->FromDIP(Data::PADDING_X);
+    int xEnd = rect.x + size.x - clTheme::Scale(wnd->FromDIP(Data::PADDING_X));
     if (buttonsWidth) {
         xEnd -= buttonsWidth;
         wxRect all_buttons_rect(xEnd, rect.GetY(), buttonsWidth, rect.GetHeight());
@@ -255,7 +237,7 @@ int clAuiFlatTabArt::DrawPageTab(wxDC& dc, wxWindow* wnd, wxAuiNotebookPage& pag
             buttonX += buttonSize.x;
         }
 
-        xEnd -= wnd->FromDIP(Data::MARGIN);
+        xEnd -= clTheme::Scale(wnd->FromDIP(Data::MARGIN));
     }
 
     // Finally draw tab text.
@@ -287,7 +269,7 @@ wxSize clAuiFlatTabArt::GetPageTabSize(wxReadOnlyDC& dc, wxWindow* wnd, const wx
             continue;
 
         if (firstButton) {
-            size.x += wnd->FromDIP(Data::MARGIN);
+            size.x += clTheme::Scale(wnd->FromDIP(Data::MARGIN));
             firstButton = false;
         }
 
@@ -311,7 +293,7 @@ wxSize clAuiFlatTabArt::GetPageTabSize(wxReadOnlyDC& dc, wxWindow* wnd, const wx
     // The width is dependant on the existing of the specific tab's bitmap
     if (page.bitmap.IsOk()) {
         const wxSize bitmapSize = page.bitmap.GetPreferredLogicalSizeFor(wnd);
-        size.x += bitmapSize.x + wnd->FromDIP(Data::MARGIN);
+        size.x += bitmapSize.x + clTheme::Scale(wnd->FromDIP(Data::MARGIN));
 
         // Increase the height if necessary (the width is never affected here).
         size.IncTo(bitmapSize);

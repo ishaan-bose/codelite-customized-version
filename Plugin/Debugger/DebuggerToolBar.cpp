@@ -44,7 +44,7 @@ DebuggerToolBar::DebuggerToolBar(wxWindow* parent)
     m_tb->AddTool(
         XRCID("show_cursor"), _("Show Current Line"), images->Add("show_current_line"), _("Show Current Line"));
     m_tb->AddTool(XRCID("dbg_stepin"), _("Step Into"), images->Add("step_in"), _("Step In"));
-    m_tb->AddTool(XRCID("dbg_next"), _("Next"), images->Add("next"), _("Next"));
+    m_tb->AddTool(XRCID("dbg_next"), _("Next"), images->Add("step_over"), _("Next"));
     m_tb->AddTool(XRCID("dbg_stepout"), _("Step Out"), images->Add("step_out"), _("Step Out"));
     m_tb->AddSeparator();
     m_tb->AddTool(XRCID("dbg_enable_reverse_debug"),

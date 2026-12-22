@@ -28,6 +28,7 @@
 #include "ColoursAndFontsManager.h"
 #include "FontUtils.hpp"
 #include "NewThemeDialog.h"
+#include "Theme/clTheme.hpp"
 #include "ThemeImporters/ThemeImporterCXX.hpp"
 #include "ThemeImporters/ThemeImporterManager.hpp"
 #include "Zip/clZipReader.h"
@@ -69,7 +70,17 @@ enum CodeLiteAppearance : int {
     FORCE_DARK = 1,
     FORCE_LIGHT = 2,
 };
+
+/// What the user chose for the colours of the program
+int GetAppearance()
+{
+    const wxString& scheme = clThemeManager::Get().GetSettings().app_scheme;
+    if (scheme == clThemeSettings::FOLLOW_SYSTEM || scheme == clThemeSettings::DESKTOP) {
+        return CodeLiteAppearance::SYSTEM_DEFAULT;
+    }
+    return clThemeManager::IsDarkScheme(scheme) ? CodeLiteAppearance::FORCE_DARK : CodeLiteAppearance::FORCE_LIGHT;
 }
+} // namespace
 
 const wxString sampleText = R"(class Demo {
 private:
@@ -163,8 +174,7 @@ SyntaxHighlightDlg::SyntaxHighlightDlg(wxWindow* parent)
     m_toolbar->Bind(wxEVT_TOOL, &SyntaxHighlightDlg::OnImportEclipseTheme, this, XRCID("import_eclipse_theme"));
 
 #if wxCHECK_VERSION(3, 3, 0)
-    int appearance = clConfig::Get().Read("CodeLiteAppearance", CodeLiteAppearance::SYSTEM_DEFAULT);
-    m_choiceAppearance->SetSelection(appearance);
+    m_choiceAppearance->SetSelection(GetAppearance());
 #else
     m_choiceAppearance->SetSelection((int)CodeLiteAppearance::SYSTEM_DEFAULT);
     m_choiceAppearance->Disable();
@@ -288,7 +298,7 @@ void SyntaxHighlightDlg::SaveChanges()
         wxBusyInfo bi(_("Applying changes..."));
         wxBusyCursor bc;
         // Set the theme, it will update the global theme as well
-        ColoursAndFontsManager::Get().SetTheme(m_choiceGlobalTheme->GetStringSelection());
+        clThemeManager::Get().SetEditorScheme(m_choiceGlobalTheme->GetStringSelection());
         m_globalThemeChanged = false;
 
         // Match the active tab colour with the selected theme
@@ -302,7 +312,21 @@ void SyntaxHighlightDlg::SaveChanges()
     }
 
     // Save the base colour changes
-    clConfig::Get().Write("CodeLiteAppearance", m_choiceAppearance->GetSelection());
+    if (m_choiceAppearance->GetSelection() != GetAppearance()) {
+        clThemeSettings theme = clThemeManager::Get().GetSettings();
+        switch (m_choiceAppearance->GetSelection()) {
+        case CodeLiteAppearance::FORCE_DARK:
+            theme.app_scheme = theme.dark_scheme;
+            break;
+        case CodeLiteAppearance::FORCE_LIGHT:
+            theme.app_scheme = theme.light_scheme;
+            break;
+        default:
+            theme.app_scheme = clThemeSettings::FOLLOW_SYSTEM;
+            break;
+        }
+        clThemeManager::Get().SetSettings(theme);
+    }
 
     // Update the text selection colours
     UpdateTextSelectionColours();
@@ -795,23 +819,9 @@ void SyntaxHighlightDlg::DoFontChanged(StyleProperty& sp, const wxFont& font)
 
 void SyntaxHighlightDlg::OnCodeLiteAppearance(wxCommandEvent& event)
 {
-    int selection = event.GetSelection();
-    switch (selection) {
-    case CodeLiteAppearance::FORCE_DARK:
-        break;
-    case CodeLiteAppearance::FORCE_LIGHT:
-        selection = CodeLiteAppearance::SYSTEM_DEFAULT;
-        break;
-    case CodeLiteAppearance::SYSTEM_DEFAULT:
-    default:
-        // in case it was something else..
-        selection = CodeLiteAppearance::SYSTEM_DEFAULT;
-        break;
-    }
-
-    // save the new value
-    clConfig::Get().Write("CodeLiteAppearance", selection);
-    m_promptForRestart = true;
+    // Applied in SaveChanges(), without a restart
+    event.Skip();
+    m_isModified = true;
 }
 
 void SyntaxHighlightDlg::OnLineNumberColourChanngedDark(wxColourPickerEvent& event)

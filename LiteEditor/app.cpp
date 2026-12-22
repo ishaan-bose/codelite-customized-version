@@ -48,6 +48,7 @@
 #include "Keyboard/clKeyboardManager.h"
 #include "SideBar.hpp"
 #include "SocketAPI/clSocketClient.h"
+#include "Theme/clTheme.hpp"
 #include "autoversion.h"
 #include "clSystemSettings.h"
 #include "cl_config.h"
@@ -682,22 +683,8 @@ bool CodeLiteApp::OnInit()
     clXmlResource::Init();
 
     ::wxInitAllImageHandlers();
-#if wxCHECK_VERSION(3, 3, 0)
-    int appearance = clConfig::Get().Read("CodeLiteAppearance", 0);
-    switch (appearance) {
-    case 1:
-        // force dark
-        SetAppearance(Appearance::Dark);
-        break;
-    case 2:
-        SetAppearance(Appearance::Light);
-        break;
-    default:
-        // use system default
-        SetAppearance(Appearance::System);
-        break;
-    }
-#endif
+    // The colour scheme, the zoom and the font of the program
+    clThemeManager::Get().Initialise();
 
 #ifndef CL_DEBUG_BUILD
     // don't show the splash in debug builds
@@ -1086,6 +1073,7 @@ bool CodeLiteApp::OnInit()
 
     // Make sure that the colours and fonts manager is instantiated
     ColoursAndFontsManager::Get().Load();
+    clThemeManager::Get().SyncEditorScheme();
 
     // Initialise CTags
     CTags::Initialise();

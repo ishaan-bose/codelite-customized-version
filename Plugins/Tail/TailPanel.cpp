@@ -244,6 +244,7 @@ void TailPanel::SetFrameTitle()
 void TailPanel::DoBuildToolbar()
 {
     m_toolbar = new wxAuiToolBar(this);
+    m_toolbar->SetArtProvider(new clAuiToolBarArt());
     auto images = clGetManager()->GetStdIcons();
     clAuiToolBarArt::AddTool(
         m_toolbar, XRCID("tail_open"), _("Open file"), images->LoadBitmap("folder-yellow"), "", wxITEM_DROPDOWN);

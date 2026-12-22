@@ -26,6 +26,7 @@
 #include "svn_overlay_tool.h"
 
 #include "bitmap_loader.h"
+#include "clSystemSettings.h"
 #include "globals.h"
 #include "imanager.h"
 
@@ -62,7 +63,7 @@ wxBitmap SvnOverlayTool::DoAddBitmap(const wxBitmap& bmp, const wxBitmap& overla
 {
     wxMemoryDC dcMem;
 
-    wxColour col = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
+    wxColour col = clSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
     wxBitmap bitmap(16, 16);
     dcMem.SelectObject(bitmap);
     dcMem.SetPen(wxPen(col));

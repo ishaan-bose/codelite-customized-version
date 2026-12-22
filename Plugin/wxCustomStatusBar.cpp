@@ -1,5 +1,6 @@
 #include "wxCustomStatusBar.h"
 
+#include "Theme/clTheme.hpp"
 #include "drawingutils.h"
 
 #include <wx/dcbuffer.h>
@@ -39,14 +40,10 @@ void wxCustomStatusBarArt::DrawFieldSeparator(wxDC& dc, const wxRect& fieldRect)
     dc.DrawLine(topPt, bottomPt);
 }
 
-wxColour wxCustomStatusBarArt::GetBgColour() const
-{
-    wxColour c = clSystemSettings::GetDefaultPanelColour();
-    return c;
-}
+wxColour wxCustomStatusBarArt::GetBgColour() const { return clTheme::Get(clThemeColour::kBarBg); }
 
 wxColour wxCustomStatusBarArt::GetPenColour() const { return GetBgColour(); }
-wxColour wxCustomStatusBarArt::GetTextColour() const { return clSystemSettings::GetColour(wxSYS_COLOUR_BTNTEXT); }
+wxColour wxCustomStatusBarArt::GetTextColour() const { return clTheme::Get(clThemeColour::kText); }
 wxColour wxCustomStatusBarArt::GetSeparatorColour() const { return GetBgColour(); }
 
 //========================------------------------------------
@@ -121,7 +118,9 @@ void wxCustomStatusBarControlField::Render(wxDC& dc, const wxRect& rect, wxCusto
     // Position the animation
     wxRect control_rect = m_control->GetRect();
     control_rect = control_rect.CenterIn(m_rect);
-    m_control->Move(control_rect.GetTopLeft());
+    // Do not cover the line at the top of the status bar
+    const int top = std::max(control_rect.GetTop(), 1);
+    m_control->SetSize(control_rect.GetLeft(), top, wxDefaultCoord, m_rect.GetHeight() - top);
 }
 
 //========================------------------------------------
@@ -263,6 +262,10 @@ void wxCustomStatusBar::OnPaint(wxPaintEvent& event)
     dc.SetBrush(bgColour);
     dc.SetPen(bgColour);
     dc.DrawRectangle(rect);
+
+    // One thin line between the status bar and the rest of the window
+    dc.SetPen(clTheme::Get(clThemeColour::kBorder));
+    dc.DrawLine(0, 0, rect.GetWidth(), 0);
 
     // Update the fields width
     Finalize();

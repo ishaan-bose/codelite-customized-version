@@ -71,6 +71,7 @@ clTreeCtrlPanel::clTreeCtrlPanel(wxWindow* parent)
 {
     int style = DrawingUtils::IsThemeDark() ? wxAUI_TB_DEFAULT_STYLE : wxAUI_TB_PLAIN_BACKGROUND;
     m_toolbar = new wxAuiToolBar(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, style);
+    m_toolbar->SetArtProvider(new clAuiToolBarArt());
     GetSizer()->Insert(0, m_toolbar, 0, wxEXPAND);
     ::AdjustDataViewAlternateColour(GetTreeCtrl());
 

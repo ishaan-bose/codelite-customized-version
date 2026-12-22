@@ -17,7 +17,7 @@ bool clThemedSplitterWindow::Create(
 {
     style = wxSP_LIVE_UPDATE;
 #ifdef __WXMSW__
-    if (wxSystemSettings::GetAppearance().IsDark()) {
+    if (clSystemSettings::IsDark()) {
         style |= wxSP_BORDER;
     } else {
         style |= wxBORDER_THEME;

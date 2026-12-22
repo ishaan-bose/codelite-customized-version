@@ -2,6 +2,7 @@
 
 #include "ColoursAndFontsManager.h"
 #include "EditDlg.h"
+#include "Theme/clTheme.hpp"
 #include "clSystemSettings.h"
 #include "fileextmanager.h"
 #include "globals.h"
@@ -135,6 +136,15 @@ public:
         // A long text must not be drawn outside of its cell
         wxDCClipper clipper(*dc, rect);
         const int padding = view->FromDIP(kPadding);
+        if (!m_isValueColumn && m_cell->is_header) {
+            // RenderText() of the GTK control always uses the font of the control
+            dc->SetTextForeground(clTheme::Get((state & wxDATAVIEW_CELL_SELECTED) ? clThemeColour::kSelectionText
+                                                                                  : clThemeColour::kText));
+            dc->DrawText(m_cell->label,
+                         rect.x + padding,
+                         rect.y + (rect.height - dc->GetTextExtent(m_cell->label).GetHeight()) / 2);
+            return true;
+        }
         if (!m_isValueColumn) {
             RenderText(m_cell->label, padding, rect, dc, state);
             return true;

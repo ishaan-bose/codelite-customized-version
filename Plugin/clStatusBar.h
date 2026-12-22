@@ -57,6 +57,8 @@ protected:
     void OnGotoAnythingShowing(clGotoEvent& e);
     void OnActionSelected(clGotoEvent& e);
     void DoUpdateColour();
+    /// The fields follow the font and the zoom
+    void DoUpdateWidths();
     void DoSetLinePosColumn(const wxString& message);
 
     void SetBuildBitmap(const wxBitmap& bmp, const wxString& tooltip);
@@ -133,4 +135,3 @@ public:
                                 const wxString& outputTabName,
                                 const wxString& tooltip);
 };
-

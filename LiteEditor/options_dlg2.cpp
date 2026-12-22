@@ -31,6 +31,7 @@
 #include "clTabRendererMinimal.hpp"
 #include "editoroptionsgeneralindentationpanel.h"
 #include "editoroptionsgeneralsavepanel.h"
+#include "editorsettingsappearance.h"
 #include "editorsettingsbookmarkspanel.h"
 #include "editorsettingscaret.h"
 #include "editorsettingscomments.h"
@@ -92,7 +93,8 @@ void PreferencesDialog::Initialize()
 {
     m_options = EditorConfigST::Get()->GetOptions();
 
-    AddPage(new EditorOptionsGeneralGuidesPanel(m_notebook, m_options), _("Guides"), true);
+    AddPage(new EditorSettingsAppearance(m_notebook, m_options), _("Appearance"), true);
+    AddPage(new EditorOptionsGeneralGuidesPanel(m_notebook, m_options), _("Guides"), false);
     AddPage(new EditorOptionsGeneralEdit(m_notebook, m_options), _("Edit"), false);
     AddPage(new EditorOptionsGeneralIndentationPanel(m_notebook, m_options), _("Indentation"));
     AddPage(new EditorSettingsCaret(m_notebook, m_options), _("Caret / Scrolling"));

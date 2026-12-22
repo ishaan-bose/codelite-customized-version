@@ -27,6 +27,7 @@
 #include "ColoursAndFontsManager.h"
 #include "clFileSystemEvent.h"
 #include "clStrings.h"
+#include "clSystemSettings.h"
 #include "cl_command_event.h"
 #include "cl_editor.h"
 #include "codelite_events.h"
@@ -49,7 +50,7 @@
 ReplaceInFilesPanel::ReplaceInFilesPanel(wxWindow* parent, int id, const wxString& name)
     : FindResultsTab(parent, id, name)
 {
-    SetBackgroundColour(wxSystemSettings::GetColour(wxSYS_COLOUR_3DFACE));
+    SetBackgroundColour(clSystemSettings::GetColour(wxSYS_COLOUR_3DFACE));
     Bind(wxEVT_UPDATE_UI, &ReplaceInFilesPanel::OnHoldOpenUpdateUI, this, XRCID("hold_pane_open"));
     wxBoxSizer* horzSizer = new wxBoxSizer(wxHORIZONTAL);
 

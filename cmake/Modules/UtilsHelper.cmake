@@ -103,10 +103,11 @@ endmacro()
 # ------------------------------------
 macro(codelite_install_svgs)
   install(
-    DIRECTORY ${CL_SRC_ROOT}/svgs/light-theme ${CL_SRC_ROOT}/svgs/dark-theme
+    DIRECTORY ${CL_SRC_ROOT}/svgs/light-theme ${CL_SRC_ROOT}/svgs/dark-theme ${CL_SRC_ROOT}/svgs/line
     DESTINATION ${CL_RESOURCES_DIR}/svgs
     FILES_MATCHING
-    PATTERN "*.svg")
+    PATTERN "*.svg"
+    PATTERN "LICENSE.txt")
 endmacro()
 
 macro(codelite_install_terminal_themes)

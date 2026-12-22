@@ -42,6 +42,7 @@
 #include "Scripting/CodeLiteLUA.hpp"
 #include "SideBar.hpp"
 #include "SwitchToWorkspaceDlg.h"
+#include "Theme/clTheme.hpp"
 #include "WelcomePage.h"
 #include "acceltabledlg.h"
 #include "advanced_settings.h"
@@ -115,6 +116,7 @@
 #include "wxCodeCompletionBoxManager.h"
 #include "wxCustomControls.hpp"
 
+#include <unordered_map>
 #include <wx/bookctrl.h>
 #include <wx/busyinfo.h>
 #include <wx/msgdlg.h>
@@ -854,6 +856,7 @@ clMainFrame::~clMainFrame()
         wxEVT_PROJ_RENAMED, clCommandEventHandler(clMainFrame::OnProjectRenamed), nullptr, this);
     wxDELETE(m_timer);
     EventNotifier::Get()->Unbind(wxEVT_SYS_COLOURS_CHANGED, &clMainFrame::OnSysColoursChanged, this);
+    EventNotifier::Get()->Unbind(wxEVT_BITMAPS_UPDATED, &clMainFrame::OnBitmapsUpdated, this);
 
     EventNotifier::Get()->Unbind(wxEVT_DEBUG_STARTED, &clMainFrame::OnDebugStarted, this);
     EventNotifier::Get()->Unbind(wxEVT_DEBUG_ENDED, &clMainFrame::OnDebugEnded, this);
@@ -994,6 +997,12 @@ void clMainFrame::Construct()
     m_infoBar->Bind(wxEVT_BUTTON, &clMainFrame::OnInfobarButton, this);
     EventNotifier::Get()->Bind(wxEVT_QUICK_DEBUG, &clMainFrame::OnStartQuickDebug, this);
     EventNotifier::Get()->Bind(wxEVT_SYS_COLOURS_CHANGED, &clMainFrame::OnSysColoursChanged, this);
+    EventNotifier::Get()->Bind(wxEVT_BITMAPS_UPDATED, &clMainFrame::OnBitmapsUpdated, this);
+
+    // Zoom of the whole program
+    Bind(wxEVT_MENU, [](wxCommandEvent&) { clThemeManager::Get().Zoom(1); }, XRCID("app_zoom_in"));
+    Bind(wxEVT_MENU, [](wxCommandEvent&) { clThemeManager::Get().Zoom(-1); }, XRCID("app_zoom_out"));
+    Bind(wxEVT_MENU, [](wxCommandEvent&) { clThemeManager::Get().Zoom(0); }, XRCID("app_zoom_reset"));
     EventNotifier::Get()->Bind(wxEVT_BOOKNAV_SELECTED, &clMainFrame::OnSwitchToPage, this);
 
     Bind(wxEVT_MENU, &clMainFrame::OnMainToolBarHide, this, XRCID("toolbar_hidden"));
@@ -1266,9 +1275,12 @@ void clMainFrame::AddKeyboardAccelerators()
                          {"whitespace_visible_after_indent", _("Visible After First Indent"), "Alt-F3"},
                          {"whitespace_indent_only", _("Indentation Only")}});
     mgr->AddAccelerator(_("View | Zoom"),
-                        {{"wxID_ZOOM_IN", _("Zoom In")},
-                         {"wxID_ZOOM_OUT", _("Zoom Out")},
-                         {"wxID_ZOOM_FIT", _("Reset Zoom"), "Ctrl-0"}});
+                        {{"app_zoom_in", _("Zoom In (whole app)"), "Ctrl-="},
+                         {"app_zoom_out", _("Zoom Out (whole app)"), "Ctrl--"},
+                         {"app_zoom_reset", _("Reset Zoom (whole app)"), "Ctrl-Alt-0"},
+                         {"wxID_ZOOM_IN", _("Zoom In (code editor)")},
+                         {"wxID_ZOOM_OUT", _("Zoom Out (code editor)")},
+                         {"wxID_ZOOM_FIT", _("Reset Zoom (code editor)"), "Ctrl-0"}});
     mgr->AddAccelerator(_("Workspace"),
                         {{"new_workspace", _("New Workspace...")},
                          {"switch_to_workspace", _("Open Workspace...")},
@@ -1289,18 +1301,12 @@ namespace
 int GetBestXButtonSize(wxWindow* win)
 {
     wxUnusedVar(win);
-    static bool once = true;
-    static int buttonSize = 14;
-    if (once) {
-        once = false;
-        wxBitmap bmp(1, 1);
-        wxMemoryDC dc(bmp);
-        wxGCDC gcdc(dc);
-        gcdc.SetFont(DrawingUtils::GetDefaultGuiFont());
-        wxSize sz = gcdc.GetTextExtent("T");
-        buttonSize = wxMax(sz.x, sz.y);
-    }
-    return buttonSize;
+    wxBitmap bmp(1, 1);
+    wxMemoryDC dc(bmp);
+    wxGCDC gcdc(dc);
+    gcdc.SetFont(DrawingUtils::GetDefaultGuiFont());
+    wxSize sz = gcdc.GetTextExtent("T");
+    return wxMax(sz.x, sz.y);
 }
 } // namespace
 
@@ -1613,13 +1619,12 @@ namespace
 {
 wxBitmap load_bitmap_from_bundle(const wxString& name, int toolsize, wxWindow* win)
 {
-    wxFileName svg_path{clStandardPaths::Get().GetDataDir(), wxEmptyString};
-    svg_path.AppendDir("svgs");
-    svg_path.AppendDir(clSystemSettings::IsDark() ? "dark-theme" : "light-theme");
-    svg_path.SetFullName(name + ".svg");
-    auto bundle = wxBitmapBundle::FromSVGFile(svg_path.GetFullPath(), wxSize(toolsize, toolsize));
-    return bundle.GetBitmapFor(win);
+    const wxSize size{clTheme::Scale(toolsize), clTheme::Scale(toolsize)};
+    return ::clLoadIcon(name, size, clSystemSettings::IsDark()).GetBitmapFor(win);
 }
+
+/// The name of the icon of each tool of the main toolbar
+std::unordered_map<int, wxString> main_toolbar_icons;
 
 void add_main_toolbar_item(
     wxToolBar* tb, const wxString& xrcstr, const wxString& label, const wxString& bmpname, int toolsize)
@@ -1629,6 +1634,7 @@ void add_main_toolbar_item(
     wxBitmap disabled_bmp = DrawingUtils::CreateDisabledBitmap(bmp);
 
     int toolid = wxXmlResource::GetXRCID(xrcstr);
+    main_toolbar_icons[toolid] = bmpname;
     tb->AddTool(toolid, label, bmp, disabled_bmp, wxITEM_NORMAL, label, label);
 }
 
@@ -1672,7 +1678,7 @@ void clMainFrame::DoCreateToolBar(int toolSize)
     m_mainToolbar->SetToolBitmapSize(wxSize(toolSize, toolSize));
 #endif
 
-    add_main_toolbar_item(m_mainToolbar, "new_file", _("New file"), "file_new", toolSize);
+    add_main_toolbar_item(m_mainToolbar, "new_file", _("New file"), "new-file", toolSize);
     add_main_toolbar_item(m_mainToolbar, "open_file", _("Open file"), "file_open", toolSize);
     add_main_toolbar_item(m_mainToolbar, "refresh_file", _("Reload File"), "file_reload", toolSize);
     add_main_toolbar_item(m_mainToolbar, "close_file", _("Close File"), "file_close", toolSize);
@@ -1762,11 +1768,11 @@ bool clMainFrame::StartSetupWizard(bool firstTime)
             options->SetIndentUsesTabs(data.useTabs);
             options->SetShowWhitespaces(data.whitespaceVisibility);
             EditorConfigST::Get()->SetOptions(options);
-            clConfig::Get().Write("CodeLiteAppearance", data.forceDarkAppearance ? 1 : 0 /* system */);
 
-            // Update the theme
-            ColoursAndFontsManager::Get().SetTheme(data.selectedTheme);
-            ColoursAndFontsManager::Get().Save();
+            // Update the colours of the program. The code editor follows, unless the user chose other colours for it
+            clThemeSettings theme = clThemeManager::Get().GetSettings();
+            theme.app_scheme = data.selectedTheme;
+            clThemeManager::Get().SetSettings(theme);
         }
 
         if (wiz.IsRestartRequired()) {
@@ -6244,6 +6250,27 @@ void clMainFrame::OnReportIssue(wxCommandEvent& event)
 {
     wxUnusedVar(event);
     ::wxLaunchDefaultBrowser("https://github.com/eranif/codelite/issues");
+}
+
+void clMainFrame::OnBitmapsUpdated(clCommandEvent& event)
+{
+    event.Skip();
+    CHECK_PTR_RET(m_mainToolbar);
+
+    constexpr int TOOL_SIZE = 16;
+    m_mainToolbar->SetToolBitmapSize(wxSize(clTheme::Scale(TOOL_SIZE), clTheme::Scale(TOOL_SIZE)));
+    for (const auto& [id, name] : main_toolbar_icons) {
+        m_mainToolbar->SetToolNormalBitmap(id, load_bitmap_from_bundle(name, TOOL_SIZE, m_mainToolbar));
+    }
+    m_mainToolbar->Realize();
+
+#ifndef __WXMAC__
+    // The title bars of the panels follow the zoom too
+    const int button_size = GetBestXButtonSize(this);
+    m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_CAPTION_SIZE, button_size + clTheme::Get(clThemeSize::kGap));
+    m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_PANE_BUTTON_SIZE, button_size);
+    m_mgr.Update();
+#endif
 }
 
 void clMainFrame::DoShowMenuBar(bool show) { wxUnusedVar(show); }

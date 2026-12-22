@@ -445,7 +445,7 @@ void clTabRenderer::DrawMarker(wxDC& dc, const clTabInfo& tabInfo, const clTabCo
 
     bool is_dark = DrawingUtils::IsDark(colours.tabAreaColour);
 #ifdef __WXMAC__
-    wxColour marker_colour = wxSystemSettings::GetColour(wxSYS_COLOUR_HIGHLIGHT);
+    wxColour marker_colour = clSystemSettings::GetColour(wxSYS_COLOUR_HIGHLIGHT);
 #else
     wxColour marker_colour = colours.tabAreaColour.ChangeLightness(is_dark ? 130 : 70);
 #endif

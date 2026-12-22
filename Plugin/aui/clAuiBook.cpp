@@ -2,7 +2,9 @@
 
 #include "ColoursAndFontsManager.h"
 #include "Notebook.h" // For the book events.
+#include "Theme/clTheme.hpp"
 #include "aui/clAuiFlatTabArt.hpp"
+#include "clSystemSettings.h"
 #include "editor_config.h"
 #include "event_notifier.h"
 #include "globals.h"
@@ -309,10 +311,13 @@ public:
             return nullptr;
         }
         auto theme = lexer->AsTerminalTheme();
+        if (dynamic_cast<clAuiBook*>(book) == nullptr || !book->HasFlag(wxAUI_NB_WINDOWLIST_BUTTON)) {
+            // Not the tabs of the editors (they have the button with the list of the files): the current tab has the
+            // colour of a panel
+            theme.bg = clTheme::Get(clThemeColour::kPanelBg);
+        }
         auto* art = new clGlyphTabArt(book, theme, outlineColour, followTheme);
-        art->SetOutlineColour(outlineColour.IsOk()
-                                  ? outlineColour
-                                  : (lexer->IsDark() ? theme.bg.ChangeLightness(120) : theme.bg.ChangeLightness(80)));
+        SetArtColours(art, theme.bg, outlineColour);
 
         // The "Tab height" setting is the space above and below the label of a tab. As clAuiFlatTabArt, every step of
         // the setting adds 1 DIP at each side. The default setting (Short) gives the default padding of GlyphTabArt: 6
@@ -330,16 +335,14 @@ public:
     /// Create an art for `book` with defaults.
     static clGlyphTabArt* CreateSimple(wxAuiNotebook* book)
     {
-        bool isDark = wxSystemSettings::GetAppearance().IsDark();
-        auto lexer =
-            ColoursAndFontsManager::Get().GetDefaultThemeForLexer("text", wxSystemSettings::GetAppearance().IsDark());
+        auto lexer = ColoursAndFontsManager::Get().GetLexer("text");
         if (lexer == nullptr) {
             return nullptr;
         }
         auto theme = lexer->AsTerminalTheme();
-        wxColour outlineColour = isDark ? theme.bg.ChangeLightness(120) : theme.bg.ChangeLightness(80);
-        auto* art = new clGlyphTabArt(book, theme, outlineColour, false);
-        art->SetOutlineColour(outlineColour);
+        theme.bg = clTheme::Get(clThemeColour::kPanelBg);
+        auto* art = new clGlyphTabArt(book, theme, wxNullColour, false);
+        SetArtColours(art, theme.bg, wxNullColour);
 
         // The "Tab height" setting is the space above and below the label of a tab. As clAuiFlatTabArt, every step of
         // the setting adds 1 DIP at each side. The default setting (Short) gives the default padding of GlyphTabArt: 6
@@ -363,6 +366,14 @@ public:
     }
 
 private:
+    static void SetArtColours(clGlyphTabArt* art, const wxColour& activeBg, const wxColour& outlineColour)
+    {
+        art->SetBarColour(clTheme::Get(clThemeColour::kBarBg));
+        art->SetColour(clTheme::Get(clThemeColour::kDimText));
+        art->SetActiveColour(clTheme::Readable(clTheme::Get(clThemeColour::kText), activeBg));
+        art->SetOutlineColour(outlineColour.IsOk() ? outlineColour : clTheme::Get(clThemeColour::kBorder));
+    }
+
     clGlyphTabArt(wxAuiNotebook* book, const wxTerminalTheme& theme, const wxColour& outlineColour, bool followTheme)
         : GlyphTabArt(theme)
         , m_book{book}
@@ -413,6 +424,12 @@ private:
 
 void clAuiBook::ApplyTabArt(wxAuiNotebook* book, const wxColour& outlineColour, bool followTheme)
 {
+    // The area of a notebook without pages, and the space between two groups of tabs
+    if (auto* dock_art = book->GetAuiManager().GetArtProvider()) {
+        dock_art->SetColour(wxAUI_DOCKART_BACKGROUND_COLOUR, clTheme::Get(clThemeColour::kPanelBg));
+        dock_art->SetColour(wxAUI_DOCKART_SASH_COLOUR, clTheme::Get(clThemeColour::kBorder));
+    }
+
 #if wxCHECK_VERSION(3, 3, 0)
     if (auto* art = clGlyphTabArt::Create(book, outlineColour, followTheme)) {
         book->SetArtProvider(art);

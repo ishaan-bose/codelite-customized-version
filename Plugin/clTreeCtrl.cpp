@@ -1,5 +1,6 @@
 #include "clTreeCtrl.h"
 
+#include "Theme/clTheme.hpp"
 #include "clRowEntry.h"
 #include "clScrollBar.h"
 #include "clTreeCtrlModel.h"
@@ -78,6 +79,13 @@ bool clTreeCtrl::Create(wxWindow* parent, wxWindowID id, const wxPoint& pos, con
     return true;
 }
 
+int clTreeCtrl::GetRowPadding() const
+{
+    // The row height setting adds the same space to every list
+    const int extra = clTheme::Get(clThemeSize::kRow) - clTheme::Scale(2 * clRowEntry::Y_SPACER);
+    return clTheme::Scale(2 * m_spacerY) + std::max(0, extra);
+}
+
 void clTreeCtrl::UpdateLineHeight()
 {
     wxBitmap bmp;
@@ -89,7 +97,7 @@ void clTreeCtrl::UpdateLineHeight()
     dc.SetFont(GetDefaultFont());
     wxSize textSize = dc.GetTextExtent("Tp");
 
-    SetLineHeight(m_spacerY + textSize.GetHeight() + m_spacerY);
+    SetLineHeight(textSize.GetHeight() + GetRowPadding());
     SetIndent(GetLineHeight() / 2);
 }
 
@@ -156,7 +164,7 @@ void clTreeCtrl::OnPaint(wxPaintEvent& event)
     // ------------------------------------------------
     dc.SetFont(GetDefaultFont());
     wxSize textSize = dc.GetTextExtent("Tp");
-    SetLineHeight(m_spacerY + textSize.GetHeight() + m_spacerY);
+    SetLineHeight(textSize.GetHeight() + GetRowPadding());
 
     // If we have bitmaps, take them into consideration as well
     if (GetBitmaps()) {
@@ -635,7 +643,7 @@ void clTreeCtrl::SetIndent(int size)
     Refresh();
 }
 
-int clTreeCtrl::GetIndent() const { return clGetSize(m_model.GetIndentSize(), this); }
+int clTreeCtrl::GetIndent() const { return m_model.GetIndentSize(); }
 
 bool clTreeCtrl::IsEmpty() const { return m_model.IsEmpty(); }
 
