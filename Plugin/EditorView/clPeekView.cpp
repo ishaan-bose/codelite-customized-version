@@ -638,7 +638,9 @@ void clPeekView::ApplyStyles(const wxString& path)
     m_code->SetCaretLineVisibleAlways(true);
     m_code->SetCaretLineBackground(background.ChangeLightness(DrawingUtils::IsDark(background) ? 115 : 93));
 
-    m_code->SetZoom(m_ctrl->GetZoom());
+    if (m_ctrl) {
+        m_code->SetZoom(m_ctrl->GetZoom());
+    }
     m_code->SetScrollWidthTracking(true);
     m_code->SetScrollWidth(1);
     m_code->SetMultipleSelection(false);
