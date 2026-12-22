@@ -3,6 +3,7 @@
 #include "StringUtils.h"
 #include "build_settings_config.h"
 #include "clStrings.h"
+#include "clWorkspaceManager.h"
 #include "editor_config.h"
 #include "event_notifier.h"
 #include "file_logger.h"
@@ -69,14 +70,19 @@ void BuildTab::OnBuildStarted(clBuildEvent& e)
         clDEBUG() << "Active compiler is set to:" << m_activeCompiler->GetName() << endl;
     }
 
+    // Without a toolchain, find the errors with the patterns of GCC. A single file needs no workspace, so no toolchain
+    const bool has_toolchain = m_activeCompiler != nullptr;
+    if (!has_toolchain) {
+        m_activeCompiler = std::make_shared<Compiler>(nullptr, Compiler::kRegexGNU);
+    }
     m_viewStc->Initialise(m_activeCompiler, m_buildTabSettings.IsSkipWarnings(), e.GetProjectName());
-    if (!m_activeCompiler) {
+    if (!has_toolchain && clWorkspaceManager::Get().IsWorkspaceOpened()) {
         clDEBUG() << "Compiler not selected in the workspace build settings or not available" << endl;
 
         // toolchain not selected in build configuration or unavailable
         m_viewStc->Add(wxT("\n"));
         m_viewStc->Add(
-            WrapLineInColour(_("> WARNING: No toolchain selected. Build log highlighting will not be available!\n"),
+            WrapLineInColour(_("> WARNING: No toolchain selected. The errors are searched as if the compiler is GCC\n"),
                              AnsiColours::Yellow()));
         m_viewStc->Add(
             WrapLineInColour(_("           Check toolchain properly selected in the workspace build settings.\n"),

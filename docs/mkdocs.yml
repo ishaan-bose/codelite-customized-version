@@ -66,6 +66,7 @@ nav:
       - Sync Project with File System: misc/reconcile_project.md
       - Bookmarks: misc/bookmarks.md
       - Sticky scroll, git changes & local history: misc/editor_view.md
+      - Problems       - Undo & Redo: misc/ur.md unused code: misc/problems.md
       - Undo & Redo: misc/ur.md
       - Tips & Tricks: misc/tips_and_tricks.md
       - Install Rust: misc/install_rust.md

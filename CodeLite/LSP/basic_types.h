@@ -593,6 +593,8 @@ class WXDLLIMPEXP_CL Diagnostic
     Range m_range;
     wxString m_message;
     DiagnosticSeverity m_severity = DiagnosticSeverity::Error;
+    wxString m_source;
+    bool m_unnecessary = false;
     // raw JSON, sent back unchanged in `codeAction`. It keeps the fields that are not parsed above: `code`,
     // `codeDescription`, `source`, `tags`, `relatedInformation` and `data`
     wxString m_json;
@@ -635,6 +637,10 @@ public:
         this->m_json.clear();
     }
     const DiagnosticSeverity& GetSeverity() const { return m_severity; }
+    /// Who found it, for example "clang-tidy". Can be empty
+    const wxString& GetSource() const { return m_source; }
+    /// The code is not needed: an unused name, an unused include...
+    bool IsUnnecessary() const { return m_unnecessary; }
 };
 
 class WXDLLIMPEXP_CL Command

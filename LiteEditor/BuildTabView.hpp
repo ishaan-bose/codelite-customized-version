@@ -43,6 +43,8 @@ public:
 
     size_t GetErrorCount() const { return m_errorCount; }
     size_t GetWarnCount() const { return m_warnCount; }
+    /// The errors and warnings: a line of the view -> its details
+    const std::map<size_t, std::shared_ptr<LineClientData>>& GetLineInfo() const { return m_lineInfo; }
 
     /// Select the first error / warning message starting from line `from`
     void SelectFirstErrorOrWarning(size_t from, bool errors_only, bool center_line);

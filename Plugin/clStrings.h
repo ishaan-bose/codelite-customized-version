@@ -5,6 +5,7 @@
 #define OUTPUT_WIN _("Output")
 #define OUTPUT_DEBUG _("Debug")
 #define REPLACE_IN_FILES _("Replace")
+#define PROBLEMS_TAB _("Problems")
 #define TASKS _("Tasks")
 #define TRACE_TAB _("Trace")
 #define SHOW_USAGE _("References")

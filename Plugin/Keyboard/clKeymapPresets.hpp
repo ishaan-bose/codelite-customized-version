@@ -351,7 +351,6 @@ inline const std::vector<const char*>& GetOptionalCommands()
         "extract_variable",
         "insert_snippet",
         "peek_definition",
-        "problems_pane",
         "surround_with",
     };
     return commands;

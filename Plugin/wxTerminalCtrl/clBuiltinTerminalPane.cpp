@@ -729,6 +729,7 @@ const std::vector<std::pair<int, clKeyboardShortcut>>& clBuiltinTerminalPane::Ge
             XRCID("stop_debugger"),
             XRCID("restart_debugger"),
             XRCID("output_pane"),
+            XRCID("problems_pane"),
             XRCID("workspace_pane"),
             XRCID("debugger_pane"),
             XRCID("full_screen"),
