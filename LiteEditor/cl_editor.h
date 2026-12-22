@@ -537,6 +537,8 @@ public:
     // Folding API
     //-----------------------------------------
     void ToggleCurrentFold();
+    /// Fold or unfold the block that the caret is in
+    void FoldCurrent(bool fold);
     void FoldAll();
     /**
      * Toggles *all* folds within the selection, not just the outer one of each function
@@ -569,6 +571,14 @@ public:
      * @brief find the current selection and select without removing the current selection
      */
     void QuickAddNext();
+    /// Add a caret one line above the first caret, or one line below the last caret
+    void AddCaretOnNextLine(bool below);
+    /// Select the lines of the selection. If they are already selected, add the next line
+    void SelectLine();
+    void InsertLineBelow();
+    void InsertLineAbove();
+    /// Change the indentation of the selected lines (or of the caret line) by one level
+    void IndentLines(bool indent);
 
     /**
      * @brief find all occurrences of the selected text and select

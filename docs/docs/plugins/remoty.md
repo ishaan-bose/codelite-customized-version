@@ -12,9 +12,9 @@ the local machine
 ### Local machine
 
 === "Windows"
-    * From the main menu bar: open `Plugins` &#8594; `Manage plugins` and make sure that `Remoty` plugin is checked
+    * From the main menu bar: open `Tools` &#8594; `Manage plugins` and make sure that `Remoty` plugin is checked
     * Make sure you have a [working MSYS2 environment][3]
-    * From the main menu bar: open `Settings` &#8594; `Environment Variables`
+    * From the main menu bar: open `File` &#8594; `Preferences` &#8594; `Environment Variables...`
     * Add the following line: `PATH=C:\msys64\mingw64\bin;$PATH`
     * Ensure you have a working `ssh` command line and its in your `PATH`
     * You are able to SSH to the remote machine **without password** (only via keys)
@@ -93,7 +93,7 @@ Fo example, when using `C++`, the skeleton file should look like this:
     Entries that do not have a matching UI entry are ignored
 
     e.g. if you add a language server entry named `clangd`, you must have an entry named `clangd`
-    defined under `Plugins` &#8594; `Language Server` &#8594; `Settings...`
+    defined under `Tools` &#8594; `Language Server` &#8594; `Settings...`
 
     The same applies for the `Source Code Formatter` entries
 

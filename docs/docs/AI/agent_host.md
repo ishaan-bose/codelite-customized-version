@@ -15,7 +15,7 @@ Each agent type keeps its own page, so you can run them at the same time.
 
 ## Enabling the Plugin
 
-Agent Host is provided by a plugin. To use it, open `Plugins` &#8594; `Manage Plugins...` and make sure that the `AgentHost`
+Agent Host is provided by a plugin. To use it, open `Tools` &#8594; `Manage Plugins...` and make sure that the `AgentHost`
 plugin is checked. If you used the **Claude Code** plugin before, it was renamed to Agent Host and stays enabled after you
 upgrade.
 
@@ -37,7 +37,7 @@ A workspace must be open before you can launch an agent. The plugin uses the wor
 There are two ways to start a session:
 
 - Click the agent button on the left side bar (the one with the terminal icon).
-- From the menu bar: `Plugins` &#8594; `Agent Host` &#8594; `Launch an AI Agent...` (++ctrl+shift+c++).
+- From the menu bar: `Tools` &#8594; `Agent Host` &#8594; `Launch an AI Agent...` (++ctrl+shift+c++).
 
 Both open a dialog that lists the agents. It suggests the agent that you used last, or the first one that is installed. Select
 an agent and click `OK`. There is no separate shortcut for each agent, but you can assign shortcuts in the `Keyboard Shortcuts`
@@ -54,7 +54,7 @@ previous conversation, it starts a fresh session automatically. When the agent p
 By default, the plugin looks up `claude`, `kiro-cli`, `opencode` and `codex` on your `PATH`. If an executable is not on the `PATH`, or you want to
 use a specific build, set an explicit path:
 
-- `Plugins` &#8594; `Agent Host` &#8594; `Settings...`
+- `Tools` &#8594; `Agent Host` &#8594; `Settings...`
 - Enter the full path to the executable of the agent (there is one field for each agent) and click `OK`.
 
 Leave a field empty to go back to resolving the executable from the `PATH`.
@@ -121,7 +121,7 @@ the main agent. Start it from the `Run Review Buddy` button of the toolbar.
 Codex may require approval to write the review files under `.agents/reviews/`, because its workspace-write sandbox can
 protect `.agents`. Approve these writes when prompted; if approvals are disabled, the review may not be able to continue.
 
-To pass extra command line arguments to the reviewer (for example, a custom agent), set them in `Plugins` &#8594; `Agent Host`
+To pass extra command line arguments to the reviewer (for example, a custom agent), set them in `Tools` &#8594; `Agent Host`
 &#8594; `Settings...`, on the `Review Buddy` page. There is one field for each agent.
 
 ## Agent Host on Remote Workspaces

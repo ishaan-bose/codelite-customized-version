@@ -305,6 +305,8 @@ GitPlugin::GitPlugin(IManager* manager)
     // Add the console
     m_console = new GitView(m_mgr->BookGet(PaneId::SIDE_BAR), this);
     m_mgr->BookAddPage(PaneId::SIDE_BAR, m_console, _("Git"), "git-orange");
+    m_eventHandler->Bind(wxEVT_MENU, &GitPlugin::OnShowGitView, this, XRCID("show_source_control_view"));
+    clKeyboardManager::Get()->AddAccelerator(_("View"), {{"show_source_control_view", _("Source Control")}});
     m_progressTimer.SetOwner(this);
     m_fileEventsTimer.SetOwner(this);
     Bind(wxEVT_TIMER, &GitPlugin::OnFileEventsTimer, this, m_fileEventsTimer.GetId());
@@ -319,6 +321,12 @@ GitPlugin::GitPlugin(IManager* manager)
 }
 
 void GitPlugin::CreateToolBar(clToolBarGeneric* toolbar) { wxUnusedVar(toolbar); }
+
+void GitPlugin::OnShowGitView(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    m_mgr->ShowManagementWindow(_("Git"), true);
+}
 
 void GitPlugin::CreatePluginMenu(wxMenu* pluginsMenu)
 {
@@ -495,6 +503,7 @@ void GitPlugin::UnPlug()
     m_eventHandler->Unbind(wxEVT_MENU, &GitPlugin::OnRefresh, this, XRCID("git_refresh"));
     m_eventHandler->Unbind(wxEVT_MENU, &GitPlugin::OnGarbageColletion, this, XRCID("git_garbage_collection"));
     m_eventHandler->Unbind(wxEVT_MENU, &GitPlugin::OnFileGitBlame, this, XRCID("git_blame_file"));
+    m_eventHandler->Unbind(wxEVT_MENU, &GitPlugin::OnShowGitView, this, XRCID("show_source_control_view"));
 
     /*SYSTEM*/
     EventNotifier::Get()->Unbind(wxEVT_FILE_SAVED, &GitPlugin::OnFileSaved, this);

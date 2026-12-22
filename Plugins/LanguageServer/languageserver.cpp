@@ -206,32 +206,32 @@ void LanguageServerPlugin::OnEditorContextMenu(clContextMenuEvent& event)
     IEditor* editor = m_mgr->GetActiveEditor();
     CHECK_PTR_RET(editor);
 
+    // The menu already has all the commands, remove the ones that can not work here
+    wxMenu* menu = event.GetMenu();
+    auto remove_command = [menu](int id) {
+        wxMenu* owner{nullptr};
+        wxMenuItem* item = menu->FindItem(id, &owner);
+        if (item && owner) {
+            owner->Destroy(item);
+        }
+    };
+
     LanguageServerProtocol::Ptr_t lsp = LSP::Manager::GetInstance().GetServerForEditor(*editor);
+    if (!lsp) {
+        remove_command(XRCID("goto_definition"));
+    }
+    if (!lsp || !lsp->IsReferencesSupported()) {
+        remove_command(XRCID("lsp_find_references"));
+    }
+    if (!lsp || !lsp->IsRenameSupported()) {
+        remove_command(XRCID("lsp_rename_symbol"));
+    }
+    if (!lsp || !lsp->IsCodeActionSupported()) {
+        remove_command(XRCID("lsp_code_actions"));
+    }
     CHECK_PTR_RET(lsp);
 
-    bool add_find_references = lsp->IsReferencesSupported();
-    bool add_rename_symbol = lsp->IsRenameSupported();
-    bool add_code_actions = lsp->IsCodeActionSupported();
     auto link = LSP::Manager::GetInstance().GetDocumentLinkAt(editor, editor->GetCurrentPosition());
-
-    wxMenu* menu = event.GetMenu();
-    if (add_code_actions) {
-        menu->PrependSeparator();
-        menu->Prepend(XRCID("lsp_code_actions"), _("Code actions..."));
-    }
-
-    if (add_find_references) {
-        menu->PrependSeparator();
-        menu->Prepend(XRCID("lsp_find_references"), _("Find references"));
-    }
-
-    menu->PrependSeparator();
-    if (add_rename_symbol) {
-        menu->Prepend(XRCID("lsp_rename_symbol"), _("Rename symbol"));
-    }
-    // The same command as Search > Find Symbol: one command, one keyboard shortcut
-    menu->Prepend(XRCID("goto_definition"), _("Find Symbol"));
-
     if (link.has_value()) {
         // name the file, or the web page
         wxString target = link->GetTarget();

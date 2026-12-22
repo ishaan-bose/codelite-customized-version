@@ -30,7 +30,7 @@ i.e. when a file is saved, the git command line `git status -s` is executed and 
 ## Commands supported by the git plugin
 ---
 
-The following commands are supported by the git plugin (either from the toolbar at the top of the git view or from the `Plugins` &#8594;  `Git` menu): 
+The following commands are supported by the git plugin (either from the toolbar at the top of the git view or from the `Tools` &#8594;  `Git` menu): 
 
 - Git clone - clone an existing repository
 - Apply patch

@@ -309,20 +309,19 @@ void DebugAdapterClient::CreateToolBar(clToolBarGeneric* toolbar) { wxUnusedVar(
 
 void DebugAdapterClient::CreatePluginMenu(wxMenu* pluginsMenu)
 {
-    // We want to add an entry in the global settings menu
-    // Menu Bar > Settings > LLDB Settings
+    wxUnusedVar(pluginsMenu);
 
-    // Get the main frame's menubar
+    // Add an entry next to "GDB Debugger...", in the menu File > Preferences
     auto mb = m_mgr->GetMenuBar();
-    if (mb) {
-        wxMenu* settingsMenu(nullptr);
-        int menuPos = mb->FindMenu(_("Settings"));
-        if (menuPos != wxNOT_FOUND) {
-            settingsMenu = mb->GetMenu(menuPos);
-            if (settingsMenu) {
-                settingsMenu->Append(XRCID("lldb_settings"), _("Debug Adapter Client..."));
-            }
-        }
+    CHECK_PTR_RET(mb);
+
+    wxMenu* preferences_menu{nullptr};
+    mb->FindItem(XRCID("debugger_settings"), &preferences_menu);
+    CHECK_PTR_RET(preferences_menu);
+
+    size_t position = 0;
+    if (preferences_menu->FindChildItem(XRCID("debugger_settings"), &position)) {
+        preferences_menu->Insert(position + 1, XRCID("lldb_settings"), _("Debug Adapter Client..."));
     }
 }
 

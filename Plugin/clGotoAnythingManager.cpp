@@ -15,6 +15,8 @@
 #include <algorithm>
 #include <numeric>
 #include <queue>
+#include <unordered_map>
+#include <unordered_set>
 #include <wx/menu.h>
 #include <wx/stc/stc.h>
 #include <wx/xrc/xmlres.h>
@@ -98,6 +100,24 @@ void clGotoAnythingManager::Initialise()
         return;
     }
 
+    // The keyboard shortcuts of all the commands. A menu item does not know about its two-step shortcut
+    MenuItemDataMap_t accels;
+    clKeyboardManager::Get()->GetAllAccelerators(accels);
+    std::unordered_map<int, wxString> shortcuts;
+    for (const auto& [resource_id, item] : accels) {
+        if (item.accel.IsOk()) {
+            shortcuts.insert({wxXmlResource::GetXRCID(resource_id), item.accel.DisplayString()});
+        }
+    }
+
+    // These are added by DoAddCurrentTabActions()
+    std::unordered_set<int> known_ids;
+    clGotoEntry::Vec_t tab_actions;
+    DoAddCurrentTabActions(tab_actions);
+    for (const clGotoEntry& entry : tab_actions) {
+        known_ids.insert(entry.GetResourceID());
+    }
+
     // Get list of menu entries
     std::queue<std::pair<wxArrayString, wxMenu*>> q;
     for (size_t i = 0; i < mb->GetMenuCount(); ++i) {
@@ -124,8 +144,12 @@ void clGotoAnythingManager::Initialise()
                 parts.push_back(menuItem->GetItemLabelText());
                 q.push(std::make_pair(parts, menuItem->GetSubMenu()));
             } else if ((menuItem->GetId() != wxNOT_FOUND) && (menuItem->GetId() != wxID_SEPARATOR)) {
+                if (!known_ids.insert(menuItem->GetId()).second) {
+                    // The same command can be in more than one menu
+                    continue;
+                }
                 clGotoEntry entry;
-                parts.push_back(menuItem->GetItemLabelText());
+                parts.push_back(clKeyboardManager::RemoveShortcutFromLabel(menuItem->GetItemLabelText()));
 
                 wxString desc = StringUtils::Join(parts, wxString(" > "));
                 entry.SetDesc(desc);
@@ -134,7 +158,9 @@ void clGotoAnythingManager::Initialise()
                     entry.SetFlags(clGotoEntry::kItemCheck);
                     entry.SetChecked(menuItem->IsChecked());
                 }
-                if (menuItem->GetAccel()) {
+                if (shortcuts.contains(menuItem->GetId())) {
+                    entry.SetKeyboardShortcut(shortcuts[menuItem->GetId()]);
+                } else if (menuItem->GetAccel()) {
                     entry.SetKeyboardShortcut(menuItem->GetAccel()->ToString());
                 }
                 entry.SetResourceID(menuItem->GetId());
@@ -145,6 +171,24 @@ void clGotoAnythingManager::Initialise()
                 }
             }
         }
+    }
+
+    // Commands that are not in the menu bar
+    for (const auto& [resource_id, item] : accels) {
+        const int id = wxXmlResource::GetXRCID(resource_id);
+        if (item.action.empty() || !known_ids.insert(id).second) {
+            continue;
+        }
+        wxString desc = item.parentMenu;
+        desc.Replace(" | ", " > ");
+        if (!desc.empty()) {
+            desc << " > ";
+        }
+        desc << item.action;
+        clGotoEntry entry(desc, item.accel.DisplayString(), id);
+        entry.SetBitmap(defaultBitmap);
+        // Don't replace an entry of the menu bar that has the same text
+        m_actions.insert({desc, entry});
     }
 }
 

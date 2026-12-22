@@ -266,16 +266,11 @@ void PluginManager::Load()
         }
         clMainFrame::Get()->GetDockingManager().Update();
 
-        // Let the plugins plug their menu in the 'Plugins' menu at the menu bar
-        // the create menu will be placed as a sub menu of the 'Plugin' menu
+        // Let the plugins plug their menu in the 'Tools' menu at the menu bar
         wxMenu* pluginsMenu = nullptr;
         wxMenuItem* menuitem = clMainFrame::Get()->GetMainMenuBar()->FindItem(XRCID("manage_plugins"), &pluginsMenu);
         if (pluginsMenu && menuitem) {
-            for (auto& vt : m_plugins) {
-                IPlugin* plugin = vt.second;
-                plugin->SetPluginsMenu(pluginsMenu);
-                plugin->CreatePluginMenu(pluginsMenu);
-            }
+            CreatePluginsMenu(pluginsMenu, menuitem);
         }
 
         // save the plugins data
@@ -308,6 +303,56 @@ void PluginManager::Load()
     }
 
     // The output tabs are always visible: there is no UI to bring a hidden one back
+}
+
+void PluginManager::CreatePluginsMenu(wxMenu* pluginsMenu, wxMenuItem* manage_plugins)
+{
+    // The tools that are used most are first, the rest is sorted by name
+    static const std::vector<wxString> FIRST_PLUGINS = {
+        "Git", "ExternalTools", "CppCheck", "MemCheck", "DatabaseExplorer", "SFTP"};
+
+    std::vector<IPlugin*> plugins;
+    for (const wxString& name : FIRST_PLUGINS) {
+        if (m_plugins.count(name)) {
+            plugins.push_back(m_plugins[name]);
+        }
+    }
+    for (const auto& [name, plugin] : m_plugins) {
+        if (std::find(FIRST_PLUGINS.begin(), FIRST_PLUGINS.end(), name) == FIRST_PLUGINS.end()) {
+            plugins.push_back(plugin);
+        }
+    }
+
+    for (IPlugin* plugin : plugins) {
+        plugin->SetPluginsMenu(pluginsMenu);
+        plugin->CreatePluginMenu(pluginsMenu);
+    }
+
+    // Many plugins only have a "Settings" entry. Collect these in one sub-menu
+    wxMenu* settings_menu = new wxMenu();
+    const std::vector<wxMenuItem*> items{pluginsMenu->GetMenuItems().begin(), pluginsMenu->GetMenuItems().end()};
+    for (wxMenuItem* item : items) {
+        wxMenu* sub_menu = item->GetSubMenu();
+        if (!sub_menu || sub_menu->GetMenuItemCount() != 1) {
+            continue;
+        }
+        const wxMenuItem* settings_item = sub_menu->FindItemByPosition(0);
+        if (!settings_item->GetItemLabelText().StartsWith(_("Settings"))) {
+            continue;
+        }
+        settings_menu->Append(settings_item->GetId(), item->GetItemLabelText() + "...");
+        pluginsMenu->Destroy(item);
+    }
+
+    // "Manage Plugins" is always the last one
+    pluginsMenu->Remove(manage_plugins);
+    pluginsMenu->AppendSeparator();
+    if (settings_menu->GetMenuItemCount() > 0) {
+        pluginsMenu->Append(wxID_ANY, _("Plugin Settings"), settings_menu);
+    } else {
+        wxDELETE(settings_menu);
+    }
+    pluginsMenu->Append(manage_plugins);
 }
 
 IEditor* PluginManager::GetActiveEditor()

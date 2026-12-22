@@ -32,7 +32,7 @@ From here, you can interact with the debugger [as described here](gdb.md#interac
     Before continuing, please read the [SFTP plugin Documentation](../plugins/sftp.md)
 
 !!! TIP
-    SSH accounts can be defined from `Plugins` &#8594; `SFTP` &#8594; `Open SSH account manager`
+    SSH accounts can be defined from `Tools` &#8594; `SFTP` &#8594; `Open SSH account manager`
 
 !!! WARNING
     SSH accounts **MUST** be using ssh keys and **not** passwords in order to work properly

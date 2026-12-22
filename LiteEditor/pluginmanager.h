@@ -62,6 +62,8 @@ class PluginManager : public IManager
     PluginInfo::PluginMap_t m_installedPlugins;
 
 private:
+    /// Let the plugins add their entries to the "Tools" menu, and tidy the result. `manage_plugins` is moved to the end
+    void CreatePluginsMenu(wxMenu* pluginsMenu, wxMenuItem* manage_plugins);
     PluginManager();
     ~PluginManager() override = default;
 

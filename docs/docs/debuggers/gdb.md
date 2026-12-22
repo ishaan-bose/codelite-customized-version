@@ -111,7 +111,7 @@ create a new one); but if the breakpoint has complicated commands or conditions,
 
 You may wish to set breakpoints inside a shared library that will be loaded by your program. In theory, you can warn gdb
 that you're doing this by checking the `Enable pending breakpoints` box in the Debugger Settings dialog
-(`Settings` &#8594;  `GDB Settings` &#8594; `General`); in practice this
+(`File` &#8594; `Preferences` &#8594; `GDB Debugger...` &#8594; `General`); in practice this
 doesn't always work. So CodeLite stores any breakpoints that gdb can't apply; when this happens, an extra button appears
 in the Breakpoints tab of the Debugger Pane, `Set Pending`. Clicking this tells gdb to try again; if it succeeds, the
 button will disappear again and the breakpoint entries and markers will become visible.
@@ -166,7 +166,7 @@ Without pretty printing enabled, viewing `mymap` in the Locals view will give yo
 
 ![No Pretty Printing](images/gdb_no_pretty_printing.png)
 
-Once enabled from: `Settings` &#8594; `GDB Settings` &#8594; `Display` &#8594; `Enable GDB Pretty printing`
+Once enabled from: `File` &#8594; `Preferences` &#8594; `GDB Debugger...` &#8594; `Display` &#8594; `Enable GDB Pretty printing`
 The display view changes into this:
 
 ![No Pretty Printing](images/gdb_with_pretty_printing.png)
@@ -177,8 +177,8 @@ The display view changes into this:
     Before you can enable this feature within CodeLite, make sure that your `gdb` supports `python` (on most Linux systems this is the default)
 
 
-- Make sure to point CodeLite to the correct gdb. You can do this from the main menu `Settings` &#8594; `GDB Settings` &#8594; `GNU gdb debugger` &#8594; `General` and select the new gdb in the `Debugger path` field.
-- Once everything is set up properly, go to CodeLite's menu bar: `Settings` &#8594; `GDB Settings` &#8594; `GNU gdb debugger` &#8594; `General` and enable the option `Enable GDB pretty printing`
+- Make sure to point CodeLite to the correct gdb. You can do this from the main menu `File` &#8594; `Preferences` &#8594; `GDB Debugger...` &#8594; `GNU gdb debugger` &#8594; `General` and select the new gdb in the `Debugger path` field.
+- Once everything is set up properly, go to CodeLite's menu bar: `File` &#8594; `Preferences` &#8594; `GDB Debugger...` &#8594; `GNU gdb debugger` &#8594; `General` and enable the option `Enable GDB pretty printing`
 - Still in the gdb settings dialog, switch to the `Startup commands` tab and paste the following content:
 
 ```python

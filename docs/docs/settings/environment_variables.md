@@ -1,7 +1,7 @@
 # Environment variables
 ---
 
-From `Settings` &#8594; `Environment Variables` you can define environment variables for CodeLite.
+From `File` &#8594; `Preferences` &#8594; `Environment Variables...` you can define environment variables for CodeLite.
 These environment variables are not applied system wide and are only applied to processes launched by
 CodeLite (e.g. the build process, executing your program, opening a terminal etc)
 

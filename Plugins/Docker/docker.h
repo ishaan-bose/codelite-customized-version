@@ -11,6 +11,8 @@ class Docker : public IPlugin
     clTabTogglerHelper::Ptr_t m_tabToggler;
     clDockerDriver::Ptr_t m_driver;
 
+    void OnSettings(wxCommandEvent& event);
+
 public:
     Docker(IManager* manager);
     ~Docker() override = default;

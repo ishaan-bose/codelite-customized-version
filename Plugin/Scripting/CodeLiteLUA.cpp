@@ -164,11 +164,24 @@ std::string CodeLiteLUA::user_text(const std::string& title)
     return text.ToStdString(wxConvUTF8);
 }
 
+namespace
+{
+/// Return the lower case name of a menu. The names that the top level menus had before they were renamed still work
+wxString NormaliseMenuName(const std::string& menu_name)
+{
+    static const std::unordered_map<wxString, wxString> OLD_NAMES = {
+        {"plugins", "tools"}, {"settings", "tools"}, {"debugger", "run"}, {"search", "edit"}};
+    wxString name = wxString::FromUTF8(menu_name).Lower();
+    auto iter = OLD_NAMES.find(name);
+    return iter == OLD_NAMES.end() ? name : iter->second;
+}
+} // namespace
+
 void CodeLiteLUA::add_menu_item(const std::string& menu_name, const std::string& label, luabridge::LuaRef action)
 {
     auto& self = Get();
 
-    auto menu_name_lc = StringUtils::Lowercase(menu_name);
+    auto menu_name_lc = NormaliseMenuName(menu_name).ToStdString(wxConvUTF8);
     clDEBUG() << "Adding item:" << label << "for menu:" << menu_name_lc << endl;
     LuaMenuItem menu_item{.label = label, .action = std::move(action)};
     if (!menu_item.IsOk()) {
@@ -189,7 +202,7 @@ void CodeLiteLUA::add_menu_separator(const std::string& menu_name)
     LuaMenuItem menu_item;
 
     // If "menu_name" is missing a default entry is added.
-    self.m_menu_items[menu_name].push_back(std::move(menu_item));
+    self.m_menu_items[NormaliseMenuName(menu_name).ToStdString(wxConvUTF8)].push_back(std::move(menu_item));
 }
 
 std::string CodeLiteLUA::editor_selection()

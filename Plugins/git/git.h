@@ -282,6 +282,7 @@ private:
     void OnActiveProjectChanged(clProjectSettingsEvent& event);
     void OnFileCommitListSelected(wxCommandEvent& e);
     void OnFileGitBlame(wxCommandEvent& event);
+    void OnShowGitView(wxCommandEvent& event);
     void OnAppActivated(wxCommandEvent& event);
     void OnUpdateNavBar(clCodeCompletionEvent& event);
     void OnEditorClosed(wxCommandEvent& event);

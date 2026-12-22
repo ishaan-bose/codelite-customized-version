@@ -27,7 +27,7 @@ This will bring up the 'Cppcheck' progress report tab (part of the `Output` view
 
 ![settings](images/cppcheck_settings.png)
 
-The 'Cppcheck' settings dialog is accessible in any of the above ways, and also from the Plugins menu, `Cppcheck` &#8594; `Settings`. This dialog has 3 or 4 tabs:
+The 'Cppcheck' settings dialog is accessible in any of the above ways, and also from the Tools menu, `Cppcheck` &#8594; `Settings`. This dialog has 3 or 4 tabs:
 
 - The `Checks` tab
 - The `Exclude files` tab

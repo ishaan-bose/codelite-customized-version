@@ -10,7 +10,7 @@ the end of each, then type `bar`. Do an ordinary click to exit or click ++esc++.
 Find/Replace, but it's there if you want it.
 
 Alt+left click on a symbol (it is underlined when you hold ++alt++ over it) goes to its definition. To use
-Ctrl+left click for "go to definition" instead, open `Settings` &#8594; `Preferences` &#8594; `Code` and change
+Ctrl+left click for "go to definition" instead, open `File` &#8594; `Preferences` &#8594; `Settings...` &#8594; `Code` and change
 `Go to definition with`. In that case, use ++alt+left-button++ to add a caret.
 
 
@@ -39,7 +39,7 @@ project it will have a build order, which you can adjust to order the custom pro
 
 Do you want to use `C++11` features and wxWidgets (e.g. lambda expressions) with CodeLite? See [this forum thread][2]
 
-## Find Resource
+## Find things
 ---
 
 CodeLite has lots of ways of locating things:
@@ -47,8 +47,9 @@ CodeLite has lots of ways of locating things:
 Keyboard shortcut | What does it do
 ------------------|-------------------
 ++ctrl+shift+f++  | find in files
-++ctrl+shift+o++  | open the outline view for the current editor
-++ctrl+shift+r++  | find any class, function, macro, file etc in the current workspace
+++ctrl+shift+o++  | go to a symbol in the current file
+++ctrl+p++        | go to a file in the current workspace
+++ctrl+t++        | go to any class, function, macro etc in the current workspace
 
 See [here][3] for a more complete list
 
@@ -57,7 +58,7 @@ See [here][3] for a more complete list
 
 How many lines of source-code may your files contain? Some people like lots e.g. the `wxRichTextBuffer` source file is over 
 13 thousand lines! Seeing its individual functions is hard. One solution (yes, there are others) is to fold the code. 
-`View` &#8594; `Toggle all Folds` will fold all the functions, so that they occupy only a couple of lines. You can then 
+`View` &#8594; `Folding` &#8594; `Toggle All Folds` will fold all the functions, so that they occupy only a couple of lines. You can then 
 unfold just the bits you are interested in.
 
 Toggle all Folds doesn't do exactly quite that. Instead: 

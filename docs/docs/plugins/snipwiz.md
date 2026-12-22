@@ -29,7 +29,7 @@ for (counter = 0; counter < |; counter++)
 where the `|` symbol represents the caret position (imagine it blinking), in the right place for you to add the maximum-count figure. 
 
  
-The Edit Snippets dialog is accessed from `Plugins` &#8594; `SnipWiz` &#8594; `Settings`. On its left is a list of menu entries for known snippets. 
+The Edit Snippets dialog is accessed from `Tools` &#8594; `SnipWiz` &#8594; `Settings`. On its left is a list of menu entries for known snippets. 
 On the right the selected entry is displayed, with the code it inserts. The Change and Remove buttons do the obvious things to the current selection. 
 To add a new item, amend the selection (both the menu item and the code), then click `Add`. 
 
@@ -49,7 +49,7 @@ and so multiple pastes will insert multiple `wxT("foo")`s, irrespective of what 
 ### Template Class Wizard
 ---
 
-`Plugins` &#8594; `SnipWiz` &#8594; `Template` class runs the Template Class dialog. This lets you create templates of classes to reuse. 
+`Tools` &#8594; `SnipWiz` &#8594; `Template` class runs the Template Class dialog. This lets you create templates of classes to reuse. 
 For example, I often derive from `wxDialog`; here's a template that expedites this:
 
 #### Create a new template for `wxDialog` subclasses

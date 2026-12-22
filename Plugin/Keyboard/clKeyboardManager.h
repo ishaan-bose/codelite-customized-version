@@ -35,7 +35,9 @@
 #include <wx/accel.h>
 #include <wx/event.h>
 #include <wx/frame.h>
+#include <wx/longlong.h>
 #include <wx/menu.h>
+#include <wx/weakref.h>
 
 class WXDLLIMPEXP_SDK clKeyboardShortcut
 {
@@ -43,11 +45,18 @@ class WXDLLIMPEXP_SDK clKeyboardShortcut
     bool m_alt = false;
     bool m_shift = false;
     wxString m_keyCode;
+    /// The second step of a two-step shortcut (for example: "Ctrl-S" for "Ctrl-K Ctrl-S"). Empty for a normal shortcut
+    wxString m_secondStep;
 
     /**
      * @brief tokenize the accelerator string
      */
     wxArrayString Tokenize(const wxString& accelString) const;
+
+    /**
+     * @brief read one step (for example: "Ctrl-K") into this object. The second step is not changed
+     */
+    void ParseStep(const wxString& accelString);
 
 protected:
     wxString to_string(bool for_ui) const;
@@ -105,7 +114,7 @@ public:
 
     /**
      * @brief construct this object from string representation
-     * e.g.: Ctrl-Alt-1
+     * e.g.: Ctrl-Alt-1, or "Ctrl-K Ctrl-S" for a two-step shortcut (press Ctrl-K, release it and then press Ctrl-S)
      */
     void FromString(const wxString& accelString);
     /**
@@ -116,7 +125,24 @@ public:
     /// Similar to `ToString` but convert `rawctrl` & `ctrl` into `Ctrl` & `Cmd` accordingly
     wxString DisplayString() const;
 
-    /// Convert this into wxAcceleratorEntry
+    /// Return true if this is a two-step shortcut (for example: "Ctrl-K Ctrl-S")
+    bool IsChord() const { return IsOk() && !m_secondStep.IsEmpty(); }
+
+    /// The first step of a two-step shortcut. For a normal shortcut, this is the shortcut itself
+    clKeyboardShortcut GetFirstStep() const;
+
+    /// The second step of a two-step shortcut. Not valid (see `IsOk()`) for a normal shortcut
+    clKeyboardShortcut GetSecondStep() const { return clKeyboardShortcut{m_secondStep}; }
+
+    /// Return true if this shortcut and `other` can not be used together: they are the same, or one of them is the
+    /// first step of the other
+    bool IsClashing(const clKeyboardShortcut& other) const;
+
+    /// Return true if `event` is the key combination of this shortcut. Always false for a two-step shortcut
+    bool IsPressed(const wxKeyEvent& event) const;
+
+    /// Convert this into wxAcceleratorEntry. Returns null if this shortcut is not valid, or if it is a two-step
+    /// shortcut (an accelerator has one step)
     std::shared_ptr<wxAcceleratorEntry> ToAccelerator(const wxString& label) const;
 
     using Vec_t = std::vector<clKeyboardShortcut>;
@@ -127,7 +153,23 @@ struct WXDLLIMPEXP_SDK MenuItemData {
     wxString resourceID;
     wxString parentMenu; // For display purposes
     wxString action;
-    clKeyboardShortcut accel;
+    clKeyboardShortcut accel;                   // The main shortcut, this is the one shown to the user
+    clKeyboardShortcut::Vec_t more_accels = {}; // More shortcuts for the same command
+
+    /// All the shortcuts of this command, the main one is first
+    clKeyboardShortcut::Vec_t GetShortcuts() const;
+
+    /// Replace all the shortcuts of this command. Shortcuts that are not valid and duplicates are ignored
+    void SetShortcuts(const clKeyboardShortcut::Vec_t& shortcuts);
+
+    /// Remove the shortcuts that can not be used together with `shortcut`. Returns true if something was removed
+    bool RemoveClashingShortcuts(const clKeyboardShortcut& shortcut);
+
+    /// Return true if one of the shortcuts can not be used together with `shortcut`
+    bool HasClashingShortcut(const clKeyboardShortcut& shortcut) const;
+
+    /// All the shortcuts as text, for example: "F2, Shift-F6"
+    wxString GetShortcutsDisplayString() const;
 
     struct ClearParentMenu {
         void operator()(std::pair<const int, MenuItemData>& iter) { iter.second.parentMenu.Clear(); }
@@ -146,6 +188,15 @@ struct WXDLLIMPEXP_SDK MenuItemData {
 using MenuItemDataMap_t = std::unordered_map<wxString, MenuItemData>;
 using MenuItemDataIntMap_t = std::unordered_map<int, MenuItemData>;
 
+/// Two commands that use the same shortcut, or a shortcut that is the first step of another one
+struct WXDLLIMPEXP_SDK KeyboardShortcutClash {
+    wxString resourceID;
+    clKeyboardShortcut shortcut;
+    wxString otherResourceID;
+    clKeyboardShortcut otherShortcut;
+    using Vec_t = std::vector<KeyboardShortcutClash>;
+};
+
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_KEYBOARD_ACCEL_INIT_DONE, clCommandEvent);
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_KEYBOARD_SHORTCUTS_UPDATED, clCommandEvent);
 class WXDLLIMPEXP_SDK clKeyboardManager : public wxEvtHandler
@@ -157,6 +208,13 @@ private:
     MenuItemDataMap_t m_defaultAccelTable; // a set of default accelerators
     wxStringSet_t m_keyCodes;
     clKeyboardShortcut::Set_t m_allShortcuts;
+    wxString m_keymap; // the name of the active keymap preset
+
+    // Two-step shortcuts
+    std::vector<std::pair<clKeyboardShortcut, int>> m_chords; // shortcut -> command ID
+    clKeyboardShortcut m_pendingStep;                         // the first step, while waiting for the second one
+    wxLongLong m_pendingStepTime = 0;
+    wxWeakRef<wxFrame> m_chordsFrame;
 
     /**
      * @brief an internal struct used by the 2nd AddAccelerator() overload
@@ -178,8 +236,9 @@ protected:
      * @brief return list of frames
      */
     void DoGetFrames(wxFrame* parent, clKeyboardManager::FrameList_t& frames);
-    void DoUpdateMenu(wxMenu* menu, MenuItemDataIntMap_t& accels, std::vector<wxAcceleratorEntry>& table);
-    void DoUpdateFrame(wxFrame* frame, MenuItemDataIntMap_t& accels);
+    void DoUpdateMenu(wxMenu* menu, const MenuItemDataIntMap_t& accels, std::vector<wxAcceleratorEntry>& table);
+    void DoUpdateFrame(wxFrame* frame, const MenuItemDataIntMap_t& accels);
+    void DoUpdateChords(wxFrame* frame, const MenuItemDataIntMap_t& accels);
     void DoConvertToIntMap(const MenuItemDataMap_t& strMap, MenuItemDataIntMap_t& intMap);
     void DoFixMenuShortcuts(wxMenu* menu, const MenuItemDataIntMap_t& accels) const;
 
@@ -188,6 +247,12 @@ protected:
 
 protected:
     void OnStartupCompleted(wxCommandEvent& event);
+    void OnCharHook(wxKeyEvent& event);
+
+    /**
+     * @brief move the shortcuts of a file that was saved before the keymap presets had an "active" keymap
+     */
+    MenuItemDataMap_t MigrateOldBindings(const MenuItemDataMap_t& old_bindings);
 
 public:
     static void Release();
@@ -204,7 +269,8 @@ public:
     int PopupNewKeyboardShortcutDlg(wxWindow* parent, MenuItemData& menuItemData);
 
     /**
-     * @brief return true if the accelerator is already assigned
+     * @brief return true if the accelerator is already assigned, or if it can not be used because it is the first step
+     * of a two-step shortcut (or the other way around)
      */
     bool Exists(const clKeyboardShortcut& accel) const;
 
@@ -238,9 +304,21 @@ public:
     void AddAccelerator(const wxString& parentMenu, const std::vector<AddAccelData>& table);
 
     /**
-     * @brief replace all accelerators with 'accels'
+     * @brief replace all accelerators with 'accels'. `keymap` is the preset that they are based on: commands that are
+     * added later (for example, by a new version) take their shortcuts from it. Pass an empty string to keep the
+     * current one
      */
-    void SetAccelerators(const MenuItemDataMap_t& accels);
+    void SetAccelerators(const MenuItemDataMap_t& accels, const wxString& keymap = wxEmptyString);
+
+    /**
+     * @brief return all the pairs of commands in `accels` whose shortcuts can not be used together
+     */
+    static KeyboardShortcutClash::Vec_t FindClashes(const MenuItemDataMap_t& accels);
+
+    /**
+     * @brief remove from `label` (the label of a menu item) the shortcut that this class added to it
+     */
+    static wxString RemoveShortcutFromLabel(const wxString& label);
 
     /**
      * @brief return all accelerators known to CodeLite
@@ -258,14 +336,20 @@ public:
     void RestoreDefaults();
 
     /**
-     * @brief the names of the keymap presets (for example: "VS Code"). The first one is CodeLite's own defaults
+     * @brief the names of the keymap presets (for example: "VS Code"). The first one is the default
      */
     static std::vector<wxString> GetKeymapPresets();
 
     /**
-     * @brief return `accels` with the shortcuts of the keymap preset `preset`. Every command gets its default
-     * shortcut, and then the shortcuts of the preset are applied on top. A command whose shortcut the preset uses for
-     * another command loses its shortcut. Nothing is saved or applied: pass the result to SetAccelerators()
+     * @brief the name of the keymap preset that the current shortcuts are based on
+     */
+    const wxString& GetActiveKeymap() const { return m_keymap; }
+
+    /**
+     * @brief return `accels` with the shortcuts of the keymap preset `preset`. Every command gets its classic
+     * shortcut (the one passed to AddAccelerator()), and then the shortcuts of the preset are applied on top. A command
+     * whose shortcut the preset uses for another command loses it. Nothing is saved or applied: pass the result to
+     * SetAccelerators()
      */
     MenuItemDataMap_t GetKeymapPresetAccelerators(const wxString& preset, const MenuItemDataMap_t& accels) const;
 
@@ -280,11 +364,21 @@ public:
     clKeyboardShortcut GetShortcutForCommand(int command_id) const;
 
     /**
+     * @brief return all the keyboard shortcuts for the given command ID, the main one is first
+     */
+    clKeyboardShortcut::Vec_t GetShortcutsForCommand(int command_id) const;
+
+    /**
      * @brief update the keyboard shortcuts shown in `menu` (sub-menus included).
      * The shortcut text of each item (the text after the tab character) is set to the shortcut assigned to the
      * item's ID: a missing or wrong shortcut text is replaced. If no shortcut is assigned to the item, any shortcut
      * text is removed. Items whose ID has no entry in the keyboard table are not changed.
      */
     void UpdateMenuShortcuts(wxMenu& menu);
-};
 
+    /**
+     * @brief remove from `menu` (sub-menus included) the commands of plugins that are not loaded and of features that
+     * do not exist, and then the empty sub-menus and the separators that are not needed anymore
+     */
+    void RemoveMissingCommands(wxMenu& menu) const;
+};
