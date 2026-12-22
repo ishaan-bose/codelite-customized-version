@@ -48,6 +48,7 @@ struct WXDLLIMPEXP_SDK clWatchedFile {
     size_t m_fileSize{0};
     wxString m_remoteAccount;
     int m_consecutiveFailures{0};
+    bool m_isMissing{false};
 };
 
 using WatchedFilesMap = std::map<wxString, clWatchedFile>;

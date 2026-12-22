@@ -44,6 +44,21 @@
 wxString DEBUG_LAYOUT = wxT("debug.layout");
 wxString NORMAL_LAYOUT = wxT("default.layout");
 
+namespace
+{
+/// Give the focus back to `window`, unless it is hidden by then: the focus would select its tab again
+void RestoreFocus(wxWindow* window)
+{
+    if (window) {
+        window->CallAfter([window]() {
+            if (window->IsShownOnScreen()) {
+                window->SetFocus();
+            }
+        });
+    }
+}
+} // namespace
+
 PerspectiveManager::PerspectiveManager()
     : m_active(NORMAL_LAYOUT)
     , m_aui(nullptr)
@@ -206,9 +221,7 @@ void PerspectiveManager::ShowOutputPane(const wxString& tab, bool show, bool tak
     } else {
         // On GTK port, wxNotebook::ChangeSelection steals the focus
         // whether we want it or not
-        if (old_focus) {
-            old_focus->CallAfter(&wxWindow::SetFocus);
-        }
+        RestoreFocus(old_focus);
     }
 }
 
@@ -259,9 +272,7 @@ void PerspectiveManager::ShowSideBar(bool left_sidebar, const wxString& tab, boo
     } else {
         // On GTK port, wxNotebook::ChangeSelection steals the focus
         // whether we want it or not
-        if (old_focus) {
-            old_focus->CallAfter(&wxWindow::SetFocus);
-        }
+        RestoreFocus(old_focus);
     }
 }
 

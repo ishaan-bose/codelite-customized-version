@@ -36,11 +36,105 @@
 #include <sys/wait.h>
 #endif
 
+#ifdef __linux__
+#include "cl_standard_paths.h"
+#include "fileutils.h"
+#include "globals.h"
+#include "imanager.h"
+#include "wxTerminalCtrl/clBuiltinTerminalPane.hpp"
+
+#include <memory>
+#include <terminal_view.h>
+#include <wx/stopwatch.h>
+#endif
+
 namespace
 {
+#ifdef __linux__
+// Keeps a terminal open for a program that a debugger starts, and writes "<pid> <tty>" to the file $1.
+// The shell of the terminal must exit: only then can the program get the terminal as its own (for Ctrl+C). The loop
+// runs in another session and keeps the terminal open. It ends when the tab is closed
+constexpr const char* kHoldTerminalScript = R"SH(#!/bin/sh
+if [ -z "$2" ]; then
+    setsid /bin/sh "$0" "$1" $$ <&1 &
+    while [ ! -e "$1.ready" ]; do sleep 0.01; done
+    exit 0
+fi
+trap '' HUP INT
+: > "$1.ready"
+while [ -e "/proc/$2" ] && ! grep -q '^State:.Z' "/proc/$2/status"; do sleep 0.01; done
+echo "$$ $(tty)" > "$1.tmp"
+mv "$1.tmp" "$1"
+while [ -t 1 ]; do sleep 2; done
+)SH";
+
+/// The terminal control starts its program in a later event, but the debugger needs it now. Handle the events of this
+/// control only, up to a last one that we add
+void StartNow(wxTerminalViewCtrl* ctrl)
+{
+    constexpr int kMaxEvents = 100;
+    if (ctrl->GetClientSize().GetWidth() < ctrl->FromDIP(100) ||
+        ctrl->GetClientSize().GetHeight() < ctrl->FromDIP(50)) {
+        // It waits until it has a size. The next layout gives it the real one
+        ctrl->SetSize(ctrl->FromDIP(wxSize(800, 300)));
+    }
+    ctrl->EnsureStarted();
+    auto is_done = std::make_shared<bool>(false);
+    ctrl->CallAfter([is_done]() { *is_done = true; });
+    for (int i = 0; i < kMaxEvents && !*is_done; ++i) {
+        // wxWindow hides this function, wxEvtHandler does not
+        static_cast<wxEvtHandler*>(ctrl)->ProcessPendingEvents();
+    }
+}
+
+/// Open the "Debug" tab in the Terminal pane. It replaces the tab of the previous debug session
+std::pair<wxString /*tty*/, long /*pid*/> LaunchBuiltinTerminal()
+{
+    constexpr long kTimeoutMs = 2000;
+    auto terminals = clGetManager()->GetTerminalManager();
+    wxFileName script(clStandardPaths::Get().GetUserDataDir(), "debug-terminal.sh");
+    script.AppendDir("run");
+    script.Mkdir(wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL);
+    if (!terminals || !FileUtils::WriteFileContent(script, kHoldTerminalScript)) {
+        return {"", wxNOT_FOUND};
+    }
+
+    const wxString reply = wxFileName::CreateTempFileName("codelite-tty");
+    FileUtils::RemoveFile(reply);
+
+    const wxString title = _("Debug");
+    terminals->CloseTerminalByTitle(title);
+    auto terminal = terminals->AddTerminal(
+        wxString::Format("/bin/sh \"%s\" \"%s\"", script.GetFullPath(), reply), wxEmptyString, std::nullopt, title);
+    if (!terminal) {
+        return {"", wxNOT_FOUND};
+    }
+    StartNow(terminal->GetCtrl());
+
+    // This normally takes a few milliseconds
+    std::pair<wxString, long> result{"", wxNOT_FOUND};
+    wxStopWatch timer;
+    while (timer.Time() < kTimeoutMs && !wxFileName::FileExists(reply)) {
+        wxMilliSleep(5);
+    }
+    wxString content;
+    if (wxFileName::FileExists(reply) && FileUtils::ReadFileContent(reply, content)) {
+        content.Trim();
+        content.BeforeFirst(' ').ToCLong(&result.second);
+        result.first = content.AfterFirst(' ');
+        FileUtils::RemoveFile(reply);
+    }
+    FileUtils::RemoveFile(reply + ".ready");
+    clDEBUG() << "The debug terminal took" << timer.Time() << "ms. tty:" << result.first << endl;
+    return result;
+}
+#endif // __linux__
+
 std::pair<wxString /*realPts*/, long /*pid*/> LaunchTerminalForDebugger([[maybe_unused]] const wxString& title)
 {
-#if !defined(__WXMSW__)
+#if defined(__linux__)
+    return LaunchBuiltinTerminal();
+#elif !defined(__WXMSW__)
     // Non Windows machines
     clConsoleBase::Ptr_t console = clConsoleBase::GetTerminal();
     if (console->StartForDebugger()) {
@@ -72,7 +166,7 @@ bool clDebuggerTerminalPOSIX::IsValid() const
 
 void clDebuggerTerminalPOSIX::Clear()
 {
-#ifndef __WXMSW__
+#if !defined(__WXMSW__) && !defined(__linux__)
     if (m_pid != wxNOT_FOUND) {
         // konsole and and its descendent qterminal hang on exit
         // That's because we made them call /bin/sleep, which becomes the process stored in m_pid

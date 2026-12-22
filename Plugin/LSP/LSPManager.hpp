@@ -165,7 +165,7 @@ public:
 
     /**
      * @brief highlight every use of the symbol at the caret. The highlight is drawn when the reply of the server
-     * arrives, unless the caret or the text changed meanwhile
+     * arrives, unless the caret or the text changed meanwhile. Without a server, the same word is highlighted
      */
     void HighlightSymbolAtCaret(IEditor* editor);
 
@@ -332,6 +332,8 @@ protected:
     void OnTypeFormatted(LSPEvent& event);
     void OnDocumentLinks(LSPEvent& event);
     void OnDocumentHighlights(LSPEvent& event);
+    void ShowSymbolHighlight(IEditor* editor, const std::vector<LSP::DocumentHighlight>& highlights);
+    bool HasErrors(IEditor* editor) const;
     void OnSelectionRanges(LSPEvent& event);
     void OnGoinDown(clCommandEvent& event);
 

@@ -44,6 +44,7 @@
 #include "StringUtils.h"
 #include "clIdleEventThrottler.hpp"
 #include "clResizableTooltip.h"
+#include "clStrings.h"
 #include "clWorkspaceManager.h"
 #include "environmentconfig.h"
 #include "event_notifier.h"
@@ -64,6 +65,9 @@ namespace
 {
 const wxString DAP_DEBUGGER_PANE = _("Debugger Client");
 const wxString DAP_MESSAGE_BOX_TITLE = "CodeLite - Debug Adapter Client";
+
+constexpr int kConnectRetryMs = 50;
+constexpr int kConnectTimeoutMs = 10000;
 
 // Reusing gdb ids so global debugger menu and accelerators work.
 const int lldbRunToCursorContextMenuId = XRCID("dbg_run_to_cursor");
@@ -234,10 +238,14 @@ DebugAdapterClient::DebugAdapterClient(IManager* manager)
     m_client.Bind(wxEVT_DAP_OUTPUT_EVENT, &DebugAdapterClient::OnDapOutputEvent, this);
     m_client.Bind(wxEVT_DAP_MODULE_EVENT, &DebugAdapterClient::OnDapModuleEvent, this);
     EventNotifier::Get()->Bind(wxEVT_NOTIFY_PAGE_CLOSING, &DebugAdapterClient::OnPageClosing, this);
+    m_connect_timer.SetOwner(this);
+    Bind(wxEVT_TIMER, &DebugAdapterClient::OnConnectTimer, this, m_connect_timer.GetId());
 }
 
 void DebugAdapterClient::UnPlug()
 {
+    StopConnecting();
+    Unbind(wxEVT_TIMER, &DebugAdapterClient::OnConnectTimer, this, m_connect_timer.GetId());
     m_breakpointsHelper.reset();
     m_script_terminal.Clear();
     wxTheApp->Unbind(wxEVT_IDLE, &DebugAdapterClient::OnIdle, this);
@@ -436,6 +444,11 @@ void DebugAdapterClient::OnDebugStart(clDebugEvent& event)
         return;
     }
 
+    if (m_connecting) {
+        // a session is starting
+        return;
+    }
+
     DAP_DEBUG() << "debug-start event is called for debugger:" << event.GetDebuggerName() << endl;
 
     if (!IsDebuggerOwnedByPlugin(event.GetDebuggerName())) {
@@ -557,6 +570,17 @@ void DebugAdapterClient::LoadPerspective()
         pi.Hide();
     }
     m_mgr->GetDockingManager()->Update();
+    ShowScriptTerminal(); // the program can ask for input
+}
+
+void DebugAdapterClient::ShowScriptTerminal()
+{
+#ifdef __linux__
+    // On other systems, the terminal is a window of its own
+    if (m_script_terminal.IsValid()) {
+        m_mgr->ShowOutputPane(TERMINAL_TAB);
+    }
+#endif
 }
 
 void DebugAdapterClient::ShowPane(const wxString& paneName, bool show)
@@ -795,6 +819,10 @@ void DebugAdapterClient::OnDebugQuickDebug(clDebugEvent& event)
 
     // ours to handle
     event.Skip(false);
+    if (m_connecting) {
+        // a session is starting
+        return;
+    }
     wxString exe_to_debug = event.GetExecutableName();
     const wxString& working_dir = event.GetWorkingDirectory();
     const wxString& args = event.GetArguments();
@@ -1201,6 +1229,7 @@ wxString DebugAdapterClient::CreateScriptCommand()
     if (!FileUtils::WriteFileContent(fn, wxString::FromUTF8(script))) {
         return wxEmptyString;
     }
+    fn.SetPermissions(wxPOSIX_USER_READ | wxPOSIX_USER_WRITE); // it holds the environment of the user
     return "/bin/sh \"" + fn.GetFullPath() + "\"";
 }
 
@@ -1321,6 +1350,7 @@ bool DebugAdapterClient::InitialiseSession(const DapEntry& dap_server,
 
 void DebugAdapterClient::StartAndConnectToDapServer()
 {
+    m_script_terminal.Clear(); // only a session that debugs a Python file has one
     m_client.Reset();
     m_dap_server.reset();
 
@@ -1343,22 +1373,48 @@ void DebugAdapterClient::StartAndConnectToDapServer()
             return;
         }
         DAP_DEBUG() << "dap server started!" << endl;
-        wxBusyCursor cursor;
-        // Using socket transport
-        auto socket_transport = new dap::SocketTransport();
         DAP_DEBUG() << "Connecting to dap server:" << m_session.dap_server.GetConnectionString() << endl;
-        if (!socket_transport->Connect(m_session.dap_server.GetConnectionString().ToStdString(), 10)) {
-            clMessageBox(
-                "Failed to connect to DAP server using socket", DAP_MESSAGE_BOX_TITLE, wxICON_ERROR | wxOK | wxCENTRE);
-            wxDELETE(socket_transport);
-            m_client.Reset();
-            m_dap_server.reset();
-            return;
-        }
-        DAP_DEBUG() << "Success" << endl;
-        transport = socket_transport;
+        // The server needs some time to start (debugpy: a second or more). Do not block the UI, see OnConnectTimer()
+        m_connecting = std::make_unique<dap::TcpTransport>();
+        m_connect_time.Start();
+        m_connect_timer.Start(kConnectRetryMs);
+        return;
+    }
+    StartSession(transport);
+}
+
+void DebugAdapterClient::StopConnecting()
+{
+    m_connect_timer.Stop();
+    m_connecting.reset();
+}
+
+void DebugAdapterClient::OnConnectTimer(wxTimerEvent& event)
+{
+    wxUnusedVar(event);
+    if (!m_connecting) {
+        m_connect_timer.Stop();
+        return;
     }
 
+    if (m_connecting->TryConnect(m_session.dap_server.GetConnectionString())) {
+        DAP_DEBUG() << "Success" << endl;
+        m_connect_timer.Stop();
+        StartSession(m_connecting.release());
+        return;
+    }
+
+    if (m_connect_time.Time() > kConnectTimeoutMs) {
+        StopConnecting();
+        m_client.Reset();
+        m_dap_server.reset();
+        clMessageBox(
+            "Failed to connect to DAP server using socket", DAP_MESSAGE_BOX_TITLE, wxICON_ERROR | wxOK | wxCENTRE);
+    }
+}
+
+void DebugAdapterClient::StartSession(dap::Transport* transport)
+{
     m_breakpointsHelper = std::make_unique<BreakpointsHelper>(m_client, m_session);
 
     // Notify about debug start event
@@ -1403,6 +1459,8 @@ void DebugAdapterClient::OnProcessOutput(clProcessEvent& event)
 void DebugAdapterClient::OnProcessTerminated(clProcessEvent& event)
 {
     event.Skip();
+    const bool was_connecting = m_connecting != nullptr;
+    StopConnecting();
     m_client.Reset();
     m_dap_server.reset();
 
@@ -1412,6 +1470,13 @@ void DebugAdapterClient::OnProcessTerminated(clProcessEvent& event)
 
     clDebugEvent e(wxEVT_DEBUG_ENDED);
     EventNotifier::Get()->AddPendingEvent(e);
+    // Keep the output of the program on the screen. The event above loads the normal layout, so do it after that
+    EventNotifier::Get()->CallAfter([this]() { ShowScriptTerminal(); });
+
+    if (was_connecting) {
+        clMessageBox(
+            _("The debugger ended before CodeLite could connect to it"), DAP_MESSAGE_BOX_TITLE, wxICON_ERROR | wxOK);
+    }
 }
 
 void DebugAdapterClient::StopProcess()

@@ -39,6 +39,7 @@
 #include <wx/app.h>
 #include <wx/arrstr.h>
 #include <wx/choicdlg.h>
+#include <wx/regex.h>
 #include <wx/richmsgdlg.h>
 #include <wx/stc/stc.h>
 #include <wx/wupdlock.h>
@@ -52,6 +53,74 @@ struct SymbolClientData : public wxClientData {
     SymbolClientData(const LSP::Location& loc) { location = loc; }
     LSP::Location location;
 };
+
+/// The first line and the last line of the function around `line`. Blocks that only hold other functions (a class, a
+/// namespace) do not count. Returns the whole document when there is no function
+std::pair<int, int> GetFunctionLines(wxStyledTextCtrl* ctrl, int line)
+{
+    static const wxRegEx re_container(
+        "(^|[^a-zA-Z0-9_])(namespace|class|struct|union|extern|impl|trait|mod)[^a-zA-Z0-9_]");
+    std::pair<int, int> result{0, ctrl->GetLineCount() - 1};
+    for (int parent = ctrl->GetFoldParent(line); parent != wxNOT_FOUND; parent = ctrl->GetFoldParent(parent)) {
+        // The brace can be alone on its line
+        int header = parent;
+        if (header > 0 && ctrl->GetLine(header).Trim().Trim(false) == "{") {
+            --header;
+        }
+        if (!re_container.Matches(ctrl->GetLine(header))) {
+            result = {header, ctrl->GetLastChild(parent, -1)};
+        }
+    }
+    return result;
+}
+
+/// Find the word at the caret in the code around it, but not in comments, strings and keywords.
+/// `known_ranges` are the uses that the server found: one of them outside of the function means that the symbol is not
+/// local, and then the whole document is searched
+std::vector<std::pair<int, int>> FindSameWord(wxStyledTextCtrl* ctrl,
+                                              const std::vector<std::pair<int, int>>& known_ranges)
+{
+    constexpr size_t kMaxResults = 1000;
+    const int caret = ctrl->GetCurrentPos();
+    const int word_start = ctrl->WordStartPosition(caret, true);
+    const int word_end = ctrl->WordEndPosition(caret, true);
+    const wxString word = ctrl->GetTextRange(word_start, word_end);
+    if (word.empty() || wxIsdigit(word[0]) || clSTCHelper::IsPositionInComment(ctrl, word_start)) {
+        return {};
+    }
+
+    // The semantic highlight gives sub styles to the names that the server knows
+    auto get_style = [ctrl](int pos) { return ctrl->GetStyleFromSubStyle(ctrl->GetStyleAt(pos)); };
+    const int style = get_style(word_start);
+    if (ctrl->GetLexer() == wxSTC_LEX_CPP && style != wxSTC_C_IDENTIFIER && style != wxSTC_C_WORD2 &&
+        style != wxSTC_C_GLOBALCLASS) {
+        return {};
+    }
+
+    const auto [first_line, last_line] = GetFunctionLines(ctrl, ctrl->LineFromPosition(caret));
+    int from = ctrl->PositionFromLine(first_line);
+    int to = ctrl->GetLineEndPosition(last_line);
+    if (std::any_of(known_ranges.begin(), known_ranges.end(), [from, to](const auto& range) {
+            return range.first < from || range.second > to;
+        })) {
+        from = 0;
+        to = ctrl->GetLength();
+    }
+
+    std::vector<std::pair<int, int>> matches;
+    while (matches.size() < kMaxResults) {
+        int match_end = wxNOT_FOUND;
+        const int match = ctrl->FindText(from, to, word, wxSTC_FIND_WHOLEWORD | wxSTC_FIND_MATCHCASE, &match_end);
+        if (match == wxNOT_FOUND || match_end <= match) {
+            break;
+        }
+        if (get_style(match) == style) {
+            matches.emplace_back(match, match_end);
+        }
+        from = match_end;
+    }
+    return matches;
+}
 
 bool compare_file_name(const wxString& a, const wxString& b)
 {
@@ -486,8 +555,8 @@ void Manager::HighlightSymbolAtCaret(IEditor* editor)
 {
     CHECK_PTR_RET(editor);
     auto server = GetServerForEditor(*editor);
-    if (server) {
-        server->SendDocumentHighlightRequest(*editor);
+    if (!server || !server->SendDocumentHighlightRequest(*editor)) {
+        ShowSymbolHighlight(editor, {});
     }
 }
 
@@ -513,14 +582,41 @@ void Manager::OnDocumentHighlights(LSPEvent& event)
         clSTCHelper::PositionFromLSP(ctrl, event.GetLocation().GetRange().GetStart()) != ctrl->GetCurrentPos()) {
         return;
     }
+    ShowSymbolHighlight(editor, event.GetDocumentHighlights());
+}
 
+bool Manager::HasErrors(IEditor* editor) const
+{
+    auto iter = m_diagnostics.find(editor->GetRemotePathOrLocal());
+    return iter != m_diagnostics.end() &&
+           std::any_of(iter->second.begin(), iter->second.end(), [](const LSP::Diagnostic& diagnostic) {
+               return diagnostic.GetSeverity() == LSP::DiagnosticSeverity::Error;
+           });
+}
+
+void Manager::ShowSymbolHighlight(IEditor* editor, const std::vector<LSP::DocumentHighlight>& highlights)
+{
     ClearSymbolHighlight(editor);
-    for (const auto& highlight : event.GetDocumentHighlights()) {
+    auto ctrl = editor->GetCtrl();
+    std::vector<std::pair<int, int>> ranges;
+    for (const auto& highlight : highlights) {
         const int start = clSTCHelper::PositionFromLSP(ctrl, highlight.GetRange().GetStart());
         const int end = clSTCHelper::PositionFromLSP(ctrl, highlight.GetRange().GetEnd());
         if (end > start) {
             ctrl->SetIndicatorCurrent(highlight.IsWrite() ? INDICATOR_SYMBOL_WRITE_HIGHLIGHT
                                                           : INDICATOR_SYMBOL_HIGHLIGHT);
+            ctrl->IndicatorFillRange(start, end - start);
+            ranges.emplace_back(start, end);
+        }
+    }
+
+    // The server skips the code next to a syntax error, so it does not know every use: add the same word there
+    if (!ranges.empty() && !HasErrors(editor)) {
+        return;
+    }
+    ctrl->SetIndicatorCurrent(INDICATOR_SYMBOL_HIGHLIGHT);
+    for (const auto& [start, end] : FindSameWord(ctrl, ranges)) {
+        if (std::find(ranges.begin(), ranges.end(), std::make_pair(start, end)) == ranges.end()) {
             ctrl->IndicatorFillRange(start, end - start);
         }
     }

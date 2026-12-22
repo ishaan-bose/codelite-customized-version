@@ -497,6 +497,7 @@ bool DbgCmdHandlerLocals::ProcessOutput(const wxString& line)
             LocalVariable var;
             var.name = (*variable)["name"].value;
             var.value = (*variable)["value"].value;
+            var.type = (*variable)["type"].value;
             if (var.value.empty()) {
                 var.value = "{..}";
             }

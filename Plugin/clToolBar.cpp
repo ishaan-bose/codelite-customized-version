@@ -122,7 +122,13 @@ clToolBarGeneric::clToolBarGeneric(
         event.Skip();
         wxWindow* oldFocus = event.GetWindow();
         if (oldFocus) {
-            oldFocus->CallAfter(&wxWindow::SetFocus);
+            // Not when it is hidden by now (for example, on the tab that was just left): that would select its tab
+            // again
+            oldFocus->CallAfter([oldFocus]() {
+                if (oldFocus->IsShownOnScreen()) {
+                    oldFocus->SetFocus();
+                }
+            });
         }
     });
 

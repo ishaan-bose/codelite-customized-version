@@ -152,4 +152,7 @@ TEST_CASE("Shell commands")
     CHECK(ShellText::BuildRunCommand({{"A", "1"}}, {"python3", "f.py"}, "x > y") == "env A='1' 'python3' 'f.py' x > y");
     CHECK(ShellText::BuildScript({{"A", "1"}}, "/w d", "python3 x", "/dev/pts/1") ==
           "#!/bin/sh\ncd '/w d' || exit 1\nexport A='1'\nexec python3 x <'/dev/pts/1' >'/dev/pts/1' 2>&1\n");
+    // the shell stops at a name that it does not accept
+    CHECK(ShellText::BuildScript({{"", ""}, {"BASH_FUNC_x%%", "() { :; }"}, {"1A", "1"}, {"_B2", "2"}}, "", "p", "") ==
+          "#!/bin/sh\nexport _B2='2'\nexec p\n");
 }

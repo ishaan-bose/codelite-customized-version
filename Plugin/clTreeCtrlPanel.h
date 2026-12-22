@@ -36,7 +36,10 @@
 #include "imanager.h"
 #include "wxcrafter_plugin.hpp"
 
+#include <filesystem>
 #include <memory>
+#include <unordered_map>
+#include <wx/timer.h>
 
 #if defined(__clang__) || defined(__GNUC__)
 #pragma GCC diagnostic push
@@ -144,6 +147,13 @@ protected:
     virtual void OnLinkEditorUI(wxUpdateUIEvent& event);
     void OnFilesCreated(clFileSystemEvent& event);
 
+    /// Update the tree when files were created or deleted outside of CodeLite. The selection and the expanded folders
+    /// stay as they are
+    void OnRefreshTimer(wxTimerEvent& event);
+    void UpdateChangedFolders(const wxDataViewItem& parent);
+    void SyncFolder(const wxDataViewItem& item);
+    bool IsPathVisible(const wxFileName& path, bool is_folder) const;
+
     void UpdateItemDeleted(const wxDataViewItem& item);
     void GetTopLevelFolders(wxArrayString& paths, wxDataViewItemArray& items) const;
 
@@ -214,6 +224,9 @@ protected:
     wxAuiToolBar* m_toolbar = nullptr;
     wxString m_excludeFilePatterns;
     std::unique_ptr<DataViewTypeHelper> m_typeHelper;
+    /// When each folder of the tree was changed on the disk, as of the last check
+    std::unordered_map<wxString, std::filesystem::file_time_type> m_folderTimes;
+    wxTimer m_refreshTimer;
 };
 
 #if defined(__clang__) || defined(__GNUC__)

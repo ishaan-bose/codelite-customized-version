@@ -66,6 +66,13 @@ std::string BuildRunCommand(const Environment_t& env, const std::vector<std::str
     return res;
 }
 
+static bool IsVariableName(const std::string& name)
+{
+    static const std::string kLetters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_";
+    return !name.empty() && kLetters.find(name[0]) != std::string::npos &&
+           name.find_first_not_of(kLetters + "0123456789") == std::string::npos;
+}
+
 std::string BuildScript(const Environment_t& env,
                         const std::string& working_dir,
                         const std::string& command,
@@ -76,6 +83,10 @@ std::string BuildScript(const Environment_t& env,
         res += "cd " + Quote(working_dir) + " || exit 1\n";
     }
     for (const auto& [name, value] : env) {
+        if (!IsVariableName(name)) {
+            // For example an exported bash function: the shell stops at a name that it does not accept
+            continue;
+        }
         res += "export " + name + "=" + Quote(value) + "\n";
     }
     res += "exec " + command;

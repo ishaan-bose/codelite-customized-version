@@ -4288,7 +4288,7 @@ void clEditor::HighlightWord(bool highlight)
 void clEditor::UpdateSymbolHighlight()
 {
     // The timer fires every 100ms
-    constexpr int kTicksBeforeRequest = 3;
+    constexpr int kTicksBeforeRequest = 1;
 
     auto clear = [this]() {
         if (m_symbolHighlight.requested) {
@@ -6505,6 +6505,11 @@ void clEditor::OnFileDeleted(clFileSystemEvent& event) { event.Skip(); }
 void clEditor::OnFileModifiedExternally(clFileSystemEvent& event)
 {
     event.Skip();
+    if (GetModify() && !IsRemoteFile()) {
+        // There are unsaved changes here: ask first. This does nothing when the content is the same
+        clMainFrame::Get()->GetMainBook()->CallAfter(&MainBook::ReloadExternallyModified, true);
+        return;
+    }
     ReloadFromDisk(true); // keep file history
 }
 

@@ -3751,8 +3751,15 @@ void clMainFrame::OnAppActivated(wxActivateEvent& e)
         if (m_lastFocusedWindowID != wxNOT_FOUND) {
             lastActiveWindow = wxWindow::FindWindowById(m_lastFocusedWindowID);
         }
-        if (lastActiveWindow && lastActiveWindow->IsShown()) {
-            lastActiveWindow->CallAfter(&wxWindow::SetFocus);
+        if (lastActiveWindow && lastActiveWindow->IsShownOnScreen()) {
+            // A click also activates the frame: it can hide this window (for example, by changing the tab) or move the
+            // focus before we get here. Giving the focus to a hidden page would select its tab again
+            CallAfter([this, id = m_lastFocusedWindowID]() {
+                wxWindow* window = wxWindow::FindWindowById(id);
+                if (id == m_lastFocusedWindowID && window && window->IsShownOnScreen()) {
+                    window->SetFocus();
+                }
+            });
         } else {
             clEditor* activeEditor = dynamic_cast<clEditor*>(GetMainBook()->GetActiveEditor());
             if (activeEditor) {
@@ -4461,8 +4468,8 @@ void clMainFrame::OnStartQuickDebug(clDebugEvent& e)
                 clDebuggerTerminalPOSIX::MakeExeTitle(
                     exepath, (bStartedInDebugMode ? GetTheApp()->GetDebuggerArgs() : e.GetArguments())),
                 tty)) {
-            clMessageBox(
-                _("Could not start TTY console for debugger!"), wxT("CodeLite"), wxOK | wxCENTER | wxICON_ERROR);
+            // Not a reason to stop: the output of the program is in the output of the debugger then
+            clWARNING() << "Could not open a terminal for the program" << endl;
         }
 #endif
 
@@ -4553,8 +4560,7 @@ void clMainFrame::OnDebugCoreDump(wxCommandEvent& e)
             wxString tty;
 #ifndef __WXMSW__
             if (!ManagerST::Get()->StartTTY(clDebuggerTerminalPOSIX::MakeCoreTitle(dlg->GetCore()), tty)) {
-                clMessageBox(
-                    _("Could not start TTY console for debugger!"), wxT("CodeLite"), wxOK | wxCENTER | wxICON_ERROR);
+                clWARNING() << "Could not open a terminal for the program" << endl;
             }
 #endif
             dbgr->SetIsRemoteDebugging(false);
