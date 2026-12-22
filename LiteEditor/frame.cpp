@@ -3464,6 +3464,9 @@ void clMainFrame::OnIdle(wxIdleEvent& e)
             once = false;
             CODELITE_SET_BEST_FOCUS();
         }
+        if (m_layoutGuard.Check(this)) {
+            e.RequestMore();
+        }
     }
 }
 
