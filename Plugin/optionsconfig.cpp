@@ -125,7 +125,7 @@ OptionsConfig::OptionsConfig(wxXmlNode* node)
     , m_smartParen(true)
 {
     m_options.set(Opt_AutoCompleteCurlyBraces);
-    m_options.set(Opt_NavKey_Shift);
+    m_options.set(Opt_NavKey_Alt); // Alt+Click goes to the definition, Ctrl+Click adds a caret
     m_options.set(Opt_FoldHighlightActiveBlock);
     m_options.set(Opt_TabStyleMinimal);
     m_options.set(Opt_HideDockingWindowCaption);

@@ -384,6 +384,242 @@ void clKeyboardManager::RestoreDefaults()
     Initialize();
 }
 
+namespace
+{
+/// A keymap preset: command resource ID -> shortcut. An empty shortcut removes the command's shortcut.
+/// Key chords (for example: "Ctrl+K Ctrl+C") are not supported, so commands that use one are left out
+using KeymapPreset_t = std::vector<std::pair<wxString, wxString>>;
+
+const std::vector<std::pair<wxString, KeymapPreset_t>>& GetKeymapPresetTable()
+{
+    static const std::vector<std::pair<wxString, KeymapPreset_t>> presets = {
+        {"CodeLite", {}},
+        {"VS Code",
+         {
+             // Navigation
+             {"goto_definition", "F12"},
+             {"lsp_find_references", "Shift-F12"},
+             {"lsp_rename_symbol", "F2"},
+             {"lsp_code_actions", "Ctrl-."},
+             {"find_resource", "Ctrl-P"},
+             {"ID_GOTO_ANYTHING", "Ctrl-Shift-P"},
+             {"find_symbol", "Ctrl-Shift-O"},
+             {"goto_linenumber", "Ctrl-G"},
+             {"swap_files", "Alt-O"},
+             {"id_backward", "Alt-LEFT"},
+             {"id_forward", "Alt-RIGHT"},
+             {"next_tab", "Ctrl-PGDN"},
+             {"prev_tab", "Ctrl-PGUP"},
+             // Editing
+             {"ID_QUICK_ADD_NEXT", "Ctrl-D"},
+             {"ID_QUICK_FIND_ALL", "Ctrl-Shift-L"},
+             {"selection_to_multi_caret", "Alt-Shift-I"},
+             {"wxID_DUPLICATE", "Ctrl-Alt-Shift-DOWN"},
+             {"delete_line", "Ctrl-Shift-K"},
+             {"move_line_up", "Alt-UP"},
+             {"move_line_down", "Alt-DOWN"},
+             {"comment_line", "Ctrl-/"},
+             {"comment_selection", "Ctrl-Shift-A"},
+             {"match_brace", "Ctrl-Shift-\\"},
+             {"toggle_fold", "Ctrl-Shift-["},
+             {"transpose_lines", ""},
+             {"wxID_REDO", "Ctrl-Shift-Z"},
+             {"format_source", "Ctrl-Shift-I"},
+             {"toggle_bookmark", "Ctrl-Alt-K"},
+             // Search
+             {"id_find", "Ctrl-F"},
+             {"id_replace", "Ctrl-H"},
+             {"find_in_files", "Ctrl-Shift-F"},
+             // Views
+             {"workspace_pane", "Ctrl-B"},
+             {"output_pane", "Ctrl-J"},
+             {"show_terminal_pane", "Ctrl-`"},
+             {"wxID_PREFERENCES", "Ctrl-,"},
+             {"wxID_EXIT", "Ctrl-Q"},
+             // Build, run and debug
+             {"build_workspace", "Ctrl-Shift-B"},
+             {"execute_no_debug", "Ctrl-F5"},
+             {"start_debugger", "F5"},
+             {"stop_debugger", "Shift-F5"},
+             {"restart_debugger", "Ctrl-Shift-F5"},
+             {"insert_breakpoint", "F9"},
+             {"dbg_next", "F10"},
+             {"dbg_stepin", "F11"},
+             {"dbg_stepout", "Shift-F11"},
+         }},
+        {"Visual Studio",
+         {
+             // Navigation
+             {"goto_definition", "F12"},
+             {"lsp_find_references", "Shift-F12"},
+             {"lsp_rename_symbol", "F2"},
+             {"lsp_code_actions", "Ctrl-."},
+             {"find_resource", "Ctrl-T"},
+             {"ID_GOTO_ANYTHING", "Ctrl-Q"},
+             {"find_symbol", "Alt-\\"},
+             {"goto_linenumber", "Ctrl-G"},
+             {"swap_files", "Alt-O"},
+             {"id_backward", "Alt-LEFT"},
+             {"id_forward", "Alt-RIGHT"},
+             {"next_tab", "Ctrl-Alt-PGDN"},
+             {"prev_tab", "Ctrl-Alt-PGUP"},
+             // Editing
+             {"ID_QUICK_ADD_NEXT", "Alt-Shift-."},
+             {"ID_QUICK_FIND_ALL", "Alt-Shift-;"},
+             {"wxID_DUPLICATE", "Ctrl-D"},
+             {"delete_line", "Ctrl-Shift-L"},
+             {"move_line_up", "Alt-UP"},
+             {"move_line_down", "Alt-DOWN"},
+             {"transpose_lines", "Alt-Shift-T"},
+             {"match_brace", "Ctrl-]"},
+             {"select_to_brace", "Ctrl-Shift-]"},
+             {"toggle_fold", "Ctrl-M"},
+             {"wxID_REDO", "Ctrl-Y"},
+             // Files
+             {"close_file", "Ctrl-F4"},
+             {"save_all", "Ctrl-Shift-S"},
+             {"save_file_as", ""},
+             // Search
+             {"id_find", "Ctrl-F"},
+             {"id_replace", "Ctrl-H"},
+             {"find_in_files", "Ctrl-Shift-F"},
+             // Views
+             {"workspace_pane", "Ctrl-Alt-L"},
+             {"output_pane", "Ctrl-Alt-O"},
+             {"show_terminal_pane", "Ctrl-`"},
+             {"wxID_PREFERENCES", ""},
+             // Build, run and debug
+             {"build_workspace", "Ctrl-Shift-B"},
+             {"compile_active_file", "Ctrl-F7"},
+             {"execute_no_debug", "Ctrl-F5"},
+             {"start_debugger", "F5"},
+             {"stop_debugger", "Shift-F5"},
+             {"restart_debugger", "Ctrl-Shift-F5"},
+             {"insert_breakpoint", "F9"},
+             {"dbg_next", "F10"},
+             {"dbg_stepin", "F11"},
+             {"dbg_stepout", "Shift-F11"},
+             {"dbg_run_to_cursor", "Ctrl-F10"},
+         }},
+        {"CLion",
+         {
+             // Navigation
+             {"goto_definition", "Ctrl-B"},
+             {"lsp_find_references", "Alt-F7"},
+             {"lsp_rename_symbol", "Shift-F6"},
+             {"lsp_code_actions", "Alt-ENTER"},
+             {"find_resource", "Ctrl-Shift-N"},
+             {"ID_GOTO_ANYTHING", "Ctrl-Shift-A"},
+             {"find_symbol", "Ctrl-F12"},
+             {"goto_linenumber", "Ctrl-G"},
+             {"swap_files", "Ctrl-Alt-HOME"},
+             {"id_backward", "Ctrl-Alt-LEFT"},
+             {"id_forward", "Ctrl-Alt-RIGHT"},
+             {"next_tab", "Alt-RIGHT"},
+             {"prev_tab", "Alt-LEFT"},
+             // Editing
+             {"ID_QUICK_ADD_NEXT", "Alt-J"},
+             {"ID_QUICK_FIND_ALL", "Ctrl-Alt-Shift-J"},
+             {"wxID_DUPLICATE", "Ctrl-D"},
+             {"delete_line", "Ctrl-Y"},
+             {"wxID_REDO", "Ctrl-Shift-Z"},
+             {"move_line_up", "Alt-Shift-UP"},
+             {"move_line_down", "Alt-Shift-DOWN"},
+             {"comment_line", "Ctrl-/"},
+             {"comment_selection", "Ctrl-Shift-/"},
+             {"match_brace", "Ctrl-Shift-M"},
+             {"toggle_fold", "Ctrl-."},
+             {"format_source", "Ctrl-Alt-L"},
+             {"complete_word", "Ctrl-SPACE"},
+             {"function_call_tip", "Ctrl-P"},
+             {"toggle_bookmark", "F11"},
+             // Files
+             {"close_file", "Ctrl-F4"},
+             // Search
+             {"id_find", "Ctrl-F"},
+             {"id_replace", "Ctrl-R"},
+             {"find_in_files", "Ctrl-Shift-F"},
+             // Views
+             {"workspace_pane", "Alt-1"},
+             {"output_pane", "Alt-4"},
+             {"debugger_pane", "Alt-5"},
+             {"show_terminal_pane", "Alt-F12"},
+             {"wxID_PREFERENCES", "Ctrl-Alt-S"},
+             {"wxID_EXIT", "Ctrl-Q"},
+             // Build, run and debug
+             {"build_workspace", "Ctrl-F9"},
+             {"execute_no_debug", "Shift-F10"},
+             {"start_debugger", "F9"},
+             {"stop_debugger", "Ctrl-F2"},
+             {"restart_debugger", "Ctrl-F5"},
+             {"insert_breakpoint", "Ctrl-F8"},
+             {"dbg_next", "F8"},
+             {"dbg_stepin", "F7"},
+             {"dbg_stepout", "Shift-F8"},
+             {"dbg_run_to_cursor", "Alt-F9"},
+         }},
+    };
+    return presets;
+}
+} // namespace
+
+std::vector<wxString> clKeyboardManager::GetKeymapPresets()
+{
+    std::vector<wxString> names;
+    for (const auto& [name, _] : GetKeymapPresetTable()) {
+        names.push_back(name);
+    }
+    return names;
+}
+
+MenuItemDataMap_t clKeyboardManager::GetKeymapPresetAccelerators(const wxString& preset,
+                                                                 const MenuItemDataMap_t& accels) const
+{
+    // Start with the defaults. Commands that have no default (for example, those added by a plugin after the
+    // startup) keep their shortcut
+    MenuItemDataMap_t result = accels;
+    for (const auto& [resource_id, default_item] : m_defaultAccelTable) {
+        auto iter = result.find(resource_id);
+        if (iter == result.end()) {
+            result.emplace(resource_id, default_item);
+        } else {
+            iter->second.accel = default_item.accel;
+        }
+    }
+
+    const auto& table = GetKeymapPresetTable();
+    auto where =
+        std::find_if(table.begin(), table.end(), [&preset](const auto& entry) { return entry.first == preset; });
+    if (where == table.end()) {
+        return result;
+    }
+
+    // The preset's shortcuts, for commands that exist
+    std::unordered_map<wxString, clKeyboardShortcut> preset_shortcuts;
+    clKeyboardShortcut::Set_t used_shortcuts;
+    for (const auto& [resource_id, shortcut_string] : where->second) {
+        if (result.count(resource_id) == 0) {
+            continue;
+        }
+        clKeyboardShortcut shortcut{shortcut_string};
+        preset_shortcuts.insert_or_assign(resource_id, shortcut);
+        if (shortcut.IsOk()) {
+            used_shortcuts.insert(shortcut);
+        }
+    }
+
+    for (auto& [resource_id, item] : result) {
+        auto iter = preset_shortcuts.find(resource_id);
+        if (iter != preset_shortcuts.end()) {
+            item.accel = iter->second;
+        } else if (item.accel.IsOk() && used_shortcuts.count(item.accel)) {
+            // The preset uses this shortcut for another command
+            item.accel.Clear();
+        }
+    }
+    return result;
+}
+
 void clKeyboardManager::OnStartupCompleted(wxCommandEvent& event)
 {
     event.Skip();

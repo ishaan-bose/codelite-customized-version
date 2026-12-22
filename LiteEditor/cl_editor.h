@@ -1043,7 +1043,6 @@ private:
     void AddDebuggerContextMenu(wxMenu* menu);
     void DoBreakptContextMenu(wxPoint clientPt);
     void DoMarkHyperlink(wxMouseEvent& event, bool isMiddle);
-    void DoQuickJump(wxMouseEvent& event, bool isMiddle);
     bool DoFindAndSelect(const wxString& pattern, const wxString& what, int start_pos, NavMgr* navmgr);
     int GetFirstNonWhitespacePos(bool backward = false);
     wxMenu* DoCreateDebuggerWatchMenu(const wxString& word);
@@ -1109,6 +1108,8 @@ private:
     static std::map<wxString, int> ms_bookmarkShapes;
     bool m_popupIsOn;
     bool m_isDragging;
+    /// The left button down event was handled by us (go to definition, add a caret): ignore the matching button up
+    bool m_ignoreLeftUp = false;
     time_t m_modifyTime;
     wxUint64 m_modificationCount;
     std::map<int, wxString> m_customCmds;

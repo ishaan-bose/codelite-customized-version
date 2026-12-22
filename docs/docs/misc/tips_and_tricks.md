@@ -9,6 +9,10 @@ Why? Because each acts as an insertion point for typing. So if you want to add "
 the end of each, then type `bar`. Do an ordinary click to exit or click ++esc++. Yes, you could do this in other ways too e.g. 
 Find/Replace, but it's there if you want it.
 
+Alt+left click on a symbol (it is underlined when you hold ++alt++ over it) goes to its definition. To use
+Ctrl+left click for "go to definition" instead, open `Settings` &#8594; `Preferences` &#8594; `Code` and change
+`Go to definition with`. In that case, use ++alt+left-button++ to add a caret.
+
 
 Since CodeLite `7.0` there's another way to do something similar in a multi-line selection: `Edit` &#8594; `Split` Selection into Lines, 
 ++ctrl+shift+l++ by default, will put a caret at the end of each line in the selection; again this lets you add or delete to 

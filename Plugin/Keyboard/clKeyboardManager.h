@@ -258,6 +258,18 @@ public:
     void RestoreDefaults();
 
     /**
+     * @brief the names of the keymap presets (for example: "VS Code"). The first one is CodeLite's own defaults
+     */
+    static std::vector<wxString> GetKeymapPresets();
+
+    /**
+     * @brief return `accels` with the shortcuts of the keymap preset `preset`. Every command gets its default
+     * shortcut, and then the shortcuts of the preset are applied on top. A command whose shortcut the preset uses for
+     * another command loses its shortcut. Nothing is saved or applied: pass the result to SetAccelerators()
+     */
+    MenuItemDataMap_t GetKeymapPresetAccelerators(const wxString& preset, const MenuItemDataMap_t& accels) const;
+
+    /**
      * @brief return keyboard shortcut for given XRCID
      */
     clKeyboardShortcut GetShortcutForCommand(const wxString& xrcid_string) const;
