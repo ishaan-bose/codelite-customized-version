@@ -101,6 +101,15 @@
       <object class="wxMenuItem" name="save_all">
         <label>Save A&amp;ll</label>
       </object>
+      <object class="wxMenu" name="wxID_ANY">
+        <label>Local &amp;History</label>
+        <object class="wxMenuItem" name="local_history">
+          <label>&amp;Versions of the Current File...</label>
+        </object>
+        <object class="wxMenuItem" name="local_history_deleted">
+          <label>&amp;Restore a Deleted File...</label>
+        </object>
+      </object>
       <object class="wxMenuItem" name="wxID_SEPARATOR"/>
       <object class="wxMenu" name="preferences_menu">
         <label>&amp;Preferences</label>
@@ -540,6 +549,12 @@
       <object class="wxMenuItem" name="previous_build_error">
         <label>&amp;Previous Problem</label>
       </object>
+      <object class="wxMenuItem" name="git_next_change">
+        <label>Next Chan&amp;ge</label>
+      </object>
+      <object class="wxMenuItem" name="git_previous_change">
+        <label>Pre&amp;vious Change</label>
+      </object>
       <object class="wxMenuItem" name="wxID_SEPARATOR"/>
       <object class="wxMenu" name="wxID_ANY">
         <label>Book&amp;marks</label>
@@ -696,6 +711,12 @@
       <object class="wxMenuItem" name="execute_no_debug">
         <label>&amp;Run Without Debugging</label>
       </object>
+      <object class="wxMenuItem" name="run_current_file">
+        <label>Run Current &amp;File</label>
+      </object>
+      <object class="wxMenuItem" name="debug_current_file">
+        <label>Debug Curre&amp;nt File</label>
+      </object>
       <object class="wxMenuItem" name="build_n_run_active_project">
         <label>Bui&amp;ld and Run Project</label>
       </object>
@@ -744,6 +765,12 @@
         <label>&amp;Breakpoints</label>
         <object class="wxMenuItem" name="insert_breakpoint">
           <label>&amp;Toggle Breakpoint</label>
+        </object>
+        <object class="wxMenuItem" name="insert_logpoint">
+          <label>Add or Edit Lo&amp;gpoint...</label>
+        </object>
+        <object class="wxMenuItem" name="set_breakpoint_hit_count">
+          <label>Set &amp;Hit Count...</label>
         </object>
         <object class="wxMenuItem" name="disable_all_breakpoints">
           <label>&amp;Disable All Breakpoints</label>

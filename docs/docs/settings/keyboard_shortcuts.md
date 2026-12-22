@@ -53,6 +53,9 @@ These are the shortcuts of the default keymap:
  ++ctrl+d++         | Add the next occurrence of the selection as another selection
  ++ctrl+shift+l++   | Select all the occurrences of the selection
  ++ctrl+alt+up++, ++ctrl+alt+down++ | Add a cursor above or below. If your desktop uses these keys, use ++ctrl+shift+up++ and ++ctrl+shift+down++
+ ++alt+shift+right++, ++alt+shift+left++ | Expand or shrink the selection
+ ++alt+f5++, ++alt+shift+f5++ | Go to the next or previous git change in the file
+ ++ctrl+k++ ++ctrl+r++ | Revert the git change at the caret
  ++ctrl+slash++     | Comment or uncomment lines
  ++ctrl+shift+bracket-left++, ++ctrl+shift+bracket-right++ | Fold, unfold
  ++ctrl+shift+f++   | Find in files

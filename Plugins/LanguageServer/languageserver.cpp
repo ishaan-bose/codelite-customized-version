@@ -70,7 +70,7 @@ LanguageServerPlugin::LanguageServerPlugin(IManager* manager)
     /// initialise the LSP library
     LSP::Initialise();
 
-    clKeyboardManager::Get()->AddAccelerator(_("Language Server"),
+    clKeyboardManager::Get()->AddAccelerator(_("Edit"),
                                              {{"expand_selection", _("Expand Selection"), "Alt-Shift-RIGHT"},
                                               {"shrink_selection", _("Shrink Selection"), "Alt-Shift-LEFT"}});
 

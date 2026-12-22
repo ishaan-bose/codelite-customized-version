@@ -721,6 +721,13 @@ const std::vector<std::pair<int, clKeyboardShortcut>>& clBuiltinTerminalPane::Ge
         const std::vector<int> candidates = {
             XRCID("show_terminal_pane"),
             XRCID("build_active_project"),
+            // A program that was started with Ctrl-F5 leaves the focus in its terminal
+            XRCID("execute_no_debug"),
+            XRCID("run_current_file"),
+            XRCID("debug_current_file"),
+            XRCID("start_debugger"),
+            XRCID("stop_debugger"),
+            XRCID("restart_debugger"),
             XRCID("output_pane"),
             XRCID("workspace_pane"),
             XRCID("debugger_pane"),

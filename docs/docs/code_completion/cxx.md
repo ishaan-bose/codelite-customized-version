@@ -30,6 +30,6 @@ changes. The "Highlight selected word" menu item turns this on and off.
 ## Expand and shrink the selection
 
 `Alt+Shift+Right` selects the word, then the expression, the statement, the block, and so on. `Alt+Shift+Left` goes back.
-You can change both keys in the keyboard shortcuts dialog, under "Language Server".
+You can change both keys in the keyboard shortcuts dialog, under "Edit".
 
  [1]: /plugins/lsp

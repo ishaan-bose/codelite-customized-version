@@ -20,14 +20,14 @@ A strip in the margin of the editor shows what changed since the last commit (HE
 - Red triangle: deleted lines
 
 Click the strip to see the old text. From there you can revert the change, copy the old text or go to the other changes.
-The same commands are in the menu `Plugins` &#8594; `Git`. Remote files have no markers
+The same commands are in the menu `Tools` &#8594; `Git`, and `Next Change` and `Previous Change` are also in the menu `Go`. Remote files have no markers
 
 ## Local history
 ---
 
 CodeLite keeps a copy of a file each time you save it, also when the file is not in git:
 
-- Right click in the editor and select `Local history...` to compare or restore an earlier version. After a restore the file is not saved yet, and a single undo brings the text back
+- Right click in the editor and select `Local history...` (or use the menu `File` &#8594; `Local History`) to compare or restore an earlier version. After a restore the file is not saved yet, and a single undo brings the text back
 - Right click a folder in the Explorer and select `Restore a deleted file...` to bring back a file that you saved in CodeLite before
 
 The copies are in the folder `local-history` of the CodeLite user data folder. Limits: 30 days, 100 versions for each file,
