@@ -1052,6 +1052,7 @@ private:
     void DoHighlightWord();
     // called by a timer: highlight every use of the symbol at the caret, or clear the highlight
     void UpdateSymbolHighlight();
+    void UpdateInlayHints();
     bool IsOpenBrace(int position);
     bool IsCloseBrace(int position);
     size_t GetCodeNavModifier();
@@ -1190,6 +1191,12 @@ private:
         bool requested = false; // there may be a highlight to clear
     };
     SymbolHighlightState m_symbolHighlight;
+    // the inlay hints are requested when the user stops typing
+    struct InlayHintsState {
+        wxUint64 modification_count = 0;
+        int ticks = 0;
+    };
+    InlayHintsState m_inlayHints;
     bool m_clearModifiedLines = false;
 
     // track the position between Idle event calls

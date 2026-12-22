@@ -32,9 +32,11 @@
 #define __PERF_IF_ENABLED __PERF_DISABLE
 
 #include "BreakpointsView.hpp"
+#include "ClangFormatFile.hpp"
 #include "ColoursAndFontsManager.h"
 #include "CompletionHelper.hpp"
 #include "Debugger/debuggersettings.h"
+#include "EditorView/InlayHintsView.hpp"
 #include "FindAndReplaceDialog.h"
 #include "Keyboard/clKeyboardManager.h"
 #include "LSP/LSPManager.hpp"
@@ -473,6 +475,21 @@ int GetWorkspaceIndentWidth()
         return wxNOT_FOUND;
     }
     return clWorkspaceManager::Get().GetWorkspace()->GetIndentWidth();
+}
+
+/// The indentation of the `.clang-format` file that is used for a C or C++ file, so typing gives the same result as the
+/// formatter
+std::optional<ClangFormatFile::Indentation> GetClangFormatIndentation(const wxFileName& filename)
+{
+    if (!FileExtManager::IsCxxFile(filename)) {
+        return std::nullopt;
+    }
+    const std::filesystem::path path = ClangFormatFile::Find(std::filesystem::path{filename.GetPath().ToStdWstring()});
+    wxString content;
+    if (path.empty() || !FileUtils::ReadFileContent(wxFileName{path.wstring()}, content)) {
+        return std::nullopt;
+    }
+    return ClangFormatFile::GetIndentation(content.ToStdString(wxConvUTF8));
 }
 } // namespace
 
@@ -1096,10 +1113,18 @@ void clEditor::SetProperties()
     size_t indentWidth = options->GetIndentWidth();
     SetIndent(indentWidth);
 
-    int workspace_indent_width = GetWorkspaceIndentWidth();
-    if (workspace_indent_width != wxNOT_FOUND) {
-        SetTabWidth(workspace_indent_width);
-        SetIndent(workspace_indent_width);
+    if (clConfig::Get().Read(kConfigUseClangFormatFile, true)) {
+        int workspace_indent_width = GetWorkspaceIndentWidth();
+        if (workspace_indent_width != wxNOT_FOUND) {
+            SetTabWidth(workspace_indent_width);
+            SetIndent(workspace_indent_width);
+        }
+        const auto indentation = IsRemoteFile() ? std::nullopt : GetClangFormatIndentation(GetFileName());
+        if (indentation.has_value()) {
+            SetUseTabs(indentation->use_tabs);
+            SetTabWidth(indentation->width);
+            SetIndent(indentation->width);
+        }
     }
 
     SetIndentationGuides(options->GetShowIndentationGuidelines() ? 3 : 0);
@@ -1117,6 +1142,12 @@ void clEditor::SetProperties()
     if (m_stickyScroll) {
         m_stickyScroll->SetEnabled(clConfig::Get().Read(kConfigStickyScroll, true));
         m_stickyScroll->UpdateStyles();
+    }
+    if (InlayHintsView::IsEnabled()) {
+        InlayHintsView::Redraw(this);
+        m_inlayHints = {}; // they may have been enabled now
+    } else {
+        InlayHintsView::Clear(this);
     }
 
     size_t frame_flags = clMainFrame::Get()->GetFrameGeneralInfo().GetFlags();
@@ -1238,8 +1269,12 @@ void clEditor::OnSavePoint(wxStyledTextEvent& event)
         DoUpdateLineNumbers(GetOptions()->GetRelativeLineNumbers(), false);
     }
 
-    clMainFrame::Get()->GetMainBook()->SetPageTitle(this, GetFileName(), GetModify());
-    DoUpdateTLWTitle(false);
+    // This event is sent while the text is being inserted. A new title paints the window at once, and at this moment the
+    // positions of the bracket colours do not match the text yet: the paint could loop forever. So do it later
+    CallAfter([this]() {
+        clMainFrame::Get()->GetMainBook()->SetPageTitle(this, GetFileName(), GetModify());
+        DoUpdateTLWTitle(false);
+    });
 }
 
 void clEditor::OnCharAdded(wxStyledTextEvent& event)
@@ -4328,6 +4363,17 @@ void clEditor::UpdateSymbolHighlight()
     }
 }
 
+void clEditor::UpdateInlayHints()
+{
+    // The timer fires every 100ms
+    constexpr int kTicksBeforeRequest = 5;
+    if (m_modificationCount != m_inlayHints.modification_count) {
+        m_inlayHints = {.modification_count = m_modificationCount};
+    } else if (m_inlayHints.ticks < kTicksBeforeRequest && ++m_inlayHints.ticks == kTicksBeforeRequest) {
+        LSP::Manager::GetInstance().RequestInlayHints(this);
+    }
+}
+
 void clEditor::OnLeftDClick(wxStyledTextEvent& event)
 {
     long highlight_word = EditorConfigST::Get()->GetInteger(wxT("highlight_word"), 0);
@@ -5474,6 +5520,7 @@ void clEditor::OnTimer(wxTimerEvent& event)
         return;
 
     UpdateSymbolHighlight();
+    UpdateInlayHints();
     if (!HasSelection() && m_highlightedWordInfo.IsHasMarkers()) {
         HighlightWord(false);
 

@@ -67,5 +67,7 @@ public:
 
     static CodeCompletionManager& Get();
     static void Release();
-};
 
+    /// Something that has an effect on the compile commands was changed: create them again for the C++ workspace
+    void RefreshCompileCommands();
+};

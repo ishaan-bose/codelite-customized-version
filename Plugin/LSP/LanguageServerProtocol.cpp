@@ -19,6 +19,7 @@
 #include "LSP/HoverRequest.hpp"
 #include "LSP/InitializeRequest.h"
 #include "LSP/InitializedNotification.hpp"
+#include "LSP/InlayHintRequest.hpp"
 #include "LSP/JSONRpcMessage.hpp"
 #include "LSP/LSPEvent.h"
 #include "LSP/LSPManager.hpp"
@@ -34,6 +35,7 @@
 #include "LSP/SignatureHelpRequest.h"
 #include "LSP/WorkspaceExecuteCommand.hpp"
 #include "LSP/WorkspaceSymbolRequest.hpp"
+#include "StringUtils.h"
 #include "clWorkspaceManager.h"
 #include "cl_exception.h"
 #include "codelite_events.h"
@@ -764,6 +766,7 @@ void LanguageServerProtocol::DrainOutputBuffer()
                     CheckCapability(res, "documentLinkProvider", "textDocument/documentLink");
                     CheckCapability(res, "documentHighlightProvider", "textDocument/documentHighlight");
                     CheckCapability(res, "selectionRangeProvider", "textDocument/selectionRange");
+                    CheckCapability(res, "inlayHintProvider", "textDocument/inlayHint");
                     if (CheckCapability(res, "documentOnTypeFormattingProvider", "textDocument/onTypeFormatting")) {
                         auto options = res["result"]["capabilities"]["documentOnTypeFormattingProvider"];
                         m_onTypeFormattingTriggers.insert(options["firstTriggerCharacter"].toString());
@@ -1264,6 +1267,8 @@ bool LanguageServerProtocol::IsSelectionRangeSupported() const
     return IsCapabilitySupported("textDocument/selectionRange");
 }
 
+bool LanguageServerProtocol::IsInlayHintSupported() const { return IsCapabilitySupported("textDocument/inlayHint"); }
+
 bool LanguageServerProtocol::IsIncrementalChangeSupported() const { return m_incrementalChangeSupported; }
 
 void LanguageServerProtocol::SendWorkspaceExecuteCommand(const wxString& filepath, const LSP::Command& command)
@@ -1368,6 +1373,54 @@ bool LanguageServerProtocol::SendDocumentHighlightRequest(IEditor& editor)
         new LSP::DocumentHighlightRequest(GetEditorFilePath(editor), position, editor.GetModificationCount()));
     QueueMessage(req);
     return true;
+}
+
+bool LanguageServerProtocol::SendInlayHintRequest(IEditor& editor)
+{
+    if (!IsInlayHintSupported() || !ShouldHandleFile(editor)) {
+        return false;
+    }
+
+    // make sure that the server has the latest content
+    SendOpenOrChangeRequest(editor, editor.GetEditorText(), GetLanguageId(editor));
+
+    // The whole document: up to the end of the last line
+    const int length = editor.GetCtrl()->GetLength();
+    const LSP::Range range{
+        LSP::Position{0, 0}, LSP::Position{editor.LineFromPos(length), editor.GetColumnInChars(length)}};
+    LSP::InlayHintRequest::Ptr_t req = LSP::MessageWithParams::MakeRequest(
+        new LSP::InlayHintRequest(GetEditorFilePath(editor), range, editor.GetModificationCount()));
+    QueueMessage(req);
+    return true;
+}
+
+bool LanguageServerProtocol::IsClangd() const
+{
+    const wxArrayString& command = m_startupInfo.GetLspServerCommand();
+    return !command.empty() &&
+           StringUtils::StripDoubleQuotes(command[0]).AfterLast('/').AfterLast('\\').Contains("clangd");
+}
+
+wxString LanguageServerProtocol::GetCompileCommandsDir() const
+{
+    for (const wxString& argument : m_startupInfo.GetLspServerCommand()) {
+        wxString folder;
+        if (StringUtils::StripDoubleQuotes(argument).StartsWith("--compile-commands-dir=", &folder)) {
+            return folder;
+        }
+    }
+    return wxEmptyString;
+}
+
+void LanguageServerProtocol::CheckFilesOnDisk(IEditor& editor)
+{
+    const wxString filename = GetEditorFilePath(editor);
+    if (!IsInitialized() || !IsClangd() || !m_filesTracker.exists(filename)) {
+        return;
+    }
+    // clangd ignores `workspace/didChangeWatchedFiles`. After a "save" it checks all the open files, and it does not
+    // use the text
+    QueueMessage(LSP::MessageWithParams::MakeRequest(new LSP::DidSaveTextDocumentRequest(filename, wxEmptyString)));
 }
 
 bool LanguageServerProtocol::SendSelectionRangeRequest(IEditor& editor, int pos)

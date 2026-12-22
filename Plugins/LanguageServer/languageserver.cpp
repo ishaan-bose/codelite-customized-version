@@ -75,6 +75,7 @@ LanguageServerPlugin::LanguageServerPlugin(IManager* manager)
     clKeyboardManager::Get()->AddAccelerator(_("Edit"),
                                              {{"expand_selection", _("Expand Selection"), "Alt-Shift-RIGHT"},
                                               {"shrink_selection", _("Shrink Selection"), "Alt-Shift-LEFT"}});
+    clKeyboardManager::Get()->AddAccelerator(_("View"), {{"toggle_inlay_hints", _("Toggle Inlay Hints")}});
 
     LSP::Manager::GetInstance().SetLogSink(
         [this](const wxString& server, const wxString& message, LSP::Manager::LogLevel log_level) {

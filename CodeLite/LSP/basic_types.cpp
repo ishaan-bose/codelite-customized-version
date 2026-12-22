@@ -147,6 +147,24 @@ void DocumentHighlight::FromJSON(const JSONItem& json)
     m_kind = json["kind"].fromNumber(kText);
 }
 
+void InlayHint::FromJSON(const JSONItem& json)
+{
+    m_position.FromJSON(json["position"]);
+    m_kind = json["kind"].fromNumber(kUnknown);
+
+    // The label is a string or a list of parts
+    m_label.clear();
+    auto label = json["label"];
+    if (label.isArray()) {
+        const int count = label.arraySize();
+        for (int i = 0; i < count; ++i) {
+            m_label << label[i]["value"].toString();
+        }
+    } else {
+        m_label = label.toString();
+    }
+}
+
 void TextEdit::FromJSON(const JSONItem& json)
 {
     m_range.FromJSON(json.namedObject("range"));

@@ -339,6 +339,36 @@ public:
 };
 
 //===----------------------------------------------------------------------------------
+// InlayHint
+//===----------------------------------------------------------------------------------
+/// A parameter name or a deduced type (`textDocument/inlayHint`)
+class WXDLLIMPEXP_CL InlayHint
+{
+    enum eKind {
+        kUnknown = 0,
+        kType = 1,
+        kParameter = 2,
+    };
+
+    Position m_position;
+    wxString m_label;
+    eKind m_kind = kUnknown;
+
+public:
+    InlayHint() = default;
+    ~InlayHint() = default;
+    bool operator==(const InlayHint&) const = default;
+    void FromJSON(const JSONItem& json);
+
+    const Position& GetPosition() const { return m_position; }
+    /// The text of the server, for example ": int" or "count:"
+    const wxString& GetLabel() const { return m_label; }
+    bool IsType() const { return m_kind == kType; }
+    /// Servers have more kinds of hints, that are not in the protocol: they are not used
+    bool IsOk() const { return m_position.IsOk() && !m_label.empty() && m_kind != kUnknown; }
+};
+
+//===----------------------------------------------------------------------------------
 // TextDocumentItem
 //===----------------------------------------------------------------------------------
 class WXDLLIMPEXP_CL TextDocumentItem

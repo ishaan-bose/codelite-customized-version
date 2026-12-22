@@ -348,6 +348,29 @@ public:
     bool SendSelectionRangeRequest(IEditor& editor, int pos);
 
     /**
+     * @brief ask the server for the parameter names and the deduced types of the editor (`textDocument/inlayHint`).
+     * The reply fires `wxEVT_LSP_INLAY_HINTS`
+     * @return false when the request was not sent
+     */
+    bool SendInlayHintRequest(IEditor& editor);
+
+    /**
+     * @brief is this server clangd?
+     */
+    bool IsClangd() const;
+
+    /**
+     * @brief the value of the clangd option `--compile-commands-dir`, or an empty string
+     */
+    wxString GetCompileCommandsDir() const;
+
+    /**
+     * @brief clangd only: look for files that were added or changed on the disk, for example a header that was missing.
+     * Only the open files that need it are parsed again
+     */
+    void CheckFilesOnDisk(IEditor& editor);
+
+    /**
      * @brief ask the server for semantic tokens
      */
     void SendSemanticTokensRequest(IEditor& editor);
@@ -372,5 +395,5 @@ public:
     bool IsDocumentLinkSupported() const;
     bool IsDocumentHighlightSupported() const;
     bool IsSelectionRangeSupported() const;
+    bool IsInlayHintSupported() const;
 };
-

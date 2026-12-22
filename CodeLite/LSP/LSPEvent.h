@@ -42,6 +42,7 @@ protected:
     std::optional<LSP::Position> m_openAt;
     std::vector<LSP::DocumentHighlight> m_documentHighlights; // used by wxEVT_LSP_DOCUMENT_HIGHLIGHTS
     std::vector<LSP::Range> m_selectionRanges;                // used by wxEVT_LSP_SELECTION_RANGES
+    std::vector<LSP::InlayHint> m_inlayHints;                 // used by wxEVT_LSP_INLAY_HINTS
     bool m_incomplete = false; // used by wxEVT_LSP_COMPLETION_READY: more typing may give other completions
     int m_logMessageSeverity = LSP_LOG_INFO;
     LSP::CompletionItem::eTriggerKind m_triggerKind =
@@ -138,6 +139,8 @@ public:
     const std::vector<LSP::DocumentHighlight>& GetDocumentHighlights() const { return m_documentHighlights; }
     void SetSelectionRanges(const std::vector<LSP::Range>& ranges) { this->m_selectionRanges = ranges; }
     const std::vector<LSP::Range>& GetSelectionRanges() const { return m_selectionRanges; }
+    void SetInlayHints(const std::vector<LSP::InlayHint>& hints) { this->m_inlayHints = hints; }
+    const std::vector<LSP::InlayHint>& GetInlayHints() const { return m_inlayHints; }
     void SetIncomplete(bool incomplete) { this->m_incomplete = incomplete; }
     bool IsIncomplete() const { return m_incomplete; }
 };
@@ -185,3 +188,5 @@ wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_LSP_DOCUMENT_LINKS, LSPEvent);
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_LSP_DOCUMENT_HIGHLIGHTS, LSPEvent);
 // The reply to `textDocument/selectionRange`: GetSelectionRanges() (the smallest one first) and GetModificationCount()
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_LSP_SELECTION_RANGES, LSPEvent);
+// The reply to `textDocument/inlayHint`: GetInlayHints() and GetModificationCount()
+wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_LSP_INLAY_HINTS, LSPEvent);

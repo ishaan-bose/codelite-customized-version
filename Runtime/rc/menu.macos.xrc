@@ -385,6 +385,10 @@
           <label>&amp;Minimap</label>
           <checkable>1</checkable>
         </object>
+        <object class="wxMenuItem" name="toggle_inlay_hints">
+          <label>&amp;Inlay Hints</label>
+          <checkable>1</checkable>
+        </object>
         <object class="wxMenuItem" name="hide_status_bar">
           <label>S&amp;tatus Bar</label>
           <checkable>1</checkable>
