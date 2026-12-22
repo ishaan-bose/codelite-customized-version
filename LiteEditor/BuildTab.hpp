@@ -26,6 +26,7 @@ public:
     bool GetBuildEndedSuccessfully() const { return m_viewStc->GetErrorCount() == 0 && !m_buildInterrupted; }
     void SetBuildInterrupted(bool b) { m_buildInterrupted = b; }
     wxString GetBuildOutput() const;
+    const std::map<size_t, std::shared_ptr<LineClientData>>& GetLineInfo() const { return m_viewStc->GetLineInfo(); }
 
 protected:
     void OnBuildStarted(clBuildEvent& e);
@@ -55,4 +56,3 @@ private:
     wxString m_currentRootDir;
     BuildTabView* m_viewStc = nullptr;
 };
-

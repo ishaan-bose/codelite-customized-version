@@ -260,6 +260,13 @@ void Diagnostic::FromJSON(const JSONItem& json)
     m_range.FromJSON(json.namedObject("range"));
     m_message = json.namedObject("message").toString();
     m_severity = json.namedObject("severity").fromNumber(DiagnosticSeverity::Error);
+    m_source = json.namedObject("source").toString();
+    const JSONItem tags = json.namedObject("tags");
+    m_unnecessary = false;
+    for (int i = 0; i < tags.arraySize(); ++i) {
+        constexpr int kTagUnnecessary = 1;
+        m_unnecessary = m_unnecessary || tags.arrayItem(i).toInt() == kTagUnnecessary;
+    }
     m_json = json.format(false);
 }
 

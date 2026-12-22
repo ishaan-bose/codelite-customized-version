@@ -334,6 +334,11 @@ public:
     std::optional<wxUint64> SendDocumentLinkRequest(IEditor& editor, const std::optional<LSP::Position>& openAt);
 
     /**
+     * @brief send the changes of the editor, without asking for anything. The server answers with new diagnostics
+     */
+    void SendChanges(IEditor& editor);
+
+    /**
      * @brief ask the server where the symbol at the caret is used in the editor (`textDocument/documentHighlight`).
      * The reply fires `wxEVT_LSP_DOCUMENT_HIGHLIGHTS`
      * @return false when the request was not sent

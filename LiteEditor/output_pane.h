@@ -33,6 +33,7 @@
 #include <wx/panel.h>
 
 class BuildTab;
+class ProblemsTab;
 class ClangOutputTab;
 class FindResultsTab;
 class ReplaceInFilesPanel;
@@ -83,6 +84,7 @@ private:
     ShellTab* m_outputWind;
     FindUsageTab* m_showUsageTab;
     BuildTab* m_build_tab = nullptr;
+    ProblemsTab* m_problems_tab = nullptr;
     clBuiltinTerminalPane* m_terminal = nullptr;
     bool m_buildInProgress;
 

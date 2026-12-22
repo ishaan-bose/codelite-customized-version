@@ -1052,6 +1052,8 @@ private:
     void DoHighlightWord();
     // called by a timer: highlight every use of the symbol at the caret, or clear the highlight
     void UpdateSymbolHighlight();
+    // called by a timer: send the changes to the language servers when the user stops typing
+    void UpdateLanguageServers();
     bool IsOpenBrace(int position);
     bool IsCloseBrace(int position);
     size_t GetCodeNavModifier();
@@ -1190,6 +1192,13 @@ private:
         bool requested = false; // there may be a highlight to clear
     };
     SymbolHighlightState m_symbolHighlight;
+    // the changes for the language servers: they are sent after a pause
+    struct PendingChanges {
+        wxUint64 modification_count = 0;
+        int ticks = 0;
+        bool sent = true;
+    };
+    PendingChanges m_pendingChanges;
     bool m_clearModifiedLines = false;
 
     // track the position between Idle event calls

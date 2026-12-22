@@ -51,6 +51,9 @@ nlohmann::json LSP::InitializeRequest::ToJSON() const
     textDocumentCapabilities["hover"]["contentFormat"] = {"markdown", "plaintext"};
     textDocumentCapabilities["documentSymbol"]["hierarchicalDocumentSymbolSupport"] = true;
 
+    // 1: unnecessary code. Some servers report unused names only when the client knows this tag
+    textDocumentCapabilities["publishDiagnostics"]["tagSupport"]["valueSet"] = nlohmann::json::array({1});
+
     auto& codeActionCapabilities = textDocumentCapabilities["codeAction"];
     // Only the kinds that have been tested. Add the other "source.*" kinds once they are tested
     codeActionCapabilities["codeActionLiteralSupport"]["codeActionKind"]["valueSet"] = nlohmann::json::array(

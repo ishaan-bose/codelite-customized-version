@@ -26,6 +26,7 @@
 
 #include "BuildTab.hpp"
 #include "FileManager.hpp"
+#include "ProblemsTab.hpp"
 #include "clAuiBookSerialiser.hpp"
 #include "clPropertiesPage.hpp"
 #include "clStrings.h"
@@ -123,6 +124,12 @@ void OutputPane::CreateGUIControls()
     m_book->AddPage(m_build_tab, BUILD_WIN, true);
     m_tabs.insert(std::make_pair(BUILD_WIN, Tab(BUILD_WIN, m_build_tab, wxNOT_FOUND)));
     mgr->AddOutputTab(BUILD_WIN);
+
+    // The errors and warnings
+    m_problems_tab = new ProblemsTab(m_book, m_build_tab);
+    m_book->AddPage(m_problems_tab, PROBLEMS_TAB, false);
+    m_tabs.insert({PROBLEMS_TAB, Tab(PROBLEMS_TAB, m_problems_tab)});
+    mgr->AddOutputTab(PROBLEMS_TAB);
 
     // Find in files
     m_findResultsTab = new FindResultsTab(m_book, wxID_ANY, FIND_IN_FILES_WIN);

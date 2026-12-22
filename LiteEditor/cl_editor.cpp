@@ -1158,6 +1158,16 @@ void clEditor::SetProperties()
     IndicatorSetAlpha(INDICATOR_SYMBOL_WRITE_HIGHLIGHT, 60);
     IndicatorSetOutlineAlpha(INDICATOR_SYMBOL_WRITE_HIGHLIGHT, 90);
 
+    // Unused names: the text is between black or white and the background
+    const wxColour default_bg = StyleGetBackground(wxSTC_STYLE_DEFAULT);
+    const wxColour default_text = DrawingUtils::IsDark(default_bg) ? *wxWHITE : *wxBLACK;
+    constexpr double kUnusedCodeOpacity = 0.45;
+    IndicatorSetStyle(INDICATOR_UNUSED_CODE, wxSTC_INDIC_TEXTFORE);
+    IndicatorSetForeground(INDICATOR_UNUSED_CODE,
+                           wxColour(wxColour::AlphaBlend(default_text.Red(), default_bg.Red(), kUnusedCodeOpacity),
+                                    wxColour::AlphaBlend(default_text.Green(), default_bg.Green(), kUnusedCodeOpacity),
+                                    wxColour::AlphaBlend(default_text.Blue(), default_bg.Blue(), kUnusedCodeOpacity)));
+
     IndicatorSetForeground(1, options->GetBookmarkBgColour(smt_find_bookmark - smt_FIRST_BMK_TYPE));
     IndicatorSetForeground(INDICATOR_WORD_HIGHLIGHT, highlight_colour);
     IndicatorSetStyle(INDICATOR_WORD_HIGHLIGHT, indicator_style);
@@ -4285,6 +4295,19 @@ void clEditor::HighlightWord(bool highlight)
     }
 }
 
+void clEditor::UpdateLanguageServers()
+{
+    // The timer fires every 100ms
+    constexpr int kTicksBeforeSend = 5;
+
+    if (m_pendingChanges.modification_count != m_modificationCount) {
+        m_pendingChanges = {m_modificationCount, 0, false};
+    } else if (!m_pendingChanges.sent && ++m_pendingChanges.ticks >= kTicksBeforeSend) {
+        m_pendingChanges.sent = true;
+        LSP::Manager::GetInstance().SendChanges(this);
+    }
+}
+
 void clEditor::UpdateSymbolHighlight()
 {
     // The timer fires every 100ms
@@ -5473,6 +5496,7 @@ void clEditor::OnTimer(wxTimerEvent& event)
     if (!HasFocus())
         return;
 
+    UpdateLanguageServers();
     UpdateSymbolHighlight();
     if (!HasSelection() && m_highlightedWordInfo.IsHasMarkers()) {
         HighlightWord(false);

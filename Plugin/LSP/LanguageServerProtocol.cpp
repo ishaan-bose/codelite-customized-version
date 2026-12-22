@@ -459,6 +459,13 @@ void LanguageServerProtocol::OpenEditor(IEditor& editor)
     }
 }
 
+void LanguageServerProtocol::SendChanges(IEditor& editor)
+{
+    if (IsInitialized() && ShouldHandleFile(editor)) {
+        SendOpenOrChangeRequest(editor, editor.GetEditorText(), GetLanguageId(editor));
+    }
+}
+
 void LanguageServerProtocol::FunctionHelp(IEditor& editor)
 {
     // sanity

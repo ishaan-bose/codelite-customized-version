@@ -164,6 +164,11 @@ public:
     void CodeComplete(IEditor* editor, LSP::CompletionItem::eTriggerKind kind);
 
     /**
+     * @brief send the changes of the editor to its servers, so the diagnostics match the text
+     */
+    void SendChanges(IEditor* editor);
+
+    /**
      * @brief highlight every use of the symbol at the caret. The highlight is drawn when the reply of the server
      * arrives, unless the caret or the text changed meanwhile. Without a server, the same word is highlighted
      */
@@ -315,6 +320,9 @@ protected:
     void OnCompileCommandsGenerated(clCommandEvent& event);
     void OnSetDiagnostics(LSPEvent& event);
     void OnClearDiagnostics(LSPEvent& event);
+    void OnEditorConfigChanged(wxCommandEvent& event);
+    /// Draw the unused names of the editor in grey
+    void ShowUnusedCode(IEditor* editor);
     void OnShowQuickOutlineDlg(LSPEvent& event);
     void OnOulineViewSymbols(LSPEvent& event);
     void OnSemanticTokens(LSPEvent& event);

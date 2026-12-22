@@ -35,6 +35,7 @@
 using Lang = SourceScan::Language;
 
 wxDEFINE_EVENT(wxEVT_EDITOR_RUN_ICON_CLICKED, clEditorEvent);
+wxDEFINE_EVENT(wxEVT_RUN_OUTPUT_CHANGED, clCommandEvent);
 
 namespace
 {
@@ -131,6 +132,8 @@ RunDebugManager::RunDebugManager()
     Load();
 
     Bind(wxEVT_ASYNC_PROCESS_OUTPUT, &RunDebugManager::OnBuildOutput, this);
+    m_run_timer.SetOwner(this);
+    Bind(wxEVT_TIMER, &RunDebugManager::OnCheckRunOutput, this, m_run_timer.GetId());
     Bind(wxEVT_ASYNC_PROCESS_TERMINATED, &RunDebugManager::OnBuildTerminated, this);
 
     auto notifier = EventNotifier::Get();
@@ -430,7 +433,39 @@ void RunDebugManager::DoRun()
         return;
     }
     terminal->GetCtrl()->SendCommand(command);
+
+    // The program can fail at any time, so check its output until the terminal is closed
+    constexpr int kCheckIntervalMs = 1000;
+    m_run_terminal = terminal;
+    m_run_output.clear();
+    SendRunOutput();
+    m_run_timer.Start(kCheckIntervalMs);
     terminal->GetCtrl()->CallAfter(&wxWindow::SetFocus);
+}
+
+void RunDebugManager::SendRunOutput()
+{
+    clCommandEvent event(wxEVT_RUN_OUTPUT_CHANGED);
+    event.SetString(m_run_output);
+    EventNotifier::Get()->ProcessEvent(event);
+}
+
+void RunDebugManager::OnCheckRunOutput(wxTimerEvent& event)
+{
+    wxUnusedVar(event);
+    if (!m_run_terminal || !m_run_terminal->GetCtrl()) {
+        m_run_timer.Stop();
+        return;
+    }
+    // An error message is at the end of the output
+    constexpr size_t kMaxLines = 300;
+    const auto terminal = m_run_terminal->GetCtrl();
+    const size_t count = terminal->GetLineCount();
+    const wxString output = terminal->GetText(count > kMaxLines ? count - kMaxLines : 0);
+    if (output != m_run_output) {
+        m_run_output = output;
+        SendRunOutput();
+    }
 }
 
 bool RunDebugManager::HasBreakpoints(const wxString& filename) const

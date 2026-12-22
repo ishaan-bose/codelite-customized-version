@@ -1,6 +1,7 @@
 #include "LSP/LSPManager.hpp"
 
 #include "BlockTimer.hpp"
+#include "ClangdChecks.hpp"
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "FileSystemWorkspace/clFileSystemWorkspaceView.hpp"
 #include "LSP/DiagnosticsData.hpp"
@@ -14,6 +15,7 @@
 #include "clSelectSymbolDialog.h"
 #include "clWorkspaceManager.h"
 #include "cl_calltip.h"
+#include "cl_config.h"
 #include "cl_standard_paths.h"
 #include "clangd/CompileCommandsGenerator.h"
 #include "codelite_events.h"
@@ -218,6 +220,7 @@ Manager::Manager()
     EventNotifier::Get()->Bind(wxEVT_WORKSPACE_FILES_SCANNED, &Manager::OnWorkspaceScanCompleted, this);
     EventNotifier::Get()->Bind(wxEVT_LSP_SET_DIAGNOSTICS, &Manager::OnSetDiagnostics, this);
     EventNotifier::Get()->Bind(wxEVT_LSP_CLEAR_DIAGNOSTICS, &Manager::OnClearDiagnostics, this);
+    EventNotifier::Get()->Bind(wxEVT_EDITOR_CONFIG_CHANGED, &Manager::OnEditorConfigChanged, this);
     EventNotifier::Get()->Bind(wxEVT_EDITOR_MARGIN_CLICKED, &Manager::OnMarginClicked, this);
     EventNotifier::Get()->Bind(wxEVT_LSP_CODE_ACTIONS, &Manager::OnCodeActionAvailable, this);
     EventNotifier::Get()->Bind(wxEVT_LSP_CODE_ACTION_RESOLVED, &Manager::OnCodeActionResolved, this);
@@ -267,6 +270,7 @@ Manager::~Manager()
     EventNotifier::Get()->Unbind(wxEVT_OPEN_RESOURCE_SHOWING, &Manager::OnOpenResourceShowing, this);
     EventNotifier::Get()->Unbind(wxEVT_LSP_SET_DIAGNOSTICS, &Manager::OnSetDiagnostics, this);
     EventNotifier::Get()->Unbind(wxEVT_LSP_CLEAR_DIAGNOSTICS, &Manager::OnClearDiagnostics, this);
+    EventNotifier::Get()->Unbind(wxEVT_EDITOR_CONFIG_CHANGED, &Manager::OnEditorConfigChanged, this);
     EventNotifier::Get()->Unbind(wxEVT_EDITOR_MARGIN_CLICKED, &Manager::OnMarginClicked, this);
     EventNotifier::Get()->Unbind(wxEVT_LSP_CODE_ACTIONS, &Manager::OnCodeActionAvailable, this);
     EventNotifier::Get()->Unbind(wxEVT_LSP_CODE_ACTION_RESOLVED, &Manager::OnCodeActionResolved, this);
@@ -549,6 +553,16 @@ void Manager::OnDocumentLinks(LSPEvent& event)
     auto server = GetServerForEditor(*editor);
     CHECK_PTR_RET(server);
     server->FindDefinition(*editor);
+}
+
+void Manager::SendChanges(IEditor* editor)
+{
+    CHECK_PTR_RET(editor);
+    for (const auto& [_, server] : m_servers) {
+        if (server->CanHandle(*editor)) {
+            server->SendChanges(*editor);
+        }
+    }
 }
 
 void Manager::HighlightSymbolAtCaret(IEditor* editor)
@@ -1283,6 +1297,11 @@ void Manager::StartServer(const LanguageServerEntry& entry)
         }
     }
 
+    if (!is_remote && ClangdChecks::IsClangd(lspCommandArray)) {
+        ClangdChecks::WriteConfig();
+        ClangdChecks::AddConfigToCommand(lspCommandArray);
+    }
+
     LSP_DEBUG() << "Starting lsp:" << endl;
     LSP_DEBUG() << "Connection string:" << entry.GetConnectionString() << endl;
 
@@ -1501,8 +1520,18 @@ void Manager::OnSetDiagnostics(LSPEvent& event)
         // always clear old markers
         editor->DelAllCompilerMarkers();
         m_diagnostics[editor->GetRemotePathOrLocal()] = event.GetDiagnostics();
+        ShowUnusedCode(editor);
 
-        for (const LSP::Diagnostic& d : event.GetDiagnostics()) {
+        // The editor keeps one message for each line: the last one. So the errors come last
+        std::vector<LSP::Diagnostic> diagnostics = event.GetDiagnostics();
+        std::ranges::stable_sort(diagnostics, std::ranges::greater{}, [](const LSP::Diagnostic& d) {
+            return static_cast<int>(d.GetSeverity());
+        });
+        for (const LSP::Diagnostic& d : diagnostics) {
+            if (d.IsUnnecessary() && d.GetSeverity() == LSP::DiagnosticSeverity::Hint) {
+                // The grey text is enough
+                continue;
+            }
             // LSP uses 1 based line numbers
             CompilerMessage cm{d.GetMessage(), std::make_unique<DiagnosticsData>(d)};
             switch (d.GetSeverity()) {
@@ -1528,6 +1557,7 @@ void Manager::OnClearDiagnostics(LSPEvent& event)
     if (editor) {
         editor->DelAllCompilerMarkers();
         m_diagnostics.erase(editor->GetRemotePathOrLocal());
+        ShowUnusedCode(editor);
     }
 }
 
@@ -1538,6 +1568,60 @@ void Manager::ClearAllDiagnostics()
     clGetManager()->GetAllEditors(editors);
     for (IEditor* editor : editors) {
         editor->DelAllCompilerMarkers();
+        ShowUnusedCode(editor);
+    }
+
+    // Tell the "Problems" tab. No file name: all the files
+    LSPEvent event{wxEVT_LSP_CLEAR_DIAGNOSTICS};
+    EventNotifier::Get()->AddPendingEvent(event);
+}
+
+void Manager::ShowUnusedCode(IEditor* editor)
+{
+    auto ctrl = editor->GetCtrl();
+    ctrl->SetIndicatorCurrent(INDICATOR_UNUSED_CODE);
+    ctrl->IndicatorClearRange(0, ctrl->GetLength());
+
+    auto iter = m_diagnostics.find(editor->GetRemotePathOrLocal());
+    if (iter == m_diagnostics.end() || !clConfig::Get().Read(kConfigGreyUnusedCode, true)) {
+        return;
+    }
+    for (const LSP::Diagnostic& diagnostic : iter->second) {
+        if (!diagnostic.IsUnnecessary()) {
+            continue;
+        }
+        const int start = clSTCHelper::PositionFromLSP(ctrl, diagnostic.GetRange().GetStart());
+        const int end = clSTCHelper::PositionFromLSP(ctrl, diagnostic.GetRange().GetEnd());
+        if (end > start) {
+            ctrl->IndicatorFillRange(start, end - start);
+        }
+    }
+}
+
+void Manager::OnEditorConfigChanged(wxCommandEvent& event)
+{
+    event.Skip();
+    IEditor::List_t editors;
+    clGetManager()->GetAllEditors(editors);
+    for (IEditor* editor : editors) {
+        ShowUnusedCode(editor);
+    }
+
+    // The checks were switched on or off
+    if (m_remoteHelper->IsRemoteWorkspaceOpened() || !ClangdChecks::WriteConfig()) {
+        return;
+    }
+    std::vector<wxString> names;
+    for (const auto& [name, _] : m_servers) {
+        const auto& servers = LanguageServerConfig::Get().GetServers();
+        auto iter = servers.find(name);
+        if (iter != servers.end() &&
+            ClangdChecks::IsClangd(StringUtils::BuildCommandArrayFromString(iter->second.GetCommand()))) {
+            names.push_back(name);
+        }
+    }
+    for (const wxString& name : names) {
+        RestartServer(name);
     }
 }
 
