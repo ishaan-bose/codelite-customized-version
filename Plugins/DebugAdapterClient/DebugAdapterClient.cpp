@@ -42,6 +42,7 @@
 #include "RunDebug/InlineValuesView.hpp"
 #include "RunDebug/ShellText.hpp"
 #include "StringUtils.h"
+#include "bookmark_manager.h"
 #include "clIdleEventThrottler.hpp"
 #include "clResizableTooltip.h"
 #include "clStrings.h"
@@ -215,6 +216,7 @@ DebugAdapterClient::DebugAdapterClient(IManager* manager)
 
     wxTheApp->Bind(wxEVT_COMMAND_MENU_SELECTED, &DebugAdapterClient::OnAddWatch, this, lldbAddWatchContextMenuId);
     wxTheApp->Bind(wxEVT_IDLE, &DebugAdapterClient::OnIdle, this);
+    wxTheApp->Bind(wxEVT_STC_MODIFIED, &DebugAdapterClient::OnEditorTextModified, this);
     dap::Initialize(); // register all dap objects
 
     m_client.SetWantsLogEvents(true);
@@ -249,6 +251,7 @@ void DebugAdapterClient::UnPlug()
     m_breakpointsHelper.reset();
     m_script_terminal.Clear();
     wxTheApp->Unbind(wxEVT_IDLE, &DebugAdapterClient::OnIdle, this);
+    wxTheApp->Unbind(wxEVT_STC_MODIFIED, &DebugAdapterClient::OnEditorTextModified, this);
     // DestroyUI();
     DebuggerMgr::Get().UnregisterDebuggers(m_shortName);
 
@@ -415,6 +418,16 @@ void DebugAdapterClient::RefreshBreakpointsView()
     m_mgr->GetAllEditors(editors);
     for (auto editor : editors) {
         editor->DeleteBreakpointMarkers();
+        editor->GetCtrl()->MarkerDeleteAll(smt_bp_disabled);
+    }
+
+    // The debugger does not know the disabled breakpoints, but the user must be able to find them
+    if (m_breakpointsHelper) {
+        for (const auto& bp : m_breakpointsHelper->GetDisabledBreakpoints()) {
+            if (auto editor = m_mgr->FindEditor(bp.file)) {
+                editor->GetCtrl()->MarkerAdd(bp.lineno - 1, smt_bp_disabled);
+            }
+        }
     }
 
     // update the open editors with breakpoint markers
@@ -425,6 +438,43 @@ void DebugAdapterClient::RefreshBreakpointsView()
             continue;
         }
         editor->SetBreakpointMarker(bp.line - 1);
+    }
+}
+
+void DebugAdapterClient::OnEditorTextModified(wxStyledTextEvent& event)
+{
+    event.Skip();
+    // The icons move with the text, so the breakpoints must do the same
+    const int lines_added = event.GetLinesAdded();
+    if (!m_breakpointsHelper || lines_added == 0 ||
+        (event.GetModificationType() & (wxSTC_MOD_INSERTTEXT | wxSTC_MOD_DELETETEXT)) == 0) {
+        return;
+    }
+
+    IEditor::List_t editors;
+    m_mgr->GetAllEditors(editors);
+    for (IEditor* editor : editors) {
+        wxStyledTextCtrl* ctrl = editor->GetCtrl();
+        if (ctrl != event.GetEventObject()) {
+            continue;
+        }
+        // The file is loaded again from the disk: all the text is deleted, and then added. Keep the lines
+        const int length = ctrl->GetLength();
+        if (length == 0 || ((event.GetModificationType() & wxSTC_MOD_INSERTTEXT) && length == event.GetLength())) {
+            return;
+        }
+        const wxString path = editor->GetRemotePathOrLocal();
+        const int line = ctrl->LineFromPosition(event.GetPosition());
+        const bool is_line_start = ctrl->PositionFromLine(line) == event.GetPosition();
+        m_breakpointsHelper->OnLinesChanged(path, line, is_line_start, lines_added);
+        for (const auto& bp : m_sessionBreakpoints.get_breakpoints()) {
+            if (NormaliseReceivedPath(bp.source.path) == path) {
+                // Changes all the breakpoints of the file
+                m_sessionBreakpoints.lines_changed(wxString(bp.source.path), line, is_line_start, lines_added);
+                break;
+            }
+        }
+        return;
     }
 }
 

@@ -1037,25 +1037,13 @@ void clEditor::SetProperties()
     this->MarkerSetBackground(smt_bp_disabled, disabledColour);
     this->MarkerSetForeground(smt_bp_disabled, disabledColour);
 
-    MarkerDefine(smt_bp_cmdlist, wxSTC_MARK_CHARACTER + 33); // !
-    this->MarkerSetBackground(smt_bp_cmdlist, breakpointColour);
-    this->MarkerSetForeground(smt_bp_cmdlist, breakpointColour);
-
-    MarkerDefine(smt_bp_cmdlist_disabled, wxSTC_MARK_CHARACTER + 33); // !
-    this->MarkerSetForeground(smt_bp_cmdlist, disabledColour);
-    this->MarkerSetBackground(smt_bp_cmdlist, defaultBgColour);
-
-    MarkerDefine(smt_bp_ignored, wxSTC_MARK_CHARACTER + 105); // i
-    this->MarkerSetForeground(smt_bp_ignored, breakpointColour);
-    this->MarkerSetBackground(smt_bp_ignored, defaultBgColour);
-
-    MarkerDefine(smt_cond_bp, wxSTC_MARK_CHARACTER + 63); // ?
-    this->MarkerSetForeground(smt_cond_bp, breakpointColour);
-    this->MarkerSetBackground(smt_cond_bp, defaultBgColour);
-
-    MarkerDefine(smt_cond_bp_disabled, wxSTC_MARK_CHARACTER + 63); // ?
-    this->MarkerSetForeground(smt_cond_bp_disabled, disabledColour);
-    this->MarkerSetBackground(smt_cond_bp_disabled, defaultBgColour);
+    // A breakpoint that does not always stop (condition, hit count) or that has commands: a circle with a plus. A
+    // letter from wxSTC_MARK_CHARACTER is drawn so small that nobody can see it
+    MarkerDefine(smt_bp_cmdlist, wxSTC_MARK_CIRCLEPLUS, breakpointColour, defaultBgColour);
+    MarkerDefine(smt_bp_cmdlist_disabled, wxSTC_MARK_CIRCLEPLUS, disabledColour, defaultBgColour);
+    MarkerDefine(smt_bp_ignored, wxSTC_MARK_CIRCLEPLUS, breakpointColour, defaultBgColour);
+    MarkerDefine(smt_cond_bp, wxSTC_MARK_CIRCLEPLUS, breakpointColour, defaultBgColour);
+    MarkerDefine(smt_cond_bp_disabled, wxSTC_MARK_CIRCLEPLUS, disabledColour, defaultBgColour);
 
     MarkerDefine(smt_logpoint, wxSTC_MARK_ROUNDRECT, breakpointColour, breakpointColour);
     MarkerDefine(smt_logpoint_disabled, wxSTC_MARK_ROUNDRECT, disabledColour, disabledColour);
@@ -4076,8 +4064,11 @@ void clEditor::DoBreakptContextMenu(wxPoint pt)
     menu.Append(XRCID("insert_logpoint"), _("Add or Edit Logpoint..."));
     menu.Append(XRCID("set_breakpoint_hit_count"), _("Stop on Hit Count..."));
 
-    clDebuggerBreakpoint& bp = ManagerST::Get()->GetBreakpointsMgr()->GetBreakpoint(
-        FileUtils::RealPath(GetFileName().GetFullPath()), GetCurrentLine() + 1);
+    clDebuggerBreakpoint bp;
+    if (!BreakptMgr::GetPluginBreakpoint(GetRemotePathOrLocal(), GetCurrentLine() + 1, bp)) {
+        bp = ManagerST::Get()->GetBreakpointsMgr()->GetBreakpoint(
+            FileUtils::RealPath(GetFileName().GetFullPath()), GetCurrentLine() + 1);
+    }
 
     // What we show depends on whether there's already a bp here (or several)
     if (!bp.IsNull()) {
@@ -4199,7 +4190,13 @@ void clEditor::DelBreakpoint(int lineno /*= -1*/)
     ManagerST::Get()->GetBreakpointsMgr()->SetExpectingControl(true);
 
     wxString file_path = GetRemotePathOrLocal();
-    int result = ManagerST::Get()->GetBreakpointsMgr()->DelBreakpointByLineno(file_path, lineno);
+    int result = false;
+    clDebuggerBreakpoint plugin_bp;
+    if (BreakptMgr::GetPluginBreakpoint(file_path, lineno, plugin_bp)) {
+        result = !plugin_bp.IsNull() && BreakptMgr::SetPluginBreakpoint(file_path, lineno, {});
+    } else {
+        result = ManagerST::Get()->GetBreakpointsMgr()->DelBreakpointByLineno(file_path, lineno);
+    }
     switch (result) {
     case true:
         clMainFrame::Get()->GetDebuggerPane()->GetBreakpointView()->Initialize();
@@ -5635,6 +5632,15 @@ size_t clEditor::GetCodeNavModifier()
 void clEditor::ToggleBreakpointEnablement()
 {
     int lineno = GetCurrentLine() + 1;
+
+    clDebuggerBreakpoint plugin_bp;
+    if (BreakptMgr::GetPluginBreakpoint(GetRemotePathOrLocal(), lineno, plugin_bp)) {
+        if (!plugin_bp.IsNull()) {
+            plugin_bp.is_enabled = !plugin_bp.is_enabled;
+            BreakptMgr::SetPluginBreakpoint(GetRemotePathOrLocal(), lineno, plugin_bp);
+        }
+        return;
+    }
 
     BreakptMgr* bm = ManagerST::Get()->GetBreakpointsMgr();
     clDebuggerBreakpoint bp = bm->GetBreakpoint(FileUtils::RealPath(GetFileName().GetFullPath()), lineno);

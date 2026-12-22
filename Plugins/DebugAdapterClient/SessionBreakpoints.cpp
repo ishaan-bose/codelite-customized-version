@@ -1,5 +1,7 @@
 #include "SessionBreakpoints.hpp"
 
+#include "LinesChanged.hpp"
+
 #include <algorithm>
 
 void SessionBreakpoints::clear() { m_breakpoints.clear(); }
@@ -76,6 +78,15 @@ void SessionBreakpoints::delete_by_path(const wxString& path)
 
     for (const auto& bp : bps) {
         delete_by_id(bp.id);
+    }
+}
+
+void SessionBreakpoints::lines_changed(const wxString& path, int line, bool is_line_start, int lines_added)
+{
+    for (auto& bp : m_breakpoints) {
+        if (bp.source.path == path) {
+            bp.line = GetNewLine(bp.line - 1, line, is_line_start, lines_added) + 1;
+        }
     }
 }
 

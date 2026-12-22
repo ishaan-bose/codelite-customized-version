@@ -107,6 +107,13 @@ protected:
 
     void DoRemoveDuplicateBreakpoints();
     void OnWorkspaceClosed(wxCommandEvent& event);
+    void OnPathMoved(clFileSystemEvent& event);
+
+    /// Ask the user for the new ignore count. Return false when nothing was changed
+    bool AskIgnoreCount(clDebuggerBreakpoint& bp);
+
+    /// Let the user change the breakpoint in the "Properties" dialog. Return false when nothing was changed
+    bool ShowProperties(clDebuggerBreakpoint& bp);
 
 public:
     void SetExpectingControl(bool expectingControl) { this->m_expectingControl = expectingControl; }
@@ -254,6 +261,18 @@ public:
      */
     clDebuggerBreakpoint& GetBreakpoint(const wxString& fileName, const int lineno);
     const clDebuggerBreakpoint& GetBreakpoint(const wxString& fileName, const int lineno) const;
+
+    /**
+     * During a debug session the breakpoints can belong to a plugin (see clBreakpointEvents.hpp). Return true when this
+     * is the case: `bp` is then the breakpoint of this line, and bp.IsNull() is true when there is none
+     */
+    static bool GetPluginBreakpoint(const wxString& file, int lineno, clDebuggerBreakpoint& bp);
+
+    /**
+     * Give the breakpoint of this line to the plugin. bp.IsNull(): delete it. Return false when the breakpoints do not
+     * belong to a plugin
+     */
+    static bool SetPluginBreakpoint(const wxString& file, int lineno, const clDebuggerBreakpoint& bp);
 
     /**
      * Returns a string containing details of any breakpoints on this line
