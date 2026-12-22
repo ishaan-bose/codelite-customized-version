@@ -83,6 +83,7 @@ SearchData& SearchData::Copy(const SearchData& other)
     m_files.clear();
     m_files.reserve(other.m_files.size());
     m_file_scanner_flags = other.m_file_scanner_flags;
+    m_stopRequest = other.m_stopRequest;
     for (const auto& file : other.m_files) {
         m_files.Add(file);
     }
@@ -214,7 +215,9 @@ void SearchThread::DoSearchFiles(ThreadRequest* req)
 
     StopSearch(false);
     wxArrayString fileList;
-    GetFiles(data, fileList);
+    if (!data->IsStopRequested()) {
+        GetFiles(data, fileList);
+    }
 
     wxStopWatch sw;
 
@@ -234,7 +237,7 @@ void SearchThread::DoSearchFiles(ThreadRequest* req)
         m_summary.SetNumFileScanned((int)i + 1);
 
         // give user chance to cancel the search ...
-        if (TestStopSearch()) {
+        if (TestStopSearch(data)) {
             // Send cancel event
             SendEvent(wxEVT_SEARCH_THREAD_SEARCHCANCELED, data->GetOwner());
             StopSearch(false);
@@ -244,8 +247,11 @@ void SearchThread::DoSearchFiles(ThreadRequest* req)
     }
 }
 
-bool SearchThread::TestStopSearch()
+bool SearchThread::TestStopSearch(const SearchData* data)
 {
+    if (data->IsStopRequested()) {
+        return true;
+    }
     bool stop = false;
     {
         wxCriticalSectionLocker locker(m_cs);
