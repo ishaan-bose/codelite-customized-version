@@ -26,6 +26,7 @@
 
 #include "CustomControls/clStyledTextCtrlMiniMap.hpp"
 #include "FindAndReplaceDialog.h"
+#include "LocalHistory/clLocalHistory.hpp"
 #include "Notebook.h"
 #include "clAuiBook.hpp"
 #include "clEditorBar.h"
@@ -35,6 +36,7 @@
 #include "sessionmanager.h"
 
 #include <functional>
+#include <memory>
 #include <vector>
 #include <wx/aui/auibook.h>
 #include <wx/panel.h>
@@ -485,6 +487,7 @@ private:
     bool m_reloadingDoRaise{true};  // Prevents multiple Raises() during RestoreSession()
     bool m_restoringSession{false}; // True while DoRestoreSession() opens the files (no focus changes)
     FilesModifiedDlg* m_filesModifiedDlg{nullptr};
+    std::unique_ptr<clLocalHistory> m_localHistory;
     std::unordered_map<wxString, TagEntryPtr> m_currentNavBarTags;
     WelcomePage* m_welcomePage{nullptr};
     FindAndReplaceDialog* m_findBar{nullptr};

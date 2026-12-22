@@ -192,6 +192,7 @@ MainBook::MainBook(wxWindow* parent)
 #endif
     CreateGuiControls();
     ConnectEvents();
+    m_localHistory = std::make_unique<clLocalHistory>();
 }
 
 void MainBook::CreateGuiControls()

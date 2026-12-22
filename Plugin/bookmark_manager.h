@@ -67,6 +67,10 @@ enum sci_marker_types { /* markers 0-2 are unused atm */
                         smt_warning,                              // 16
                         smt_error,                                // 17
                         smt_line_marker,                          // 18
+                        // 19-21 are free
+                        smt_git_added = 22, // The strip that shows the git changes, see clChangeMarkers
+                        smt_git_modified = 23,
+                        smt_git_deleted = 24,
 };
 
 // These are bitmap masks of the various margin markers.
@@ -92,6 +96,7 @@ enum marker_mask_type {
     mmt_error = 1 << 17,
     mmt_compiler = mmt_warning | mmt_error, // Compiler errors and warnings
     mmt_line_marker = 1 << 18,              // Mask for the 18th bit (smt_line_marker)
+    mmt_all_git = (1 << 22) | (1 << 23) | (1 << 24),
     mmt_folds = wxSTC_MASK_FOLDERS          /* 0xFE000000 */
 };
 
