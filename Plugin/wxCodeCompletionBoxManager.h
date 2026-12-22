@@ -43,7 +43,8 @@ protected:
     void DestroyCurrent();
     void InsertSelection(wxCodeCompletionBoxEntry::Ptr_t match, bool userTriggered);
     void InsertSelectionTemplateFunction(const wxString& selection);
-    void ShowAddIncludeDialog(const wxString& include);
+    /// Insert an entry of a language server
+    void InsertLSPSelection(wxStyledTextCtrl* ctrl, const wxCodeCompletionBoxEntry& entry);
 
     // Handle the current editor events
     void OnStcModified(wxStyledTextEvent& event);

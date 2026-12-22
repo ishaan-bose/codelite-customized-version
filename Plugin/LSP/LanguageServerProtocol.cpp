@@ -9,6 +9,7 @@
 #include "LSP/DidOpenTextDocumentRequest.h"
 #include "LSP/DidSaveTextDocumentRequest.h"
 #include "LSP/DocumentFormattingRequest.hpp"
+#include "LSP/DocumentHighlightRequest.hpp"
 #include "LSP/DocumentLinkRequest.hpp"
 #include "LSP/DocumentOnTypeFormattingRequest.hpp"
 #include "LSP/DocumentSymbolsRequest.hpp"
@@ -28,6 +29,7 @@
 #include "LSP/Request.h"
 #include "LSP/ResponseError.h"
 #include "LSP/ResponseMessage.h"
+#include "LSP/SelectionRangeRequest.hpp"
 #include "LSP/SemanticTokensRequest.hpp"
 #include "LSP/SignatureHelpRequest.h"
 #include "LSP/WorkspaceExecuteCommand.hpp"
@@ -760,6 +762,8 @@ void LanguageServerProtocol::DrainOutputBuffer()
                         m_providers.insert("codeAction/resolve");
                     }
                     CheckCapability(res, "documentLinkProvider", "textDocument/documentLink");
+                    CheckCapability(res, "documentHighlightProvider", "textDocument/documentHighlight");
+                    CheckCapability(res, "selectionRangeProvider", "textDocument/selectionRange");
                     if (CheckCapability(res, "documentOnTypeFormattingProvider", "textDocument/onTypeFormatting")) {
                         auto options = res["result"]["capabilities"]["documentOnTypeFormattingProvider"];
                         m_onTypeFormattingTriggers.insert(options["firstTriggerCharacter"].toString());
@@ -1250,6 +1254,16 @@ bool LanguageServerProtocol::IsDocumentLinkSupported() const
     return IsCapabilitySupported("textDocument/documentLink");
 }
 
+bool LanguageServerProtocol::IsDocumentHighlightSupported() const
+{
+    return IsCapabilitySupported("textDocument/documentHighlight");
+}
+
+bool LanguageServerProtocol::IsSelectionRangeSupported() const
+{
+    return IsCapabilitySupported("textDocument/selectionRange");
+}
+
 bool LanguageServerProtocol::IsIncrementalChangeSupported() const { return m_incrementalChangeSupported; }
 
 void LanguageServerProtocol::SendWorkspaceExecuteCommand(const wxString& filepath, const LSP::Command& command)
@@ -1338,6 +1352,38 @@ std::optional<wxUint64> LanguageServerProtocol::SendDocumentLinkRequest(IEditor&
         new LSP::DocumentLinkRequest(GetEditorFilePath(editor), modification_count, openAt));
     QueueMessage(req);
     return modification_count;
+}
+
+bool LanguageServerProtocol::SendDocumentHighlightRequest(IEditor& editor)
+{
+    if (!IsDocumentHighlightSupported() || !ShouldHandleFile(editor)) {
+        return false;
+    }
+
+    // make sure that the server has the latest content
+    SendOpenOrChangeRequest(editor, editor.GetEditorText(), GetLanguageId(editor));
+
+    LSP::Position position{editor.GetCurrentLine(), editor.GetColumnInChars(editor.GetCurrentPosition())};
+    LSP::DocumentHighlightRequest::Ptr_t req = LSP::MessageWithParams::MakeRequest(
+        new LSP::DocumentHighlightRequest(GetEditorFilePath(editor), position, editor.GetModificationCount()));
+    QueueMessage(req);
+    return true;
+}
+
+bool LanguageServerProtocol::SendSelectionRangeRequest(IEditor& editor, int pos)
+{
+    if (!IsSelectionRangeSupported() || !ShouldHandleFile(editor)) {
+        return false;
+    }
+
+    // make sure that the server has the latest content
+    SendOpenOrChangeRequest(editor, editor.GetEditorText(), GetLanguageId(editor));
+
+    LSP::Position position{editor.LineFromPos(pos), editor.GetColumnInChars(pos)};
+    LSP::SelectionRangeRequest::Ptr_t req = LSP::MessageWithParams::MakeRequest(
+        new LSP::SelectionRangeRequest(GetEditorFilePath(editor), position, editor.GetModificationCount()));
+    QueueMessage(req);
+    return true;
 }
 
 void LanguageServerProtocol::HandleWorkspaceEdit(const JSONItem& changes, size_t message_id)

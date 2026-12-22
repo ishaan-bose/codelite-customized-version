@@ -33,7 +33,7 @@
 
 wxString TagsOptionsData::CLANG_CACHE_ON_FILE_LOAD = "On File Load";
 
-size_t TagsOptionsData::CURRENT_VERSION = 7100;
+size_t TagsOptionsData::CURRENT_VERSION = 7101;
 
 static bool _IsValidCppIdentifier(const wxString& id)
 {
@@ -390,7 +390,7 @@ TagsOptionsData::TagsOptionsData()
     , m_ccFlags(CC_DISP_TYPE_INFO | CC_DISP_FUNC_CALLTIP)
     , m_ccColourFlags(CC_COLOUR_DEFAULT)
     , m_fileSpec("*.cpp;*.cc;*.cxx;*.h;*.hpp;*.c;*.c++;*.tcc;*.hxx;*.h++")
-    , m_minWordLen(3)
+    , m_minWordLen(1)
     , m_parserEnabled(true)
     , m_maxItemToColour(1000)
 #ifdef __WXMSW__
@@ -547,6 +547,10 @@ void TagsOptionsData::Merge(const TagsOptionsData& tod)
     DoUpdateTokensWxMap();
     if (m_version != TagsOptionsData::CURRENT_VERSION) {
         m_ccNumberOfDisplayItems = tod.m_ccNumberOfDisplayItems;
+        // The default was 3
+        if (m_minWordLen == 3) {
+            m_minWordLen = tod.m_minWordLen;
+        }
     }
     m_version = TagsOptionsData::CURRENT_VERSION;
 }

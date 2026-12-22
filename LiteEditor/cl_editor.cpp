@@ -52,6 +52,7 @@
 #include "clSFTPManager.hpp"
 #include "clSTCHelper.hpp"
 #include "clSTCLineKeeper.h"
+#include "clSnippetManager.hpp"
 #include "clWorkspaceManager.h"
 #include "cl_command_event.h"
 #include "cl_editor_tip_window.h"
@@ -1107,6 +1108,19 @@ void clEditor::SetProperties()
         ALPHA = wxSTC_ALPHA_OPAQUE;
     }
 
+    // The uses of the symbol at the caret: a box behind the text, stronger where the symbol gets a new value
+    IndicatorSetUnder(INDICATOR_SYMBOL_HIGHLIGHT, true);
+    IndicatorSetStyle(INDICATOR_SYMBOL_HIGHLIGHT, wxSTC_INDIC_STRAIGHTBOX);
+    IndicatorSetForeground(INDICATOR_SYMBOL_HIGHLIGHT, isDarkTheme ? wxColour(140, 140, 140) : wxColour(110, 110, 110));
+    IndicatorSetAlpha(INDICATOR_SYMBOL_HIGHLIGHT, 60);
+    IndicatorSetOutlineAlpha(INDICATOR_SYMBOL_HIGHLIGHT, 60);
+    IndicatorSetUnder(INDICATOR_SYMBOL_WRITE_HIGHLIGHT, true);
+    IndicatorSetStyle(INDICATOR_SYMBOL_WRITE_HIGHLIGHT, wxSTC_INDIC_STRAIGHTBOX);
+    IndicatorSetForeground(
+        INDICATOR_SYMBOL_WRITE_HIGHLIGHT, isDarkTheme ? wxColour(80, 150, 220) : wxColour(0, 100, 200));
+    IndicatorSetAlpha(INDICATOR_SYMBOL_WRITE_HIGHLIGHT, 60);
+    IndicatorSetOutlineAlpha(INDICATOR_SYMBOL_WRITE_HIGHLIGHT, 90);
+
     IndicatorSetForeground(1, options->GetBookmarkBgColour(smt_find_bookmark - smt_FIRST_BMK_TYPE));
     IndicatorSetForeground(INDICATOR_WORD_HIGHLIGHT, highlight_colour);
     IndicatorSetStyle(INDICATOR_WORD_HIGHLIGHT, indicator_style);
@@ -1427,11 +1441,16 @@ void clEditor::OnCharAdded(wxStyledTextEvent& event)
     // Show the completion box if needed. canShowCompletionBox is set to false only if it was just
     // dismissed at the top of this function
     if (!IsCompletionBoxShown() && canShowCompletionBox) {
-        // display the keywords completion box only if user typed more than 2
-        // chars && the caret is placed at the end of that word
+        // display the completion box only if the user typed enough chars, and it is not a number
+        // && the caret is placed at the end of that word
         long startPos = WordStartPosition(pos, true);
-        bool min_chars_typed = (pos - startPos) >= (TagsManagerST::Get()->GetCtagsOptions().GetMinWordLen());
-        if ((GetWordAtCaret().Len() >= 2) && min_chars_typed) {
+        int min_word_len = std::max(1, TagsManagerST::Get()->GetCtagsOptions().GetMinWordLen());
+        if (m_context->IsCommentOrString(pos) || !LSP::Manager::GetInstance().GetServerForEditor(*this)) {
+            // These are only words from the open files: do not show them too early
+            constexpr int kMinPlainWordLen = 3;
+            min_word_len = std::max(min_word_len, kMinPlainWordLen);
+        }
+        if ((pos - startPos) >= min_word_len && !wxIsdigit(SafeGetChar(startPos))) {
             // trigger the CC on the Paint event
             m_trigger_cc_at_pos = GetCurrentPosition();
         }
@@ -3375,7 +3394,8 @@ void clEditor::OnKeyDown(wxKeyEvent& event)
     }
 
     m_prevSelectionInfo.Clear();
-    if (HasSelection()) {
+    // A quote or a bracket that is typed over a snippet field replaces the text of the field, it does not wrap it
+    if (HasSelection() && !clSnippetManager::Get().IsFieldSelected(this)) {
         __PERF_IF_ENABLED(BlockTimer timer_selection{"HasSelection"})
         for (int i = 0; i < GetSelections(); ++i) {
             int selStart = GetSelectionNStart(i);
@@ -4202,6 +4222,49 @@ void clEditor::HighlightWord(bool highlight)
         SetIndicatorCurrent(INDICATOR_WORD_HIGHLIGHT);
         IndicatorClearRange(0, GetLength());
         m_highlightedWordInfo.Clear();
+    }
+}
+
+void clEditor::UpdateSymbolHighlight()
+{
+    // The timer fires every 100ms
+    constexpr int kTicksBeforeRequest = 3;
+
+    auto clear = [this]() {
+        if (m_symbolHighlight.requested) {
+            LSP::Manager::GetInstance().ClearSymbolHighlight(this);
+            m_symbolHighlight.requested = false;
+        }
+    };
+
+    if (HasSelection()) {
+        clear();
+        m_symbolHighlight.caret = wxNOT_FOUND;
+        return;
+    }
+
+    const int caret = GetCurrentPos();
+    if (caret != m_symbolHighlight.caret || m_modificationCount != m_symbolHighlight.modification_count) {
+        // Keep the highlight when the caret moves inside it, or to another use of the same symbol
+        const bool is_highlighted = IndicatorValueAt(INDICATOR_SYMBOL_HIGHLIGHT, caret) ||
+                                    IndicatorValueAt(INDICATOR_SYMBOL_WRITE_HIGHLIGHT, caret);
+        if (!is_highlighted || m_modificationCount != m_symbolHighlight.modification_count) {
+            clear();
+        }
+        m_symbolHighlight.caret = caret;
+        m_symbolHighlight.modification_count = m_modificationCount;
+        m_symbolHighlight.ticks = 0;
+        return;
+    }
+
+    if (m_symbolHighlight.ticks >= kTicksBeforeRequest) {
+        return;
+    }
+    ++m_symbolHighlight.ticks;
+    if (m_symbolHighlight.ticks == kTicksBeforeRequest && !IsCompletionBoxShown() && !GetWordAtCaret().empty() &&
+        EditorConfigST::Get()->GetInteger("highlight_word", 1) == 1) {
+        m_symbolHighlight.requested = true;
+        LSP::Manager::GetInstance().HighlightSymbolAtCaret(this);
     }
 }
 
@@ -5354,6 +5417,7 @@ void clEditor::OnTimer(wxTimerEvent& event)
     if (!HasFocus())
         return;
 
+    UpdateSymbolHighlight();
     if (!HasSelection() && m_highlightedWordInfo.IsHasMarkers()) {
         HighlightWord(false);
 
@@ -6254,7 +6318,7 @@ int clEditor::GetColumnInChars(int pos)
 {
     int line = LineFromPosition(pos);
     int line_start_pos = PositionFromLine(line);
-    return pos - line_start_pos;
+    return CountCharacters(line_start_pos, pos);
 }
 
 void clEditor::SetZoomFactor(int zoom_factor)

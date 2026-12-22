@@ -1,7 +1,9 @@
 #include "wxCodeCompletionBox.h"
 
 #include "ColoursAndFontsManager.h"
+#include "CompletionMatcher.hpp"
 #include "Cxx/CxxTemplateFunction.h"
+#include "LSP/LSPManager.hpp"
 #include "StringUtils.h"
 #include "WindowUtils.hpp"
 #include "bitmap_loader.h"
@@ -18,6 +20,7 @@
 #include "wxCodeCompletionBoxManager.h"
 
 #include <algorithm>
+#include <functional>
 #include <wx/app.h>
 #include <wx/dataview.h>
 #include <wx/dcbuffer.h>
@@ -146,6 +149,8 @@ wxCodeCompletionBox::wxCodeCompletionBox(wxWindow* parent, wxEvtHandler* eventOb
     m_lspCompletionItemImageIndexMap.insert({LSP::CompletionItem::kKindField, m_bitmaps.size() - 1});
 
     m_bitmaps.push_back(bmpLoader->LoadBitmap("typedef")); // 4
+    m_lspCompletionItemImageIndexMap.insert({LSP::CompletionItem::kKindInterface, m_bitmaps.size() - 1});
+    m_lspCompletionItemImageIndexMap.insert({LSP::CompletionItem::kKindTypeParameter, m_bitmaps.size() - 1});
     m_lspCompletionItemImageIndexMap.insert({LSP::CompletionItem::kKindReference, m_bitmaps.size() - 1});
 
     m_bitmaps.push_back(bmpLoader->LoadBitmap("member_private")); // 5
@@ -171,6 +176,7 @@ wxCodeCompletionBox::wxCodeCompletionBox(wxWindow* parent, wxEvtHandler* eventOb
     m_lspCompletionItemImageIndexMap.insert({LSP::CompletionItem::kKindEnum, m_bitmaps.size() - 1});
 
     m_bitmaps.push_back(bmpLoader->LoadBitmap("enumerator")); // 13
+    m_lspCompletionItemImageIndexMap.insert({LSP::CompletionItem::kKindEnumMember, m_bitmaps.size() - 1});
     m_lspCompletionItemImageIndexMap.insert({LSP::CompletionItem::kKindValue, m_bitmaps.size() - 1});
 
     m_bitmaps.push_back(bmpLoader->LoadBitmap("mime-cpp"));    // 14
@@ -178,6 +184,7 @@ wxCodeCompletionBox::wxCodeCompletionBox(wxWindow* parent, wxEvtHandler* eventOb
     m_bitmaps.push_back(bmpLoader->LoadBitmap("mime-txt"));    // 16
     m_bitmaps.push_back(bmpLoader->LoadBitmap("cpp_keyword")); // 17
     m_lspCompletionItemImageIndexMap.insert({LSP::CompletionItem::kKindKeyword, m_bitmaps.size() - 1});
+    m_lspCompletionItemImageIndexMap.insert({LSP::CompletionItem::kKindSnippet, m_bitmaps.size() - 1});
 
     m_bitmaps.push_back(bmpLoader->LoadBitmap("enum")); // 18
 
@@ -211,6 +218,10 @@ void wxCodeCompletionBox::Reset(wxEvtHandler* eventObject, size_t flags)
     DoDestroyTipWindow();
     m_allEntries.clear();
     m_startPos = wxNOT_FOUND;
+    m_isLSP = false;
+    m_shownFilterLength = 0;
+    m_nearbyWords.clear();
+    m_selectionMoved = false;
     m_stc = nullptr;
     m_entries.clear();
     m_list->DeleteAllItems();
@@ -228,31 +239,12 @@ void wxCodeCompletionBox::ShowCompletionBox(wxStyledTextCtrl* ctrl,
         m_startPos = m_stc->WordStartPosition(m_stc->GetCurrentPos(), true);
     }
 
-    // Fire "Showing" event
-    if (!(m_flags & kNoShowingEvent)) {
-        clCodeCompletionEvent ccEvent(wxEVT_CCBOX_SHOWING);
-        ccEvent.SetEntries(m_allEntries);
-        ccEvent.SetEventObject(this);
-        ccEvent.SetWord(GetFilter());
-        EventNotifier::Get()->ProcessEvent(ccEvent);
-        m_allEntries.swap(ccEvent.GetEntries());
-    }
-    // Filter all duplicate entries from the list (based on simple string match)
-    RemoveDuplicateEntries();
+    PrepareEntries();
+    FilterResults();
 
-    // Filter results based on user input
-    size_t startsWithCount = 0;
-    size_t containsCount = 0;
-    size_t exactMatchCount = 0;
-    FilterResults(true, startsWithCount, containsCount, exactMatchCount);
-    wxUnusedVar(containsCount);
-
-    if (m_entries.size() == 1 && !(m_flags & kTriggerUser)) {
-        wxString entryText = m_entries[0]->GetText();
-        if (startsWithCount == 1 && entryText.CmpNoCase(GetFilter()) == 0) {
-            DoDestroy();
-            return;
-        }
+    if (!(m_flags & kTriggerUser) && IsSingleExactMatch()) {
+        DoDestroy();
+        return;
     }
 
     if (m_entries.empty()) {
@@ -269,6 +261,110 @@ void wxCodeCompletionBox::ShowCompletionBox(wxStyledTextCtrl* ctrl,
     }
 
     // Display the help window
+    StartTooltipWindowTimer();
+}
+
+void wxCodeCompletionBox::PrepareEntries()
+{
+    if (m_isLSP) {
+        // LSPCompletionsToEntries() sorted the entries in the order of the server. Keep it: the plugins may move
+        // entries
+        DoCollectNearbyWords();
+        for (size_t i = 0; i < m_allEntries.size(); ++i) {
+            m_allEntries[i]->m_serverIndex = static_cast<int>(i);
+        }
+    }
+
+    // Fire "Showing" event
+    if (!(m_flags & kNoShowingEvent)) {
+        clCodeCompletionEvent ccEvent(wxEVT_CCBOX_SHOWING);
+        ccEvent.SetEntries(m_allEntries);
+        ccEvent.SetEventObject(this);
+        ccEvent.SetWord(GetFilter());
+        EventNotifier::Get()->ProcessEvent(ccEvent);
+        m_allEntries.swap(ccEvent.GetEntries());
+    }
+    // Filter all duplicate entries from the list (based on simple string match)
+    RemoveDuplicateEntries();
+
+    if (m_isLSP) {
+        const int count = static_cast<int>(m_allEntries.size());
+        std::vector<std::pair<int, wxCodeCompletionBoxEntry::Ptr_t>> ranked;
+        ranked.reserve(m_allEntries.size());
+        for (const auto& entry : m_allEntries) {
+            const int index = entry->m_serverIndex == wxNOT_FOUND ? count : entry->m_serverIndex;
+            const bool is_nearby = m_nearbyWords.contains(entry->GetFilterText().ToStdString(wxConvUTF8));
+            ranked.push_back({CompletionMatcher::GetRank(index, entry->GetWeight(), is_nearby), entry});
+        }
+        std::ranges::stable_sort(ranked, {}, [](const auto& p) { return p.first; });
+        for (size_t i = 0; i < ranked.size(); ++i) {
+            m_allEntries[i] = ranked[i].second;
+        }
+    }
+    m_shownFilterLength = GetFilter().length();
+}
+
+void wxCodeCompletionBox::DoCollectNearbyWords()
+{
+    constexpr int kLinesAround = 50;
+    m_nearbyWords.clear();
+    const int line = m_stc->LineFromPosition(m_startPos);
+    const int last_line = std::min(line + kLinesAround, m_stc->GetLineCount() - 1);
+    const int start = m_stc->PositionFromLine(std::max(0, line - kLinesAround));
+
+    // Skip the word that is being typed
+    const int word_end = m_stc->WordEndPosition(m_startPos, true);
+    const wxString text = m_stc->GetTextRange(start, m_startPos) + " " +
+                          m_stc->GetTextRange(word_end, m_stc->GetLineEndPosition(last_line));
+
+    std::string word;
+    for (const char ch : text.ToStdString(wxConvUTF8) + " ") {
+        if (wxIsalnum(static_cast<unsigned char>(ch)) || ch == '_' || (ch & 0x80)) {
+            word += ch;
+        } else if (!word.empty()) {
+            m_nearbyWords.insert(word);
+            word.clear();
+        }
+    }
+}
+
+void wxCodeCompletionBox::DoRequestEntries()
+{
+    IEditor* editor = clGetManager()->GetActiveEditor();
+    if (editor && editor->GetCtrl() == m_stc) {
+        LSP::Manager::GetInstance().CodeComplete(editor, LSP::CompletionItem::kTriggerForIncompleteCompletions);
+    }
+}
+
+void wxCodeCompletionBox::UpdateEntries(const LSP::CompletionItem::Vec_t& completions, bool incomplete)
+{
+    const auto selected = m_list->GetSelectedRow();
+    wxString selected_text;
+    if (m_selectionMoved && selected != wxNOT_FOUND && static_cast<size_t>(selected) < m_entries.size()) {
+        selected_text = m_entries[selected]->GetText();
+    }
+
+    m_flags = incomplete ? (m_flags | kIncomplete) : (m_flags & ~kIncomplete);
+    m_isLSP = true;
+    m_allEntries = LSPCompletionsToEntries(completions);
+    PrepareEntries();
+    DoUpdateList();
+
+    if (selected_text.empty()) {
+        return;
+    }
+    for (size_t i = 0; i < m_entries.size(); ++i) {
+        if (m_entries[i]->GetText() == selected_text) {
+            DoMoveSelection(static_cast<int>(i));
+            break;
+        }
+    }
+}
+
+void wxCodeCompletionBox::DoMoveSelection(int delta)
+{
+    m_selectionMoved = true;
+    MoveSelection(m_list, delta);
     StartTooltipWindowTimer();
 }
 
@@ -352,6 +448,10 @@ void wxCodeCompletionBox::StcCharAdded(wxStyledTextEvent& event)
         (keychar == 95) ||                       // _
         (keychar == 33))                         // !
     {
+        // Ask for more before the update, it may destroy this box
+        if (m_isLSP && (m_flags & kIncomplete)) {
+            DoRequestEntries();
+        }
         DoUpdateList();
     } else {
         DoDestroy();
@@ -361,74 +461,63 @@ void wxCodeCompletionBox::StcCharAdded(wxStyledTextEvent& event)
 void wxCodeCompletionBox::StcModified(wxStyledTextEvent& event)
 {
     event.Skip();
-    DoUpdateList();
+    const int type = event.GetModificationType();
+    if (type & wxSTC_MOD_INSERTTEXT) {
+        // A typed character is handled by StcCharAdded()
+        if (event.GetLength() > 1) {
+            DoUpdateList();
+        }
+    } else if (type & wxSTC_MOD_DELETETEXT) {
+        if (m_stc->GetCurrentPos() < m_startPos) {
+            CallAfter(&wxCodeCompletionBox::DoDestroy);
+            return;
+        }
+        DoUpdateList();
+        if (m_isLSP && GetFilter().length() < m_shownFilterLength) {
+            // The entries were for a longer text, there are more now
+            CallAfter(&wxCodeCompletionBox::DoRequestEntries);
+        }
+    }
 }
 
-bool wxCodeCompletionBox::FilterResults(bool updateEntries,
-                                        size_t& startsWithCount,
-                                        size_t& containsCount,
-                                        size_t& exactMatchCount)
+void wxCodeCompletionBox::FilterResults()
 {
-    containsCount = 0;
-    startsWithCount = 0;
-    wxString word = GetFilter();
-    if (word.empty()) {
-        if (updateEntries) {
-            m_entries = m_allEntries;
+    const std::string filter = GetFilter().ToStdString(wxConvUTF8);
+    std::vector<std::pair<int, wxCodeCompletionBoxEntry::Ptr_t>> matches;
+    matches.reserve(m_allEntries.size());
+    for (const auto& entry : m_allEntries) {
+        wxString text = entry->GetFilterText();
+        text.Trim().Trim(false);
+        const auto score = CompletionMatcher::Match(filter, text.ToStdString(wxConvUTF8));
+        if (score.has_value()) {
+            matches.push_back({*score, entry});
         }
+    }
+
+    // Entries with the same score keep their order
+    std::ranges::stable_sort(matches, std::greater<>{}, [](const auto& p) { return p.first; });
+    m_entries.clear();
+    for (const auto& [_, entry] : matches) {
+        m_entries.push_back(entry);
+    }
+}
+
+bool wxCodeCompletionBox::IsSingleExactMatch()
+{
+    return m_entries.size() == 1 && m_entries[0]->GetText().CmpNoCase(GetFilter()) == 0 &&
+           m_entries[0]->GetAdditionalEdits().empty();
+}
+
+bool wxCodeCompletionBox::IsSelectionAlreadyTyped()
+{
+    wxDataViewItem item = m_list->GetSelection();
+    const size_t index = item.IsOk() ? static_cast<size_t>(m_list->GetItemData(item)) : m_entries.size();
+    if (index >= m_entries.size()) {
         return false;
     }
-
-    if (updateEntries) {
-        m_entries.clear();
-    }
-    wxString lcFilter = word.Lower();
-    // Smart sorting:
-    // We preare the list of matches in the following order:
-    // Exact matches
-    // Starts with
-    // Contains
-    wxCodeCompletionBoxEntry::Vec_t exactMatches, exactMatchesI, startsWith, startsWithI, contains, containsI;
-    for (size_t i = 0; i < m_allEntries.size(); ++i) {
-        wxString entryText = m_allEntries.at(i)->GetText();
-        entryText.Trim().Trim(false);
-        wxString lcEntryText = entryText.Lower();
-
-        // Exact match:
-        if (word == entryText) {
-            exactMatches.push_back(m_allEntries.at(i));
-
-        } else if (lcEntryText == lcFilter) {
-            exactMatchesI.push_back(m_allEntries.at(i));
-
-        } else if (entryText.StartsWith(word)) {
-            startsWith.push_back(m_allEntries.at(i));
-
-        } else if (lcEntryText.StartsWith(lcFilter)) {
-            startsWithI.push_back(m_allEntries.at(i));
-
-        } else if (entryText.Contains(word)) {
-            contains.push_back(m_allEntries.at(i));
-
-        } else if (lcEntryText.Contains(lcFilter)) {
-            containsI.push_back(m_allEntries.at(i));
-        }
-    }
-
-    startsWithCount = startsWith.size() + startsWithI.size() + exactMatches.size() + exactMatchesI.size();
-    containsCount = startsWithCount + contains.size() + containsI.size();
-    exactMatchCount = exactMatches.size();
-
-    // Merge the results
-    if (updateEntries) {
-        m_entries.insert(m_entries.end(), exactMatches.begin(), exactMatches.end());
-        m_entries.insert(m_entries.end(), exactMatchesI.begin(), exactMatchesI.end());
-        m_entries.insert(m_entries.end(), startsWith.begin(), startsWith.end());
-        m_entries.insert(m_entries.end(), startsWithI.begin(), startsWithI.end());
-        m_entries.insert(m_entries.end(), contains.begin(), contains.end());
-        m_entries.insert(m_entries.end(), containsI.begin(), containsI.end());
-    }
-    return exactMatches.empty() && exactMatchesI.empty() && startsWith.empty() && startsWithI.empty();
+    const auto& entry = m_entries[index];
+    return !entry->IsSnippet() && !entry->IsLSPSnippet() && entry->GetAdditionalEdits().empty() &&
+           entry->GetInsertText() == GetFilter();
 }
 
 void wxCodeCompletionBox::InsertSelection(wxCodeCompletionBoxEntry::Ptr_t entry)
@@ -441,6 +530,9 @@ void wxCodeCompletionBox::InsertSelection(wxCodeCompletionBoxEntry::Ptr_t entry)
             size_t index = static_cast<size_t>(m_list->GetItemData(item));
             match = m_entries[index];
         }
+
+        // The text of the editor is about to change, and the list must not follow it
+        Hide();
 
         // Let the owner override the default behaviour
         clCodeCompletionEvent e(wxEVT_CCBOX_SELECTION_MADE);
@@ -524,25 +616,21 @@ void wxCodeCompletionBox::ShowCompletionBox(wxStyledTextCtrl* ctrl,
 
 void wxCodeCompletionBox::DoUpdateList()
 {
-    size_t startsWithCount = 0;
-    size_t containsCount = 0;
-    size_t exactMatchCount = 0;
-
-    bool refreshList = FilterResults(true, startsWithCount, containsCount, exactMatchCount);
-    wxUnusedVar(containsCount);
-    wxUnusedVar(refreshList);
+    m_selectionMoved = false;
+    FilterResults();
 
     // If there a single entry exact match hide the cc box
-    if (m_entries.size() == 1) {
-        wxString entryText = m_entries[0]->GetText();
-        if (entryText.CmpNoCase(GetFilter()) == 0) {
-            CallAfter(&wxCodeCompletionBox::DoDestroy);
-            return;
-        }
+    if (IsSingleExactMatch()) {
+        CallAfter(&wxCodeCompletionBox::DoDestroy);
+        return;
     }
 
-    // int curpos = m_stc->GetCurrentPos();
     if (!GetFilter().empty() && (m_entries.empty() && !m_allEntries.empty())) {
+        if (m_isLSP) {
+            // Nothing matches. If the server has more entries, they were requested already
+            DoDestroy();
+            return;
+        }
         // the CC might not reported all possible matches
         // (we have a limit to the number of matches we display)
         // trigger another CC action
@@ -603,21 +691,17 @@ void wxCodeCompletionBox::StcKeyDown(wxKeyEvent& event)
 {
     switch (event.GetKeyCode()) {
     case WXK_UP:
-        MoveSelection(m_list, -1);
-        StartTooltipWindowTimer();
+        DoMoveSelection(-1);
         break;
     case WXK_DOWN:
-        MoveSelection(m_list, 1);
-        StartTooltipWindowTimer();
+        DoMoveSelection(1);
         break;
     case WXK_PAGEDOWN: {
-        MoveSelection(m_list, RowsPerPage(m_list));
-        StartTooltipWindowTimer();
+        DoMoveSelection(RowsPerPage(m_list));
         break;
     }
     case WXK_PAGEUP: {
-        MoveSelection(m_list, -RowsPerPage(m_list));
-        StartTooltipWindowTimer();
+        DoMoveSelection(-RowsPerPage(m_list));
         break;
     }
     case WXK_ESCAPE:
@@ -636,6 +720,12 @@ void wxCodeCompletionBox::StcKeyDown(wxKeyEvent& event)
     case WXK_TAB:
     case WXK_RETURN:
     case WXK_NUMPAD_ENTER:
+        if (event.GetKeyCode() != WXK_TAB && IsSelectionAlreadyTyped()) {
+            // The word is complete: ENTER adds a new line
+            DoDestroy();
+            event.Skip();
+            break;
+        }
         // Insert the selection
         InsertSelection();
         DoDestroy();
@@ -654,8 +744,7 @@ void wxCodeCompletionBox::StcKeyDown(wxKeyEvent& event)
             delta = -1;
         }
         if (delta != 0) {
-            MoveSelection(m_list, delta);
-            StartTooltipWindowTimer();
+            DoMoveSelection(delta);
         } else {
             event.Skip();
         }
@@ -766,15 +855,20 @@ void wxCodeCompletionBox::ShowCompletionBox(wxStyledTextCtrl* ctrl,
                                             const LSP::CompletionItem::Vec_t& completions,
                                             const wxSize& control_size)
 {
+    m_isLSP = true;
     ShowCompletionBox(ctrl, LSPCompletionsToEntries(completions), control_size);
 }
 
 wxCodeCompletionBoxEntry::Vec_t
 wxCodeCompletionBox::LSPCompletionsToEntries(const LSP::CompletionItem::Vec_t& completions)
 {
+    // The order of the server is in the "sort text", not in the order of the reply
+    LSP::CompletionItem::Vec_t sorted_completions = completions;
+    std::ranges::stable_sort(
+        sorted_completions, [](const auto& a, const auto& b) { return a->GetSortText() < b->GetSortText(); });
+
     wxCodeCompletionBoxEntry::Vec_t entries;
-    for (size_t i = 0; i < completions.size(); ++i) {
-        LSP::CompletionItem::Ptr_t completion = completions[i];
+    for (const auto& completion : sorted_completions) {
         wxString text = completion->GetLabel();
         int imgIndex = GetImageId(completion);
         wxCodeCompletionBoxEntry::Ptr_t entry = wxCodeCompletionBoxEntry::New(text, imgIndex);
@@ -798,13 +892,25 @@ wxCodeCompletionBox::LSPCompletionsToEntries(const LSP::CompletionItem::Vec_t& c
         if (completion->HasTextEdit()) {
             // According to the spec: if textEdit exists, we ignore 'insertText'
             insertText = completion->GetTextEdit()->GetNewText();
+            entry->SetInsertRange(completion->GetTextEdit()->GetRange());
         }
+        entry->SetFilterText(completion->GetFilterText());
+
+        std::vector<LSP::TextEdit> additional_edits;
+        for (const auto& edit : completion->GetAdditionalText()) {
+            additional_edits.push_back(*edit);
+        }
+        entry->SetAdditionalEdits(additional_edits);
 
         static wxRegEx reTemplateFunction("([$_a-zA-Z0-9\\:]+)[ \t]*<.*?>\\(", wxRE_ADVANCED);
         entry->SetInsertText(insertText);
-        wxChar ch = text.empty() ? 0 : text[0];
         // Handle special cases
-        if (reTemplateFunction.IsValid() && reTemplateFunction.Matches(text)) {
+        if (completion->IsSnippet()) {
+            // clangd does not indent the body of a block
+            insertText.Replace("{\n$0\n}", "{\n\t$0\n}");
+            entry->SetInsertText(insertText);
+            entry->SetIsLSPSnippet(true);
+        } else if (reTemplateFunction.IsValid() && reTemplateFunction.Matches(text)) {
             entry->SetInsertText(reTemplateFunction.GetMatch(text, 1) + "<|>");
             entry->SetIsSnippet(true);
         } else if (text.StartsWith("include <")) {
@@ -814,21 +920,6 @@ wxCodeCompletionBox::LSPCompletionsToEntries(const LSP::CompletionItem::Vec_t& c
         } else if (text.StartsWith("include \"")) {
             entry->SetInsertText("include \"|");
             entry->SetIsSnippet(true);
-        } else if (ch == L'•') {
-            // this completion entry triggers an #include insertion
-            entry->SetTriggerInclude(!completion->GetAdditionalText().empty());
-            if (entry->IsTriggerInclude()) {
-                const auto& v = completion->GetAdditionalText();
-                comment = v[0]->GetNewText();
-                comment.Trim().Trim(false);
-                if (comment.Contains("\"")) {
-                    comment = comment.AfterFirst('"');
-                    comment.Prepend("\"");
-                } else if (comment.Contains("<")) {
-                    comment = comment.AfterFirst('<');
-                    comment.Prepend("<");
-                }
-            }
         }
 
         entry->SetImgIndex(imgIndex);

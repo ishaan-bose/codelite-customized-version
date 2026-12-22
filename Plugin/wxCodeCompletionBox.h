@@ -30,6 +30,8 @@
 #include "wxCodeCompletionBoxBase.hpp"
 #include "wxCodeCompletionBoxEntry.hpp"
 
+#include <string>
+#include <unordered_set>
 #include <vector>
 #include <wx/arrstr.h>
 #include <wx/bitmap.h>
@@ -57,6 +59,7 @@ public:
         kAlwaysShow = (1 << 3),  // internally, the CC box does some checking to see if the box can be shown. Use this
                                  // flag to force it to show
         kTriggerUser = (1 << 4), // CC box was invoked by user typing Ctrl-Space
+        kIncomplete = (1 << 5),  // The server has more entries: ask again when the user types
     };
 
 protected:
@@ -71,6 +74,14 @@ protected:
     wxStyledTextCtrl* m_stc = nullptr;
     wxFont m_ccFont;
     int m_startPos = wxNOT_FOUND;
+    /// The entries are from a language server
+    bool m_isLSP = false;
+    /// The number of characters that were typed when the entries arrived
+    size_t m_shownFilterLength = 0;
+    /// The words in the lines around the caret
+    std::unordered_set<std::string> m_nearbyWords;
+    /// The user moved the selection with the keyboard
+    bool m_selectionMoved = false;
 
     /// When firing the various "clCodeCompletionEvent"s, set the event object
     /// to this member. This help distinguish the real trigger of the code completion
@@ -97,6 +108,13 @@ protected:
     void StcKeyDown(wxKeyEvent& event);
     static void InitializeDefaultBitmaps();
     void DoPopulateList();
+    /// Move the selection by `delta` rows, because of a key
+    void DoMoveSelection(int delta);
+    void DoCollectNearbyWords();
+    /// Ask the server again, for the text that is typed now
+    void DoRequestEntries();
+    /// Will accepting the selected entry change nothing in the editor?
+    bool IsSelectionAlreadyTyped();
 
 public:
     /**
@@ -146,6 +164,12 @@ public:
                            const LSP::CompletionItem::Vec_t& completions,
                            const wxSize& control_size = wxDefaultSize);
 
+    /**
+     * @brief replace the entries while the box is shown (Language Server Protocol support). The selection stays when
+     * the user moved it
+     */
+    void UpdateEntries(const LSP::CompletionItem::Vec_t& completions, bool incomplete);
+
     void SetBitmaps(const wxCodeCompletionBox::BmpVec_t& bitmaps) { this->m_bitmaps = bitmaps; }
     const wxCodeCompletionBox::BmpVec_t& GetBitmaps() const { return m_bitmaps; }
 
@@ -168,12 +192,17 @@ public:
 
 protected:
     /**
-     * @brief filter the results based on what the user typed in the editor
-     * @param [output] startsWithCount number of entries that 'starts with' the filter (case-I)
-     * @param [output] containsCount number of entries that 'starts with' the filter
-     * @return Should we refresh the content of the CC box (based on number of "Exact matches" / "Starts with" found)
+     * @brief set the entries that match what the user typed in the editor, the best match first
      */
-    bool FilterResults(bool updateEntries, size_t& startsWithCount, size_t& containsCount, size_t& exactMatchCount);
+    void FilterResults();
+    /**
+     * @brief is there only one entry, which is already typed in the editor?
+     */
+    bool IsSingleExactMatch();
+    /**
+     * @brief let the plugins change the entries, and set the order of the entries
+     */
+    void PrepareEntries();
     void RemoveDuplicateEntries();
     void InsertSelection(wxCodeCompletionBoxEntry::Ptr_t entry = wxCodeCompletionBoxEntry::Ptr_t(nullptr));
     wxString GetFilter();

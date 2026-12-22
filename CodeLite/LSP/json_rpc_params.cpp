@@ -37,6 +37,28 @@ void DocumentLinkParams::FromJSON(const JSONItem& json) { m_textDocument.FromJSO
 nlohmann::json DocumentLinkParams::ToJSON() const { return nlohmann::json{{"textDocument", m_textDocument.ToJSON()}}; }
 
 //===----------------------------------------------------------------------------------
+// SelectionRangeParams
+//===----------------------------------------------------------------------------------
+
+void SelectionRangeParams::FromJSON(const JSONItem& json)
+{
+    TextDocumentIdentifier textDocument;
+    textDocument.FromJSON(json["textDocument"]);
+    SetTextDocument(textDocument);
+
+    Position position;
+    position.FromJSON(json["positions"][0]);
+    SetPosition(position);
+}
+
+nlohmann::json SelectionRangeParams::ToJSON() const
+{
+    // The protocol wants a list of positions, only one is used
+    return nlohmann::json{
+        {"textDocument", GetTextDocument().ToJSON()}, {"positions", nlohmann::json::array({GetPosition().ToJSON()})}};
+}
+
+//===----------------------------------------------------------------------------------
 // DidOpenTextDocumentParams
 //===----------------------------------------------------------------------------------
 

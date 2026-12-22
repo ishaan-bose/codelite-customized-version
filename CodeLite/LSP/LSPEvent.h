@@ -40,6 +40,9 @@ protected:
     std::vector<LSP::DocumentLink> m_documentLinks;
     wxUint64 m_modificationCount = 0;
     std::optional<LSP::Position> m_openAt;
+    std::vector<LSP::DocumentHighlight> m_documentHighlights; // used by wxEVT_LSP_DOCUMENT_HIGHLIGHTS
+    std::vector<LSP::Range> m_selectionRanges;                // used by wxEVT_LSP_SELECTION_RANGES
+    bool m_incomplete = false; // used by wxEVT_LSP_COMPLETION_READY: more typing may give other completions
     int m_logMessageSeverity = LSP_LOG_INFO;
     LSP::CompletionItem::eTriggerKind m_triggerKind =
         LSP::CompletionItem::kTriggerKindInvoked; // CC response is due to 24x7 cc
@@ -128,6 +131,15 @@ public:
     wxUint64 GetModificationCount() const { return m_modificationCount; }
     void SetOpenAt(const std::optional<LSP::Position>& openAt) { this->m_openAt = openAt; }
     const std::optional<LSP::Position>& GetOpenAt() const { return m_openAt; }
+    void SetDocumentHighlights(const std::vector<LSP::DocumentHighlight>& highlights)
+    {
+        this->m_documentHighlights = highlights;
+    }
+    const std::vector<LSP::DocumentHighlight>& GetDocumentHighlights() const { return m_documentHighlights; }
+    void SetSelectionRanges(const std::vector<LSP::Range>& ranges) { this->m_selectionRanges = ranges; }
+    const std::vector<LSP::Range>& GetSelectionRanges() const { return m_selectionRanges; }
+    void SetIncomplete(bool incomplete) { this->m_incomplete = incomplete; }
+    bool IsIncomplete() const { return m_incomplete; }
 };
 
 using LSPEventFunction = void (wxEvtHandler::*)(LSPEvent&);
@@ -168,3 +180,8 @@ wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_LSP_ON_TYPE_FORMATTED, LSPEvent);
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_LSP_DOCUMENT_FORMATTED, LSPEvent); // EventNotifier
 // The reply to `textDocument/documentLink`: GetDocumentLinks(), GetModificationCount() and GetOpenAt()
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_LSP_DOCUMENT_LINKS, LSPEvent);
+// The reply to `textDocument/documentHighlight`: GetDocumentHighlights(), GetModificationCount() and GetLocation() (the
+// position that was asked for)
+wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_LSP_DOCUMENT_HIGHLIGHTS, LSPEvent);
+// The reply to `textDocument/selectionRange`: GetSelectionRanges() (the smallest one first) and GetModificationCount()
+wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_LSP_SELECTION_RANGES, LSPEvent);

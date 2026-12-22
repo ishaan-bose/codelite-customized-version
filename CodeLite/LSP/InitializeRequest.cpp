@@ -37,6 +37,11 @@ nlohmann::json LSP::InitializeRequest::ToJSON() const
 
     auto& textDocumentCapabilities = capabilities["textDocument"];
     textDocumentCapabilities["completion"]["completionItem"]["documentationFormat"] = std::array{"plaintext"};
+    textDocumentCapabilities["completion"]["completionItem"]["snippetSupport"] = true;
+    // A clangd extension: replace the text next to the caret too, for example `.` with `->`
+    textDocumentCapabilities["completion"]["editsNearCursor"] = true;
+    textDocumentCapabilities["documentHighlight"]["dynamicRegistration"] = false;
+    textDocumentCapabilities["selectionRange"]["dynamicRegistration"] = false;
     textDocumentCapabilities["hover"]["contentFormat"] = {"markdown", "plaintext"};
     textDocumentCapabilities["documentSymbol"]["hierarchicalDocumentSymbolSupport"] = true;
 

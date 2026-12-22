@@ -160,6 +160,20 @@ public:
 };
 
 //===----------------------------------------------------------------------------------
+// SelectionRangeParams
+//===----------------------------------------------------------------------------------
+class WXDLLIMPEXP_CL SelectionRangeParams : public TextDocumentPositionParams
+{
+public:
+    SelectionRangeParams() = default;
+    ~SelectionRangeParams() override = default;
+    bool operator==(const SelectionRangeParams&) const = default;
+
+    void FromJSON(const JSONItem& json) override;
+    nlohmann::json ToJSON() const override;
+};
+
+//===----------------------------------------------------------------------------------
 // CompletionParams
 //===----------------------------------------------------------------------------------
 class WXDLLIMPEXP_CL CompletionParams : public TextDocumentPositionParams
