@@ -1238,8 +1238,12 @@ void clEditor::OnSavePoint(wxStyledTextEvent& event)
         DoUpdateLineNumbers(GetOptions()->GetRelativeLineNumbers(), false);
     }
 
-    clMainFrame::Get()->GetMainBook()->SetPageTitle(this, GetFileName(), GetModify());
-    DoUpdateTLWTitle(false);
+    // This event is sent while the text is being inserted. A new title paints the window at once, and at this moment the
+    // positions of the bracket colours do not match the text yet: the paint could loop forever. So do it later
+    CallAfter([this]() {
+        clMainFrame::Get()->GetMainBook()->SetPageTitle(this, GetFileName(), GetModify());
+        DoUpdateTLWTitle(false);
+    });
 }
 
 void clEditor::OnCharAdded(wxStyledTextEvent& event)
