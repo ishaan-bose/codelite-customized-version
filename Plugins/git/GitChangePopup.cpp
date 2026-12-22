@@ -88,6 +88,29 @@ GitChangePopup::GitChangePopup(wxStyledTextCtrl* editor,
     auto* popup_sizer = new wxBoxSizer(wxVERTICAL);
     popup_sizer->Add(panel, wxSizerFlags(1).Expand());
     SetSizerAndFit(popup_sizer);
+
+    // The keyboard focus stays in the editor on GTK
+    Bind(wxEVT_CHAR_HOOK, &GitChangePopup::OnKey, this);
+    editor->Bind(wxEVT_KEY_DOWN, &GitChangePopup::OnKey, this);
+    editor->Bind(wxEVT_STC_MODIFIED, &GitChangePopup::OnEditorModified, this);
+}
+
+void GitChangePopup::OnKey(wxKeyEvent& event)
+{
+    if (event.GetKeyCode() == WXK_ESCAPE && IsShown()) {
+        DismissAndNotify();
+    } else {
+        event.Skip();
+    }
+}
+
+void GitChangePopup::OnEditorModified(wxStyledTextEvent& event)
+{
+    event.Skip();
+    // The change may not be there any more
+    if ((event.GetModificationType() & (wxSTC_MOD_INSERTTEXT | wxSTC_MOD_DELETETEXT)) && IsShown()) {
+        DismissAndNotify();
+    }
 }
 
 void GitChangePopup::OnDismiss()

@@ -23,6 +23,8 @@ public:
 
 protected:
     void OnDismiss() override;
+    void OnKey(wxKeyEvent& event);
+    void OnEditorModified(wxStyledTextEvent& event);
 
 private:
     int m_hunkIndex = 0;

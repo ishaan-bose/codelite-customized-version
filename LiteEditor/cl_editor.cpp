@@ -4040,6 +4040,8 @@ void clEditor::HighlightLine(int lineno)
     if (GetLineCount() < lineno - 1) {
         lineno = GetLineCount() - 1;
     }
+    // Only one line is the current one, also after two fast steps
+    MarkerDeleteAll(smt_indicator);
     MarkerAdd(lineno, smt_indicator);
     NotifyMarkerChanged(lineno);
 }
