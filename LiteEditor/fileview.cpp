@@ -74,6 +74,7 @@
 #include <wx/textdlg.h>
 #include <wx/tokenzr.h>
 #include <wx/treectrl.h>
+#include <wx/weakref.h>
 #include <wx/wupdlock.h>
 #include <wx/xrc/xmlres.h>
 
@@ -221,8 +222,12 @@ FileViewTree::FileViewTree(wxWindow* parent, const wxWindowID id, const wxPoint&
     SetDropTarget(new clFileOrFolderDropTarget(this));
 
     // Bind and respond to the bitmaps-updated event
-    EventNotifier::Get()->Bind(wxEVT_BITMAPS_UPDATED, [this](clCommandEvent& event) {
+    EventNotifier::Get()->Bind(wxEVT_BITMAPS_UPDATED, [this, self = wxWeakRef<wxWindow>(this)](clCommandEvent& event) {
         event.Skip();
+        if (!self) {
+            // This window was deleted
+            return;
+        }
         this->SetBitmaps(clBitmaps::Get().GetLoader()->GetStandardMimeBitmapListPtr());
         Refresh();
     });

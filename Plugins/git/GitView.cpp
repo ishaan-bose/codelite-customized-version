@@ -55,6 +55,7 @@
 #include <algorithm>
 #include <wx/settings.h>
 #include <wx/tokenzr.h>
+#include <wx/weakref.h>
 
 #define GIT_MESSAGE(...) AddText(wxString::Format(__VA_ARGS__));
 #define GIT_MESSAGE1(...)
@@ -217,8 +218,12 @@ GitView::GitView(wxWindow* parent, GitPlugin* git)
     GetSizer()->Add(m_statusBar, wxSizerFlags(0).Expand());
     GetSizer()->Fit(this);
 
-    EventNotifier::Get()->Bind(wxEVT_BITMAPS_UPDATED, [this](clCommandEvent& event) {
+    EventNotifier::Get()->Bind(wxEVT_BITMAPS_UPDATED, [this, self = wxWeakRef<wxWindow>(this)](clCommandEvent& event) {
         event.Skip();
+        if (!self) {
+            // This window was deleted
+            return;
+        }
         m_dvListCtrl->Refresh();
         m_dvListCtrlUnversioned->Refresh();
     });

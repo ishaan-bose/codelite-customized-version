@@ -13,6 +13,7 @@
 #include <wx/menu.h>
 #include <wx/msgdlg.h>
 #include <wx/sizer.h>
+#include <wx/weakref.h>
 #include <wx/window.h>
 #include <wx/xrc/xmlres.h>
 
@@ -52,8 +53,12 @@ clRemoteDirCtrl::clRemoteDirCtrl(wxWindow* parent)
     m_treeCtrl->SetBitmaps(clGetManager()->GetStdIcons()->GetStandardMimeBitmapListPtr());
 
     // events
-    EventNotifier::Get()->Bind(wxEVT_BITMAPS_UPDATED, [this](clCommandEvent& e) {
+    EventNotifier::Get()->Bind(wxEVT_BITMAPS_UPDATED, [this, self = wxWeakRef<wxWindow>(this)](clCommandEvent& e) {
         e.Skip();
+        if (!self) {
+            // This window was deleted
+            return;
+        }
         // update the bitmaps
         m_treeCtrl->SetBitmaps(clGetManager()->GetStdIcons()->GetStandardMimeBitmapListPtr());
     });

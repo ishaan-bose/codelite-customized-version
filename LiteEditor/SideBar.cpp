@@ -43,6 +43,7 @@
 #include <wx/gauge.h>
 #include <wx/menu.h>
 #include <wx/sizer.h>
+#include <wx/weakref.h>
 #include <wx/wupdlock.h>
 #include <wx/xrc/xmlres.h>
 
@@ -77,8 +78,12 @@ SideBar::SideBar(wxWindow* parent, const wxString& caption, wxAuiManager* mgr, l
     CreateGUIControls();
     EventNotifier::Get()->Bind(wxEVT_INIT_DONE, &SideBar::OnInitDone, this);
     EventNotifier::Get()->Bind(wxEVT_EDITOR_CONFIG_CHANGED, &SideBar::OnSettingsChanged, this);
-    EventNotifier::Get()->Bind(wxEVT_SYS_COLOURS_CHANGED, [this](clCommandEvent& e) {
+    EventNotifier::Get()->Bind(wxEVT_SYS_COLOURS_CHANGED, [this, self = wxWeakRef<wxWindow>(this)](clCommandEvent& e) {
         e.Skip();
+        if (!self) {
+            // This window was deleted
+            return;
+        }
         SetBackgroundColour(clSystemSettings::GetDefaultPanelColour());
         Refresh();
     });

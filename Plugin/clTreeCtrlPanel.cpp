@@ -28,6 +28,7 @@
 #include <wx/menu.h>
 #include <wx/richmsgdlg.h>
 #include <wx/utils.h>
+#include <wx/weakref.h>
 #include <wx/wupdlock.h>
 #include <wx/xrc/xmlres.h>
 
@@ -107,8 +108,12 @@ clTreeCtrlPanel::clTreeCtrlPanel(wxWindow* parent)
     GetTreeCtrl()->SetBitmaps(clBitmaps::Get().GetLoader()->GetStandardMimeBitmapListPtr());
 
     // Bind and respond to the bitmaps-updated event
-    EventNotifier::Get()->Bind(wxEVT_BITMAPS_UPDATED, [this](clCommandEvent& event) {
+    EventNotifier::Get()->Bind(wxEVT_BITMAPS_UPDATED, [this, self = wxWeakRef<wxWindow>(this)](clCommandEvent& event) {
         event.Skip();
+        if (!self) {
+            // This window was deleted
+            return;
+        }
         GetTreeCtrl()->SetBitmaps(clBitmaps::Get().GetLoader()->GetStandardMimeBitmapListPtr());
         GetTreeCtrl()->Refresh();
     });
