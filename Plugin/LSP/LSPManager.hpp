@@ -10,10 +10,12 @@
 #include "codelite_exports.h"
 #include "database/entry.h"
 
+#include <map>
 #include <memory>
 #include <unordered_set>
 #include <vector>
 #include <wx/event.h>
+#include <wx/timer.h>
 #include <wx/utils.h>
 #include <wx/weakref.h>
 #include <wx/window.h>
@@ -74,7 +76,18 @@ public:
      * @brief restart language servers associated with a given languages
      */
     void Reload(const std::unordered_set<wxString>& languages = {});
+    /// Return the main server for the file. Helper servers are never returned, see LanguageServerEntry::IsHelper()
     LanguageServerProtocol::Ptr_t GetServerForEditor(const IEditor& editor);
+    /// Return every server for the file, the main one first
+    std::vector<LanguageServerProtocol::Ptr_t> GetServersForEditor(const IEditor& editor);
+    /// Return the server that formats this type of file: a helper wins over the main server
+    LanguageServerProtocol::Ptr_t GetFormattingServer(FileExtManager::FileType file_type);
+    /// Send the text of the editor to the helper servers
+    void SyncHelpers(IEditor& editor);
+    /// Remember the diagnostics of one server for a file, and return the ones of all the servers together
+    std::vector<LSP::Diagnostic> MergeDiagnostics(const wxString& server_name,
+                                                  const wxString& path,
+                                                  const std::vector<LSP::Diagnostic>& diagnostics);
     LanguageServerProtocol::Ptr_t GetServerByName(const wxString& name);
     LanguageServerProtocol::Ptr_t GetServerForLanguage(const wxString& lang);
     LanguageServerProtocol::Ptr_t GetServerForFileType(FileExtManager::FileType file_type);
@@ -162,6 +175,9 @@ public:
      * @param kind   The trigger kind indicating how the completion was invoked (e.g., user‑initiated).
      */
     void CodeComplete(IEditor* editor, LSP::CompletionItem::eTriggerKind kind);
+
+    /// Ask for the documentation of a completion item, see LSP::CompletionItem::GetResolveJson()
+    void ResolveCompletion(IEditor* editor, const wxString& item);
 
     /**
      * @brief highlight every use of the symbol at the caret. The highlight is drawn when the reply of the server
@@ -327,6 +343,9 @@ protected:
     void OnWorkspaceScanCompleted(clWorkspaceEvent& event);
     void OnMarginClicked(clEditorEvent& event);
     void OnCodeActionAvailable(LSPEvent& event);
+    void OnCodeActionsTimeout(wxTimerEvent& event);
+    /// Send the text of the active editor after a pause in typing, when a helper server checks this file
+    void OnSyncTimer(wxTimerEvent& event);
     void OnCodeActionResolved(LSPEvent& event);
     void OnApplyEdits(LSPEvent& event);
     void OnTypeFormatted(LSPEvent& event);
@@ -378,7 +397,16 @@ protected:
     /**
      * @brief apply the edit of a code action, then send its command to the server
      */
-    void ApplyCodeAction(const wxString& filepath, const LSP::CodeAction& action);
+    void ApplyCodeAction(const wxString& server_name, const wxString& filepath, const LSP::CodeAction& action);
+
+    /**
+     * @brief ask every server of the file for code actions. They are shown in one list when all the replies are here
+     */
+    void RequestCodeActions(IEditor* editor,
+                            const LSP::Range& range,
+                            const std::vector<LSP::Diagnostic>& diags,
+                            const wxArrayString& only = {});
+    void ShowCodeActions();
 
     /**
      * @brief apply a workspace edit, in order. Stops at the first change that fails
@@ -410,6 +438,20 @@ protected:
     std::unordered_map<wxString, std::vector<LSP::SymbolInformation>> m_symbols_to_file_cache;
     /// the last diagnostics per file (remote or local path). The editor keeps only one per line
     std::unordered_map<wxString, std::vector<LSP::Diagnostic>> m_diagnostics;
+    /// the last diagnostics per file and per server
+    std::unordered_map<wxString, std::map<wxString, std::vector<LSP::Diagnostic>>> m_serverDiagnostics;
+    /// The code actions that arrived, and the servers that did not reply yet
+    struct PendingCodeActions {
+        wxString path;
+        wxStringSet_t servers;
+        std::vector<std::pair<wxString, LSP::CodeAction>> actions; // server name, action
+    };
+    PendingCodeActions m_pendingCodeActions;
+    wxTimer m_codeActionsTimer;
+    wxTimer m_syncTimer;
+    wxString m_syncFile;
+    wxUint64 m_syncModificationCount = 0;
+    bool m_syncPending = false;
     /// files that wait for a docblock (remote or local path), with the hash of the text that was sent
     std::unordered_map<wxString, size_t> m_pendingDocBlocks;
     struct DocumentLinks {

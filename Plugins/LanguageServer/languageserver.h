@@ -51,6 +51,12 @@ protected:
     void OnLSPShowSettingsDlg(clLanguageServerEvent& event);
     void OnWorkspaceClosed(clWorkspaceEvent& event);
     void OnFixLSPPaths(wxCommandEvent& event);
+    void OnActiveEditorChanged(wxCommandEvent& event);
+    void OnSetupPython(wxCommandEvent& event);
+    void OnNeverSetupPython(wxCommandEvent& event);
+    void OnPythonToolsChanged(wxCommandEvent& event);
+    /// Offer to install the Python tools, once per session, when a Python file is open and nothing handles it
+    void OfferPythonSetup();
     // Called by the plugin after load to check that all the configured
     // LSPs are valid
     void CheckServers();
@@ -58,4 +64,5 @@ protected:
 
     clTabTogglerHelper::Ptr_t m_tabToggler;
     LanguageServerLogView* m_logView{nullptr};
+    bool m_pythonSetupOffered{false};
 };

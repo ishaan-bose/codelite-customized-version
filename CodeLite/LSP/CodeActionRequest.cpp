@@ -39,13 +39,9 @@ std::optional<LSPEvent> LSP::CodeActionRequest::OnResponse(const LSP::ResponseMe
     LSP_DEBUG() << "LSP::CodeActionRequest::OnResponse()" << endl;
     LSP_DEBUG() << response.ToString() << endl;
     auto result_arr = response.Get("result");
-    if (!result_arr.isArray()) {
-        LSP_WARNING() << "CodeAction result is expected to be of type array" << endl;
-        return std::nullopt;
-    }
 
-    // expected array of `CodeAction` or `Command`
-    size_t count = result_arr.arraySize();
+    // expected array of `CodeAction` or `Command`, or `null` when there is none
+    size_t count = result_arr.isArray() ? result_arr.arraySize() : 0;
 
     LSPEvent event{wxEVT_LSP_CODE_ACTIONS};
     auto& actions = event.GetCodeActions();
@@ -64,7 +60,18 @@ std::optional<LSPEvent> LSP::CodeActionRequest::OnResponse(const LSP::ResponseMe
     }
 
     LSP_DEBUG() << "Read" << actions.size() << "code actions" << endl;
+    event.SetServerName(GetServerName());
     event.SetFileName(m_params->As<CodeActionParams>()->GetTextDocument().GetPath());
     EventNotifier::Get()->AddPendingEvent(event);
     return event;
+}
+
+void LSP::CodeActionRequest::HandleError(const LSP::ResponseMessage& response, [[maybe_unused]] wxEvtHandler* owner)
+{
+    LSP_WARNING() << "Code action request failed:" << response.ToString() << endl;
+    // The other servers of the file may have actions: an empty reply tells that this one is done
+    LSPEvent event{wxEVT_LSP_CODE_ACTIONS};
+    event.SetServerName(GetServerName());
+    event.SetFileName(m_params->As<CodeActionParams>()->GetTextDocument().GetPath());
+    EventNotifier::Get()->AddPendingEvent(event);
 }

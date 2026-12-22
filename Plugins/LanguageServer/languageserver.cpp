@@ -7,6 +7,7 @@
 #include "LSP/LSPManager.hpp"
 #include "LSP/LanguageServerConfig.h"
 #include "LSP/LanguageServerSettingsDlg.h"
+#include "LSP/PythonTools.hpp"
 #include "StringUtils.h"
 #include "clEditorBar.h"
 #include "clInfoBar.h"
@@ -60,6 +61,12 @@ LanguageServerPlugin::LanguageServerPlugin(IManager* manager)
     wxTheApp->Bind(wxEVT_MENU, &LanguageServerPlugin::OnSettings, this, XRCID("language-server-settings"));
     wxTheApp->Bind(wxEVT_MENU, &LanguageServerPlugin::OnRestartLSP, this, XRCID("language-server-restart"));
     m_mgr->GetInfoBar()->Bind(wxEVT_BUTTON, &LanguageServerPlugin::OnFixLSPPaths, this, XRCID("lsp-fix-paths"));
+
+    m_mgr->GetInfoBar()->Bind(wxEVT_BUTTON, &LanguageServerPlugin::OnSetupPython, this, XRCID("python-setup"));
+    m_mgr->GetInfoBar()->Bind(
+        wxEVT_BUTTON, &LanguageServerPlugin::OnNeverSetupPython, this, XRCID("python-setup-never"));
+    EventNotifier::Get()->Bind(wxEVT_ACTIVE_EDITOR_CHANGED, &LanguageServerPlugin::OnActiveEditorChanged, this);
+    EventNotifier::Get()->Bind(wxEVT_PYTHON_TOOLS_CHANGED, &LanguageServerPlugin::OnPythonToolsChanged, this);
 
     EventNotifier::Get()->Bind(wxEVT_LSP_STOP, &LanguageServerPlugin::OnLSPStopOne, this);
     EventNotifier::Get()->Bind(wxEVT_LSP_START, &LanguageServerPlugin::OnLSPStartOne, this);
@@ -135,6 +142,8 @@ void LanguageServerPlugin::UnPlug()
     EventNotifier::Get()->Unbind(wxEVT_INIT_DONE, &LanguageServerPlugin::OnInitDone, this);
     EventNotifier::Get()->Unbind(wxEVT_CONTEXT_MENU_EDITOR, &LanguageServerPlugin::OnEditorContextMenu, this);
 
+    EventNotifier::Get()->Unbind(wxEVT_ACTIVE_EDITOR_CHANGED, &LanguageServerPlugin::OnActiveEditorChanged, this);
+    EventNotifier::Get()->Unbind(wxEVT_PYTHON_TOOLS_CHANGED, &LanguageServerPlugin::OnPythonToolsChanged, this);
     EventNotifier::Get()->Unbind(wxEVT_LSP_STOP, &LanguageServerPlugin::OnLSPStopOne, this);
     EventNotifier::Get()->Unbind(wxEVT_LSP_START, &LanguageServerPlugin::OnLSPStartOne, this);
     EventNotifier::Get()->Unbind(wxEVT_LSP_RESTART, &LanguageServerPlugin::OnLSPRestartOne, this);
@@ -172,6 +181,7 @@ void LanguageServerPlugin::OnRestartLSP(wxCommandEvent& e)
 namespace
 {
 constexpr const char* kCxxServerAdded = "LanguageServer/cxx-server-added";
+constexpr const char* kPythonNeverSetup = "Python/never-offer-setup";
 
 /// The user has servers, but none of them is for C++: maybe clangd was installed after the first start. It is added
 /// only once, so the user can delete it
@@ -204,14 +214,11 @@ void LanguageServerPlugin::OnInitDone(wxCommandEvent& event)
             [=](LanguageServerPlugin* plugin) {
                 std::vector<LSPDetector::Ptr_t> matches;
                 LSPDetectorManager detector;
-                LSP_DEBUG() << "***"
-                            << "Scanning for LSPs... ***" << endl;
+                LSP_DEBUG() << "***" << "Scanning for LSPs... ***" << endl;
                 if (detector.Scan(matches)) {
-                    LSP_DEBUG() << "   ******"
-                                << "found!" << endl;
+                    LSP_DEBUG() << "   ******" << "found!" << endl;
                 }
-                LSP_DEBUG() << "***"
-                            << "Scanning for LSPs... is done ***" << endl;
+                LSP_DEBUG() << "***" << "Scanning for LSPs... is done ***" << endl;
                 LSP_DEBUG() << "*** Calling   ConfigureLSPs" << endl;
                 plugin->CallAfter(&LanguageServerPlugin::ConfigureLSPs, matches);
             },
@@ -221,6 +228,68 @@ void LanguageServerPlugin::OnInitDone(wxCommandEvent& event)
 
     // The file that was opened from the command line
     LSP::Manager::GetInstance().StartServersForEditor(m_mgr->GetActiveEditor());
+    OfferPythonSetup();
+}
+
+void LanguageServerPlugin::OnActiveEditorChanged(wxCommandEvent& event)
+{
+    event.Skip();
+    // not before the editor is shown
+    CallAfter(&LanguageServerPlugin::OfferPythonSetup);
+}
+
+void LanguageServerPlugin::OfferPythonSetup()
+{
+    IEditor* editor = m_mgr->GetActiveEditor();
+    if (m_pythonSetupOffered || editor == nullptr || editor->IsRemoteFile() ||
+        LanguageServerProtocol::GetLanguageId(*editor) != "python" || clConfig::Get().Read(kPythonNeverSetup, false) ||
+        !PythonTools::Settings::Load().enabled) {
+        return;
+    }
+    if (std::ranges::any_of(LanguageServerConfig::Get().GetServers(), [](const auto& p) {
+            return p.second.GetLanguages().Index("python") != wxNOT_FOUND && !p.second.IsHelper();
+        })) {
+        return;
+    }
+
+    m_pythonSetupOffered = true;
+    m_mgr->DisplayMessage(
+        _("Set up completion, error checks and formatting for Python? (downloads about 100 MB)"),
+        wxICON_QUESTION,
+        {{XRCID("python-setup"), _("Set up Python")},
+         {wxID_CANCEL, _("Not now")},
+         {XRCID("python-setup-never"), _("Do not ask again")}});
+}
+
+void LanguageServerPlugin::OnSetupPython(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    m_mgr->GetInfoBar()->Dismiss();
+    if (PythonTools::IsInstalled() || PythonTools::Install(EventNotifier::Get()->TopFrame())) {
+        wxCommandEvent changed_event{wxEVT_PYTHON_TOOLS_CHANGED};
+        EventNotifier::Get()->QueueEvent(changed_event.Clone());
+    } else {
+        m_pythonSetupOffered = false; // it can be tried again
+    }
+}
+
+void LanguageServerPlugin::OnNeverSetupPython(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    m_mgr->GetInfoBar()->Dismiss();
+    clConfig::Get().Write(kPythonNeverSetup, true);
+    m_mgr->SetStatusMessage(_("You can still set up Python later: Preferences > Python"), 5);
+}
+
+void LanguageServerPlugin::OnPythonToolsChanged(wxCommandEvent& event)
+{
+    event.Skip();
+    PythonTools::Configure();
+    LSP::Manager::GetInstance().ClearRestartCounters();
+    LSP::Manager::GetInstance().Reload({"python"});
+    if (PythonTools::IsInstalled() && PythonTools::Settings::Load().enabled) {
+        m_mgr->SetStatusMessage(_("The Python tools are ready"), 5);
+    }
 }
 
 void LanguageServerPlugin::OnEditorContextMenu(clContextMenuEvent& event)
@@ -269,8 +338,7 @@ void LanguageServerPlugin::OnEditorContextMenu(clContextMenuEvent& event)
 
 void LanguageServerPlugin::ConfigureLSPs(const std::vector<LSPDetector::Ptr_t>& lsps)
 {
-    LSP_DEBUG() << "   ******"
-                << "ConfigureLSPs is called!" << endl;
+    LSP_DEBUG() << "   ******" << "ConfigureLSPs is called!" << endl;
     if (lsps.empty()) {
         LSP_DEBUG() << "ConfigureLSPs: no LSPs found. Nothing to be done here" << endl;
         return;

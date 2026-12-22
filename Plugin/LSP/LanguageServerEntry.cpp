@@ -20,6 +20,7 @@ void LanguageServerEntry::FromJSON(const JSONItem& json)
     m_connectionString = json.namedObject("connectionString").toString("stdio");
     m_displayDiagnostics = json.namedObject("displayDiagnostics").toBool(m_displayDiagnostics); // defaults to true
     m_initOptions = json["initOptions"].toString();
+    m_helper = json["helper"].toBool(false);
 
     // we no longer are using exepath + args, instead a single "command" is used
     wxString commandDefault = m_exepath;
@@ -43,7 +44,8 @@ JSONItem LanguageServerEntry::ToJSON() const
                           {"connectionString", m_connectionString.ToStdString(wxConvUTF8)},
                           {"displayDiagnostics", m_displayDiagnostics},
                           {"command", m_command.ToStdString(wxConvUTF8)},
-                          {"initOptions", m_initOptions.ToStdString(wxConvUTF8)}};
+                          {"initOptions", m_initOptions.ToStdString(wxConvUTF8)},
+                          {"helper", m_helper}};
 }
 
 eNetworkType LanguageServerEntry::GetNetType() const

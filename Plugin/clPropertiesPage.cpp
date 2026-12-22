@@ -743,6 +743,13 @@ void clPropertiesPage::Finalize()
     }
     // All the rows are added: fit the columns to their content
     AutoSizeColumns(m_view);
+
+    // GTK does not fit the columns of a page that is not shown yet, and long names are cut
+    int width = FromDIP(200);
+    for (const auto& cell : m_cells) {
+        width = std::max(width, m_view->GetTextExtent(cell->label).GetWidth() + FromDIP(24));
+    }
+    m_view->GetColumn(0)->SetWidth(width);
 }
 
 void clPropertiesPage::Begin()

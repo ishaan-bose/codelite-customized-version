@@ -557,6 +557,7 @@ if(NOT APPLE)
     endif()
 
     codelite_install_script(${CL_SRC_ROOT}/Runtime/codelite-remote)
+    codelite_install_script(${CL_SRC_ROOT}/Runtime/codelite-python-tools)
 
     install(
         DIRECTORY ${CL_SRC_ROOT}/Runtime/gdb_printers
@@ -674,6 +675,7 @@ else() # APPLE
             DESTINATION ${CMAKE_BINARY_DIR}/codelite.app/Contents/Resources/Fonts)
 
     codelite_install_script(${CL_SRC_ROOT}/Runtime/codelite-remote)
+    codelite_install_script(${CL_SRC_ROOT}/Runtime/codelite-python-tools)
 endif()
 
 

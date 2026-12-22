@@ -1,6 +1,7 @@
 #include "CodeFormatterManager.hpp"
 
 #include "LSP/LSPManager.hpp"
+#include "LSP/PythonTools.hpp"
 #include "fmtBlack.hpp"
 #include "fmtCMakeFormat.hpp"
 #include "fmtClangFormat.hpp"
@@ -28,7 +29,7 @@ bool can_format(const GenericFormatter& formatter, FileExtManager::FileType type
         return true;
     }
 
-    auto server = LSP::Manager::GetInstance().GetServerForFileType(type);
+    auto server = LSP::Manager::GetInstance().GetFormattingServer(type);
     return server && server->IsDocumentFormattingSupported();
 }
 
@@ -43,6 +44,14 @@ const wxStringSet_t removed_formatters = {
 std::shared_ptr<GenericFormatter> CodeFormatterManager::GetFormatter(const wxString& filepath) const
 {
     auto type = FileExtManager::GetType(filepath);
+    if (type == FileExtManager::TypePython && PythonTools::Settings::Load().format) {
+        // The user chose ruff in the preferences: it wins over black
+        auto ruff = LSP::Manager::GetInstance().GetServerByName(PythonTools::RUFF);
+        auto where = std::ranges::find_if(m_formatters, &GenericFormatter::IsLSPFormatter);
+        if (ruff && ruff->IsRunning() && where != m_formatters.end() && can_format(**where, type)) {
+            return *where;
+        }
+    }
     for (auto f : m_formatters) {
         if (can_format(*f, type)) {
             return f;

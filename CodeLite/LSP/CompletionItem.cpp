@@ -5,6 +5,7 @@ void LSP::CompletionItem::FromJSON(const JSONItem& json)
     m_label = json.namedObject("label").toString();
     m_kind = json.namedObject("kind").toInt(m_kind);
     m_detail = json.namedObject("detail").toString();
+    m_module = json["labelDetails"]["description"].toString();
 
     // parse the documentation
     auto doc = json.namedObject("documentation");
@@ -17,6 +18,11 @@ void LSP::CompletionItem::FromJSON(const JSONItem& json)
             // an object of type MarkupContent
             m_documentation.FromJSON(doc);
         }
+    }
+
+    m_resolveJson.clear();
+    if (!doc.isOk() && json.hasNamedObject("data")) {
+        m_resolveJson = json.format(false);
     }
 
     m_filterText = json.namedObject("filterText").toString();

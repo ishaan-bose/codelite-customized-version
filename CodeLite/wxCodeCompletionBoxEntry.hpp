@@ -51,6 +51,7 @@ public:
 protected:
     wxString m_text;
     wxString m_comment;
+    wxString m_resolveJson; // see LSP::CompletionItem::GetResolveJson()
     wxString m_insertText;
     wxString m_filterText;
     wxString m_kindName;
@@ -211,6 +212,8 @@ public:
     wxClientData* GetClientData() { return m_clientData; }
     void SetComment(const wxString& comment) { this->m_comment = comment; }
     const wxString& GetComment() const { return m_comment; }
+    void SetResolveJson(const wxString& json) { this->m_resolveJson = json; }
+    const wxString& GetResolveJson() const { return m_resolveJson; }
     void SetAlternateBitmap(const wxBitmap& alternateBitmap) { this->m_alternateBitmap = alternateBitmap; }
     const wxBitmap& GetAlternateBitmap() const { return m_alternateBitmap; }
 };

@@ -11,6 +11,7 @@
 
 LanguageServerPage::LanguageServerPage(wxWindow* parent, const LanguageServerEntry& data)
     : LanguageServerPageBase(parent)
+    , m_isHelper(data.IsHelper())
 {
     LexerConf::Ptr_t lex = ColoursAndFontsManager::Get().GetLexer("text");
     if (lex) {
@@ -54,6 +55,7 @@ LanguageServerEntry LanguageServerPage::GetData() const
     d.SetConnectionString(m_comboBoxConnection->GetValue());
     d.SetDisplayDiagnostics(m_checkBoxDiagnostics->IsChecked());
     d.SetInitOptions(m_stcInitOptions->GetText());
+    d.SetHelper(m_isHelper);
     return d;
 }
 

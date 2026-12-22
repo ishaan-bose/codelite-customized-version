@@ -41,6 +41,7 @@ nav:
       - Git: plugins/git.md
       - UnitTest++: plugins/ut.md
       - Remoty: plugins/remoty.md
+      - Python: code_completion/python.md
       - Rust: plugins/rust.md
       - PHP: workspaces/php.md
       - Source Code Formatter: plugins/codeformatter.md

@@ -191,6 +191,7 @@ wxCodeCompletionBox::wxCodeCompletionBox(wxWindow* parent, wxEvtHandler* eventOb
 {
     m_tooltipTimer = new wxTimer(this);
     Bind(wxEVT_TIMER, &wxCodeCompletionBox::OnTooltipWindowTimer, this, m_tooltipTimer->GetId());
+    EventNotifier::Get()->Bind(wxEVT_LSP_COMPLETION_RESOLVED, &wxCodeCompletionBox::OnCompletionResolved, this);
 
     // Use the active editor's font (if any)
     wxColour bgColour;
@@ -312,6 +313,7 @@ wxCodeCompletionBox::~wxCodeCompletionBox()
         m_tooltipTimer->Stop();
     }
     wxDELETE(m_tooltipTimer);
+    EventNotifier::Get()->Unbind(wxEVT_LSP_COMPLETION_RESOLVED, &wxCodeCompletionBox::OnCompletionResolved, this);
     DoDestroyTipWindow();
 }
 
@@ -502,6 +504,13 @@ void wxCodeCompletionBox::OnTooltipWindowTimer(wxTimerEvent& event)
 
         } else {
             docComment = m_entries[index]->GetComment();
+            if (!m_entries[index]->GetResolveJson().empty()) {
+                // Ask once. The tip is shown again when the reply arrives
+                m_resolvingEntry = m_entries[index];
+                LSP::Manager::GetInstance().ResolveCompletion(
+                    clGetManager()->GetActiveEditor(), m_resolvingEntry->GetResolveJson());
+                m_resolvingEntry->SetResolveJson(wxEmptyString);
+            }
         }
         docComment.Trim().Trim(false);
 
@@ -922,9 +931,14 @@ void wxCodeCompletionBox::RemoveDuplicateEntries()
     wxCodeCompletionBoxEntry::Vec_t uniqueList;
     for (size_t i = 0; i < m_allEntries.size(); ++i) {
         wxCodeCompletionBoxEntry::Ptr_t entry = m_allEntries.at(i);
-        if (matches.count(entry->GetText()) == 0) {
+        // The same name from two modules: each one adds another import line
+        wxString key = entry->GetText();
+        for (const auto& edit : entry->GetAdditionalEdits()) {
+            key << edit.GetNewText();
+        }
+        if (matches.count(key) == 0) {
             // new entry
-            matches.insert(entry->GetText());
+            matches.insert(key);
             uniqueList.push_back(entry);
         }
     }
@@ -984,13 +998,56 @@ void wxCodeCompletionBox::ShowCompletionBox(wxStyledTextCtrl* ctrl,
     ShowCompletionBox(ctrl, LSPCompletionsToEntries(completions), control_size);
 }
 
+wxString wxCodeCompletionBox::GetCommentFromLSP(const LSP::CompletionItem& completion)
+{
+    wxString comment;
+    if (!completion.GetDetail().IsEmpty()) {
+        wxString detail = completion.GetDetail();
+        StringUtils::DisableMarkdownStyling(detail);
+        comment << detail;
+    }
+    wxString documentation = completion.GetDocumentation().GetValue();
+    if (!documentation.IsEmpty()) {
+        if (!comment.IsEmpty()) {
+            comment << "\n---\n";
+        }
+        comment << documentation;
+    }
+    return comment;
+}
+
+void wxCodeCompletionBox::OnCompletionResolved(LSPEvent& event)
+{
+    event.Skip();
+    if (!m_resolvingEntry || event.GetCompletions().empty() ||
+        event.GetCompletions()[0]->GetLabel() != m_resolvingEntry->GetText()) {
+        return; // the reply is for another entry
+    }
+    LSP::CompletionItem item = *event.GetCompletions()[0];
+    LSP::MarkupContent documentation = item.GetDocumentation();
+    if (documentation.GetKind() == "plaintext") {
+        // `*` and `**` are parameters in Python, not a style
+        wxString text = documentation.GetValue();
+        StringUtils::DisableMarkdownStyling(text);
+        documentation.SetValue(text);
+        item.SetDocumentation(documentation);
+    }
+    m_resolvingEntry->SetComment(GetCommentFromLSP(item));
+    m_resolvingEntry.reset();
+    if (IsShown()) {
+        StartTooltipWindowTimer();
+    }
+}
+
 wxCodeCompletionBoxEntry::Vec_t
 wxCodeCompletionBox::LSPCompletionsToEntries(const LSP::CompletionItem::Vec_t& completions)
 {
     // The order of the server is in the "sort text", not in the order of the reply
     LSP::CompletionItem::Vec_t sorted_completions = completions;
-    std::ranges::stable_sort(
-        sorted_completions, [](const auto& a, const auto& b) { return a->GetSortText() < b->GetSortText(); });
+    std::ranges::stable_sort(sorted_completions, [](const auto& a, const auto& b) {
+        // Like other editors: do not put all the names with a capital letter first
+        return a->GetSortText().CmpNoCase(b->GetSortText()) < 0;
+    });
 
     IEditor* editor = clGetManager()->GetActiveEditor();
     const bool is_cxx = editor && FileExtManager::IsCxxFile(editor->GetFileName());
@@ -1000,20 +1057,14 @@ wxCodeCompletionBox::LSPCompletionsToEntries(const LSP::CompletionItem::Vec_t& c
         wxString text = completion->GetLabel();
         int imgIndex = GetImageId(completion);
         wxCodeCompletionBoxEntry::Ptr_t entry = wxCodeCompletionBoxEntry::New(text, imgIndex);
-        entry->SetKindName(GetLSPKindName(completion->GetKind(), is_cxx));
+        wxString kind_name = GetLSPKindName(completion->GetKind(), is_cxx);
+        if (!completion->GetModule().empty()) {
+            kind_name << (kind_name.empty() ? "" : ", ") << completion->GetModule();
+        }
+        entry->SetKindName(kind_name);
 
-        wxString comment;
-        if (!completion->GetDetail().IsEmpty()) {
-            wxString detail = completion->GetDetail();
-            StringUtils::DisableMarkdownStyling(detail);
-            comment << detail;
-        }
-        if (!completion->GetDocumentation().GetValue().IsEmpty()) {
-            if (!comment.IsEmpty()) {
-                comment << "\n---\n";
-            }
-            comment << completion->GetDocumentation().GetValue();
-        }
+        const wxString comment = GetCommentFromLSP(*completion);
+        entry->SetResolveJson(completion->GetResolveJson());
 
         // if 'insertText' is provided, use it instead of the label
         wxString insertText;

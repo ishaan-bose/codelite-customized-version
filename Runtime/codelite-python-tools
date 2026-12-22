@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Install the Python tools of CodeLite (basedpyright and ruff) in a private folder, or update them.
+
+Usage: codelite-python-tools <folder>
+
+Nothing outside of <folder> is changed and no administrator rights are needed. Ubuntu does not install "pip" and the
+full "venv" module by default, so this script only uses the Python standard library: it downloads pip itself.
+The last line of the output is "CODELITE-DONE" when everything worked.
+"""
+
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.request
+
+TOOLS = ["basedpyright", "ruff"]
+PIP_INFO_URL = "https://pypi.org/pypi/pip/json"
+TIMEOUT_SECONDS = 60
+
+
+def say(message):
+    print(message, flush=True)
+
+
+def version_tuple(text):
+    return tuple(int(part) for part in re.findall(r"\d+", text)[:2])
+
+
+def fetch(url):
+    with urllib.request.urlopen(url, timeout=TIMEOUT_SECONDS) as reply:
+        return reply.read()
+
+
+def find_pip_wheel(info, python_version):
+    """Return the newest pip that works with this version of Python"""
+
+    def sort_key(version):
+        return tuple(int(part) for part in version.split("."))
+
+    # a pre-release has letters in its version
+    versions = [v for v in info["releases"] if re.fullmatch(r"\d+(\.\d+)*", v)]
+    for version in sorted(versions, key=sort_key, reverse=True):
+        for item in info["releases"][version]:
+            if item["packagetype"] != "bdist_wheel" or item.get("yanked"):
+                continue
+            minimum = re.search(r">=\s*([\d.]+)", item.get("requires_python") or "")
+            if minimum is None or version_tuple(minimum.group(1)) <= python_version:
+                return item
+    raise RuntimeError("No version of pip supports this version of Python")
+
+
+def download_pip(folder):
+    item = find_pip_wheel(json.loads(fetch(PIP_INFO_URL)), sys.version_info[:2])
+    data = fetch(item["url"])
+    if hashlib.sha256(data).hexdigest() != item["digests"]["sha256"]:
+        raise RuntimeError("The download of pip is damaged. Try again")
+    path = os.path.join(folder, os.path.basename(item["filename"]))
+    with open(path, "wb") as wheel:
+        wheel.write(data)
+    return path
+
+
+def main():
+    if len(sys.argv) != 2:
+        say(__doc__)
+        return 2
+    folder = os.path.abspath(sys.argv[1])
+    scripts = os.path.join(folder, "Scripts" if os.name == "nt" else "bin")
+    python = os.path.join(scripts, "python.exe" if os.name == "nt" else "python")
+
+    say("Preparing the folder " + folder)
+    # A new version of Ubuntu brings a new Python, and the old folder does not work with it. "--clear" starts again
+    works = os.path.exists(python) and subprocess.run([python, "-c", ""], check=False).returncode == 0
+    if not works:
+        subprocess.run([sys.executable, "-m", "venv", "--without-pip", "--clear", folder], check=True)
+
+    with tempfile.TemporaryDirectory() as temp:
+        say("Downloading pip")
+        pip = os.path.join(download_pip(temp), "pip")
+        say("Downloading " + " and ".join(TOOLS) + " (about 100 MB)")
+        command = [python, pip, "install", "--upgrade", "--only-binary", ":all:", "--no-cache-dir"]
+        command += ["--disable-pip-version-check", "--progress-bar", "off"]
+        subprocess.run(command + TOOLS, check=True)
+
+    say("CODELITE-DONE")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except subprocess.CalledProcessError as error:
+        say("Error: a step failed (code {})".format(error.returncode))
+    except (OSError, RuntimeError, ValueError, KeyError) as error:
+        say("Error: {}".format(error))
+    sys.exit(1)

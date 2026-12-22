@@ -33,6 +33,7 @@ std::optional<LSPEvent> LSP::CodeActionResolveRequest::OnResponse(const LSP::Res
 
     LSPEvent event{wxEVT_LSP_CODE_ACTION_RESOLVED};
     event.GetCodeActions().push_back(action);
+    event.SetServerName(m_languageServerName);
     event.SetFileName(m_filepath);
     EventNotifier::Get()->AddPendingEvent(event);
     return event;
