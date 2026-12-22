@@ -70,6 +70,10 @@ LanguageServerPlugin::LanguageServerPlugin(IManager* manager)
     /// initialise the LSP library
     LSP::Initialise();
 
+    clKeyboardManager::Get()->AddAccelerator(_("Language Server"),
+                                             {{"expand_selection", _("Expand Selection"), "Alt-Shift-RIGHT"},
+                                              {"shrink_selection", _("Shrink Selection"), "Alt-Shift-LEFT"}});
+
     LSP::Manager::GetInstance().SetLogSink(
         [this](const wxString& server, const wxString& message, LSP::Manager::LogLevel log_level) {
             switch (log_level) {

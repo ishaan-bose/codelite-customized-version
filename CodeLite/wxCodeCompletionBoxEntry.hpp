@@ -45,20 +45,23 @@ public:
         kIsTemplate = (1 << 1),
         kIsSnippet = (1 << 2),
         kIsTemplateFunction = (1 << 3),
-        kTriggerInclude = (1 << 4),
+        kIsLSPSnippet = (1 << 4),
     };
 
 protected:
     wxString m_text;
     wxString m_comment;
     wxString m_insertText;
+    wxString m_filterText;
     LSP::Range m_insertRange;
+    std::vector<LSP::TextEdit> m_additionalEdits;
     int m_imgIndex;
     wxClientData* m_clientData;
     wxRect m_itemRect;
     friend class wxCodeCompletionBox;
     TagEntryPtr m_tag; // Internal
     int m_weight;
+    int m_serverIndex = wxNOT_FOUND; // Internal
     wxBitmap m_alternateBitmap;
     wxString m_signature; // when IsFunction() is true
     size_t m_flags = 0;
@@ -137,8 +140,18 @@ public:
     void SetSignature(const wxString& signature) { this->m_signature = signature; }
     const wxString& GetSignature() const { return m_signature; }
 
-    void SetTriggerInclude(bool isTriggerInclude) { EnableFlag(isTriggerInclude, kTriggerInclude); }
-    bool IsTriggerInclude() const { return HasFlag(kTriggerInclude); }
+    /// The insert text has fields to fill in: `${1:name}` (see Snippet). The other kind of snippet, IsSnippet(), has
+    /// only a `|` for the place of the caret
+    void SetIsLSPSnippet(bool isSnippet) { EnableFlag(isSnippet, kIsLSPSnippet); }
+    bool IsLSPSnippet() const { return HasFlag(kIsLSPSnippet); }
+
+    /// What the user types is compared with this text. By default: the text of the entry
+    void SetFilterText(const wxString& filterText) { this->m_filterText = filterText; }
+    const wxString& GetFilterText() const { return m_filterText.empty() ? m_text : m_filterText; }
+
+    /// Edits in other places of the file, for example an `#include` line
+    void SetAdditionalEdits(const std::vector<LSP::TextEdit>& edits) { this->m_additionalEdits = edits; }
+    const std::vector<LSP::TextEdit>& GetAdditionalEdits() const { return m_additionalEdits; }
 
     /**
      * @brief return the associated tag (might be null)

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "LSP/basic_types.h"
 #include "codelite_exports.h"
 
 #include <wx/stc/stc.h>
@@ -49,5 +50,8 @@ public:
      *               the function returns without performing any action.
      */
     static void CopySettingsFrom(wxStyledTextCtrl* src, wxStyledTextCtrl* target);
+
+    /// Convert a position of the Language Server Protocol to a position in the control
+    static int PositionFromLSP(wxStyledTextCtrl* ctrl, const LSP::Position& position);
 };
 

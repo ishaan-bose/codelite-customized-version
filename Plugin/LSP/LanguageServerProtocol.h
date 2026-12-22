@@ -334,6 +334,20 @@ public:
     std::optional<wxUint64> SendDocumentLinkRequest(IEditor& editor, const std::optional<LSP::Position>& openAt);
 
     /**
+     * @brief ask the server where the symbol at the caret is used in the editor (`textDocument/documentHighlight`).
+     * The reply fires `wxEVT_LSP_DOCUMENT_HIGHLIGHTS`
+     * @return false when the request was not sent
+     */
+    bool SendDocumentHighlightRequest(IEditor& editor);
+
+    /**
+     * @brief ask the server for the parts of the code around `pos` (`textDocument/selectionRange`). The reply fires
+     * `wxEVT_LSP_SELECTION_RANGES`
+     * @return false when the request was not sent
+     */
+    bool SendSelectionRangeRequest(IEditor& editor, int pos);
+
+    /**
      * @brief ask the server for semantic tokens
      */
     void SendSemanticTokensRequest(IEditor& editor);
@@ -356,5 +370,7 @@ public:
     bool IsDocumentFormattingSupported() const;
     bool IsDocumentRangeFormattingSupported() const;
     bool IsDocumentLinkSupported() const;
+    bool IsDocumentHighlightSupported() const;
+    bool IsSelectionRangeSupported() const;
 };
 

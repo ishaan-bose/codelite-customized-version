@@ -141,6 +141,12 @@ void DocumentLink::FromJSON(const JSONItem& json)
     m_target = json["target"].toString();
 }
 
+void DocumentHighlight::FromJSON(const JSONItem& json)
+{
+    m_range.FromJSON(json["range"]);
+    m_kind = json["kind"].fromNumber(kText);
+}
+
 void TextEdit::FromJSON(const JSONItem& json)
 {
     m_range.FromJSON(json.namedObject("range"));

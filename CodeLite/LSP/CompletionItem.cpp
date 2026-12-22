@@ -21,7 +21,9 @@ void LSP::CompletionItem::FromJSON(const JSONItem& json)
 
     m_filterText = json.namedObject("filterText").toString();
     m_insertText = json.namedObject("insertText").toString();
-    m_insertTextFormat = json.namedObject("insertTextFormat").toString();
+    m_insertTextFormat = json.namedObject("insertTextFormat").fromNumber(kFormatPlainText);
+    // According to the spec: when `sortText` is missing, the label is used
+    m_sortText = json.namedObject("sortText").toString(m_label);
     m_vAdditionalText.clear();
     if (json.hasNamedObject("additionalTextEdits")) {
         JSONItem additionalTextEdits = json.namedObject("additionalTextEdits");

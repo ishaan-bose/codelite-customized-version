@@ -9,13 +9,21 @@ namespace LSP
 {
 class WXDLLIMPEXP_CL CompletionItem
 {
+public:
+    enum eInsertTextFormat {
+        kFormatPlainText = 1,
+        kFormatSnippet = 2, // the text has fields to fill in, e.g. `${1:name}`
+    };
+
+private:
     wxString m_label;
     int m_kind = wxNOT_FOUND;
     wxString m_detail;
     MarkupContent m_documentation;
     wxString m_filterText;
     wxString m_insertText;
-    wxString m_insertTextFormat;
+    wxString m_sortText;
+    eInsertTextFormat m_insertTextFormat = kFormatPlainText;
     std::shared_ptr<LSP::TextEdit> m_textEdit;
     std::vector<std::shared_ptr<TextEdit>> m_vAdditionalText;
 
@@ -78,8 +86,9 @@ public:
     const wxString& GetLabel() const { return m_label; }
     std::shared_ptr<LSP::TextEdit> GetTextEdit() { return m_textEdit; }
     bool HasTextEdit() const { return m_textEdit != nullptr; }
-    void SetInsertTextFormat(const wxString& insertTextFormat) { this->m_insertTextFormat = insertTextFormat; }
-    const wxString& GetInsertTextFormat() const { return m_insertTextFormat; }
+    bool IsSnippet() const { return m_insertTextFormat == kFormatSnippet; }
+    /// The order of the server: entries are compared by this text
+    const wxString& GetSortText() const { return m_sortText; }
     const std::vector<std::shared_ptr<TextEdit>>& GetAdditionalText() const { return m_vAdditionalText; }
 };
 

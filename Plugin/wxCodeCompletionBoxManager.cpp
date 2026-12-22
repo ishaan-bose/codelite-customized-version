@@ -1,6 +1,6 @@
 #include "wxCodeCompletionBoxManager.h"
 
-#include "addincludefiledlg.h"
+#include "clSTCHelper.hpp"
 #include "clSnippetManager.hpp"
 #include "codelite_events.h"
 #include "event_notifier.h"
@@ -10,8 +10,10 @@
 #include "imanager.h"
 
 #include <algorithm>
+#include <functional>
 #include <wx/app.h>
 #include <wx/stc/stc.h>
+#include <wx/xrc/xmlres.h>
 
 namespace
 {
@@ -46,6 +48,75 @@ int GetWordStartPos(wxStyledTextCtrl* ctrl, int from, const std::unordered_set<w
         }
     }
     return from;
+}
+
+/// Is `line` (without the white space around it) a line of the document?
+bool HasLine(wxStyledTextCtrl* ctrl, const wxString& line)
+{
+    int pos = 0;
+    while (true) {
+        pos = ctrl->FindText(pos, ctrl->GetLength(), line, wxSTC_FIND_MATCHCASE);
+        if (pos == wxNOT_FOUND) {
+            return false;
+        }
+        wxString text = ctrl->GetLine(ctrl->LineFromPosition(pos));
+        if (text.Trim().Trim(false) == line) {
+            return true;
+        }
+        ++pos;
+    }
+}
+
+/// Apply the edits of a completion that are not at the caret, for example an `#include` line. The edits between `start`
+/// and `caret` are ignored: this is the text that the completion replaces
+/// @return the number of lines that were added above the first visible line
+int ApplyAdditionalEdits(wxStyledTextCtrl* ctrl, const std::vector<LSP::TextEdit>& edits, int start, int caret)
+{
+    struct Edit {
+        int start = 0;
+        int end = 0;
+        wxString text;
+    };
+    std::vector<Edit> sorted_edits;
+    const int first_visible_line = ctrl->DocLineFromVisible(ctrl->GetFirstVisibleLine());
+    for (const auto& edit : edits) {
+        Edit e{clSTCHelper::PositionFromLSP(ctrl, edit.GetRange().GetStart()),
+               clSTCHelper::PositionFromLSP(ctrl, edit.GetRange().GetEnd()),
+               edit.GetNewText()};
+        if (e.end > start && e.start < caret) {
+            continue;
+        }
+
+        // The server may not know yet about a line that was just added
+        wxString line = e.text;
+        line.Trim().Trim(false);
+        if (line.StartsWith("#include") && !line.Contains("\n") && HasLine(ctrl, line)) {
+            continue;
+        }
+
+        e.text.Replace("\r\n", "\n");
+        if (ctrl->GetEOLMode() == wxSTC_EOL_CRLF) {
+            e.text.Replace("\n", "\r\n");
+        }
+        sorted_edits.push_back(e);
+    }
+
+    // From the end to the start, so an edit does not move the edits after it. Edits at the same position are applied
+    // last one first, which keeps their order
+    std::ranges::reverse(sorted_edits);
+    std::ranges::stable_sort(sorted_edits, std::greater<>{}, &Edit::start);
+
+    int lines_added_above = 0;
+    for (const auto& edit : sorted_edits) {
+        const int line = ctrl->LineFromPosition(edit.start);
+        const int line_count = ctrl->GetLineCount();
+        ctrl->SetTargetRange(edit.start, edit.end);
+        ctrl->ReplaceTarget(edit.text);
+        if (line < first_visible_line) {
+            lines_added_above += ctrl->GetLineCount() - line_count;
+        }
+    }
+    return lines_added_above;
 }
 
 struct wxCodeCompletionClientData : public wxClientData {
@@ -143,8 +214,17 @@ void wxCodeCompletionBoxManager::ShowCompletionBox(wxStyledTextCtrl* ctrl,
                                                    wxEvtHandler* eventObject,
                                                    const wxSize& control_size)
 {
-    if (!ctrl || completions.empty() || !CheckCtrlPosition(ctrl, startPos, flags)) {
+    // The user asked for it (Ctrl+Space): show it everywhere, also after a white space
+    const bool check_position = !(flags & wxCodeCompletionBox::kTriggerUser);
+    if (!ctrl || completions.empty() || (check_position && !CheckCtrlPosition(ctrl, startPos, flags))) {
         DestroyCurrent();
+        return;
+    }
+
+    if (m_box && m_box->IsShown() && m_box->m_isLSP && m_box->m_stc == ctrl && startPos == wxNOT_FOUND &&
+        m_box->m_startPos == ctrl->WordStartPosition(ctrl->GetCurrentPos(), true)) {
+        // New entries for the word that is being typed
+        m_box->UpdateEntries(completions, flags & wxCodeCompletionBox::kIncomplete);
         return;
     }
     m_box = InitialiseBox(m_box, flags, startPos, eventObject, control_size);
@@ -233,11 +313,16 @@ void wxCodeCompletionBoxManager::InsertSelection(wxCodeCompletionBoxEntry::Ptr_t
         return;
     }
 
+    wxStyledTextCtrl* ctrl = editor->GetCtrl();
+    if (match->IsLSPSnippet() || match->GetInsertRange().IsOk() || !match->GetAdditionalEdits().empty()) {
+        InsertLSPSelection(ctrl, *match);
+        return;
+    }
+
     if (entryText.StartsWith(".")) {
         entryText.Remove(0, 1);
     }
 
-    wxStyledTextCtrl* ctrl = editor->GetCtrl();
     int start = wxNOT_FOUND, end = wxNOT_FOUND;
     std::vector<std::pair<int, int>> ranges;
     std::unordered_set<wxChar> allowed_delims = {};
@@ -331,11 +416,84 @@ void wxCodeCompletionBoxManager::InsertSelection(wxCodeCompletionBoxEntry::Ptr_t
             ctrl->ReplaceSelection(entryText);
         }
     }
+}
 
-    if (match->IsTriggerInclude()) {
-        // The comment for this entry is the name of the include file that we want to add
-        // Tell CodeLite to launch the AddIncludeFile dialog
-        CallAfter(&wxCodeCompletionBoxManager::ShowAddIncludeDialog, match->GetComment());
+void wxCodeCompletionBoxManager::InsertLSPSelection(wxStyledTextCtrl* ctrl, const wxCodeCompletionBoxEntry& entry)
+{
+    const int first_visible_line = ctrl->GetFirstVisibleLine();
+    int caret = ctrl->GetCurrentPos();
+    const int caret_line = ctrl->LineFromPosition(caret);
+    const int word_start = ctrl->WordStartPosition(caret, true);
+
+    // The text to replace may start before the word: `.` is replaced with `->`. It always ends at the caret, because
+    // the user may have typed more since the server answered
+    int start = word_start;
+    if (entry.GetInsertRange().IsOk() && entry.GetInsertRange().GetStart().GetLine() == caret_line) {
+        const int edit_start = clSTCHelper::PositionFromLSP(ctrl, entry.GetInsertRange().GetStart());
+        if (edit_start <= caret) {
+            start = edit_start;
+        }
+    }
+    const int before_word = std::max(0, word_start - start);
+
+    ctrl->BeginUndoAction();
+    const int lines_added_above = ApplyAdditionalEdits(ctrl, entry.GetAdditionalEdits(), start, caret);
+    const int shift = ctrl->GetCurrentPos() - caret;
+    start += shift;
+    caret += shift;
+
+    wxString text = entry.GetInsertText();
+    bool is_snippet = entry.IsLSPSnippet();
+    const bool has_multiple_carets = ctrl->GetSelections() > 1;
+    if (is_snippet && (has_multiple_carets || (entry.IsFunction() && ctrl->GetCharAt(caret) == '('))) {
+        // Fields work with one caret only. And when the arguments are already there, only the name is needed
+        text = wxString::FromUTF8(Snippet::Parse(text.ToStdString(wxConvUTF8)).text);
+        if (entry.IsFunction()) {
+            text = text.BeforeFirst('(').BeforeFirst('<');
+        }
+        is_snippet = false;
+    }
+
+    if (is_snippet) {
+        clSnippetManager::Get().InsertWithFields(ctrl, start, caret, text);
+    } else if (has_multiple_carets) {
+        for (int i = 0; i < ctrl->GetSelections(); ++i) {
+            const int to = ctrl->GetSelectionNCaret(i);
+            const int from = std::max(0, ctrl->WordStartPosition(to, true) - before_word);
+            ctrl->SetTargetRange(from, to);
+            ctrl->ReplaceTarget(text);
+            const int new_caret = ctrl->GetTargetEnd();
+            ctrl->SetSelectionNAnchor(i, new_caret);
+            ctrl->SetSelectionNCaret(i, new_caret);
+        }
+    } else {
+        // `#include <vec|>`: the entry is `vector>`, do not add a second `>`
+        if (!text.empty() && (text.Last() == '>' || text.Last() == '"') &&
+            ctrl->GetCharAt(caret) == static_cast<int>(text.Last().GetValue())) {
+            ++caret;
+        }
+        ctrl->SetTargetRange(start, caret);
+        ctrl->ReplaceTarget(text);
+        const int new_caret = ctrl->GetTargetEnd();
+        ctrl->SetSelection(new_caret, new_caret);
+        ctrl->ChooseCaretX();
+    }
+    ctrl->EndUndoAction();
+
+    // Lines that are added above the view must not move the text on the screen
+    if (lines_added_above > 0 && first_visible_line > 0) {
+        ctrl->SetFirstVisibleLine(first_visible_line + lines_added_above);
+    }
+    ctrl->EnsureCaretVisible();
+
+    if (is_snippet && entry.IsFunction() && Snippet::Parse(text.ToStdString(wxConvUTF8)).HasFields()) {
+        // The caret is on the first argument: show the function tip, as if the user typed the `(`
+        wxCommandEvent tip_event{wxEVT_MENU, XRCID("function_call_tip")};
+        EventNotifier::Get()->TopFrame()->GetEventHandler()->AddPendingEvent(tip_event);
+    } else if (text.EndsWith("/")) {
+        // A folder in an #include statement: show what is in it
+        wxCommandEvent complete_event{wxEVT_MENU, XRCID("complete_word")};
+        EventNotifier::Get()->TopFrame()->GetEventHandler()->AddPendingEvent(complete_event);
     }
 }
 
@@ -461,23 +619,5 @@ void wxCodeCompletionBoxManager::DoShowCCBoxLSPItems(const LSP::CompletionItem::
     if (m_box && m_stc) {
         m_box->ShowCompletionBox(m_stc, items);
         DoConnectStcEventHandlers(m_stc);
-    }
-}
-
-void wxCodeCompletionBoxManager::ShowAddIncludeDialog(const wxString& include)
-{
-    IEditor* editor = clGetManager()->GetActiveEditor();
-    if (!editor) {
-        return;
-    }
-    wxStyledTextCtrl* ctrl = editor->GetCtrl();
-    AddIncludeFileDlg dlg(EventNotifier::Get()->TopFrame(), include, ctrl->GetText(), 0);
-    if (dlg.ShowModal() == wxID_OK) {
-        // add the line to the current document
-        wxString lineToAdd = dlg.GetLineToAdd();
-        int line = dlg.GetLine();
-
-        long pos = ctrl->PositionFromLine(line);
-        ctrl->InsertText(pos, lineToAdd + (editor->GetEOL() == wxSTC_EOL_CRLF ? "\r\n" : "\n"));
     }
 }

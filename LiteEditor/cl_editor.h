@@ -1036,6 +1036,8 @@ private:
     /// The ranges of positions that are on the screen: one for each block of lines that no fold splits
     std::vector<std::pair<int, int>> GetVisibleTextRanges();
     void DoHighlightWord();
+    // called by a timer: highlight every use of the symbol at the caret, or clear the highlight
+    void UpdateSymbolHighlight();
     bool IsOpenBrace(int position);
     bool IsCloseBrace(int position);
     size_t GetCodeNavModifier();
@@ -1162,6 +1164,14 @@ private:
     // in the given location. This is done inside OnSciUpdateUI() method
     // after the styles have been updated
     int m_trigger_cc_at_pos = wxNOT_FOUND;
+    // the highlight of the symbol at the caret: it is requested when the caret rests on a word
+    struct SymbolHighlightState {
+        int caret = wxNOT_FOUND;
+        wxUint64 modification_count = 0;
+        int ticks = 0;
+        bool requested = false; // there may be a highlight to clear
+    };
+    SymbolHighlightState m_symbolHighlight;
     bool m_clearModifiedLines = false;
 
     // track the position between Idle event calls
