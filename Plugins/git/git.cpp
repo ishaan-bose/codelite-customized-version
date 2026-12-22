@@ -272,7 +272,6 @@ GitPlugin::GitPlugin(IManager* manager)
                             nullptr,
                             this);
     m_eventHandler->Bind(wxEVT_MENU, &GitPlugin::OnFileGitBlame, this, XRCID("git_blame_file"));
-    m_eventHandler->Bind(wxEVT_MENU, &GitPlugin::OnShowGitView, this, XRCID("show_source_control_view"));
 
     // Register the plugin menu actions with the keyboard manager (no default accelerators)
     clKeyboardManager::Get()->AddAccelerator(
@@ -296,7 +295,6 @@ GitPlugin::GitPlugin(IManager* manager)
             {"git_settings", _("GIT plugin settings")},
             {"git_clone", _("Clone a git repository")},
         });
-    clKeyboardManager::Get()->AddAccelerator(_("View"), {{"show_source_control_view", _("Source Control")}});
 
     // Respond to our own events
     EventNotifier::Get()->Bind(wxEVT_SOURCE_CONTROL_PUSHED, &GitPlugin::OnGitActionDone, this);
@@ -307,6 +305,8 @@ GitPlugin::GitPlugin(IManager* manager)
     // Add the console
     m_console = new GitView(m_mgr->BookGet(PaneId::SIDE_BAR), this);
     m_mgr->BookAddPage(PaneId::SIDE_BAR, m_console, _("Git"), "git-orange");
+    m_eventHandler->Bind(wxEVT_MENU, &GitPlugin::OnShowGitView, this, XRCID("show_source_control_view"));
+    clKeyboardManager::Get()->AddAccelerator(_("View"), {{"show_source_control_view", _("Source Control")}});
     m_progressTimer.SetOwner(this);
     m_fileEventsTimer.SetOwner(this);
     Bind(wxEVT_TIMER, &GitPlugin::OnFileEventsTimer, this, m_fileEventsTimer.GetId());
@@ -320,13 +320,13 @@ GitPlugin::GitPlugin(IManager* manager)
     m_configFlags = data.GetFlags();
 }
 
+void GitPlugin::CreateToolBar(clToolBarGeneric* toolbar) { wxUnusedVar(toolbar); }
+
 void GitPlugin::OnShowGitView(wxCommandEvent& event)
 {
     wxUnusedVar(event);
     m_mgr->ShowManagementWindow(_("Git"), true);
 }
-
-void GitPlugin::CreateToolBar(clToolBarGeneric* toolbar) { wxUnusedVar(toolbar); }
 
 void GitPlugin::CreatePluginMenu(wxMenu* pluginsMenu)
 {
