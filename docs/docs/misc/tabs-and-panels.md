@@ -12,8 +12,9 @@
 - Two files with the same name also show their folder, in grey.
 - A dot in the tab means that the file has changes that are not saved.
 
-The settings are in `Settings` > `Preferences` > `Tabs`: `Use preview tabs`, `Open files with` (single click or
-double click), `Mouse scroll switches tabs`, `Output tabs orientation` and `Dir parts in tab label`.
+The settings are in `Settings` > `Tabs and Search`: `Use preview tabs`, `Open files with` (single click or
+double click) and `Mouse scroll switches tabs`, and in `Settings` > `Appearance`: `Output tabs orientation` and
+`Dir parts in tab label`.
 
 ## File list
 
@@ -41,7 +42,7 @@ double click), `Mouse scroll switches tabs`, `Output tabs orientation` and `Dir 
 ## Location bar, status bar and window title
 
 - The location bar has the folders, the file and the function at the caret. Click a part to see its menu. Turn it off
-  with `View` > `Navigation Bar`.
+  with `View` > `Appearance` > `Navigation Bar`.
 - A click on a part of the status bar changes the setting that it shows.
-- The title of the window is in `Settings` > `Preferences` > `Misc` > `Frame title`. Use `$filename`, `$project`,
+- The title of the window is in `Settings` > `Appearance` > `Additional` > `Frame title`. Use `$filename`, `$project`,
   `$fullpath`, `$workspace` and `$user`.
