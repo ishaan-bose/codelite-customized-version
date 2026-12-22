@@ -132,6 +132,9 @@ public:
     bool ExecuteCmd(const wxString& cmd) override;
     bool EvaluateExpressionToString(const wxString& expression, const wxString& format) override;
     bool QueryLocals() override;
+    bool QueryInlineValues() override;
+    bool EvaluateConsoleLine(const wxString& text, bool is_command) override;
+    void SetStepIntoMyCodeOnly(bool b) override;
     bool ListFrames() override;
     bool ListThreads() override;
     bool SelectThread(long threadId) override;

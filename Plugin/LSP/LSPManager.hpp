@@ -50,6 +50,11 @@ public:
 
     void StopAll(const std::unordered_set<wxString>& languages = {});
     void StartAll(const std::unordered_set<wxString>& languages = {});
+    /**
+     * @brief start the servers for the language of a file that is open without a workspace. Does nothing when a
+     * workspace is open: it has its own servers
+     */
+    void StartServersForEditor(IEditor* editor);
 
     void RestartAll(const std::unordered_set<wxString>& languages = {})
     {
@@ -157,6 +162,27 @@ public:
      * @param kind   The trigger kind indicating how the completion was invoked (e.g., user‑initiated).
      */
     void CodeComplete(IEditor* editor, LSP::CompletionItem::eTriggerKind kind);
+
+    /**
+     * @brief highlight every use of the symbol at the caret. The highlight is drawn when the reply of the server
+     * arrives, unless the caret or the text changed meanwhile. Without a server, the same word is highlighted
+     */
+    void HighlightSymbolAtCaret(IEditor* editor);
+
+    /**
+     * @brief remove the highlight of the symbol
+     */
+    void ClearSymbolHighlight(IEditor* editor);
+
+    /**
+     * @brief select the next bigger part of the code around the selection: word, expression, statement, block...
+     */
+    void ExpandSelection(IEditor* editor);
+
+    /**
+     * @brief go back to the selection before the last ExpandSelection()
+     */
+    void ShrinkSelection(IEditor* editor);
 
     /**
      * @brief Displays a function call tip (parameter hint) for the specified editor.
@@ -305,12 +331,18 @@ protected:
     void OnApplyEdits(LSPEvent& event);
     void OnTypeFormatted(LSPEvent& event);
     void OnDocumentLinks(LSPEvent& event);
+    void OnDocumentHighlights(LSPEvent& event);
+    void ShowSymbolHighlight(IEditor* editor, const std::vector<LSP::DocumentHighlight>& highlights);
+    bool HasErrors(IEditor* editor) const;
+    void OnSelectionRanges(LSPEvent& event);
     void OnGoinDown(clCommandEvent& event);
 
     void OnRenameSymbol(wxCommandEvent& event);
     void OnFindReferences(wxCommandEvent& event);
     void OnCodeActions(wxCommandEvent& event);
     void OnOpenDocumentLink(wxCommandEvent& event);
+    void OnExpandSelection(wxCommandEvent& event);
+    void OnShrinkSelection(wxCommandEvent& event);
 
     /**
      * @brief open the location in an editor, and update the navigation (back / forward)
@@ -331,6 +363,17 @@ protected:
     const std::vector<LSP::DocumentLink>* GetDocumentLinks(IEditor* editor);
 
     void ShowQuickOutlineDialog(const LSPEvent& event);
+
+    /**
+     * @brief can the expand / shrink steps be used? Not when the text or the selection changed since the last step
+     */
+    bool IsSelectionStepsValid(IEditor* editor) const;
+
+    /**
+     * @brief build the steps from the current selection to the whole file, and select the first one that is bigger
+     * @param ranges the parts of the code, from the server (may be empty)
+     */
+    void StartSelectionSteps(IEditor* editor, const std::vector<LSP::Range>& ranges);
 
     /**
      * @brief apply the edit of a code action, then send its command to the server
@@ -378,6 +421,14 @@ protected:
     /// files with a document link request in flight (remote or local path), with the editor modification count that
     /// was sent
     std::unordered_map<wxString, wxUint64> m_pendingDocumentLinks;
+    /// The steps of ExpandSelection() and ShrinkSelection()
+    struct SelectionSteps {
+        wxString path; // remote or local path
+        wxUint64 modification_count = 0;
+        std::vector<std::pair<int, int>> ranges; // positions in the editor, the smallest one first
+        size_t current = 0;
+    };
+    SelectionSteps m_selectionSteps;
     /// The quick outline dialog, while it is open (it destroys itself)
     wxWeakRef<wxWindow> m_quick_outline_dlg;
     std::unique_ptr<CodeLiteRemoteHelper> m_remoteHelper;

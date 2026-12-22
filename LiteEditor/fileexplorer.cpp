@@ -85,7 +85,13 @@ void FileExplorer::OnFolderDropped(clCommandEvent& event)
     clGetManager()->BookSelectPage(PaneId::SIDE_BAR, _("Explorer"));
 }
 
-void FileExplorer::OpenFolder(const wxString& path) { m_view->AddFolder(path); }
+void FileExplorer::OpenFolder(const wxString& path)
+{
+    m_view->AddFolder(path);
+    // The view was empty until now. When it was never shown before, it did not get its size yet
+    m_view->SendSizeEvent();
+    PostSizeEvent();
+}
 
 void FileExplorer::OnOpenFolder(wxCommandEvent& event)
 {

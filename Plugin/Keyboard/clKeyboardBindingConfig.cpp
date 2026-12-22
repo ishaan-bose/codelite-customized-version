@@ -2,14 +2,19 @@
 
 #include "JSON.h"
 #include "cl_standard_paths.h"
+#include "file_logger.h"
 #include "fileutils.h"
 
+#include <wx/filefn.h>
 #include <wx/filename.h>
+#include <wx/log.h>
 
 namespace
 {
-constexpr int BINDING_VERSION = 100;
-}
+constexpr int BINDING_VERSION = 101;
+/// One shortcut per command, and no active keymap
+constexpr int OLD_BINDING_VERSION = 100;
+} // namespace
 
 clKeyboardBindingConfig& clKeyboardBindingConfig::Load()
 {
@@ -20,6 +25,8 @@ clKeyboardBindingConfig& clKeyboardBindingConfig::Load()
     }
 
     m_bindings.clear();
+    m_keymap.clear();
+    m_isOldVersion = false;
     JSON root(fn);
     if (!root.isOk()) {
         return *this;
@@ -32,11 +39,14 @@ clKeyboardBindingConfig& clKeyboardBindingConfig::Load()
     }
 
     auto version = root_item["version"].toInt();
-    if (version != BINDING_VERSION) {
+    m_isOldVersion = version == OLD_BINDING_VERSION;
+    if (version != BINDING_VERSION && !m_isOldVersion) {
         // delete this file and return
         FileUtils::Deleter d{fn};
         return *this;
     }
+
+    m_keymap = root_item["keymap"].toString();
 
     {
         JSONItem menus = root_item.namedObject("menus");
@@ -48,6 +58,11 @@ clKeyboardBindingConfig& clKeyboardBindingConfig::Load()
             binding.parentMenu = item.namedObject("parentMenu").toString();
             binding.action = item.namedObject("description").toString();
             binding.accel.FromString(item.namedObject("accelerator").toString());
+            if (item.hasNamedObject("more_accelerators")) {
+                for (const wxString& shortcut : item["more_accelerators"].toArrayString()) {
+                    binding.more_accels.emplace_back(shortcut);
+                }
+            }
             MigrateOldResourceID(binding.resourceID);
             m_bindings.insert(std::make_pair(binding.resourceID, binding));
         }
@@ -63,6 +78,8 @@ clKeyboardBindingConfig& clKeyboardBindingConfig::Save()
     // set the version
     mainObj.addProperty("version", BINDING_VERSION);
 
+    mainObj.addProperty("keymap", m_keymap);
+
     JSONItem menuArr = JSONItem::createArray();
     for (const auto& [_, menuItem] : m_bindings) {
         JSONItem binding = JSONItem::createObject();
@@ -70,6 +87,13 @@ clKeyboardBindingConfig& clKeyboardBindingConfig::Save()
         binding.addProperty("parentMenu", menuItem.parentMenu);
         binding.addProperty("description", menuItem.action);
         binding.addProperty("accelerator", menuItem.accel.ToString());
+        if (!menuItem.more_accels.empty()) {
+            wxArrayString more_accels;
+            for (const auto& shortcut : menuItem.more_accels) {
+                more_accels.Add(shortcut.ToString());
+            }
+            binding.addProperty("more_accelerators", more_accels);
+        }
         menuArr.arrayAppend(std::move(binding));
     }
     mainObj.addProperty("menus", menuArr);
@@ -77,6 +101,16 @@ clKeyboardBindingConfig& clKeyboardBindingConfig::Save()
     fn.AppendDir("config");
     root.save(fn);
     return *this;
+}
+
+void clKeyboardBindingConfig::Backup() const
+{
+    wxFileName fn(clStandardPaths::Get().GetUserDataDir(), "keybindings.conf");
+    fn.AppendDir("config");
+    wxLogNull no_log;
+    if (!::wxCopyFile(fn.GetFullPath(), fn.GetFullPath() + ".v100.bak")) {
+        clWARNING() << "Failed to backup file:" << fn.GetFullPath() << endl;
+    }
 }
 
 void clKeyboardBindingConfig::MigrateOldResourceID(wxString& resourceID) const

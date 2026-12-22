@@ -141,6 +141,7 @@ wxCodeCompletionBoxEntry::Vec_t AbbreviationPlugin::GetAbbreviations(const wxStr
                 wxString textHelp;
                 textHelp << "**Abbreviation entry**\n===```" << vt.second << "```";
                 V.push_back(wxCodeCompletionBoxEntry::New(vt.first, textHelp, bmp, new AbbreviationClientData()));
+                V.back()->SetKindName(_("abbreviation"));
             }
         }
     }

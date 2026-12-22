@@ -26,6 +26,8 @@
 
 #include "AsyncProcess/asyncprocess.h"
 #include "AsyncProcess/processreaderthread.h"
+#include "RunDebug/InlineValuesView.hpp"
+#include "RunDebug/Logpoint.hpp"
 #include "clFileName.hpp"
 #include "cl_command_event.h"
 #include "codelite_events.h"
@@ -515,6 +517,19 @@ bool DbgGdb::Break(const clDebuggerBreakpoint& bp)
         command = breakinsertcmd + "-t ";
         break;
 
+    case BP_type_logpoint:
+        //----------------------------------
+        // Logpoints
+        //----------------------------------
+        command = "-dprintf-insert ";
+        if (m_info.enablePendingBreakpoints) {
+            command << "-f ";
+        }
+        if (!bp.is_enabled) {
+            command << "-d ";
+        }
+        break;
+
     case BP_type_condbreak:
     case BP_type_break:
     default:
@@ -565,12 +580,16 @@ bool DbgGdb::Break(const clDebuggerBreakpoint& bp)
     //------------------------------------------------------------------------
     // prepare the ignore count
     //------------------------------------------------------------------------
-    if (bp.ignore_number > 0) {
-        ignoreCounnt << "-i " << bp.ignore_number << " ";
+    if (bp.GetIgnoreCount() > 0) {
+        ignoreCounnt << "-i " << bp.GetIgnoreCount() << " ";
     }
 
     // concatenate all the string into one command to pass to gdb
     gdbCommand << command << condition << ignoreCounnt << breakWhere;
+    if (bp.bp_type == BP_type_logpoint) {
+        // the message and its expressions come after the location
+        gdbCommand << " " << wxString::FromUTF8(Logpoint::ToGdbArguments(bp.log_message.ToStdString(wxConvUTF8)));
+    }
 
     // execute it
     DbgCmdHandlerBp* dbgCommandHandler = new DbgCmdHandlerBp(m_observer, this, bp, &m_bpList, bp.bp_type);
@@ -718,6 +737,23 @@ bool DbgGdb::QueryLocals()
     return WriteCommand(
         "-stack-list-variables --skip-unavailable --simple-values", new DbgCmdHandlerLocals(m_observer));
 }
+
+bool DbgGdb::QueryInlineValues()
+{
+    return WriteCommand("-stack-list-variables --skip-unavailable --all-values",
+                        new DbgCmdHandlerLocals(m_observer, DBG_USERR_LOCALS_INLINE));
+}
+
+bool DbgGdb::EvaluateConsoleLine(const wxString& text, bool is_command)
+{
+    const wxString quoted = wxString::FromUTF8(Logpoint::QuoteMI(text.ToStdString(wxConvUTF8)));
+    if (is_command) {
+        return ExecCLICommand("-interpreter-exec console " + quoted, new DbgCmdConsoleCommandHandler(m_observer));
+    }
+    return WriteCommand("-data-evaluate-expression " + quoted, new DbgCmdConsoleExpressionHandler(m_observer));
+}
+
+void DbgGdb::SetStepIntoMyCodeOnly(bool b) { ExecuteCmd(b ? "skip enable" : "skip disable"); }
 
 bool DbgGdb::ExecuteCmd(const wxString& cmd)
 {
@@ -1203,6 +1239,39 @@ bool DbgGdb::DoInitializeGdb(const DebugSessionInfo& sessionInfo)
     wxString sizeCommand;
     sizeCommand << "set print elements " << m_info.maxDisplayStringSize;
     ExecuteCmd(sizeCommand);
+
+    // Step into my code only: skip the C++ standard library and the system libraries
+    ExecuteCmd(R"(skip -rfu "^(std|__gnu_cxx|__cxxabiv1)::")");
+    // In a file pattern `*` does not match `/`, so every depth needs its own pattern
+    wxArrayString patterns;
+    wxString pattern = "/usr/include";
+    for (int depth = 0; depth < 6; ++depth) {
+        pattern << "/*";
+        patterns.Add(pattern);
+    }
+    // glibc, when its debug symbols are installed
+    for (const char* dir : {"./stdio-common",
+                            "./libio",
+                            "./malloc",
+                            "./stdlib",
+                            "./string",
+                            "./math",
+                            "./nptl",
+                            "./time",
+                            "../sysdeps/x86_64",
+                            "../sysdeps/x86_64/multiarch",
+                            "../sysdeps/unix/sysv/linux"}) {
+        patterns.Add(wxString(dir) + "/*");
+    }
+    for (const wxString& p : patterns) {
+        ExecuteCmd("skip -gfi \"" + p + "\"");
+    }
+    if (!InlineValuesView::IsStepMyCodeOnly()) {
+        ExecuteCmd("skip disable");
+    }
+
+    // The logpoints use this function to print any value
+    ExecuteCmd(Logpoint::GetGdbHelperCommand());
 
     // set the project startup commands
     for (size_t i = 0; i < sessionInfo.cmds.GetCount(); i++) {

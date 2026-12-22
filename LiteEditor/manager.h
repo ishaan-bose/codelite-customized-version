@@ -89,6 +89,8 @@ protected:
     BreakptMgr* m_breakptsmgr;
     bool m_isShutdown;
     bool m_dbgCanInteract;
+    wxString m_inlineValuesFile;            // the values of the variables are shown in this file
+    int m_inlineValuesLine = wxNOT_FOUND; // 0 based
     bool m_useTipWin;
     long m_tipWinPos;
     int m_frameLineno;
@@ -558,6 +560,7 @@ public:
     void DbgContinue();
     void DbgMarkDebuggerLine(const wxString& fileName, int lineno);
     void DbgUnMarkDebuggerLine();
+    void OnInlineValues(clCommandEvent& event);
     void DbgDoSimpleCommand(int cmd);
     void DbgSetFrame(int frame, int lineno);
     void DbgSetThread(long threadId);

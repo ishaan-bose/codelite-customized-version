@@ -55,6 +55,10 @@ std::optional<LSPEvent> LSP::CompletionRequest::OnResponse(const LSP::ResponseMe
     if (!completions.empty()) {
         LSPEvent event(wxEVT_LSP_COMPLETION_READY);
         event.SetCompletions(completions);
+        event.SetIncomplete(result.namedObject("isIncomplete").toBool(false));
+        const auto params = m_params->As<CompletionParams>();
+        event.GetLocation().SetPath(params->GetTextDocument().GetPath());
+        event.GetLocation().SetRange(LSP::Range(params->GetPosition(), params->GetPosition()));
         event.SetTriggerKind(m_userTrigger ? CompletionItem::kTriggerUser : CompletionItem::kTriggerKindInvoked);
         owner->QueueEvent(event.Clone());
         return event;

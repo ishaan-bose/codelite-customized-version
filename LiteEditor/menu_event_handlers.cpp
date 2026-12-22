@@ -174,6 +174,20 @@ void EditHandler::ProcessCommandEvent(wxWindow* owner, wxCommandEvent& event)
         editor->ConvertIndentToSpaces();
     } else if (event.GetId() == XRCID("convert_indent_to_tabs")) {
         editor->ConvertIndentToTabs();
+    } else if (event.GetId() == XRCID("caret_add_above")) {
+        editor->AddCaretOnNextLine(false);
+    } else if (event.GetId() == XRCID("caret_add_below")) {
+        editor->AddCaretOnNextLine(true);
+    } else if (event.GetId() == XRCID("select_line")) {
+        editor->SelectLine();
+    } else if (event.GetId() == XRCID("insert_line_above")) {
+        editor->InsertLineAbove();
+    } else if (event.GetId() == XRCID("insert_line_below")) {
+        editor->InsertLineBelow();
+    } else if (event.GetId() == XRCID("indent_line")) {
+        editor->IndentLines(true);
+    } else if (event.GetId() == XRCID("outdent_line")) {
+        editor->IndentLines(false);
     }
 }
 
@@ -379,6 +393,10 @@ void FoldHandler::ProcessCommandEvent(wxWindow* owner, wxCommandEvent& event)
 
     if (event.GetId() == XRCID("toggle_fold"))
         editor->ToggleCurrentFold();
+    else if (event.GetId() == XRCID("fold_current"))
+        editor->FoldCurrent(true);
+    else if (event.GetId() == XRCID("unfold_current"))
+        editor->FoldCurrent(false);
     else if (event.GetId() == XRCID("fold_all_in_selection"))
         editor->ToggleAllFoldsInSelection();
     else if (event.GetId() == XRCID("fold_topmost_in_selection"))

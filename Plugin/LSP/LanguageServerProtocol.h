@@ -113,7 +113,6 @@ protected:
     bool ShouldHandleFile(const IEditor& editor) const;
     wxString GetLogPrefix() const;
     void ProcessQueue();
-    static wxString GetLanguageId(const IEditor& editor);
     void HandleResponseError(LSP::ResponseMessage& response, LSP::MessageWithParams::Ptr_t msg_ptr);
     void HandleResponse(LSP::ResponseMessage& response, LSP::MessageWithParams::Ptr_t msg_ptr);
     void HandleWorkspaceEdit(const JSONItem& changes, size_t message_id);
@@ -151,6 +150,7 @@ public:
     ~LanguageServerProtocol() override;
 
     static wxString GetLanguageId(FileExtManager::FileType file_type);
+    static wxString GetLanguageId(const IEditor& editor);
 
     /**
      * @brief set a callback to be executed once the LSP is up and running
@@ -334,6 +334,20 @@ public:
     std::optional<wxUint64> SendDocumentLinkRequest(IEditor& editor, const std::optional<LSP::Position>& openAt);
 
     /**
+     * @brief ask the server where the symbol at the caret is used in the editor (`textDocument/documentHighlight`).
+     * The reply fires `wxEVT_LSP_DOCUMENT_HIGHLIGHTS`
+     * @return false when the request was not sent
+     */
+    bool SendDocumentHighlightRequest(IEditor& editor);
+
+    /**
+     * @brief ask the server for the parts of the code around `pos` (`textDocument/selectionRange`). The reply fires
+     * `wxEVT_LSP_SELECTION_RANGES`
+     * @return false when the request was not sent
+     */
+    bool SendSelectionRangeRequest(IEditor& editor, int pos);
+
+    /**
      * @brief ask the server for semantic tokens
      */
     void SendSemanticTokensRequest(IEditor& editor);
@@ -356,5 +370,7 @@ public:
     bool IsDocumentFormattingSupported() const;
     bool IsDocumentRangeFormattingSupported() const;
     bool IsDocumentLinkSupported() const;
+    bool IsDocumentHighlightSupported() const;
+    bool IsSelectionRangeSupported() const;
 };
 

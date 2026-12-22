@@ -41,7 +41,8 @@ public:
     virtual ~clDebuggerTerminalPOSIX() = default;
 
     /**
-     * @brief launch the terminal. Check the IsValid() after this call
+     * @brief launch the terminal. Check the IsValid() after this call. On Linux this is the "Debug" tab of the Terminal
+     * pane, on the other systems it is an external terminal
      */
     void Launch(const wxString& title);
 
@@ -57,7 +58,8 @@ public:
 
     /**
      * @brief terminate the process associated with the terminal and clear the object
-     * making it ready for another use
+     * making it ready for another use. The "Debug" tab stays open, so the output of the program can still be read. The
+     * next Launch() replaces it
      */
     void Clear();
 

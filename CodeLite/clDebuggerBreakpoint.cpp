@@ -46,6 +46,8 @@ clDebuggerBreakpoint& clDebuggerBreakpoint::operator=(const clDebuggerBreakpoint
     watchpoint_type = BI.watchpoint_type;
     commandlist = BI.commandlist;
     conditions = BI.conditions;
+    log_message = BI.log_message;
+    hit_count = BI.hit_count;
     at = BI.at;     // Provided by the debugger, no need to serialize
     what = BI.what; // Provided by the debugger, no need to serialize
     origin = BI.origin;
@@ -75,6 +77,10 @@ void clDebuggerBreakpoint::DeSerialize(Archive& arch)
     arch.Read(wxT("ignore_number"), tmpint);
     ignore_number = (unsigned int)tmpint;
     arch.Read(wxT("conditions"), conditions);
+    arch.Read(wxT("log_message"), log_message);
+    tmpint = 0; // does not exist in older sessions
+    arch.Read(wxT("hit_count"), tmpint);
+    hit_count = tmpint > 0 ? tmpint : 0;
 
     arch.Read(wxT("origin"), tmpint);
     origin = (BreakpointOrigin)tmpint;
@@ -96,6 +102,8 @@ void clDebuggerBreakpoint::Serialize(Archive& arch)
     arch.Write(wxT("is_enabled"), is_enabled);
     arch.Write(wxT("ignore_number"), ignore_number);
     arch.Write(wxT("conditions"), conditions);
+    arch.Write(wxT("log_message"), log_message);
+    arch.Write(wxT("hit_count"), (int)hit_count);
     arch.Write(wxT("origin"), (int)origin);
 }
 
@@ -111,7 +119,9 @@ JSONItem clDebuggerBreakpoint::ToJSON() const
                           {"watchpt_data", watchpt_data.ToStdString(wxConvUTF8)},
                           {"commandlist", command_list.ToStdString(wxConvUTF8)},
                           {"ignore_number", ignore_number},
-                          {"conditions", conditions.ToStdString(wxConvUTF8)}};
+                          {"conditions", conditions.ToStdString(wxConvUTF8)},
+                          {"log_message", log_message.ToStdString(wxConvUTF8)},
+                          {"hit_count", hit_count}};
 }
 
 void clDebuggerBreakpoint::FromJSON(const JSONItem& json)
@@ -125,4 +135,6 @@ void clDebuggerBreakpoint::FromJSON(const JSONItem& json)
     commandlist = json["commandlist"].toString();
     ignore_number = json["ignore_number"].toSize_t();
     conditions = json["conditions"].toString();
+    log_message = json["log_message"].toString();
+    hit_count = json["hit_count"].toSize_t(0);
 }

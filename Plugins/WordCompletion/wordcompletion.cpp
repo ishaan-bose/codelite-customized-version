@@ -144,6 +144,7 @@ void WordCompletionPlugin::OnWordComplete(clCodeCompletionEvent& event)
     wxCodeCompletionBoxEntry::Vec_t entries;
     for (const auto& text : filteredSet) {
         entries.push_back(wxCodeCompletionBoxEntry::New(text, sBmp));
+        entries.back()->SetKindName(_("word"));
     }
     event.GetEntries().insert(event.GetEntries().end(), entries.begin(), entries.end());
 }

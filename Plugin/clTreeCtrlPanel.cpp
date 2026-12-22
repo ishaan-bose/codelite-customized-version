@@ -17,17 +17,23 @@
 #include "macros.h"
 #include "resources/clXmlResource.hpp"
 
+#include <algorithm>
 #include <wx/app.h>
+#include <wx/dialog.h>
 #include <wx/dir.h>
 #include <wx/filename.h>
 #include <wx/log.h>
 #include <wx/menu.h>
 #include <wx/richmsgdlg.h>
+#include <wx/utils.h>
 #include <wx/wupdlock.h>
 #include <wx/xrc/xmlres.h>
 
 namespace
 {
+// How often to look for new and deleted files, in milliseconds
+constexpr int kRefreshInterval = 1000;
+
 void collapse_all_children(clFileViewerTreeCtrl* tree, const wxDataViewItem& parent)
 {
     int count = tree->GetChildCount(parent);
@@ -110,10 +116,16 @@ clTreeCtrlPanel::clTreeCtrlPanel(wxWindow* parent)
     GetTreeCtrl()->SetIndent(16);
 #endif
     m_typeHelper = std::make_unique<DataViewTypeHelper>(GetTreeCtrl());
+
+    m_refreshTimer.SetOwner(this);
+    Bind(wxEVT_TIMER, &clTreeCtrlPanel::OnRefreshTimer, this, m_refreshTimer.GetId());
+    m_refreshTimer.StartOnce(kRefreshInterval);
 }
 
 clTreeCtrlPanel::~clTreeCtrlPanel()
 {
+    m_refreshTimer.Stop();
+    Unbind(wxEVT_TIMER, &clTreeCtrlPanel::OnRefreshTimer, this, m_refreshTimer.GetId());
     Unbind(wxEVT_DND_FOLDER_DROPPED, &clTreeCtrlPanel::OnFolderDropped, this);
     m_toolbar->Unbind(wxEVT_TOOL, &clTreeCtrlPanel::OnLinkEditor, this, XRCID("link_editor"));
     m_toolbar->Unbind(wxEVT_UPDATE_UI, &clTreeCtrlPanel::OnLinkEditorUI, this, XRCID("link_editor"));
@@ -305,25 +317,14 @@ void clTreeCtrlPanel::DoExpandItem(const wxDataViewItem& parent, bool expand, bo
     bool cont = dir.GetFirst(&filename, wxEmptyString);
     while (cont) {
         wxFileName fullpath(folderPath, filename);
-        // Make sure we don't add the same folder twice
-        if (wxFileName::DirExists(fullpath.GetFullPath())) {
-            // a folder
-            if (!(m_options & kShowHiddenFolders) && FileUtils::IsHidden(fullpath)) {
-                cont = dir.GetNext(&filename);
-                continue;
+        const bool is_folder = wxFileName::DirExists(fullpath.GetFullPath());
+        if (IsPathVisible(fullpath, is_folder)) {
+            // These functions do not add the same item twice
+            if (is_folder) {
+                DoAddFolder(parent, fullpath.GetFullPath());
+            } else {
+                DoAddFile(parent, fullpath.GetFullPath());
             }
-            DoAddFolder(parent, fullpath.GetFullPath());
-        } else {
-            // make sure we don't add the same file twice
-            if (!(m_options & kShowHiddenFiles) && FileUtils::IsHidden(fullpath)) {
-                cont = dir.GetNext(&filename);
-                continue;
-            } else if (!m_excludeFilePatterns.empty() && FileUtils::WildMatch(m_excludeFilePatterns, fullpath)) {
-                // exclude this file?
-                cont = dir.GetNext(&filename);
-                continue;
-            }
-            DoAddFile(parent, fullpath.GetFullPath());
         }
         cont = dir.GetNext(&filename);
     }
@@ -337,6 +338,112 @@ void clTreeCtrlPanel::DoExpandItem(const wxDataViewItem& parent, bool expand, bo
             GetTreeCtrl()->Expand(parent);
         }
         SelectItem(parent);
+    }
+}
+
+bool clTreeCtrlPanel::IsPathVisible(const wxFileName& path, bool is_folder) const
+{
+    if (!(m_options & (is_folder ? kShowHiddenFolders : kShowHiddenFiles)) && FileUtils::IsHidden(path)) {
+        return false;
+    }
+    return is_folder || m_excludeFilePatterns.empty() || !FileUtils::WildMatch(m_excludeFilePatterns, path);
+}
+
+void clTreeCtrlPanel::OnRefreshTimer(wxTimerEvent& event)
+{
+    wxUnusedVar(event);
+    // Do not change the tree while a dialog is open: the code that opened it can hold items of the tree
+    const bool has_dialog = std::any_of(wxTopLevelWindows.begin(), wxTopLevelWindows.end(), [](wxWindow* window) {
+        auto dialog = dynamic_cast<wxDialog*>(window);
+        return dialog && dialog->IsModal();
+    });
+    if (!has_dialog && !wxGetMouseState().LeftIsDown() && GetTreeCtrl()->IsShownOnScreen()) {
+        UpdateChangedFolders(GetTreeCtrl()->GetRootItem());
+    }
+    m_refreshTimer.StartOnce(kRefreshInterval);
+}
+
+void clTreeCtrlPanel::UpdateChangedFolders(const wxDataViewItem& parent)
+{
+    // The folders are before the files. Take a copy: the loop below changes the tree
+    wxDataViewItemArray folders;
+    const int count = GetTreeCtrl()->GetChildCount(parent);
+    for (int i = 0; i < count; ++i) {
+        wxDataViewItem child = GetTreeCtrl()->GetNthChild(parent, i);
+        clTreeCtrlData* data = GetItemData(child);
+        if (!data || !data->IsFolder()) {
+            break;
+        }
+        folders.Add(child);
+    }
+
+    for (const wxDataViewItem& folder : folders) {
+        if (GetTreeCtrl()->GetChildCount(folder) > 0) {
+            clTreeCtrlData* first_child = GetItemData(GetTreeCtrl()->GetNthChild(folder, 0));
+            if (first_child && first_child->IsDummy()) {
+                // Never expanded: the content is read when the user expands it
+                continue;
+            }
+        }
+
+        const wxString path = GetItemData(folder)->GetPath();
+        std::error_code error;
+        const auto time = std::filesystem::last_write_time(path.ToStdWstring(), error);
+        if (error) {
+            // Deleted: the update of its parent removed it, unless it is a top level folder
+            continue;
+        }
+        auto [iter, is_new] = m_folderTimes.try_emplace(path, time);
+        if (is_new || iter->second != time) {
+            iter->second = time;
+            SyncFolder(folder);
+        }
+        UpdateChangedFolders(folder);
+    }
+}
+
+void clTreeCtrlPanel::SyncFolder(const wxDataViewItem& item)
+{
+    const wxString folder_path = GetItemData(item)->GetPath();
+    wxDir dir(folder_path);
+    if (!dir.IsOpened()) {
+        return;
+    }
+
+    std::unordered_map<wxString, bool> entries; // name -> is a folder
+    wxString filename;
+    for (bool cont = dir.GetFirst(&filename); cont; cont = dir.GetNext(&filename)) {
+        wxFileName path(folder_path, filename);
+        const bool is_folder = wxFileName::DirExists(path.GetFullPath());
+        if (IsPathVisible(path, is_folder)) {
+            entries.insert({filename, is_folder});
+        }
+    }
+
+    // Remove what is not there anymore (or changed from a file to a folder), and keep the rest
+    for (int i = GetTreeCtrl()->GetChildCount(item) - 1; i >= 0; --i) {
+        wxDataViewItem child = GetTreeCtrl()->GetNthChild(item, i);
+        clTreeCtrlData* data = GetItemData(child);
+        if (!data) {
+            continue;
+        }
+        auto iter = entries.find(data->GetName());
+        if (iter != entries.end() && iter->second == data->IsFolder()) {
+            entries.erase(iter);
+        } else {
+            UpdateItemDeleted(child);
+            GetTreeCtrl()->DeleteItem(child);
+        }
+    }
+
+    // What is left is new
+    for (const auto& [name, is_folder] : entries) {
+        const wxString path = wxFileName(folder_path, name).GetFullPath();
+        if (is_folder) {
+            DoAddFolder(item, path);
+        } else {
+            DoAddFile(item, path);
+        }
     }
 }
 

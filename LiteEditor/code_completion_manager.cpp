@@ -216,6 +216,7 @@ size_t CodeCompletionManager::CreateBlockCommentKeywordsList(wxCodeCompletionBox
         "throws",   "todo",          "uses",           "var",      "version"};
     for (const wxString& keyword : keywords) {
         entries.push_back(wxCodeCompletionBoxEntry::New(keyword, 0));
+        entries.back()->SetKindName(_("keyword"));
     }
     return entries.size();
 }

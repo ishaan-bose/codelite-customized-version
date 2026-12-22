@@ -376,14 +376,17 @@ void ContextCpp::AddMenuDynamicContent(wxMenu* menu)
 
         wxString word = rCtrl.GetWordAtCaret();
         if (word.IsEmpty() == false) {
-            PrependMenuItemSeparator(menu);
+            // Place these two in the "Generate" sub-menu
+            wxMenuItem* generate_item = menu->FindItem(XRCID("code_generate_menu"));
+            wxMenu* generate_menu = generate_item && generate_item->GetSubMenu() ? generate_item->GetSubMenu() : menu;
+            PrependMenuItemSeparator(generate_menu);
 
-            menuItemText << _("Add Forward Declaration for \"") << word << "\"";
-            PrependMenuItem(menu, menuItemText, XRCID("add_forward_decl"));
+            menuItemText << _("Forward Declaration for \"") << word << "\"";
+            PrependMenuItem(generate_menu, menuItemText, XRCID("add_forward_decl"));
 
             menuItemText.Clear();
-            menuItemText << _("Add Include File for \"") << word << "\"";
-            PrependMenuItem(menu, menuItemText, XRCID("add_include_file"));
+            menuItemText << _("Include File for \"") << word << "\"";
+            PrependMenuItem(generate_menu, menuItemText, XRCID("add_include_file"));
 
             m_selectedWord = word;
         }
@@ -1890,10 +1893,6 @@ wxMenu* ContextCpp::GetMenu()
     if (!IsJavaScript()) {
         // load the context menu from the resource manager
         menu = clXmlResource::Get().LoadMenu("editor_right_click");
-        wxMenuItem* item = menu->FindItem(XRCID("grep_current_workspace"));
-        if (item) {
-            item->SetBitmap(wxXmlResource::Get()->LoadBitmap("m_bmpFindInFiles"));
-        }
     } else {
         menu = clXmlResource::Get().LoadMenu("editor_right_click_default");
     }

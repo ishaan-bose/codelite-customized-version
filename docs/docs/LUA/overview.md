@@ -73,7 +73,7 @@ codelite.add_menu_item(
 
 To integrate this functionality into CodeLite:
 
-1. Navigate to **Settings → Edit CodeLite's LUA script** from the menu bar
+1. Navigate to **File → Preferences → Edit CodeLite's LUA script** from the menu bar
 2. Place the above code in the `codelite.lua` file
 3. Save the file
 

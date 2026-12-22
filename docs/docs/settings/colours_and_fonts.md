@@ -23,7 +23,7 @@ To install a new theme:
     - For eclipse theme, the expected format is `XML`
     - For `Alacritty` theme, the expected format is `YAML`
 
-- From the menu bar, go to `Settings` &#8594; `Colours and Fonts...`
+- From the menu bar, go to `File` &#8594; `Preferences` &#8594; `Theme and Fonts...`
 - Click the `Import` toolbar button
 
 ![Install it](colours_and_fonts_eclipse.png)
@@ -37,7 +37,7 @@ To install a new theme:
 On some platforms (Windows & macOS) CodeLite offers to ability to change the appearance of the tab control, as well
 as their height and orientation
 
-1. From the `Settings` &#8594; `Preferences` dialog, select the `Windows & Tabs` entry
+1. From the `File` &#8594; `Preferences` &#8594; `Settings...` dialog, select the `Windows & Tabs` entry
 2. Under the `Tabs` section, you can change the following:
     - Tab style
     - Tab height

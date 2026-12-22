@@ -39,6 +39,16 @@
 #include <wx/wupdlock.h>
 #include <wx/xrc/xmlres.h>
 
+namespace
+{
+/// False for a plain value, such as an integer: there is nothing to expand
+bool HasMembers(const LocalVariable& variable)
+{
+    return variable.type.empty() || variable.value == "{..}" || variable.value.StartsWith("0x") ||
+           variable.type.find_first_of("*&[") != wxString::npos;
+}
+} // namespace
+
 BEGIN_EVENT_TABLE(LocalsTable, DebuggerTreeListCtrlBase)
 EVT_MENU(XRCID("Change_Value"), LocalsTable::OnEditValue)
 EVT_UPDATE_UI(XRCID("Change_Value"), LocalsTable::OnEditValueUI)
@@ -347,8 +357,10 @@ void LocalsTable::DoUpdateLocals(const LocalVariables& localsUnSorted, size_t ki
                     m_listTable->SetItemTextColour(item, *wxRED, 1);
                 }
 
-                m_listTable->AppendItem(item, wxT("<dummy>"));
-                m_listTable->Collapse(item);
+                if (HasMembers(locals[i])) {
+                    m_listTable->AppendItem(item, wxT("<dummy>"));
+                    m_listTable->Collapse(item);
+                }
             }
         }
     }

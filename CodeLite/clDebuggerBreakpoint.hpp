@@ -4,6 +4,7 @@
 #include "codelite_exports.h"
 #include "serialized_object.h"
 
+#include <algorithm>
 #include <vector>
 #include <wx/string.h>
 
@@ -21,7 +22,8 @@ enum BreakpointType {
     BP_type_tempbreak,
     BP_LAST_MARKED_ITEM = BP_type_tempbreak,
     BP_type_watchpt,
-    BP_LAST_ITEM = BP_type_watchpt
+    BP_type_logpoint, // Prints a message and continues. Must stay after the older types: the value is saved to disk
+    BP_LAST_ITEM = BP_type_logpoint
 };
 
 // Watchpoint subtypes: write,read and both
@@ -58,6 +60,8 @@ public:
     WatchpointType watchpoint_type = WP_watch; // If this is a watchpoint, holds which sort it is
     wxString commandlist;
     wxString conditions;
+    wxString log_message; // Not empty: this is a logpoint. Can contain expressions: "i is {i}"
+    size_t hit_count = 0; // >1: stop only from this hit on. Unlike `ignore_number` it is kept when it was used
     wxString at;
     wxString what;
     BreakpointOrigin origin = BO_Other;
@@ -68,6 +72,9 @@ public:
     ~clDebuggerBreakpoint() override = default;
 
     bool IsConditional() { return !conditions.IsEmpty(); }
+    bool IsLogpoint() const { return !log_message.empty(); }
+    /// How many hits the debugger should skip before it stops
+    size_t GetIgnoreCount() const { return std::max(ignore_number, hit_count > 0 ? hit_count - 1 : 0); }
     double GetId() const
     {
         int best_id = (this->debugger_id == -1 ? this->internal_id : this->debugger_id);
@@ -89,7 +96,8 @@ public:
                 (lineno == BI.lineno) && (function_name == BI.function_name) && (memory_address == BI.memory_address) &&
                 (bp_type == BI.bp_type) && (watchpt_data == BI.watchpt_data) && (is_enabled == BI.is_enabled) &&
                 (ignore_number == BI.ignore_number) && (conditions == BI.conditions) &&
-                (commandlist == BI.commandlist) && (is_temp == BI.is_temp) &&
+                (commandlist == BI.commandlist) && (log_message == BI.log_message) && (hit_count == BI.hit_count) &&
+                (is_temp == BI.is_temp) &&
                 (bp_type == BP_type_watchpt ? (watchpoint_type == BI.watchpoint_type) : true) &&
                 (!function_name.IsEmpty() ? (regex == BI.regex) : true));
     }

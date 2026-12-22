@@ -39,12 +39,16 @@
 #include "DapLogger.hpp"
 #include "Debugger/debuggermanager.h"
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
+#include "RunDebug/InlineValuesView.hpp"
+#include "RunDebug/ShellText.hpp"
 #include "StringUtils.h"
 #include "clIdleEventThrottler.hpp"
 #include "clResizableTooltip.h"
+#include "clStrings.h"
 #include "clWorkspaceManager.h"
 #include "environmentconfig.h"
 #include "event_notifier.h"
+#include "fileutils.h"
 #include "macromanager.h"
 #include "wx/msgqueue.h"
 
@@ -61,6 +65,9 @@ namespace
 {
 const wxString DAP_DEBUGGER_PANE = _("Debugger Client");
 const wxString DAP_MESSAGE_BOX_TITLE = "CodeLite - Debug Adapter Client";
+
+constexpr int kConnectRetryMs = 50;
+constexpr int kConnectTimeoutMs = 10000;
 
 // Reusing gdb ids so global debugger menu and accelerators work.
 const int lldbRunToCursorContextMenuId = XRCID("dbg_run_to_cursor");
@@ -231,11 +238,16 @@ DebugAdapterClient::DebugAdapterClient(IManager* manager)
     m_client.Bind(wxEVT_DAP_OUTPUT_EVENT, &DebugAdapterClient::OnDapOutputEvent, this);
     m_client.Bind(wxEVT_DAP_MODULE_EVENT, &DebugAdapterClient::OnDapModuleEvent, this);
     EventNotifier::Get()->Bind(wxEVT_NOTIFY_PAGE_CLOSING, &DebugAdapterClient::OnPageClosing, this);
+    m_connect_timer.SetOwner(this);
+    Bind(wxEVT_TIMER, &DebugAdapterClient::OnConnectTimer, this, m_connect_timer.GetId());
 }
 
 void DebugAdapterClient::UnPlug()
 {
+    StopConnecting();
+    Unbind(wxEVT_TIMER, &DebugAdapterClient::OnConnectTimer, this, m_connect_timer.GetId());
     m_breakpointsHelper.reset();
+    m_script_terminal.Clear();
     wxTheApp->Unbind(wxEVT_IDLE, &DebugAdapterClient::OnIdle, this);
     // DestroyUI();
     DebuggerMgr::Get().UnregisterDebuggers(m_shortName);
@@ -309,20 +321,19 @@ void DebugAdapterClient::CreateToolBar(clToolBarGeneric* toolbar) { wxUnusedVar(
 
 void DebugAdapterClient::CreatePluginMenu(wxMenu* pluginsMenu)
 {
-    // We want to add an entry in the global settings menu
-    // Menu Bar > Settings > LLDB Settings
+    wxUnusedVar(pluginsMenu);
 
-    // Get the main frame's menubar
+    // Add an entry next to "GDB Debugger...", in the menu File > Preferences
     auto mb = m_mgr->GetMenuBar();
-    if (mb) {
-        wxMenu* settingsMenu(nullptr);
-        int menuPos = mb->FindMenu(_("Settings"));
-        if (menuPos != wxNOT_FOUND) {
-            settingsMenu = mb->GetMenu(menuPos);
-            if (settingsMenu) {
-                settingsMenu->Append(XRCID("lldb_settings"), _("Debug Adapter Client..."));
-            }
-        }
+    CHECK_PTR_RET(mb);
+
+    wxMenu* preferences_menu{nullptr};
+    mb->FindItem(XRCID("debugger_settings"), &preferences_menu);
+    CHECK_PTR_RET(preferences_menu);
+
+    size_t position = 0;
+    if (preferences_menu->FindChildItem(XRCID("debugger_settings"), &position)) {
+        preferences_menu->Insert(position + 1, XRCID("lldb_settings"), _("Debug Adapter Client..."));
     }
 }
 
@@ -340,6 +351,57 @@ void DebugAdapterClient::ClearDebuggerMarker()
     for (auto editor : editors) {
         DAPTextView::ClearMarker(editor->GetCtrl());
     }
+    ClearInlineValues();
+}
+
+void DebugAdapterClient::ClearInlineValues()
+{
+    if (m_stopped_file.empty()) {
+        return;
+    }
+    auto editor = m_mgr->FindEditor(m_stopped_file);
+    if (editor) {
+        InlineValuesView::Clear(editor->GetCtrl());
+    }
+    m_stopped_file.clear();
+}
+
+void DebugAdapterClient::ShowInlineValues(dap::VariablesResponse* response)
+{
+    if (m_stopped_file.empty() || !m_client.CanInteract()) {
+        return;
+    }
+    SourceScan::Variables_t variables;
+    for (const auto& variable : response->variables) {
+        variables.push_back({variable.name.ToStdString(wxConvUTF8), variable.value.ToStdString(wxConvUTF8)});
+    }
+    InlineValuesView::Show(m_mgr->FindEditor(m_stopped_file), m_stopped_line, variables);
+}
+
+void DebugAdapterClient::OnDebugConsoleExecute(clCommandEvent& event)
+{
+    CHECK_PTR_RET(m_debuggerPane);
+    if (!m_client.IsConnected() || !m_client.CanInteract()) {
+        GetOutputView()->GetDebugConsole()->AddResult(_("The program must be stopped in the debugger"), true);
+        return;
+    }
+
+    const int frame_id = GetCurrentFrameId();
+    m_client.EvaluateExpression(event.GetString(),
+                                frame_id,
+                                dap::EvaluateContext::REPL,
+                                [this, frame_id](bool success, const wxString& result, const wxString&, int) {
+                                    if (!m_debuggerPane) {
+                                        return;
+                                    }
+                                    const wxString text =
+                                        success || !result.empty() ? result : _("Could not evaluate this line");
+                                    GetOutputView()->GetDebugConsole()->AddResult(text, !success);
+
+                                    // the line could change a variable
+                                    m_client.GetScopes(frame_id);
+                                    UpdateWatches();
+                                });
 }
 
 void DebugAdapterClient::RefreshBreakpointsView()
@@ -379,6 +441,11 @@ void DebugAdapterClient::OnDebugStart(clDebugEvent& event)
     if (m_client.IsConnected()) {
         // already running - assume "continue"
         OnDebugContinue(event);
+        return;
+    }
+
+    if (m_connecting) {
+        // a session is starting
         return;
     }
 
@@ -503,6 +570,17 @@ void DebugAdapterClient::LoadPerspective()
         pi.Hide();
     }
     m_mgr->GetDockingManager()->Update();
+    ShowScriptTerminal(); // the program can ask for input
+}
+
+void DebugAdapterClient::ShowScriptTerminal()
+{
+#ifdef __linux__
+    // On other systems, the terminal is a window of its own
+    if (m_script_terminal.IsValid()) {
+        m_mgr->ShowOutputPane(TERMINAL_TAB);
+    }
+#endif
 }
 
 void DebugAdapterClient::ShowPane(const wxString& paneName, bool show)
@@ -553,6 +631,8 @@ void DebugAdapterClient::InitializeUI()
     wxWindow* parent = m_mgr->GetDockingManager()->GetManagedWindow();
     if (!m_debuggerPane) {
         m_debuggerPane = new DAPDebuggerPane(parent, this);
+        GetOutputView()->GetDebugConsole()->Bind(
+            wxEVT_DEBUG_CONSOLE_EXECUTE, &DebugAdapterClient::OnDebugConsoleExecute, this);
         m_mgr->GetDockingManager()->AddPane(m_debuggerPane,
                                             wxAuiPaneInfo()
                                                 .MinSize(300, 300)
@@ -592,7 +672,8 @@ void DebugAdapterClient::DoCleanup()
     m_mgr->GetAllBreakpoints(all_bps);
 
     for (const auto& bp : all_bps) {
-        if (bp.file.empty()) {
+        // The other types already have their own marker
+        if (bp.file.empty() || !bp.is_enabled || bp.bp_type != BP_type_break) {
             continue;
         }
 
@@ -708,8 +789,29 @@ void DebugAdapterClient::OnDestroyTip(clCommandEvent& event)
     DestroyTooltip();
 }
 
+bool DebugAdapterClient::FindDebugpy()
+{
+    std::vector<DapEntry> entries;
+    DapLocator locator;
+    locator.Locate(&entries);
+    for (const auto& entry : entries) {
+        if (entry.GetName() == "debugpy") {
+            m_dap_store.Set(entry);
+            m_dap_store.Save(get_dap_settings_file());
+            RegisterDebuggers();
+            return true;
+        }
+    }
+    return false;
+}
+
 void DebugAdapterClient::OnDebugQuickDebug(clDebugEvent& event)
 {
+    // debugpy could be installed after the first start of CodeLite
+    if (event.GetDebuggerName() == "debugpy" && !IsDebuggerOwnedByPlugin("debugpy")) {
+        FindDebugpy();
+    }
+
     if (!IsDebuggerOwnedByPlugin(event.GetDebuggerName())) {
         event.Skip();
         return;
@@ -717,6 +819,10 @@ void DebugAdapterClient::OnDebugQuickDebug(clDebugEvent& event)
 
     // ours to handle
     event.Skip(false);
+    if (m_connecting) {
+        // a session is starting
+        return;
+    }
     wxString exe_to_debug = event.GetExecutableName();
     const wxString& working_dir = event.GetWorkingDirectory();
     const wxString& args = event.GetArguments();
@@ -741,9 +847,15 @@ void DebugAdapterClient::OnDebugQuickDebug(clDebugEvent& event)
     m_dap_store.Get(event.GetDebuggerName(), &dap_server);
 
     auto env = PrepareEnvForFileSystemWorkspace(dap_server, !event.IsSSHDebugging());
+    for (const wxString& variable : event.GetEnvironment()) {
+        env.push_back({variable.BeforeFirst('='), variable.AfterFirst('=')});
+    }
     if (!InitialiseSession(dap_server, exe_to_debug, args, working_dir, event.GetSshAccount(), env)) {
         return;
     }
+    m_session.break_at_main = event.IsBreakAtMain();
+    m_session.run_script =
+        m_session.IsDebugpy() && !m_session.debug_over_ssh && fnExepath.GetExt().CmpNoCase("py") == 0;
     StartAndConnectToDapServer();
 }
 
@@ -869,9 +981,11 @@ void DebugAdapterClient::OnDapInitializeResponse(DAPEvent& event)
 void DebugAdapterClient::OnDapInitializedEvent(DAPEvent& event)
 {
     // place a single breakpoint on main
-    dap::FunctionBreakpoint main_bp{"main"};
     m_session.need_to_set_breakpoints = true;
-    m_client.SetFunctionBreakpoints({main_bp});
+    if (m_session.break_at_main) {
+        dap::FunctionBreakpoint main_bp{"main"};
+        m_client.SetFunctionBreakpoints({main_bp});
+    }
 
     if (m_breakpointsHelper) {
         m_breakpointsHelper->ApplyBreakpoints(wxEmptyString);
@@ -944,6 +1058,13 @@ void DebugAdapterClient::OnDapScopesResponse(DAPEvent& event)
         return;
     }
     GetThreadsView()->UpdateScopes(response->refId, response);
+
+    // The first scope has the local variables. The "clipboard" context marks the answer as ours
+    if (InlineValuesView::IsEnabled() && !response->scopes.empty()) {
+        constexpr size_t MAX_VARIABLES = 200;
+        m_client.GetChildrenVariables(
+            response->scopes[0].variablesReference, dap::EvaluateContext::CLIPBOARD, MAX_VARIABLES);
+    }
 }
 
 void DebugAdapterClient::OnDapVariablesResponse(DAPEvent& event)
@@ -962,6 +1083,9 @@ void DebugAdapterClient::OnDapVariablesResponse(DAPEvent& event)
         if (GetWatchesView()) {
             GetWatchesView()->UpdateChildren(response->refId, response);
         }
+        break;
+    case dap::EvaluateContext::CLIPBOARD:
+        ShowInlineValues(response);
         break;
     default:
         // assume its the variables view
@@ -1066,11 +1190,58 @@ void DebugAdapterClient::UpdateWatches()
     GetWatchesView()->Update(GetThreadsView()->GetCurrentFrameId());
 }
 
+/// Write a script that starts debugpy in the working directory, with the arguments and the environment of the user, and
+/// with a terminal as its input and output. Return the command that runs it
+wxString DebugAdapterClient::CreateScriptCommand()
+{
+    m_script_terminal.Clear();
+    m_script_terminal.Launch(clDebuggerTerminalPOSIX::MakeExeTitle(m_session.command[0], wxEmptyString));
+    if (!m_script_terminal.IsValid()) {
+        DAP_WARNING() << "Could not start a terminal for the Python file" << endl;
+    }
+
+    const wxString file = wxString::FromUTF8(ShellText::Quote(m_session.command[0].ToStdString(wxConvUTF8)));
+    wxString command = m_session.dap_server.GetCommand(false);
+    command.Replace("\"$(CurrentFileFullPath)\"", "$(CurrentFileFullPath)");
+    const int where = command.Find("$(CurrentFileFullPath)");
+    if (where == wxNOT_FOUND) {
+        command = ReplacePlaceholders(command) + " " + file;
+    } else {
+        const wxString suffix = command.Mid(where + wxString("$(CurrentFileFullPath)").length());
+        command = ReplacePlaceholders(command.Mid(0, where)) + file + ReplacePlaceholders(suffix);
+    }
+    for (size_t i = 1; i < m_session.command.size(); ++i) {
+        command << " " << wxString::FromUTF8(ShellText::Quote(m_session.command[i].ToStdString(wxConvUTF8)));
+    }
+
+    ShellText::Environment_t env;
+    for (const auto& [name, value] : m_session.environment) {
+        env.push_back({name.ToStdString(wxConvUTF8), value.ToStdString(wxConvUTF8)});
+    }
+    const std::string script = ShellText::BuildScript(env,
+                                                      m_session.working_directory.ToStdString(wxConvUTF8),
+                                                      command.ToStdString(wxConvUTF8),
+                                                      m_script_terminal.GetTty().ToStdString(wxConvUTF8));
+
+    wxFileName fn(clStandardPaths::Get().GetUserDataDir(), "debug-python.sh");
+    fn.AppendDir("run");
+    fn.Mkdir(wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL);
+    if (!FileUtils::WriteFileContent(fn, wxString::FromUTF8(script))) {
+        return wxEmptyString;
+    }
+    fn.SetPermissions(wxPOSIX_USER_READ | wxPOSIX_USER_WRITE); // it holds the environment of the user
+    return "/bin/sh \"" + fn.GetFullPath() + "\"";
+}
+
 bool DebugAdapterClient::StartSocketDap()
 {
     m_dap_server.reset();
     const DapEntry& dap_server = m_session.dap_server;
-    wxString command = ReplacePlaceholders(dap_server.GetCommand(m_session.debug_over_ssh));
+    wxString command = m_session.run_script ? CreateScriptCommand()
+                                            : ReplacePlaceholders(dap_server.GetCommand(m_session.debug_over_ssh));
+    if (command.empty()) {
+        return false;
+    }
 
     DAP_DEBUG() << "starting dap with command:" << command << endl;
 
@@ -1179,6 +1350,7 @@ bool DebugAdapterClient::InitialiseSession(const DapEntry& dap_server,
 
 void DebugAdapterClient::StartAndConnectToDapServer()
 {
+    m_script_terminal.Clear(); // only a session that debugs a Python file has one
     m_client.Reset();
     m_dap_server.reset();
 
@@ -1201,22 +1373,48 @@ void DebugAdapterClient::StartAndConnectToDapServer()
             return;
         }
         DAP_DEBUG() << "dap server started!" << endl;
-        wxBusyCursor cursor;
-        // Using socket transport
-        auto socket_transport = new dap::SocketTransport();
         DAP_DEBUG() << "Connecting to dap server:" << m_session.dap_server.GetConnectionString() << endl;
-        if (!socket_transport->Connect(m_session.dap_server.GetConnectionString().ToStdString(), 10)) {
-            clMessageBox(
-                "Failed to connect to DAP server using socket", DAP_MESSAGE_BOX_TITLE, wxICON_ERROR | wxOK | wxCENTRE);
-            wxDELETE(socket_transport);
-            m_client.Reset();
-            m_dap_server.reset();
-            return;
-        }
-        DAP_DEBUG() << "Success" << endl;
-        transport = socket_transport;
+        // The server needs some time to start (debugpy: a second or more). Do not block the UI, see OnConnectTimer()
+        m_connecting = std::make_unique<dap::TcpTransport>();
+        m_connect_time.Start();
+        m_connect_timer.Start(kConnectRetryMs);
+        return;
+    }
+    StartSession(transport);
+}
+
+void DebugAdapterClient::StopConnecting()
+{
+    m_connect_timer.Stop();
+    m_connecting.reset();
+}
+
+void DebugAdapterClient::OnConnectTimer(wxTimerEvent& event)
+{
+    wxUnusedVar(event);
+    if (!m_connecting) {
+        m_connect_timer.Stop();
+        return;
     }
 
+    if (m_connecting->TryConnect(m_session.dap_server.GetConnectionString())) {
+        DAP_DEBUG() << "Success" << endl;
+        m_connect_timer.Stop();
+        StartSession(m_connecting.release());
+        return;
+    }
+
+    if (m_connect_time.Time() > kConnectTimeoutMs) {
+        StopConnecting();
+        m_client.Reset();
+        m_dap_server.reset();
+        clMessageBox(
+            "Failed to connect to DAP server using socket", DAP_MESSAGE_BOX_TITLE, wxICON_ERROR | wxOK | wxCENTRE);
+    }
+}
+
+void DebugAdapterClient::StartSession(dap::Transport* transport)
+{
     m_breakpointsHelper = std::make_unique<BreakpointsHelper>(m_client, m_session);
 
     // Notify about debug start event
@@ -1261,6 +1459,8 @@ void DebugAdapterClient::OnProcessOutput(clProcessEvent& event)
 void DebugAdapterClient::OnProcessTerminated(clProcessEvent& event)
 {
     event.Skip();
+    const bool was_connecting = m_connecting != nullptr;
+    StopConnecting();
     m_client.Reset();
     m_dap_server.reset();
 
@@ -1270,6 +1470,13 @@ void DebugAdapterClient::OnProcessTerminated(clProcessEvent& event)
 
     clDebugEvent e(wxEVT_DEBUG_ENDED);
     EventNotifier::Get()->AddPendingEvent(e);
+    // Keep the output of the program on the screen. The event above loads the normal layout, so do it after that
+    EventNotifier::Get()->CallAfter([this]() { ShowScriptTerminal(); });
+
+    if (was_connecting) {
+        clMessageBox(
+            _("The debugger ended before CodeLite could connect to it"), DAP_MESSAGE_BOX_TITLE, wxICON_ERROR | wxOK);
+    }
 }
 
 void DebugAdapterClient::StopProcess()
@@ -1315,6 +1522,7 @@ wxString DebugAdapterClient::NormaliseReceivedPath(const wxString& path) const
 
 void DebugAdapterClient::LoadFile(const dap::Source& sourceId, int line_number)
 {
+    ClearInlineValues();
     if (sourceId.sourceReference <= 0 && !sourceId.path.empty()) {
 #if USE_SFTP
         auto workspace = clWorkspaceManager::Get().GetWorkspace();
@@ -1345,6 +1553,8 @@ void DebugAdapterClient::LoadFile(const dap::Source& sourceId, int line_number)
             return;
         }
 
+        m_stopped_file = fn.GetFullPath();
+        m_stopped_line = line_number;
         auto callback = [line_number](IEditor* editor) {
             DAPTextView::ClearMarker(editor->GetCtrl());
             DAPTextView::SetMarker(editor->GetCtrl(), line_number);

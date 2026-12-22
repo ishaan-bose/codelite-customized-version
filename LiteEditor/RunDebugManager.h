@@ -1,0 +1,86 @@
+#pragma once
+
+#include "AsyncProcess/asyncprocess.h"
+#include "RunConfigurationDlg.h"
+#include "RunDebug/SourceScan.hpp"
+#include "cl_command_event.h"
+
+#include <map>
+#include <wx/event.h>
+#include <wx/filename.h>
+
+class clEditor;
+
+/// Sent (with ProcessEvent) by an editor when its "run" icon is clicked. GetFileName() and GetLineNumber() are set
+wxDECLARE_EVENT(wxEVT_EDITOR_RUN_ICON_CLICKED, clEditorEvent);
+
+/// Builds, runs and debugs the current C, C++ or Python file, without a project. Also owns the "run" icon next to
+/// main() and the commands that were added for the debugger
+class RunDebugManager : public wxEvtHandler
+{
+public:
+    enum class Action { BUILD, RUN, DEBUG };
+
+    RunDebugManager();
+    ~RunDebugManager() override;
+
+    /// Do Build / Run / Debug work on the current file? True when there is no workspace, or when the user selected
+    /// "Current file" in the run configurations, and the current file has a language that we can run
+    bool IsCurrentFileMode() const;
+
+    /// Is a single file being compiled?
+    bool IsBuilding() const { return m_process != nullptr; }
+
+    /// Start an action on the current file. Return false when this is not the current file mode: the caller should
+    /// continue with the project
+    bool Start(Action action);
+
+private:
+    bool DoStart(clEditor* editor, Action action);
+    void DoRun();
+    void DoDebug();
+    bool HasBreakpoints(const wxString& filename) const;
+    wxString GetWorkingDirectory() const;
+
+    void Load();
+    void Save() const;
+    RunConfiguration GetConfiguration(const wxString& filename) const;
+
+    void UpdateRunIcon(clEditor* editor);
+    void UpdateRunIconOfActiveEditor();
+
+    // commands
+    void OnRunConfigurations(wxCommandEvent& event);
+    void OnRunFile(wxCommandEvent& event);
+    void OnDebugFile(wxCommandEvent& event);
+    void OnLogpoint(wxCommandEvent& event);
+    void OnHitCount(wxCommandEvent& event);
+    void OnToggleStepMyCode(wxCommandEvent& event);
+    void OnToggleInlineValues(wxCommandEvent& event);
+    void SetStepMyCodeOnly(bool b);
+    void SetInlineValues(bool b);
+
+    // events
+    void OnBuildOutput(clProcessEvent& event);
+    void OnBuildTerminated(clProcessEvent& event);
+    void OnIsBuildInProgress(clBuildEvent& event);
+    void OnStopBuild(clBuildEvent& event);
+    void OnRunIconClicked(clEditorEvent& event);
+    void OnFileLoaded(clCommandEvent& event);
+    void OnActiveEditorChanged(wxCommandEvent& event);
+
+    // the file that is being built or run
+    struct Session {
+        wxString filename;
+        wxString executable;
+        wxString python;
+        SourceScan::Language language = SourceScan::Language::NONE;
+        Action action = Action::RUN;
+        RunConfiguration config;
+    };
+
+    Session m_session;
+    IProcess* m_process = nullptr;
+    bool m_use_current_file = false;
+    std::map<wxString, RunConfiguration> m_configurations; // by file name
+};

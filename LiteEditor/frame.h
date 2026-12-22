@@ -66,6 +66,7 @@
 // forward decls
 class OnSysColoursChanged;
 class DebuggerToolBar;
+class RunDebugManager;
 class WebUpdateJob;
 class CodeLiteApp;
 class clSingleInstanceThread;
@@ -557,6 +558,19 @@ protected:
     void OnShowFullScreen(wxCommandEvent& e);
     void OnShowBuiltInTerminal(wxCommandEvent& e);
     void OnFindResourceXXX(wxCommandEvent& e);
+    void OnFindWorkspaceSymbol(wxCommandEvent& e);
+    void OnReplaceInFiles(wxCommandEvent& e);
+    void OnReopenClosedTab(wxCommandEvent& e);
+    void OnReopenClosedTabUI(wxUpdateUIEvent& e);
+    void OnSplitEditor(wxCommandEvent& e);
+    void OnSplitEditorUI(wxUpdateUIEvent& e);
+    void OnOpenRecent(wxCommandEvent& e);
+    void OnShowExplorerView(wxCommandEvent& e);
+    /// Show the "Refactor" or the "Generate" sub-menu of the "Code" menu near the caret
+    void OnShowCodeMenu(wxCommandEvent& e);
+    void OnKeyboardShortcutsUpdated(clCommandEvent& e);
+    /// Show the keyboard shortcuts in the tooltips of the main toolbar
+    void UpdateToolbarTooltips();
     void OnShowActiveProjectSettings(wxCommandEvent& e);
     void OnShowActiveProjectSettingsUI(wxUpdateUIEvent& e);
     void OnWorkspaceSettings(wxCommandEvent& e);
@@ -697,5 +711,6 @@ private:
     wxString m_mainFrameTitleTemplate;
     wxWindowID m_lastFocusedWindowID{wxNOT_FOUND};
     std::unique_ptr<UIHangDetector> m_uiHangDetector;
+    std::unique_ptr<RunDebugManager> m_runDebugManager;
 };
 

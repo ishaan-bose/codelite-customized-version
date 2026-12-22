@@ -48,6 +48,7 @@ AccelTableDlg::AccelTableDlg(wxWindow* parent)
 {
     ::AdjustDataViewAlternateColour(m_dvListCtrl);
     clKeyboardManager::Get()->GetAllAccelerators(m_accelMap);
+    m_keymap = clKeyboardManager::Get()->GetActiveKeymap();
     PopulateTable("");
 
     // center the dialog
@@ -85,25 +86,25 @@ void AccelTableDlg::PopulateTable(const wxString& filter)
     }
 
     // Add core entries
-    std::vector<std::tuple<wxString, clKeyboardShortcut, AccelItemData*>> V;
+    std::vector<std::tuple<wxString, wxString, AccelItemData*>> V;
     for (const auto& [_, mid] : filteredMap) {
         wxString desc = mid.parentMenu;
         if (!desc.IsEmpty()) {
             desc << " | ";
         }
         desc << mid.action;
-        V.push_back(std::make_tuple(desc, mid.accel, new AccelItemData(mid)));
+        V.push_back(std::make_tuple(desc, mid.GetShortcutsDisplayString(), new AccelItemData(mid)));
     }
 
     // Sort the items in the list, based on the description
     std::sort(V.begin(), V.end());
-    for (const std::tuple<wxString, clKeyboardShortcut, AccelItemData*>& entry : V) {
+    for (const std::tuple<wxString, wxString, AccelItemData*>& entry : V) {
         const wxString& desc = std::get<0>(entry);
-        const clKeyboardShortcut& shortcut = std::get<1>(entry);
+        const wxString& shortcuts = std::get<1>(entry);
         AccelItemData* itemData = std::get<2>(entry);
 
         wxVector<wxVariant> cols;
-        cols.push_back(shortcut.DisplayString());
+        cols.push_back(shortcuts);
         cols.push_back(desc);
         m_dvListCtrl->AppendItem(cols, (wxUIntPtr)itemData);
     }
@@ -111,9 +112,29 @@ void AccelTableDlg::PopulateTable(const wxString& filter)
 
 void AccelTableDlg::OnButtonOk(wxCommandEvent& e)
 {
+    const auto clashes = clKeyboardManager::FindClashes(m_accelMap);
+    if (!clashes.empty()) {
+        constexpr size_t MAX_CLASHES = 10;
+        wxString message = _("These commands can not use their shortcuts together:\n\n");
+        for (size_t i = 0; i < clashes.size() && i < MAX_CLASHES; ++i) {
+            const auto& clash = clashes[i];
+            message << wxString::Format("%s (%s) - %s (%s)\n",
+                                        m_accelMap[clash.resourceID].action,
+                                        clash.shortcut.DisplayString(),
+                                        m_accelMap[clash.otherResourceID].action,
+                                        clash.otherShortcut.DisplayString());
+        }
+        if (clashes.size() > MAX_CLASHES) {
+            message << "...\n";
+        }
+        message << "\n" << _("Save anyway?");
+        if (::wxMessageBox(message, "CodeLite", wxYES_NO | wxNO_DEFAULT | wxCENTER | wxICON_WARNING, this) != wxYES) {
+            return;
+        }
+    }
+
     // apply changes
-    clKeyboardManager::Get()->SetAccelerators(m_accelMap);
-    clKeyboardManager::Get()->Update();
+    clKeyboardManager::Get()->SetAccelerators(m_accelMap, m_keymap);
     EndModal(wxID_OK);
 }
 
@@ -121,22 +142,27 @@ void AccelTableDlg::OnButtonDefaults(wxCommandEvent& e)
 {
     wxUnusedVar(e);
 
-    // Let the user choose the shortcuts to load: CodeLite's defaults, or a preset that matches another IDE
+    // Let the user choose the shortcuts to load
     const std::vector<wxString> presets = clKeyboardManager::GetKeymapPresets();
     wxArrayString choices;
+    int active = 0;
     for (const wxString& preset : presets) {
+        if (preset == m_keymap) {
+            active = static_cast<int>(choices.size());
+        }
         choices.Add(preset == presets[0] ? wxString::Format(_("%s (default)"), preset) : preset);
     }
     int sel = ::wxGetSingleChoiceIndex(_("Load the keyboard shortcuts of:\n(this replaces all the shortcuts in this "
                                          "list, click OK to apply them)"),
                                        _("Keymap Presets"),
                                        choices,
-                                       0,
+                                       active,
                                        this);
     if (sel == wxNOT_FOUND) {
         return;
     }
 
+    m_keymap = presets[sel];
     m_accelMap = clKeyboardManager::Get()->GetKeymapPresetAccelerators(presets[sel], m_accelMap);
     m_textCtrlFilter->ChangeValue(""); // Clear the filter
     CallAfter(&AccelTableDlg::PopulateTable, wxString());
@@ -158,55 +184,123 @@ void AccelTableDlg::DoItemActivated()
         return;
     }
 
-    // build the selected entry
-    MenuItemData mid = itemData->m_menuItemData;
-    if (clKeyboardManager::Get()->PopupNewKeyboardShortcutDlg(this, mid) == wxID_OK) {
-        // search the list for similar accelerator
-        MenuItemData who;
-        if (HasAccelerator(mid.accel, who)) {
-            if (who.action == mid.action) {
-                return;
-            }
-            if (wxMessageBox(wxString::Format(_("'%s' is already assigned to: '%s'\nWould you like to replace it?"),
-                                              mid.accel.ToString(),
-                                              who.action),
-                             wxT("CodeLite"),
-                             wxYES_NO | wxCENTER | wxICON_QUESTION,
-                             this) != wxYES) {
-                return;
-            }
+    auto iter = m_accelMap.find(itemData->m_menuItemData.resourceID);
+    if (iter == m_accelMap.end()) {
+        return;
+    }
+    MenuItemData& mid = iter->second;
+    auto shortcuts = mid.GetShortcuts();
 
-            // Remove the old entry
-            wxDataViewItem oldItem = FindAccel(mid);
-            if (oldItem.IsOk()) {
-                AccelItemData* cd = DoGetItemData(oldItem);
-                if (cd) {
-                    cd->m_menuItemData.accel.Clear();
-                    int row = m_dvListCtrl->ItemToRow(oldItem);
-                    m_dvListCtrl->SetValue(wxString(), row, 0);
-                }
-            }
+    // A command can have several shortcuts: let the user choose what to change
+    wxArrayString choices;
+    for (const auto& shortcut : shortcuts) {
+        choices.Add(wxString::Format(_("Change %s"), shortcut.DisplayString()));
+    }
+    const int add_index = static_cast<int>(choices.size());
+    choices.Add(shortcuts.empty() ? _("Add a shortcut") : _("Add another shortcut"));
+    const int add_two_steps_index = static_cast<int>(choices.size());
+    choices.Add(_("Add a two-step shortcut (for example: Ctrl-K Ctrl-S)"));
+    const int remove_index = static_cast<int>(choices.size());
+    for (const auto& shortcut : shortcuts) {
+        choices.Add(wxString::Format(_("Remove %s"), shortcut.DisplayString()));
+    }
 
-            MenuItemDataMap_t::iterator iter = m_accelMap.find(who.resourceID);
-            if (iter != m_accelMap.end()) {
-                iter->second.accel.Clear(); // Clear the accelerator
-            }
-        }
+    const int sel_index = ::wxGetSingleChoiceIndex(mid.action, _("Keyboard Shortcut"), choices, 0, this);
+    if (sel_index == wxNOT_FOUND) {
+        return;
+    }
 
-        // Update the client data
-        itemData->m_menuItemData = mid;
-
-        // Update the UI
-        int row = m_dvListCtrl->ItemToRow(sel);
-        if (row == wxNOT_FOUND) {
+    if (sel_index >= remove_index) {
+        shortcuts.erase(shortcuts.begin() + (sel_index - remove_index));
+    } else {
+        const bool is_change = sel_index < add_index;
+        clKeyboardShortcut shortcut = is_change ? shortcuts[sel_index] : clKeyboardShortcut{};
+        const bool two_steps = is_change ? shortcut.IsChord() : sel_index == add_two_steps_index;
+        if (!AskForShortcut(mid, two_steps, shortcut) || !TakeShortcutFromOthers(mid.resourceID, shortcut)) {
             return;
         }
-        m_dvListCtrl->SetValue(mid.accel.ToString(), row, 0);
+        if (is_change) {
+            shortcuts[sel_index] = shortcut; // SetShortcuts() ignores it if it is empty
+        } else {
+            shortcuts.push_back(shortcut);
+        }
+    }
+    mid.SetShortcuts(shortcuts);
 
-        // and update the map
-        MenuItemDataMap_t::iterator iter = m_accelMap.find(itemData->m_menuItemData.resourceID);
-        if (iter != m_accelMap.end()) {
-            iter->second.accel = itemData->m_menuItemData.accel;
+    // Other commands may have changed too
+    const wxString resource_id = mid.resourceID;
+    PopulateTable(m_textCtrlFilter->GetValue());
+    SelectCommand(resource_id);
+}
+
+bool AccelTableDlg::AskForShortcut(const MenuItemData& mid, bool two_steps, clKeyboardShortcut& shortcut)
+{
+    MenuItemData step = mid;
+    step.accel = shortcut.GetFirstStep();
+    if (!two_steps) {
+        if (clKeyboardManager::Get()->PopupNewKeyboardShortcutDlg(this, step) != wxID_OK) {
+            return false;
+        }
+        shortcut = step.accel;
+        return true;
+    }
+
+    step.action = mid.action + " - " + _("first key");
+    if (clKeyboardManager::Get()->PopupNewKeyboardShortcutDlg(this, step) != wxID_OK || !step.accel.IsOk()) {
+        return false;
+    }
+    const wxString first_step = step.accel.ToString();
+
+    step.action = mid.action + " - " + _("second key");
+    step.accel = shortcut.GetSecondStep();
+    if (clKeyboardManager::Get()->PopupNewKeyboardShortcutDlg(this, step) != wxID_OK || !step.accel.IsOk()) {
+        return false;
+    }
+    shortcut.FromString(first_step + " " + step.accel.ToString());
+    return true;
+}
+
+bool AccelTableDlg::TakeShortcutFromOthers(const wxString& resource_id, const clKeyboardShortcut& shortcut)
+{
+    wxString users;
+    for (const auto& [id, item] : m_accelMap) {
+        if (id == resource_id || !item.HasClashingShortcut(shortcut)) {
+            continue;
+        }
+        users << "\n" << item.action << " (" << item.GetShortcutsDisplayString() << ")";
+    }
+
+    if (users.empty()) {
+        return true;
+    }
+
+    if (::wxMessageBox(wxString::Format(_("'%s' can not be used together with the shortcuts of:\n%s\n\nWould you like "
+                                          "to remove it from them?"),
+                                        shortcut.DisplayString(),
+                                        users),
+                       wxT("CodeLite"),
+                       wxYES_NO | wxCENTER | wxICON_QUESTION,
+                       this) != wxYES) {
+        return false;
+    }
+
+    for (auto& [id, item] : m_accelMap) {
+        if (id != resource_id) {
+            item.RemoveClashingShortcuts(shortcut);
+        }
+    }
+    return true;
+}
+
+void AccelTableDlg::SelectCommand(const wxString& resource_id)
+{
+    for (int i = 0; i < m_dvListCtrl->GetItemCount(); ++i) {
+        wxDataViewItem item = m_dvListCtrl->RowToItem(i);
+        AccelItemData* data = DoGetItemData(item);
+        if (data && data->m_menuItemData.resourceID == resource_id) {
+            m_dvListCtrl->Select(item);
+            m_dvListCtrl->EnsureVisible(item);
+            break;
         }
     }
 }
@@ -236,42 +330,11 @@ bool AccelTableDlg::IsMatchesFilter(const wxString& filter, const MenuItemData& 
     wxString parentMenu = item.parentMenu;
 
     wxString haystack;
-    haystack << parentMenu << " " << item.accel.ToString() << " " << item.action;
+    haystack << parentMenu << " " << item.GetShortcutsDisplayString() << " " << item.action;
     return FileUtils::FuzzyMatch(filter, haystack);
-}
-
-bool AccelTableDlg::HasAccelerator(const clKeyboardShortcut& accel, MenuItemData& who)
-{
-    if (!accel.IsOk()) {
-        return false;
-    }
-    for (const auto& p : m_accelMap) {
-        if (p.second.accel == accel) {
-            who = p.second;
-            return true;
-        }
-    }
-    return false;
 }
 
 AccelItemData* AccelTableDlg::DoGetItemData(const wxDataViewItem& item)
 {
     return reinterpret_cast<AccelItemData*>(m_dvListCtrl->GetItemData(item));
-}
-
-wxDataViewItem AccelTableDlg::FindAccel(const MenuItemData& mid)
-{
-    size_t itemCount = m_dvListCtrl->GetItemCount();
-    for (size_t i = 0; i < itemCount; ++i) {
-        wxDataViewItem item = m_dvListCtrl->RowToItem(i);
-        if (!item.IsOk()) {
-            continue;
-        }
-
-        AccelItemData* cd = DoGetItemData(item);
-        if (cd && cd->m_menuItemData.accel == mid.accel) {
-            return item;
-        }
-    }
-    return wxDataViewItem();
 }

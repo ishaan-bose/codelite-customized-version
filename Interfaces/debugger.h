@@ -522,6 +522,30 @@ public:
      * \return true on success, false otherwise
      */
     virtual bool QueryLocals() = 0;
+
+    /**
+     * @brief query the values of all the variables of the current frame, to show them inside of the editor. The reply is
+     * the event wxEVT_DEBUGGER_QUERY_LOCALS with the user reason DBG_USERR_LOCALS_INLINE
+     * @return false when the debugger does not support this
+     */
+    virtual bool QueryInlineValues() { return false; }
+
+    /**
+     * @brief evaluate a line of the "Debug Console". The reply is the event wxEVT_DEBUGGER_CONSOLE_REPLY
+     * @param is_command `text` is a native command of the debugger, and not an expression
+     * @return false when the debugger does not support this
+     */
+    virtual bool EvaluateConsoleLine(const wxString& text, bool is_command)
+    {
+        wxUnusedVar(text);
+        wxUnusedVar(is_command);
+        return false;
+    }
+
+    /**
+     * @brief change "step into my code only" while the debugger is running
+     */
+    virtual void SetStepIntoMyCodeOnly(bool b) { wxUnusedVar(b); }
     /**
      * \brief list the current stack trace. once the results are received from the debugger,
      * m_observer->UpdateStackList() is invoked

@@ -4,8 +4,6 @@
 #include "file_logger.h"
 #include "fileutils.h"
 
-#include <set>
-
 #if USE_SFTP
 #include "clSFTPManager.hpp"
 #endif
@@ -60,7 +58,6 @@ void clFileSystemWatcher::Clear()
 
 void clFileSystemWatcher::HandleLocalFiles()
 {
-    std::set<wxString> nonExistingFiles;
     for (auto& [_, f] : m_files) {
         if (f.IsRemote()) {
             // Skip remote files.
@@ -71,13 +68,14 @@ void clFileSystemWatcher::HandleLocalFiles()
         const wxString fullpath = fn.GetFullPath();
         if (!fn.Exists()) {
 
-            // Fire a file not found event
-            clFileSystemEvent evt{wxEVT_FILE_NOT_FOUND};
-            evt.SetPath(fullpath);
-            PostEvent(f.m_owner, evt);
-
-            // add the missing file to a set
-            nonExistingFiles.insert(fullpath);
+            // Fire a file not found event, once. Keep watching: many programs (git, other editors) replace a file by
+            // deleting it and creating it again
+            if (!f.m_isMissing) {
+                f.m_isMissing = true;
+                clFileSystemEvent evt{wxEVT_FILE_NOT_FOUND};
+                evt.SetPath(fullpath);
+                PostEvent(f.m_owner, evt);
+            }
 
         } else {
             auto old_modified_time = f.m_lastModified;
@@ -85,20 +83,16 @@ void clFileSystemWatcher::HandleLocalFiles()
             auto curr_modified_time = FileUtils::GetFileModificationTime(fn);
             auto file_size = FileUtils::GetFileSize(fn);
 
-            if (old_modified_time != curr_modified_time || old_size != file_size) {
+            if (f.m_isMissing || old_modified_time != curr_modified_time || old_size != file_size) {
                 // Fire a modified event
                 clFileSystemEvent evt{wxEVT_FILE_MODIFIED};
                 evt.SetPath(fullpath);
                 PostEvent(f.m_owner, evt);
             }
+            f.m_isMissing = false;
             f.m_fileSize = file_size;
             f.m_lastModified = curr_modified_time;
         }
-    }
-
-    // Remove the non existing files
-    for (const wxString& fn : nonExistingFiles) {
-        m_files.erase(fn);
     }
 }
 

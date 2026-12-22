@@ -25,6 +25,8 @@
 
 #include "editoroptionsgeneralsavepanel.h"
 
+#include "cl_config.h"
+
 EditorOptionsGeneralSavePanel::EditorOptionsGeneralSavePanel(wxWindow* parent, OptionsConfigPtr options)
     : OptionsConfigPage(parent, options)
 {
@@ -61,4 +63,7 @@ EditorOptionsGeneralSavePanel::EditorOptionsGeneralSavePanel(wxWindow* parent, O
                         EditorConfigST::Get()->SetInteger("EditorAppendLf", value_bool ? 1 : 0);
                     }
                 });
+    AddProperty(_("Keep a local history of the files that I save"),
+                clConfig::Get().Read(kConfigLocalHistory, true),
+                UPDATE_CLCONFIG_BOOL_CB(kConfigLocalHistory));
 }

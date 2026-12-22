@@ -2,7 +2,7 @@
 
 ---
 
-1. From the menu bar, click on `Settings` &#8594; `Keyboard shortcuts`
+1. From the menu bar, click on `File` &#8594; `Preferences` &#8594; `Keyboard Shortcuts...`
 2. Search the action that you want to assign / modify its keyboard shortcut
 
 !!! note "TIP"
@@ -13,33 +13,58 @@
 3. Double click on the entry you want to modify and edit its
 4. Click `OK` and you are all set
 
+## Several shortcuts, and shortcuts with two steps
+
+- A command can have more than one shortcut. Double click on a command that has a shortcut and choose if you want to
+  change it, add another one, or remove one. The menus show the first one
+- A shortcut can have two steps, for example ++ctrl+k++ ++ctrl+s++: press ++ctrl+k++, release the keys, and then press
+  ++ctrl+s++. The status bar shows that CodeLite waits for the second step. Press ++esc++ to cancel
+- When you choose a shortcut that another command uses, CodeLite asks what to do. A shortcut that is the first step of a
+  two-step shortcut counts as used
+
 ## Keymap presets
 
-To use the keyboard shortcuts of another IDE, click `Defaults` in the `Keyboard shortcuts` dialog and choose one
-of: `CodeLite (default)`, `VS Code`, `Visual Studio` or `CLion`. The list is updated, click `OK` to apply it.
+CodeLite has 4 keymaps: `VS Code` (the default), `Visual Studio`, `CLion` and `CodeLite Classic` (the shortcuts that
+CodeLite had before version 19). To change the keymap, click `Defaults` in the `Keyboard shortcuts` dialog and choose
+one. The list is updated, click `OK` to apply it. You can still change any shortcut after that.
 
-- A preset changes only the shortcuts that it knows about. A command whose shortcut is taken by the preset loses
-  its shortcut. Every other command gets its CodeLite default
-- Shortcuts with two key presses (for example ++ctrl+k++ ++ctrl+c++ in Visual Studio) are not supported, so these
-  commands keep their CodeLite shortcut
-- You can still change any shortcut after you load a preset
+A command that the keymap does not know keeps its CodeLite shortcut, if the keymap does not use this shortcut for
+something else.
+
+!!! note "Upgrading"
+    The first time that this version runs, it moves your shortcuts to the new default keymap. The shortcuts that you
+    changed are kept. The old file is saved next to the new one, as `keybindings.conf.v100.bak`
 
 # Useful keyboard shortcuts
 ---
 
-The table below lists a useful keyboard shortcuts:
+These are the shortcuts of the default keymap:
 
-
- Keyboard Shortcut  | Description  
+ Keyboard Shortcut  | Description
 --------------------|--------------
- ++ctrl+shift+p++   | Goto anything. a convenient dialogue to replace the menu bar. All the menu bar actions are placed in this dialogue and can be activated without using the mosue 
- ++ctrl+shift+r++   | Open a resource. a resource can be file, class, function, variable etc
- ++ctrl+shift+o++   | Show current file class layout 
- ++ctrl+k++         | If a text is selected in the editor, use this shortcut to find and select another match in the editor (so you will end of with two selections). You can then edit these selections simultaneously
- ++ctrl+shift+k++   | Similar to the above, but select **all** occurrences in the editor instead of doing it incrementally 
- ++ctrl+shift+f++   | Open the find in files dialogue 
- ++ctrl+m++         | Toggle the minimal view: hide the side bars and the output pane, or show the panes that were hidden. Double-clicking an editor tab does the same 
- ++ctrl+"`"++       | Toggle the output pane 
+ ++ctrl+shift+p++ or ++f1++ | Command palette: search all the commands and run one of them
+ ++ctrl+p++         | Go to a file
+ ++ctrl+t++         | Go to a symbol in the workspace
+ ++ctrl+shift+o++   | Go to a symbol in the current file
+ ++f12++            | Go to definition
+ ++shift+f12++      | Find references
+ ++f2++             | Rename symbol
+ ++ctrl+period++    | Quick fix
+ ++ctrl+d++         | Add the next occurrence of the selection as another selection
+ ++ctrl+shift+l++   | Select all the occurrences of the selection
+ ++ctrl+alt+up++, ++ctrl+alt+down++ | Add a cursor above or below. If your desktop uses these keys, use ++ctrl+shift+up++ and ++ctrl+shift+down++
+ ++alt+shift+right++, ++alt+shift+left++ | Expand or shrink the selection
+ ++alt+f5++, ++alt+shift+f5++ | Go to the next or previous git change in the file
+ ++ctrl+k++ ++ctrl+r++ | Revert the git change at the caret
+ ++ctrl+slash++     | Comment or uncomment lines
+ ++ctrl+shift+bracket-left++, ++ctrl+shift+bracket-right++ | Fold, unfold
+ ++ctrl+shift+f++   | Find in files
+ ++ctrl+shift+t++   | Reopen the last closed tab
+ ++ctrl+b++         | Show or hide the side bar
+ ++ctrl+j++         | Show or hide the output pane
+ ++ctrl+grave++     | Show or hide the terminal
+ ++ctrl+k++ ++z++   | Zen mode: hide the side bars and the output pane, or show the panes that were hidden
+ ++ctrl+k++ ++ctrl+s++ | Open the keyboard shortcuts dialog
 
 !!! Tip
     There are many more useful keyboard shortcuts, you can view them all in the `Keyboard Shortcuts` dialog

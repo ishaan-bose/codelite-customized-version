@@ -38,6 +38,7 @@
 #include "FindAndReplaceDialog.h"
 #include "Keyboard/clKeyboardManager.h"
 #include "LSP/LSPManager.hpp"
+#include "RunDebugManager.h"
 #include "StringUtils.h"
 #include "attribute_style.h"
 #include "bookmark_manager.h"
@@ -52,6 +53,7 @@
 #include "clSFTPManager.hpp"
 #include "clSTCHelper.hpp"
 #include "clSTCLineKeeper.h"
+#include "clSnippetManager.hpp"
 #include "clWorkspaceManager.h"
 #include "cl_command_event.h"
 #include "cl_editor_tip_window.h"
@@ -61,6 +63,7 @@
 #include "debuggerconfigtool.h"
 #include "debuggerpane.h"
 #include "drawingutils.h"
+#include "EditorView/clChangeMarkers.hpp"
 #include "editor_config.h"
 #include "event_notifier.h"
 #include "file_logger.h"
@@ -178,11 +181,12 @@ int ID_OPEN_URL = wxNOT_FOUND;
 // Margins. The orders here matters
 constexpr int FOLD_MARGIN_ID = 0;
 constexpr int NUMBER_MARGIN_ID = 1;
-constexpr int EDIT_TRACKER_MARGIN_ID = 2;
+constexpr int CHANGES_MARGIN_ID = 2; // added, modified and deleted lines (git)
 constexpr int SYMBOLS_MARGIN_ID = 3;
 constexpr int SYMBOLS_MARGIN_SEP_ID = 4;
 constexpr int LAST_MARGIN_ID = 4;
 constexpr int MARGIN_WIDTH = 16;
+constexpr int CHANGES_MARGIN_WIDTH = 5;
 
 /// A helper class that sets the cursor of the current control to
 /// left pointing arrow and restores it once its destroyed
@@ -533,6 +537,8 @@ clEditor::clEditor(wxWindow* parent)
     Bind(wxEVT_FILE_MODIFIED, &clEditor::OnFileModifiedExternally, this);
     Bind(wxEVT_FILE_DELETED, &clEditor::OnFileDeleted, this);
     Bind(wxEVT_STC_ZOOM, &clEditor::OnZoom, this);
+    m_bracketColouriser = std::make_unique<clBracketColouriser>(this);
+    m_stickyScroll = new clStickyScroll(clMainFrame::Get()->GetMainBook(), this);
     UpdateOptions();
     PreferencesChanged();
     EventNotifier::Get()->Bind(wxEVT_EDITOR_CONFIG_CHANGED, &clEditor::OnEditorConfigChanged, this);
@@ -697,6 +703,14 @@ void clEditor::FillBPtoMarkerArray()
     bpignm.mask = bpignm.mask_disabled = mmt_bp_ignored; // Enabled/disabled are the same
     m_BPstoMarkers.push_back(bpignm);
 
+    BPtoMarker logpoint;
+    logpoint.bp_type = BP_type_logpoint;
+    logpoint.marker = smt_logpoint;
+    logpoint.mask = mmt_logpoint;
+    logpoint.marker_disabled = smt_logpoint_disabled;
+    logpoint.mask_disabled = mmt_logpoint_disabled;
+    m_BPstoMarkers.push_back(logpoint);
+
     bpm.bp_type = BP_type_tempbreak;
     m_BPstoMarkers.push_back(bpm); // Temp is the same as non-temp
 }
@@ -837,12 +851,12 @@ void clEditor::SetProperties()
     // line number margin displays every thing but folding, bookmarks and breakpoint
     SetMarginMask(
         NUMBER_MARGIN_ID,
-        ~(mmt_folds | mmt_all_bookmarks | mmt_indicator | mmt_compiler | mmt_all_breakpoints | mmt_line_marker));
+        ~(mmt_folds | mmt_all_bookmarks | mmt_indicator | mmt_compiler | mmt_all_breakpoints | mmt_line_marker |
+          mmt_all_git));
 
-    // Hide the "Tracker" margin, we use the line numbers instead
-    SetMarginType(EDIT_TRACKER_MARGIN_ID, 4);
-    SetMarginWidth(EDIT_TRACKER_MARGIN_ID, 0);
-    SetMarginMask(EDIT_TRACKER_MARGIN_ID, 0);
+    // The changes since the last commit. The git plugin adds the markers
+    SetupChangesMargin();
+
     m_trackChanges = GetOptions()->IsTrackChanges();
     if (!m_trackChanges) {
         m_modifiedLines.clear();
@@ -861,8 +875,8 @@ void clEditor::SetProperties()
     SetMarginWidth(SYMBOLS_MARGIN_ID,
                    options->GetDisplayBookmarkMargin() ? FromDIP(MARGIN_WIDTH) : 0); // Symbol margin
 
-    // allow everything except for the folding symbols
-    SetMarginMask(SYMBOLS_MARGIN_ID, ~(wxSTC_MASK_FOLDERS));
+    // allow everything except for the folding symbols and the git changes: they have their own margins
+    SetMarginMask(SYMBOLS_MARGIN_ID, ~(mmt_folds | mmt_all_git));
 
     // Show number margin according to settings.
     UpdateLineNumberMarginWidth();
@@ -1020,6 +1034,15 @@ void clEditor::SetProperties()
     this->MarkerSetForeground(smt_cond_bp_disabled, disabledColour);
     this->MarkerSetBackground(smt_cond_bp_disabled, defaultBgColour);
 
+    MarkerDefine(smt_logpoint, wxSTC_MARK_ROUNDRECT, breakpointColour, breakpointColour);
+    MarkerDefine(smt_logpoint_disabled, wxSTC_MARK_ROUNDRECT, disabledColour, disabledColour);
+
+    // The "run" icon next to main(). Without the symbols margin, the marker would colour the whole line
+    const wxColour runColour("#2EA043");
+    const int runMarker = options->GetDisplayBookmarkMargin() ? wxSTC_MARK_ARROW : wxSTC_MARK_EMPTY;
+    MarkerDefine(smt_run_main, runMarker, runColour, runColour);
+    SetMarginMask(NUMBER_MARGIN_ID, GetMarginMask(NUMBER_MARGIN_ID) & ~mmt_run_main);
+
     if (options->HasOption(OptionsConfig::Opt_Mark_Debugger_Line)) {
         MarkerDefine(smt_indicator, wxSTC_MARK_BACKGROUND, wxNullColour, options->GetDebuggerMarkerLine());
         MarkerSetAlpha(smt_indicator, 50);
@@ -1080,6 +1103,21 @@ void clEditor::SetProperties()
     }
 
     SetIndentationGuides(options->GetShowIndentationGuidelines() ? 3 : 0);
+    // Many themes draw the guides with the background colour, so they can not be seen. Use a colour that is close to it,
+    // and a stronger one for the guide of the matching braces (it is drawn with the "brace light" style)
+    {
+        const wxColour text_bg_colour = StyleGetBackground(wxSTC_STYLE_DEFAULT);
+        const bool is_dark = DrawingUtils::IsDark(text_bg_colour);
+        StyleSetForeground(wxSTC_STYLE_INDENTGUIDE, text_bg_colour.ChangeLightness(is_dark ? 130 : 80));
+        StyleSetBackground(wxSTC_STYLE_INDENTGUIDE, text_bg_colour);
+    }
+
+    m_bracketColouriser->SetEnabled(clConfig::Get().Read(kConfigBracketPairColours, true));
+    m_bracketColouriser->UpdateStyles();
+    if (m_stickyScroll) {
+        m_stickyScroll->SetEnabled(clConfig::Get().Read(kConfigStickyScroll, true));
+        m_stickyScroll->UpdateStyles();
+    }
 
     size_t frame_flags = clMainFrame::Get()->GetFrameGeneralInfo().GetFlags();
     SetViewEOL(frame_flags & CL_SHOW_EOL ? true : false);
@@ -1106,6 +1144,19 @@ void clEditor::SetProperties()
     if (isDarkTheme) {
         ALPHA = wxSTC_ALPHA_OPAQUE;
     }
+
+    // The uses of the symbol at the caret: a box behind the text, stronger where the symbol gets a new value
+    IndicatorSetUnder(INDICATOR_SYMBOL_HIGHLIGHT, true);
+    IndicatorSetStyle(INDICATOR_SYMBOL_HIGHLIGHT, wxSTC_INDIC_STRAIGHTBOX);
+    IndicatorSetForeground(INDICATOR_SYMBOL_HIGHLIGHT, isDarkTheme ? wxColour(140, 140, 140) : wxColour(110, 110, 110));
+    IndicatorSetAlpha(INDICATOR_SYMBOL_HIGHLIGHT, 60);
+    IndicatorSetOutlineAlpha(INDICATOR_SYMBOL_HIGHLIGHT, 60);
+    IndicatorSetUnder(INDICATOR_SYMBOL_WRITE_HIGHLIGHT, true);
+    IndicatorSetStyle(INDICATOR_SYMBOL_WRITE_HIGHLIGHT, wxSTC_INDIC_STRAIGHTBOX);
+    IndicatorSetForeground(
+        INDICATOR_SYMBOL_WRITE_HIGHLIGHT, isDarkTheme ? wxColour(80, 150, 220) : wxColour(0, 100, 200));
+    IndicatorSetAlpha(INDICATOR_SYMBOL_WRITE_HIGHLIGHT, 60);
+    IndicatorSetOutlineAlpha(INDICATOR_SYMBOL_WRITE_HIGHLIGHT, 90);
 
     IndicatorSetForeground(1, options->GetBookmarkBgColour(smt_find_bookmark - smt_FIRST_BMK_TYPE));
     IndicatorSetForeground(INDICATOR_WORD_HIGHLIGHT, highlight_colour);
@@ -1427,11 +1478,16 @@ void clEditor::OnCharAdded(wxStyledTextEvent& event)
     // Show the completion box if needed. canShowCompletionBox is set to false only if it was just
     // dismissed at the top of this function
     if (!IsCompletionBoxShown() && canShowCompletionBox) {
-        // display the keywords completion box only if user typed more than 2
-        // chars && the caret is placed at the end of that word
+        // display the completion box only if the user typed enough chars, and it is not a number
+        // && the caret is placed at the end of that word
         long startPos = WordStartPosition(pos, true);
-        bool min_chars_typed = (pos - startPos) >= (TagsManagerST::Get()->GetCtagsOptions().GetMinWordLen());
-        if ((GetWordAtCaret().Len() >= 2) && min_chars_typed) {
+        int min_word_len = std::max(1, TagsManagerST::Get()->GetCtagsOptions().GetMinWordLen());
+        if (m_context->IsCommentOrString(pos) || !LSP::Manager::GetInstance().GetServerForEditor(*this)) {
+            // These are only words from the open files: do not show them too early
+            constexpr int kMinPlainWordLen = 3;
+            min_word_len = std::max(min_word_len, kMinPlainWordLen);
+        }
+        if ((pos - startPos) >= min_word_len && !wxIsdigit(SafeGetChar(startPos))) {
             // trigger the CC on the Paint event
             m_trigger_cc_at_pos = GetCurrentPosition();
         }
@@ -1609,6 +1665,16 @@ void clEditor::OnMarginClick(wxStyledTextEvent& event)
                 }
             }
 
+            const int line_markers = MarkerGet(nLine);
+            if (!event.GetShift() && (line_markers & mmt_run_main) && !(line_markers & mmt_all_breakpoints)) {
+                clEditorEvent event_run_clicked{wxEVT_EDITOR_RUN_ICON_CLICKED};
+                event_run_clicked.SetFileName(GetRemotePathOrLocal());
+                event_run_clicked.SetLineNumber(nLine + 1);
+                if (EventNotifier::Get()->ProcessEvent(event_run_clicked)) {
+                    return;
+                }
+            }
+
             if (event.GetShift()) {
                 // Shift-LeftDown, let the user drag any breakpoint marker
                 int markers = (MarkerGet(nLine) & mmt_all_breakpoints);
@@ -1653,6 +1719,12 @@ void clEditor::OnMarginClick(wxStyledTextEvent& event)
             }
         }
         break;
+    case CHANGES_MARGIN_ID: {
+        clEditorEvent event_clicked{wxEVT_EDITOR_CHANGES_MARGIN_CLICKED};
+        event_clicked.SetFileName(GetRemotePathOrLocal());
+        event_clicked.SetLineNumber(nLine);
+        EventNotifier::Get()->QueueEvent(event_clicked.Clone());
+    } break;
     case FOLD_MARGIN_ID:
         // fold margin
         {
@@ -2431,6 +2503,24 @@ void clEditor::DoFindAndSelectV(const wxArrayString& strings, int pos) // Called
 //----------------------------------------------
 // Folds
 //----------------------------------------------
+void clEditor::FoldCurrent(bool fold)
+{
+    int line = GetCurrentLine();
+    if (!(GetFoldLevel(line) & wxSTC_FOLDLEVELHEADERFLAG) || (fold && !GetFoldExpanded(line))) {
+        // Not the first line of a block, or already folded: use the parent block
+        line = GetFoldParent(line);
+    }
+    if (line == wxNOT_FOUND || GetFoldExpanded(line) != fold) {
+        return;
+    }
+
+    DoToggleFold(line, "...");
+    if (!GetLineVisible(GetCurrentLine())) {
+        // The caret is in the block that we just folded
+        SetCaretAt(PositionFromLine(line));
+    }
+}
+
 void clEditor::ToggleCurrentFold()
 {
     int line = GetCurrentLine();
@@ -3335,6 +3425,7 @@ void clEditor::OnContextMenu(wxContextMenuEvent& event)
     // Popup the menu
     // +++++--------------------------
     CursorChanger cd{this};
+    clKeyboardManager::Get()->RemoveMissingCommands(*menu);
     clKeyboardManager::Get()->UpdateMenuShortcuts(*menu);
     PopupMenu(menu);
     wxDELETE(menu);
@@ -3356,7 +3447,8 @@ void clEditor::OnKeyDown(wxKeyEvent& event)
     }
 
     m_prevSelectionInfo.Clear();
-    if (HasSelection()) {
+    // A quote or a bracket that is typed over a snippet field replaces the text of the field, it does not wrap it
+    if (HasSelection() && !clSnippetManager::Get().IsFieldSelected(this)) {
         __PERF_IF_ENABLED(BlockTimer timer_selection{"HasSelection"})
         for (int i = 0; i < GetSelections(); ++i) {
             int selStart = GetSelectionNStart(i);
@@ -3657,6 +3749,8 @@ void clEditor::DoBreakptContextMenu(wxPoint pt)
     menu.Append(XRCID("insert_temp_breakpoint"), wxString(_("Add a Temporary Breakpoint")));
     menu.Append(XRCID("insert_disabled_breakpoint"), wxString(_("Add a Disabled Breakpoint")));
     menu.Append(XRCID("insert_cond_breakpoint"), wxString(_("Add a Conditional Breakpoint..")));
+    menu.Append(XRCID("insert_logpoint"), _("Add or Edit Logpoint..."));
+    menu.Append(XRCID("set_breakpoint_hit_count"), _("Stop on Hit Count..."));
 
     clDebuggerBreakpoint& bp = ManagerST::Get()->GetBreakpointsMgr()->GetBreakpoint(
         FileUtils::RealPath(GetFileName().GetFullPath()), GetCurrentLine() + 1);
@@ -3930,6 +4024,9 @@ void clEditor::DelAllBreakpointMarkers()
         MarkerDeleteAll(bpm.marker);
         MarkerDeleteAll(bpm.marker_disabled);
     }
+    // A logpoint is not in the range above
+    MarkerDeleteAll(smt_logpoint);
+    MarkerDeleteAll(smt_logpoint_disabled);
     // Notify about marker changes
     NotifyMarkerChanged();
 }
@@ -3943,6 +4040,8 @@ void clEditor::HighlightLine(int lineno)
     if (GetLineCount() < lineno - 1) {
         lineno = GetLineCount() - 1;
     }
+    // Only one line is the current one, also after two fast steps
+    MarkerDeleteAll(smt_indicator);
     MarkerAdd(lineno, smt_indicator);
     NotifyMarkerChanged(lineno);
 }
@@ -4183,6 +4282,49 @@ void clEditor::HighlightWord(bool highlight)
         SetIndicatorCurrent(INDICATOR_WORD_HIGHLIGHT);
         IndicatorClearRange(0, GetLength());
         m_highlightedWordInfo.Clear();
+    }
+}
+
+void clEditor::UpdateSymbolHighlight()
+{
+    // The timer fires every 100ms
+    constexpr int kTicksBeforeRequest = 1;
+
+    auto clear = [this]() {
+        if (m_symbolHighlight.requested) {
+            LSP::Manager::GetInstance().ClearSymbolHighlight(this);
+            m_symbolHighlight.requested = false;
+        }
+    };
+
+    if (HasSelection()) {
+        clear();
+        m_symbolHighlight.caret = wxNOT_FOUND;
+        return;
+    }
+
+    const int caret = GetCurrentPos();
+    if (caret != m_symbolHighlight.caret || m_modificationCount != m_symbolHighlight.modification_count) {
+        // Keep the highlight when the caret moves inside it, or to another use of the same symbol
+        const bool is_highlighted = IndicatorValueAt(INDICATOR_SYMBOL_HIGHLIGHT, caret) ||
+                                    IndicatorValueAt(INDICATOR_SYMBOL_WRITE_HIGHLIGHT, caret);
+        if (!is_highlighted || m_modificationCount != m_symbolHighlight.modification_count) {
+            clear();
+        }
+        m_symbolHighlight.caret = caret;
+        m_symbolHighlight.modification_count = m_modificationCount;
+        m_symbolHighlight.ticks = 0;
+        return;
+    }
+
+    if (m_symbolHighlight.ticks >= kTicksBeforeRequest) {
+        return;
+    }
+    ++m_symbolHighlight.ticks;
+    if (m_symbolHighlight.ticks == kTicksBeforeRequest && !IsCompletionBoxShown() && !GetWordAtCaret().empty() &&
+        EditorConfigST::Get()->GetInteger("highlight_word", 1) == 1) {
+        m_symbolHighlight.requested = true;
+        LSP::Manager::GetInstance().HighlightSymbolAtCaret(this);
     }
 }
 
@@ -4750,12 +4892,8 @@ bool clEditor::FindAndSelect(const wxString& pattern, const wxString& what, int 
 void clEditor::DoSelectRange(const LSP::Range& range, bool center_line)
 {
     ClearSelections();
-    auto getPos = [this](const LSP::Position& param) -> int {
-        int linePos = PositionFromLine(param.GetLine());
-        return PositionRelative(linePos, param.GetCharacter());
-    };
-    SetSelectionStart(getPos(range.GetStart()));
-    SetSelectionEnd(getPos(range.GetEnd()));
+    SetSelectionStart(clSTCHelper::PositionFromLSP(this, range.GetStart()));
+    SetSelectionEnd(clSTCHelper::PositionFromLSP(this, range.GetEnd()));
 
     if (center_line) {
         int lineNumber = range.GetStart().GetLine();
@@ -5335,6 +5473,7 @@ void clEditor::OnTimer(wxTimerEvent& event)
     if (!HasFocus())
         return;
 
+    UpdateSymbolHighlight();
     if (!HasSelection() && m_highlightedWordInfo.IsHasMarkers()) {
         HighlightWord(false);
 
@@ -5646,6 +5785,75 @@ void clEditor::QuickAddNext()
     wxString message;
     message << _("Found and selected ") << GetSelections() << _(" matches");
     clGetManager()->GetStatusBar()->SetMessage(message);
+}
+
+void clEditor::AddCaretOnNextLine(bool below)
+{
+    // Use the widest column, so a short line in the middle does not move the next carets to the left
+    int line = GetCurrentLine();
+    int column = 0;
+    for (int i = 0; i < GetSelections(); ++i) {
+        const int caret = GetSelectionNCaret(i);
+        const int caret_line = LineFromPosition(caret);
+        line = below ? std::max(line, caret_line) : std::min(line, caret_line);
+        column = std::max(column, GetColumn(caret));
+    }
+
+    line += below ? 1 : -1;
+    if (line < 0 || line >= GetLineCount()) {
+        return;
+    }
+    const int pos = FindColumn(line, column);
+    AddSelection(pos, pos);
+    EnsureCaretVisible();
+}
+
+void clEditor::SelectLine()
+{
+    const int start = PositionFromLine(LineFromPosition(GetSelectionStart()));
+    const int last_line = LineFromPosition(GetSelectionEnd());
+    const int end = last_line + 1 < GetLineCount() ? PositionFromLine(last_line + 1) : GetLength();
+    SetSelection(start, end);
+}
+
+void clEditor::InsertLineBelow()
+{
+    BeginUndoAction();
+    wxStyledTextCtrl::LineEnd();
+    // Like the Enter key: this also applies the automatic indentation
+    NewLine();
+    EndUndoAction();
+}
+
+void clEditor::InsertLineAbove()
+{
+    const int line = GetCurrentLine();
+    const int indentation = GetLineIndentation(line);
+    BeginUndoAction();
+    InsertText(PositionFromLine(line), GetEolString());
+    SetLineIndentation(line, indentation);
+    GotoPos(GetLineIndentPosition(line));
+    EndUndoAction();
+}
+
+void clEditor::IndentLines(bool indent)
+{
+    const int first_line = LineFromPosition(GetSelectionStart());
+    int last_line = LineFromPosition(GetSelectionEnd());
+    if (last_line > first_line && GetSelectionEnd() == PositionFromLine(last_line)) {
+        // The selection ends at the start of this line, so nothing on it is selected
+        --last_line;
+    }
+
+    const int step = GetIndent() > 0 ? GetIndent() : GetTabWidth();
+    BeginUndoAction();
+    for (int line = first_line; line <= last_line; ++line) {
+        if (indent && first_line != last_line && PositionFromLine(line) == GetLineEndPosition(line)) {
+            continue; // don't add spaces to an empty line
+        }
+        SetLineIndentation(line, std::max(0, GetLineIndentation(line) + (indent ? step : -step)));
+    }
+    EndUndoAction();
 }
 
 void clEditor::QuickFindAll()
@@ -6025,8 +6233,9 @@ void clEditor::UpdateLineNumberMarginWidth()
 void clEditor::OnZoom(wxStyledTextEvent& event)
 {
     event.Skip();
-    // When zooming, update the line number margin
+    // When zooming, update the line number margin, and the markers that have the height of the line
     UpdateLineNumberMarginWidth();
+    SetupChangesMargin();
     if (m_zoomProgrammatically) {
         m_zoomProgrammatically = false;
         return;
@@ -6041,6 +6250,12 @@ void clEditor::OnZoom(wxStyledTextEvent& event)
     for (auto editor : editors) {
         editor->SetZoomFactor(curzoom);
     }
+}
+
+void clEditor::SetupChangesMargin()
+{
+    const bool show = clConfig::Get().Read(kConfigGitChangeMarkers, true);
+    clChangeMarkers::SetupMargin(this, CHANGES_MARGIN_ID, show ? FromDIP(CHANGES_MARGIN_WIDTH) : 0);
 }
 
 void clEditor::DoToggleFold(int line, const wxString& textTag)
@@ -6166,7 +6381,8 @@ int clEditor::GetColumnInChars(int pos)
 {
     int line = LineFromPosition(pos);
     int line_start_pos = PositionFromLine(line);
-    return pos - line_start_pos;
+    // The language server protocol counts UTF-16 code units: an emoji counts as 2
+    return CountCodeUnits(line_start_pos, pos);
 }
 
 void clEditor::SetZoomFactor(int zoom_factor)
@@ -6289,6 +6505,11 @@ void clEditor::OnFileDeleted(clFileSystemEvent& event) { event.Skip(); }
 void clEditor::OnFileModifiedExternally(clFileSystemEvent& event)
 {
     event.Skip();
+    if (GetModify() && !IsRemoteFile()) {
+        // There are unsaved changes here: ask first. This does nothing when the content is the same
+        clMainFrame::Get()->GetMainBook()->CallAfter(&MainBook::ReloadExternallyModified, true);
+        return;
+    }
     ReloadFromDisk(true); // keep file history
 }
 

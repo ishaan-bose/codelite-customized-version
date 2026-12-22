@@ -37,6 +37,17 @@ nlohmann::json LSP::InitializeRequest::ToJSON() const
 
     auto& textDocumentCapabilities = capabilities["textDocument"];
     textDocumentCapabilities["completion"]["completionItem"]["documentationFormat"] = std::array{"plaintext"};
+    textDocumentCapabilities["completion"]["completionItem"]["snippetSupport"] = true;
+    // Without this list, a server may only use the kinds of the first version of the protocol: no "struct", no "enum
+    // value"
+    auto& completionItemKinds = textDocumentCapabilities["completion"]["completionItemKind"]["valueSet"];
+    for (int kind = CompletionItem::kKindText; kind <= CompletionItem::kKindTypeParameter; ++kind) {
+        completionItemKinds.push_back(kind);
+    }
+    // A clangd extension: replace the text next to the caret too, for example `.` with `->`
+    textDocumentCapabilities["completion"]["editsNearCursor"] = true;
+    textDocumentCapabilities["documentHighlight"]["dynamicRegistration"] = false;
+    textDocumentCapabilities["selectionRange"]["dynamicRegistration"] = false;
     textDocumentCapabilities["hover"]["contentFormat"] = {"markdown", "plaintext"};
     textDocumentCapabilities["documentSymbol"]["hierarchicalDocumentSymbolSupport"] = true;
 

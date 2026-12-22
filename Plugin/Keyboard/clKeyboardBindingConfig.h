@@ -34,6 +34,8 @@
 class WXDLLIMPEXP_SDK clKeyboardBindingConfig
 {
     MenuItemDataMap_t m_bindings;
+    wxString m_keymap;
+    bool m_isOldVersion = false;
 
 public:
     clKeyboardBindingConfig() = default;
@@ -41,6 +43,13 @@ public:
 
     clKeyboardBindingConfig& Load();
     clKeyboardBindingConfig& Save();
+
+    /// Make a copy of the file on the disk, before its content is moved to the new version
+    void Backup() const;
+
+    /// Return true if the loaded file was saved before the shortcuts had an active keymap, and before a command could
+    /// have more than one shortcut
+    bool IsOldVersion() const { return m_isOldVersion; }
 
     void MigrateOldResourceID(wxString& resourceID) const;
 
@@ -56,6 +65,14 @@ public:
         this->m_bindings = accels;
         return *this;
     }
+
+    /// The name of the keymap preset that the bindings are based on
+    clKeyboardBindingConfig& SetKeymap(const wxString& keymap)
+    {
+        this->m_keymap = keymap;
+        return *this;
+    }
+    const wxString& GetKeymap() const { return m_keymap; }
     const MenuItemDataMap_t& GetBindings() const { return m_bindings; }
 };
 

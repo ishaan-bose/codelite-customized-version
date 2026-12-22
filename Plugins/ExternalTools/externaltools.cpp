@@ -219,8 +219,9 @@ void ExternalToolsPlugin::DoCreatePluginMenu()
 {
     const int MENU_ID = 28374;
     if (m_parentMenu) {
-        // destroy the old menu entries
-        if (m_parentMenu->FindItem(MENU_ID)) {
+        // destroy the old menu entries, and place the new ones at the same position
+        size_t position = m_parentMenu->GetMenuItemCount();
+        if (m_parentMenu->FindChildItem(MENU_ID, &position)) {
             m_parentMenu->Destroy(MENU_ID);
         }
 
@@ -243,7 +244,7 @@ void ExternalToolsPlugin::DoCreatePluginMenu()
                 menu, wxXmlResource::GetXRCID(ti.GetId().c_str()), ti.GetName(), wxEmptyString, wxITEM_NORMAL);
             menu->Append(item);
         }
-        m_parentMenu->Append(MENU_ID, _("External Tools"), menu);
+        m_parentMenu->Insert(position, MENU_ID, _("External Tools"), menu);
     }
 }
 

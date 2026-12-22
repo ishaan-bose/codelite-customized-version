@@ -24,6 +24,7 @@
 #include "globals.h"
 #include "ieditor.h"
 #include "imanager.h"
+#include "lexer_configuration.h"
 #include "macromanager.h"
 #include "macros.h"
 #include "wxCodeCompletionBoxManager.h"
@@ -38,6 +39,7 @@
 #include <wx/app.h>
 #include <wx/arrstr.h>
 #include <wx/choicdlg.h>
+#include <wx/regex.h>
 #include <wx/richmsgdlg.h>
 #include <wx/stc/stc.h>
 #include <wx/wupdlock.h>
@@ -51,6 +53,74 @@ struct SymbolClientData : public wxClientData {
     SymbolClientData(const LSP::Location& loc) { location = loc; }
     LSP::Location location;
 };
+
+/// The first line and the last line of the function around `line`. Blocks that only hold other functions (a class, a
+/// namespace) do not count. Returns the whole document when there is no function
+std::pair<int, int> GetFunctionLines(wxStyledTextCtrl* ctrl, int line)
+{
+    static const wxRegEx re_container(
+        "(^|[^a-zA-Z0-9_])(namespace|class|struct|union|extern|impl|trait|mod)[^a-zA-Z0-9_]");
+    std::pair<int, int> result{0, ctrl->GetLineCount() - 1};
+    for (int parent = ctrl->GetFoldParent(line); parent != wxNOT_FOUND; parent = ctrl->GetFoldParent(parent)) {
+        // The brace can be alone on its line
+        int header = parent;
+        if (header > 0 && ctrl->GetLine(header).Trim().Trim(false) == "{") {
+            --header;
+        }
+        if (!re_container.Matches(ctrl->GetLine(header))) {
+            result = {header, ctrl->GetLastChild(parent, -1)};
+        }
+    }
+    return result;
+}
+
+/// Find the word at the caret in the code around it, but not in comments, strings and keywords.
+/// `known_ranges` are the uses that the server found: one of them outside of the function means that the symbol is not
+/// local, and then the whole document is searched
+std::vector<std::pair<int, int>> FindSameWord(wxStyledTextCtrl* ctrl,
+                                              const std::vector<std::pair<int, int>>& known_ranges)
+{
+    constexpr size_t kMaxResults = 1000;
+    const int caret = ctrl->GetCurrentPos();
+    const int word_start = ctrl->WordStartPosition(caret, true);
+    const int word_end = ctrl->WordEndPosition(caret, true);
+    const wxString word = ctrl->GetTextRange(word_start, word_end);
+    if (word.empty() || wxIsdigit(word[0]) || clSTCHelper::IsPositionInComment(ctrl, word_start)) {
+        return {};
+    }
+
+    // The semantic highlight gives sub styles to the names that the server knows
+    auto get_style = [ctrl](int pos) { return ctrl->GetStyleFromSubStyle(ctrl->GetStyleAt(pos)); };
+    const int style = get_style(word_start);
+    if (ctrl->GetLexer() == wxSTC_LEX_CPP && style != wxSTC_C_IDENTIFIER && style != wxSTC_C_WORD2 &&
+        style != wxSTC_C_GLOBALCLASS) {
+        return {};
+    }
+
+    const auto [first_line, last_line] = GetFunctionLines(ctrl, ctrl->LineFromPosition(caret));
+    int from = ctrl->PositionFromLine(first_line);
+    int to = ctrl->GetLineEndPosition(last_line);
+    if (std::any_of(known_ranges.begin(), known_ranges.end(), [from, to](const auto& range) {
+            return range.first < from || range.second > to;
+        })) {
+        from = 0;
+        to = ctrl->GetLength();
+    }
+
+    std::vector<std::pair<int, int>> matches;
+    while (matches.size() < kMaxResults) {
+        int match_end = wxNOT_FOUND;
+        const int match = ctrl->FindText(from, to, word, wxSTC_FIND_WHOLEWORD | wxSTC_FIND_MATCHCASE, &match_end);
+        if (match == wxNOT_FOUND || match_end <= match) {
+            break;
+        }
+        if (get_style(match) == style) {
+            matches.emplace_back(match, match_end);
+        }
+        from = match_end;
+    }
+    return matches;
+}
 
 bool compare_file_name(const wxString& a, const wxString& b)
 {
@@ -167,12 +237,16 @@ Manager::Manager()
     Bind(wxEVT_LSP_EDIT_FILES, &Manager::OnApplyEdits, this);
     Bind(wxEVT_LSP_ON_TYPE_FORMATTED, &Manager::OnTypeFormatted, this);
     Bind(wxEVT_LSP_DOCUMENT_LINKS, &Manager::OnDocumentLinks, this);
+    Bind(wxEVT_LSP_DOCUMENT_HIGHLIGHTS, &Manager::OnDocumentHighlights, this);
+    Bind(wxEVT_LSP_SELECTION_RANGES, &Manager::OnSelectionRanges, this);
 
     // Global accelerators
     wxTheApp->Bind(wxEVT_MENU, &Manager::OnFindReferences, this, XRCID("lsp_find_references"));
     wxTheApp->Bind(wxEVT_MENU, &Manager::OnRenameSymbol, this, XRCID("lsp_rename_symbol"));
     wxTheApp->Bind(wxEVT_MENU, &Manager::OnCodeActions, this, XRCID("lsp_code_actions"));
     wxTheApp->Bind(wxEVT_MENU, &Manager::OnOpenDocumentLink, this, XRCID("lsp_open_document_link"));
+    wxTheApp->Bind(wxEVT_MENU, &Manager::OnExpandSelection, this, XRCID("expand_selection"));
+    wxTheApp->Bind(wxEVT_MENU, &Manager::OnShrinkSelection, this, XRCID("shrink_selection"));
 
     m_remoteHelper.reset(new CodeLiteRemoteHelper);
 }
@@ -212,6 +286,8 @@ Manager::~Manager()
     Unbind(wxEVT_LSP_EDIT_FILES, &Manager::OnApplyEdits, this);
     Unbind(wxEVT_LSP_ON_TYPE_FORMATTED, &Manager::OnTypeFormatted, this);
     Unbind(wxEVT_LSP_DOCUMENT_LINKS, &Manager::OnDocumentLinks, this);
+    Unbind(wxEVT_LSP_DOCUMENT_HIGHLIGHTS, &Manager::OnDocumentHighlights, this);
+    Unbind(wxEVT_LSP_SELECTION_RANGES, &Manager::OnSelectionRanges, this);
 
     if (m_quick_outline_dlg) {
         m_quick_outline_dlg->Destroy();
@@ -473,6 +549,172 @@ void Manager::OnDocumentLinks(LSPEvent& event)
     auto server = GetServerForEditor(*editor);
     CHECK_PTR_RET(server);
     server->FindDefinition(*editor);
+}
+
+void Manager::HighlightSymbolAtCaret(IEditor* editor)
+{
+    CHECK_PTR_RET(editor);
+    auto server = GetServerForEditor(*editor);
+    if (!server || !server->SendDocumentHighlightRequest(*editor)) {
+        ShowSymbolHighlight(editor, {});
+    }
+}
+
+void Manager::ClearSymbolHighlight(IEditor* editor)
+{
+    CHECK_PTR_RET(editor);
+    auto ctrl = editor->GetCtrl();
+    for (int indicator : {INDICATOR_SYMBOL_HIGHLIGHT, INDICATOR_SYMBOL_WRITE_HIGHLIGHT}) {
+        ctrl->SetIndicatorCurrent(indicator);
+        ctrl->IndicatorClearRange(0, ctrl->GetLength());
+    }
+}
+
+void Manager::OnDocumentHighlights(LSPEvent& event)
+{
+    event.Skip();
+    IEditor* editor = FindEditor(event.GetFileName());
+    CHECK_PTR_RET(editor);
+
+    // Drop the reply when the text or the caret changed since the request
+    auto ctrl = editor->GetCtrl();
+    if (editor->GetModificationCount() != event.GetModificationCount() || ctrl->HasSelection() ||
+        clSTCHelper::PositionFromLSP(ctrl, event.GetLocation().GetRange().GetStart()) != ctrl->GetCurrentPos()) {
+        return;
+    }
+    ShowSymbolHighlight(editor, event.GetDocumentHighlights());
+}
+
+bool Manager::HasErrors(IEditor* editor) const
+{
+    auto iter = m_diagnostics.find(editor->GetRemotePathOrLocal());
+    return iter != m_diagnostics.end() &&
+           std::any_of(iter->second.begin(), iter->second.end(), [](const LSP::Diagnostic& diagnostic) {
+               return diagnostic.GetSeverity() == LSP::DiagnosticSeverity::Error;
+           });
+}
+
+void Manager::ShowSymbolHighlight(IEditor* editor, const std::vector<LSP::DocumentHighlight>& highlights)
+{
+    ClearSymbolHighlight(editor);
+    auto ctrl = editor->GetCtrl();
+    std::vector<std::pair<int, int>> ranges;
+    for (const auto& highlight : highlights) {
+        const int start = clSTCHelper::PositionFromLSP(ctrl, highlight.GetRange().GetStart());
+        const int end = clSTCHelper::PositionFromLSP(ctrl, highlight.GetRange().GetEnd());
+        if (end > start) {
+            ctrl->SetIndicatorCurrent(highlight.IsWrite() ? INDICATOR_SYMBOL_WRITE_HIGHLIGHT
+                                                          : INDICATOR_SYMBOL_HIGHLIGHT);
+            ctrl->IndicatorFillRange(start, end - start);
+            ranges.emplace_back(start, end);
+        }
+    }
+
+    // The server skips the code next to a syntax error, so it does not know every use: add the same word there
+    if (!ranges.empty() && !HasErrors(editor)) {
+        return;
+    }
+    ctrl->SetIndicatorCurrent(INDICATOR_SYMBOL_HIGHLIGHT);
+    for (const auto& [start, end] : FindSameWord(ctrl, ranges)) {
+        if (std::find(ranges.begin(), ranges.end(), std::make_pair(start, end)) == ranges.end()) {
+            ctrl->IndicatorFillRange(start, end - start);
+        }
+    }
+}
+
+bool Manager::IsSelectionStepsValid(IEditor* editor) const
+{
+    if (m_selectionSteps.current >= m_selectionSteps.ranges.size() ||
+        m_selectionSteps.path != editor->GetRemotePathOrLocal() ||
+        m_selectionSteps.modification_count != editor->GetModificationCount()) {
+        return false;
+    }
+    const auto& [start, end] = m_selectionSteps.ranges[m_selectionSteps.current];
+    return start == editor->GetSelectionStart() && end == editor->GetSelectionEnd();
+}
+
+void Manager::ExpandSelection(IEditor* editor)
+{
+    CHECK_PTR_RET(editor);
+    if (IsSelectionStepsValid(editor)) {
+        if (m_selectionSteps.current + 1 < m_selectionSteps.ranges.size()) {
+            ++m_selectionSteps.current;
+            const auto& [start, end] = m_selectionSteps.ranges[m_selectionSteps.current];
+            editor->GetCtrl()->SetSelection(start, end);
+        }
+        return;
+    }
+
+    auto server = GetServerForEditor(*editor);
+    if (server == nullptr || !server->SendSelectionRangeRequest(*editor, editor->GetSelectionStart())) {
+        // No server: word, line and the whole file
+        StartSelectionSteps(editor, {});
+    }
+}
+
+void Manager::ShrinkSelection(IEditor* editor)
+{
+    CHECK_PTR_RET(editor);
+    if (IsSelectionStepsValid(editor) && m_selectionSteps.current > 0) {
+        --m_selectionSteps.current;
+        const auto& [start, end] = m_selectionSteps.ranges[m_selectionSteps.current];
+        editor->GetCtrl()->SetSelection(start, end);
+    }
+}
+
+void Manager::StartSelectionSteps(IEditor* editor, const std::vector<LSP::Range>& ranges)
+{
+    auto ctrl = editor->GetCtrl();
+    const std::pair<int, int> selection{editor->GetSelectionStart(), editor->GetSelectionEnd()};
+    const int line = ctrl->LineFromPosition(selection.first);
+
+    // The server does not always return the word
+    std::vector<std::pair<int, int>> candidates{
+        {ctrl->WordStartPosition(selection.first, true), ctrl->WordEndPosition(selection.first, true)}};
+    for (const auto& range : ranges) {
+        candidates.push_back(
+            {clSTCHelper::PositionFromLSP(ctrl, range.GetStart()), clSTCHelper::PositionFromLSP(ctrl, range.GetEnd())});
+    }
+    if (ranges.empty()) {
+        candidates.push_back({ctrl->GetLineIndentPosition(line), ctrl->GetLineEndPosition(line)});
+    }
+    candidates.push_back({0, ctrl->GetLength()});
+
+    // Every step must be bigger than the one before it
+    m_selectionSteps = {editor->GetRemotePathOrLocal(), editor->GetModificationCount(), {selection}, 0};
+    for (const auto& candidate : candidates) {
+        const auto& last = m_selectionSteps.ranges.back();
+        if (candidate != last && candidate.first <= last.first && candidate.second >= last.second) {
+            m_selectionSteps.ranges.push_back(candidate);
+        }
+    }
+
+    if (m_selectionSteps.ranges.size() > 1) {
+        m_selectionSteps.current = 1;
+        ctrl->SetSelection(m_selectionSteps.ranges[1].first, m_selectionSteps.ranges[1].second);
+    }
+}
+
+void Manager::OnSelectionRanges(LSPEvent& event)
+{
+    event.Skip();
+    IEditor* editor = clGetManager()->GetActiveEditor();
+    CHECK_PTR_RET(editor);
+    if (editor == FindEditor(event.GetFileName()) && editor->GetModificationCount() == event.GetModificationCount()) {
+        StartSelectionSteps(editor, event.GetSelectionRanges());
+    }
+}
+
+void Manager::OnExpandSelection(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    ExpandSelection(clGetManager()->GetActiveEditor());
+}
+
+void Manager::OnShrinkSelection(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    ShrinkSelection(clGetManager()->GetActiveEditor());
 }
 
 void Manager::OnOpenDocumentLink(wxCommandEvent& event)
@@ -754,10 +996,25 @@ void Manager::OnCompletionReady(LSPEvent& event)
     IEditor* editor = clGetManager()->GetActiveEditor();
     CHECK_PTR_RET(editor);
 
-    wxCodeCompletionBoxManager::Get().ShowCompletionBox(
-        clGetManager()->GetActiveEditor()->GetCtrl(),
-        items,
-        trigger_kind == LSP::CompletionItem::kTriggerUser ? wxCodeCompletionBox::kTriggerUser : 0);
+    // The user may type on while the server works. That is fine as long as it is the same word
+    IEditor* requesting_editor = FindEditor(event);
+    if (requesting_editor && requesting_editor != editor) {
+        return;
+    }
+    auto ctrl = editor->GetCtrl();
+    const int request_pos = clSTCHelper::PositionFromLSP(ctrl, event.GetLocation().GetRange().GetStart());
+    const int caret = ctrl->GetCurrentPos();
+    if (ctrl->LineFromPosition(request_pos) != ctrl->LineFromPosition(caret) ||
+        ctrl->WordStartPosition(request_pos, true) != ctrl->WordStartPosition(caret, true)) {
+        LSP_DEBUG() << "The caret moved, dropping the completions" << endl;
+        return;
+    }
+
+    size_t flags = trigger_kind == LSP::CompletionItem::kTriggerUser ? wxCodeCompletionBox::kTriggerUser : 0;
+    if (event.IsIncomplete()) {
+        flags |= wxCodeCompletionBox::kIncomplete;
+    }
+    wxCodeCompletionBoxManager::Get().ShowCompletionBox(ctrl, items, flags);
 }
 
 void Manager::OnReparseNeeded(LSPEvent& event)
@@ -1508,8 +1765,27 @@ void Manager::OnActiveEditorChanged(wxCommandEvent& event)
 {
     event.Skip();
     UpdateNavigationBar();
+    StartServersForEditor(clGetManager()->GetActiveEditor());
     // keep the document links up to date for the editor context menu and Ctrl-click
     GetDocumentLinks(clGetManager()->GetActiveEditor());
+}
+
+void Manager::StartServersForEditor(IEditor* editor)
+{
+    CHECK_COND_RET(!m_shutdown_in_progress);
+    // The servers of a workspace are started when the workspace is opened
+    if (editor == nullptr || clWorkspaceManager::Get().IsWorkspaceOpened() ||
+        !LanguageServerConfig::Get().IsEnabled() || GetServerForEditor(*editor)) {
+        return;
+    }
+
+    const wxString language = LanguageServerProtocol::GetLanguageId(*editor);
+    for (const auto& [name, entry] : LanguageServerConfig::Get().GetServers()) {
+        // A server that is in the list already was stopped by the user, or it is broken
+        if (!m_servers.contains(name) && entry.GetLanguages().Index(language) != wxNOT_FOUND) {
+            StartServer(entry);
+        }
+    }
 }
 
 void Manager::UpdateNavigationBar()

@@ -16,6 +16,8 @@ struct DebugSession {
     bool debug_over_ssh = false;
     SSHAccountInfo ssh_account;
     DapEntry dap_server;
+    bool break_at_main = true;
+    bool run_script = false; // debug one Python file, in a terminal
     int m_pid = wxNOT_FOUND; // when attaching to process, this holds the process ID
 
     void Clear()
@@ -27,8 +29,12 @@ struct DebugSession {
         command.clear();
         environment.clear();
         dap_server = {};
+        break_at_main = true;
+        run_script = false;
         m_pid = wxNOT_FOUND;
     }
+
+    bool IsDebugpy() const { return dap_server.GetCommand(false).Contains("debugpy"); }
 
     dap::Environment MakeEnvironment()
     {

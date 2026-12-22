@@ -310,6 +310,35 @@ public:
 };
 
 //===----------------------------------------------------------------------------------
+// DocumentHighlight
+//===----------------------------------------------------------------------------------
+/// A place where the symbol at the caret is used (`textDocument/documentHighlight`)
+class WXDLLIMPEXP_CL DocumentHighlight
+{
+public:
+    enum eKind {
+        kText = 1,
+        kRead = 2,
+        kWrite = 3,
+    };
+
+private:
+    Range m_range;
+    eKind m_kind = kText;
+
+public:
+    DocumentHighlight() = default;
+    ~DocumentHighlight() = default;
+    bool operator==(const DocumentHighlight&) const = default;
+    void FromJSON(const JSONItem& json);
+
+    const Range& GetRange() const { return m_range; }
+    /// the symbol gets a new value here
+    bool IsWrite() const { return m_kind == kWrite; }
+    bool IsOk() const { return m_range.IsOk(); }
+};
+
+//===----------------------------------------------------------------------------------
 // TextDocumentItem
 //===----------------------------------------------------------------------------------
 class WXDLLIMPEXP_CL TextDocumentItem

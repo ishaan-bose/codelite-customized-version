@@ -25,6 +25,8 @@
 #pragma once
 
 #include "Debugger/debuggermanager.h"
+#include "EditorView/clBracketColouriser.hpp"
+#include "EditorView/clStickyScroll.hpp"
 #include "LSP/CompletionItem.h"
 #include "SFTPClientData.hpp"
 #include "bookmark_manager.h"
@@ -46,6 +48,7 @@
 #include <cstdint>
 #include <limits>
 #include <map>
+#include <memory>
 #include <unordered_map>
 #include <vector>
 #include <wx/bitmap.h>
@@ -53,6 +56,7 @@
 #include <wx/filename.h>
 #include <wx/menu.h>
 #include <wx/stc/stc.h>
+#include <wx/weakref.h>
 
 class wxRichToolTip;
 class CCBoxTipWindow;
@@ -537,6 +541,8 @@ public:
     // Folding API
     //-----------------------------------------
     void ToggleCurrentFold();
+    /// Fold or unfold the block that the caret is in
+    void FoldCurrent(bool fold);
     void FoldAll();
     /**
      * Toggles *all* folds within the selection, not just the outer one of each function
@@ -569,6 +575,14 @@ public:
      * @brief find the current selection and select without removing the current selection
      */
     void QuickAddNext();
+    /// Add a caret one line above the first caret, or one line below the last caret
+    void AddCaretOnNextLine(bool below);
+    /// Select the lines of the selection. If they are already selected, add the next line
+    void SelectLine();
+    void InsertLineBelow();
+    void InsertLineAbove();
+    /// Change the indentation of the selected lines (or of the caret line) by one level
+    void IndentLines(bool indent);
 
     /**
      * @brief find all occurrences of the selected text and select
@@ -1036,6 +1050,8 @@ private:
     /// The ranges of positions that are on the screen: one for each block of lines that no fold splits
     std::vector<std::pair<int, int>> GetVisibleTextRanges();
     void DoHighlightWord();
+    // called by a timer: highlight every use of the symbol at the caret, or clear the highlight
+    void UpdateSymbolHighlight();
     bool IsOpenBrace(int position);
     bool IsCloseBrace(int position);
     size_t GetCodeNavModifier();
@@ -1057,6 +1073,7 @@ private:
 
     // Event handlers
     void OnIdle(wxIdleEvent& event);
+    void SetupChangesMargin();
     void OpenURL(wxCommandEvent& event);
     void OnHighlightWordChecked(wxCommandEvent& e);
     void OnRemoveMatchIndicator(wxCommandEvent& e);
@@ -1158,10 +1175,21 @@ private:
     std::unordered_map<int, wxString> m_breakpoints_tooltips;
     size_t m_default_text_width = std::numeric_limits<size_t>::max();
     bool m_scrollbar_recalc_is_required = false;
+    std::unique_ptr<clBracketColouriser> m_bracketColouriser;
+    // Owned by the main book, it deletes itself when the editor is destroyed
+    wxWeakRef<clStickyScroll> m_stickyScroll;
     // we keep an integer that will check whether a CC needs to be triggered
     // in the given location. This is done inside OnSciUpdateUI() method
     // after the styles have been updated
     int m_trigger_cc_at_pos = wxNOT_FOUND;
+    // the highlight of the symbol at the caret: it is requested when the caret rests on a word
+    struct SymbolHighlightState {
+        int caret = wxNOT_FOUND;
+        wxUint64 modification_count = 0;
+        int ticks = 0;
+        bool requested = false; // there may be a highlight to clear
+    };
+    SymbolHighlightState m_symbolHighlight;
     bool m_clearModifiedLines = false;
 
     // track the position between Idle event calls

@@ -29,6 +29,8 @@
 #include "Debugger/memoryview.h"
 #include "DebuggerCallstackView.h"
 #include "DebuggerDisassemblyTab.h"
+#include "RunDebug/DebugConsolePanel.hpp"
+#include "RunDebug/InlineValuesView.hpp"
 #include "codelite_events.h"
 #include "debugger.h"
 #include "debuggerasciiviewer.h"
@@ -56,6 +58,7 @@ const wxString DebuggerPane::MEMORY = wxTRANSLATE("Memory");
 const wxString DebuggerPane::ASCII_VIEWER = wxTRANSLATE("Ascii Viewer");
 const wxString DebuggerPane::DEBUGGER_OUTPUT = wxTRANSLATE("Output");
 const wxString DebuggerPane::DISASSEMBLY = wxTRANSLATE("Disassemble");
+const wxString DebuggerPane::DEBUG_CONSOLE = wxTRANSLATE("Debug Console");
 
 #define IS_DETACHED(name) (detachedPanes.Index(name) != wxNOT_FOUND) ? true : false
 
@@ -66,12 +69,14 @@ DebuggerPane::DebuggerPane(wxWindow* parent, const wxString& caption, wxAuiManag
 {
     Hide();
     EventNotifier::Get()->Bind(wxEVT_EDITOR_CONFIG_CHANGED, &DebuggerPane::OnSettingsChanged, this);
+    EventNotifier::Get()->Bind(wxEVT_DEBUGGER_CONSOLE_REPLY, &DebuggerPane::OnConsoleReply, this);
     CreateGUIControls();
 }
 
 DebuggerPane::~DebuggerPane()
 {
     EventNotifier::Get()->Unbind(wxEVT_EDITOR_CONFIG_CHANGED, &DebuggerPane::OnSettingsChanged, this);
+    EventNotifier::Get()->Unbind(wxEVT_DEBUGGER_CONSOLE_REPLY, &DebuggerPane::OnConsoleReply, this);
 }
 
 void DebuggerPane::OnPageChanged(wxBookCtrlEvent& event)
@@ -229,6 +234,20 @@ void DebuggerPane::CreateGUIControls()
         m_disassemble = new DebuggerDisassemblyTab(m_book, wxGetTranslation(DISASSEMBLY));
         m_book->AddPage(m_disassemble, name, false, wxNOT_FOUND);
     }
+
+    // Add the "Debug Console" tab
+    name = wxGetTranslation(DEBUG_CONSOLE);
+    const wxString hint = _("Type an expression, or -exec and a gdb command");
+    if (IS_DETACHED(name)) {
+        DockablePane* cp = new DockablePane(GetParent(), PaneId::DEBUG_BAR, name, false, wxSize(200, 200));
+        m_console = new DebugConsolePanel(cp, hint);
+        cp->SetChildNoReparent(m_console);
+
+    } else {
+        m_console = new DebugConsolePanel(m_book, hint);
+        m_book->AddPage(m_console, name, false, wxNOT_FOUND);
+    }
+    m_console->Bind(wxEVT_DEBUG_CONSOLE_EXECUTE, &DebuggerPane::OnConsoleExecute, this);
     m_book->Bind(wxEVT_BOOK_PAGE_CHANGED, &DebuggerPane::OnPageChanged, this);
     m_initDone = true;
 }
@@ -250,6 +269,34 @@ void DebuggerPane::Clear()
     GetFrameListView()->Clear();
     GetThreadsView()->Clear();
     GetMemoryView()->Clear();
+}
+
+void DebuggerPane::OnConsoleExecute(clCommandEvent& event)
+{
+    IDebugger* dbgr = DebuggerMgr::Get().GetActiveDebugger();
+    if (!dbgr || !dbgr->IsRunning() || !ManagerST::Get()->DbgCanInteract()) {
+        m_console->AddResult(_("The program must be stopped in the debugger"), true);
+        return;
+    }
+
+    wxString command;
+    const bool is_command = event.GetString().StartsWith("-exec ", &command);
+    if (!dbgr->EvaluateConsoleLine(is_command ? command : event.GetString(), is_command)) {
+        m_console->AddResult(_("This debugger does not support the debug console"), true);
+        return;
+    }
+
+    // The line could change a variable: refresh the values. gdb runs the commands in order
+    ManagerST::Get()->UpdateDebuggerPane();
+    if (InlineValuesView::IsEnabled()) {
+        dbgr->QueryInlineValues();
+    }
+}
+
+void DebuggerPane::OnConsoleReply(clCommandEvent& event)
+{
+    event.Skip();
+    m_console->AddResult(event.GetString(), event.GetInt() == 1);
 }
 
 void DebuggerPane::OnSettingsChanged(wxCommandEvent& event)

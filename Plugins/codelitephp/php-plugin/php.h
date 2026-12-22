@@ -65,7 +65,7 @@ public:
     void FinalizeStartup();
 
 protected:
-    void DoPlaceMenuBar(wxMenuBar* menuBar);
+    void DoCreatePhpMenu(wxMenu* pluginsMenu);
     void DoEnsureXDebugPanesVisible(const wxString& selectWindow = "");
 
 public:

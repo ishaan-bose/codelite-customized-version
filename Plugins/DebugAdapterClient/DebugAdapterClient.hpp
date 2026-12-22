@@ -32,7 +32,9 @@
 #include "DebugSession.hpp"
 #include "RunInTerminalHelper.hpp"
 #include "SessionBreakpoints.hpp"
+#include "TcpTransport.hpp"
 #include "clDapSettingsStore.hpp"
+#include "clDebuggerTerminal.h"
 #include "cl_command_event.h"
 #include "dap/Client.hpp"
 #include "dap/DAPEvent.hpp"
@@ -40,6 +42,8 @@
 
 #include <memory>
 #include <wx/msgqueue.h>
+#include <wx/stopwatch.h>
+#include <wx/timer.h>
 
 class DAPMainView;
 class DAPTooltip;
@@ -95,6 +99,12 @@ class DebugAdapterClient : public IPlugin
     std::unique_ptr<BreakpointsHelper> m_breakpointsHelper;
     SessionBreakpoints m_sessionBreakpoints;
     DapProcess::Ptr_t m_dap_server;
+    clDebuggerTerminalPOSIX m_script_terminal; // the terminal of a Python file that is debugged without a project
+    wxString m_stopped_file;                   // the file and the line (0 based) of the current frame
+    int m_stopped_line = wxNOT_FOUND;
+    std::unique_ptr<dap::TcpTransport> m_connecting; // set while we wait for the dap server to listen
+    wxTimer m_connect_timer;
+    wxStopWatch m_connect_time;
 
     /// ------------------------------------
     /// UI elements
@@ -108,14 +118,22 @@ class DebugAdapterClient : public IPlugin
 
 private:
     wxString ReplacePlaceholders(const wxString& str) const;
+    wxString CreateScriptCommand();
+    bool FindDebugpy();
+    void ClearInlineValues();
+    void ShowInlineValues(dap::VariablesResponse* response);
     void UpdateWatches();
     void HideDebuggerUI();
     void InitializeUI();
     void LoadPerspective();
+    void ShowScriptTerminal();
     void ShowPane(const wxString& paneName, bool show);
     void ClearDebuggerMarker();
     void DoCleanup();
     void StartAndConnectToDapServer();
+    void OnConnectTimer(wxTimerEvent& event);
+    void StopConnecting();
+    void StartSession(dap::Transport* transport);
     bool StartSocketDap();
     dap::Transport* StartStdioDap();
     void RefreshBreakpointsView();
@@ -207,6 +225,7 @@ protected:
     void OnDapVariablesResponse(DAPEvent& event);
     void OnDapOutputEvent(DAPEvent& event);
     void OnDapModuleEvent(DAPEvent& event);
+    void OnDebugConsoleExecute(clCommandEvent& event);
 
 public:
     //--------------------------------------------

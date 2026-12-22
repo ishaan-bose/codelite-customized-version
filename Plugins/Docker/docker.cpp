@@ -53,17 +53,20 @@ void Docker::CreatePluginMenu(wxMenu* pluginsMenu)
     wxMenu* menu = new wxMenu();
     menu->Append(XRCID("ID_DOCKER_SETTINGS"), _("Settings"));
     pluginsMenu->Append(wxID_ANY, _("Docker"), menu);
-    menu->Bind(
-        wxEVT_MENU,
-        [&](wxCommandEvent& event) {
-            DockerSettingsDlg dlg(EventNotifier::Get()->TopFrame());
-            if (dlg.ShowModal() == wxID_OK) {}
-        },
-        XRCID("ID_DOCKER_SETTINGS"));
+    // Don't bind to `menu`: CodeLite can move the entry to another menu
+    wxTheApp->Bind(wxEVT_MENU, &Docker::OnSettings, this, XRCID("ID_DOCKER_SETTINGS"));
+}
+
+void Docker::OnSettings(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    DockerSettingsDlg dlg(EventNotifier::Get()->TopFrame());
+    dlg.ShowModal();
 }
 
 void Docker::UnPlug()
 {
+    wxTheApp->Unbind(wxEVT_MENU, &Docker::OnSettings, this, XRCID("ID_DOCKER_SETTINGS"));
     clDockerWorkspace::Shutdown();
     if (!m_mgr->BookDeletePage(PaneId::BOTTOM_BAR, m_outputView)) {
         // failed to delete, delete it manually

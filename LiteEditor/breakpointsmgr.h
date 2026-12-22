@@ -96,6 +96,12 @@ protected:
      */
     bool SetBPCommands(const clDebuggerBreakpoint& bp);
 
+    /// Add `new_bp` in this location, or replace the breakpoint that is already there. Updates the debugger as well
+    void AddOrReplaceBreakpoint(const wxString& file, int lineno, const clDebuggerBreakpoint& new_bp);
+
+    /// Replace a breakpoint of the running debugger
+    void ReplaceInDebugger(const clDebuggerBreakpoint& old_bp, const clDebuggerBreakpoint& new_bp);
+
     /**
      * Clear the list of breakpoints
      */
@@ -189,6 +195,24 @@ public:
      * Delete break point by file and line
      */
     bool DelBreakpointByLineno(const wxString& file, const int lineno);
+
+    /**
+     * @brief ask for the message of a logpoint. Adds the logpoint, or changes the breakpoint of this line
+     * @return false when nothing was changed
+     */
+    bool EditLogMessageByLineno(const wxString& file, int lineno);
+
+    /**
+     * @brief ask for the hit count: stop only from the Nth hit on. Adds a breakpoint, or changes the breakpoint of this
+     * line
+     * @return false when nothing was changed
+     */
+    bool EditHitCountByLineno(const wxString& file, int lineno);
+
+    /**
+     * @brief the program was started again by the same debugger: start to count from 0
+     */
+    void ResetHitCounts();
 
     /**
      * @brief delete all breakpoints from a given memort address
