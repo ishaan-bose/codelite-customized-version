@@ -1,6 +1,7 @@
 #include "LanguageServerProtocol.h"
 
 #include "BlockTimer.hpp"
+#include "ClangdChecks.hpp"
 #include "LSP/CallHierarchyRequest.hpp"
 #include "LSP/CodeActionRequest.hpp"
 #include "LSP/CodeActionResolveRequest.hpp"
@@ -1481,12 +1482,7 @@ bool LanguageServerProtocol::SendInlayHintRequest(IEditor& editor)
     return true;
 }
 
-bool LanguageServerProtocol::IsClangd() const
-{
-    const wxArrayString& command = m_startupInfo.GetLspServerCommand();
-    return !command.empty() &&
-           StringUtils::StripDoubleQuotes(command[0]).AfterLast('/').AfterLast('\\').Contains("clangd");
-}
+bool LanguageServerProtocol::IsClangd() const { return ClangdChecks::IsClangd(m_startupInfo.GetLspServerCommand()); }
 
 wxString LanguageServerProtocol::GetCompileCommandsDir() const
 {

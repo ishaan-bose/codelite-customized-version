@@ -227,9 +227,6 @@ Manager::Manager()
     EventNotifier::Get()->Bind(wxEVT_LSP_CODE_ACTIONS, &Manager::OnCodeActionAvailable, this);
     EventNotifier::Get()->Bind(wxEVT_LSP_CODE_ACTION_RESOLVED, &Manager::OnCodeActionResolved, this);
     m_codeActionsTimer.Bind(wxEVT_TIMER, &Manager::OnCodeActionsTimeout, this);
-    m_syncTimer.Bind(wxEVT_TIMER, &Manager::OnSyncTimer, this);
-    constexpr int kSyncIntervalMs = 500;
-    m_syncTimer.Start(kSyncIntervalMs);
 
     Bind(wxEVT_LSP_DEFINITION, &Manager::OnSymbolFound, this);
     Bind(wxEVT_LSP_COMPLETION_READY, &Manager::OnCompletionReady, this);
@@ -2165,43 +2162,6 @@ void Manager::OnCodeActionAvailable(LSPEvent& event)
     }
 }
 
-void Manager::OnSyncTimer(wxTimerEvent& event)
-{
-    wxUnusedVar(event);
-    if (m_servers.empty()) {
-        return;
-    }
-
-    auto editor = clGetManager()->GetActiveEditor();
-    CHECK_PTR_RET(editor);
-
-    const wxString path = editor->GetRemotePathOrLocal();
-    const wxUint64 modification_count = editor->GetModificationCount();
-    if (path != m_syncFile || modification_count != m_syncModificationCount) {
-        // still typing, or another file: wait for the next time
-        m_syncPending = path == m_syncFile;
-        m_syncFile = path;
-        m_syncModificationCount = modification_count;
-        return;
-    }
-
-    if (!m_syncPending) {
-        return;
-    }
-    m_syncPending = false;
-
-    const bool has_helper = std::ranges::any_of(m_servers, [editor](const auto& entry) {
-        return entry.second->IsHelper() && entry.second->IsRunning() && entry.second->CanHandle(*editor);
-    });
-    if (!has_helper) {
-        return;
-    }
-    if (auto server = GetServerForEditor(*editor)) {
-        server->SyncEditor(*editor);
-    }
-    SyncHelpers(*editor);
-}
-
 void Manager::OnCodeActionsTimeout(wxTimerEvent& event)
 {
     wxUnusedVar(event);
@@ -2698,7 +2658,6 @@ void Manager::OnGoinDown(clCommandEvent& event)
     m_shutdown_in_progress = true;
     event.Skip();
     m_clangdTimer.reset();
-    m_syncTimer.Stop();
     StopAll();
     if (m_quick_outline_dlg) {
         m_quick_outline_dlg->Destroy();

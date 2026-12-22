@@ -11,6 +11,8 @@
 
 namespace
 {
+constexpr const char* kEnvCommand = "/usr/bin/env";
+
 /// The folder that clangd uses instead of ~/.config
 wxString GetConfigHome() { return clStandardPaths::Get().GetUserDataDir() + "/clangd-config"; }
 
@@ -86,8 +88,13 @@ wxString BuildConfig(const Options& options, const wxString& user_config)
 
 bool IsClangd(const wxArrayString& command)
 {
-    return !command.empty() &&
-           wxFileName(StringUtils::StripDoubleQuotes(command[0])).GetFullName().StartsWith("clangd");
+    size_t i = 0;
+    if (!command.empty() && StringUtils::StripDoubleQuotes(command[0]) == kEnvCommand) {
+        // Skip the part that AddConfigToCommand() adds: /usr/bin/env NAME=VALUE
+        for (++i; i < command.size() && command[i].Contains("="); ++i) {}
+    }
+    return i < command.size() &&
+           wxFileName(StringUtils::StripDoubleQuotes(command[i])).GetFullName().StartsWith("clangd");
 }
 
 bool WriteConfig()
@@ -122,7 +129,7 @@ void AddConfigToCommand(wxArrayString& command)
     // Only clangd must see the variable. Without the file, clangd would ignore the user's configuration
     if (GetConfigFile(GetConfigHome()).FileExists()) {
         command.Insert("XDG_CONFIG_HOME=" + GetConfigHome(), 0);
-        command.Insert("/usr/bin/env", 0);
+        command.Insert(kEnvCommand, 0);
     }
 #else
     wxUnusedVar(command);

@@ -370,8 +370,6 @@ protected:
     void OnMarginClicked(clEditorEvent& event);
     void OnCodeActionAvailable(LSPEvent& event);
     void OnCodeActionsTimeout(wxTimerEvent& event);
-    /// Send the text of the active editor after a pause in typing, when a helper server checks this file
-    void OnSyncTimer(wxTimerEvent& event);
     void OnCodeActionResolved(LSPEvent& event);
     void OnApplyEdits(LSPEvent& event);
     void OnTypeFormatted(LSPEvent& event);
@@ -484,10 +482,6 @@ protected:
     };
     PendingCodeActions m_pendingCodeActions;
     wxTimer m_codeActionsTimer;
-    wxTimer m_syncTimer;
-    wxString m_syncFile;
-    wxUint64 m_syncModificationCount = 0;
-    bool m_syncPending = false;
     /// files that wait for a docblock (remote or local path), with the hash of the text that was sent
     std::unordered_map<wxString, size_t> m_pendingDocBlocks;
     struct DocumentLinks {

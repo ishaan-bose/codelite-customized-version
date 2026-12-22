@@ -100,6 +100,21 @@ wxString GetPython()
     return ThePlatform->AnyWhich(names).value_or(wxString());
 }
 
+/// The debugger runs with the Python that has debugpy, and this is often not the one of the virtual environment. Return
+/// the packages folder of the virtual environment of `filename`, so the debugged program finds them too. Return an
+/// empty string if there is none, or if it is for another version of Python
+wxString GetPythonPackages(const wxString& filename, const wxString& version)
+{
+    wxFileName fn(PythonTools::FindInterpreter(wxFileName(filename).GetPath())); // <environment>/bin/python
+    if (!fn.IsOk() || fn.GetDirCount() < 2) {
+        return wxEmptyString;
+    }
+    fn.RemoveLastDir();
+    const wxString root = fn.GetPath();
+    const wxString packages = root + "/lib/python" + version + "/site-packages";
+    return wxFileName::FileExists(root + "/pyvenv.cfg") && wxFileName::DirExists(packages) ? packages : wxString();
+}
+
 /// Every source file has its own output folder, so two `main.cpp` files do not replace each other
 wxFileName GetExecutable(const wxString& filename)
 {
@@ -485,14 +500,18 @@ bool RunDebugManager::HasBreakpoints(const wxString& filename) const
 void RunDebugManager::DoDebug()
 {
     clDebugEvent event(wxEVT_QUICK_DEBUG);
+    wxString python_packages;
     if (m_session.language == Lang::PYTHON) {
         // the word is built by Python, so it is not a part of an error message
-        const std::vector<wxString> command = {m_session.python, "-c", "import debugpy; print('debugpy-' + 'found')"};
-        if (ProcUtils::GrepCommandOutput(command, "debugpy-found").empty()) {
+        const std::vector<wxString> command = {
+            m_session.python, "-c", "import debugpy, sys; print('debugpy-' + 'found %d.%d' % sys.version_info[:2])"};
+        const wxString debugpy = ProcUtils::GrepCommandOutput(command, "debugpy-found");
+        if (debugpy.empty()) {
             ShowError(_("Debugging Python needs the debugpy package. Install it with:\n\n"
                         "sudo apt install python3-debugpy"));
             return;
         }
+        python_packages = GetPythonPackages(m_session.filename, debugpy.AfterLast(' ').Trim());
         event.SetDebuggerName(DEBUGPY_NAME);
         event.SetExecutableName(m_session.filename);
     } else {
@@ -503,7 +522,14 @@ void RunDebugManager::DoDebug()
     wxArrayString environment;
     for (const auto& [name, value] :
          ShellText::ParseEnvironment(m_session.config.environment.ToStdString(wxConvUTF8))) {
-        environment.Add(wxString::FromUTF8(name + "=" + value));
+        if (name == "PYTHONPATH" && !python_packages.empty()) {
+            python_packages.Prepend(wxString::FromUTF8(value) + ":");
+        } else {
+            environment.Add(wxString::FromUTF8(name + "=" + value));
+        }
+    }
+    if (!python_packages.empty()) {
+        environment.Add("PYTHONPATH=" + python_packages);
     }
     event.SetEnvironment(environment);
     event.SetArguments(m_session.config.args);

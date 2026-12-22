@@ -158,6 +158,11 @@ TEST_CASE("ClangdChecks::BuildConfig")
     CHECK_FALSE(ClangdChecks::IsClangd(command));
     command.Add("\"/usr/bin/clangd-21\"");
     CHECK(ClangdChecks::IsClangd(command));
-    command[0] = "/usr/bin/pylsp";
+    command[0] = "/usr/bin/env";
+    command.Add("XDG_CONFIG_HOME=/tmp/config");
+    command.Add("/usr/bin/clangd");
+    CHECK(ClangdChecks::IsClangd(command));
+    command.Clear();
+    command.Add("/usr/bin/pylsp");
     CHECK_FALSE(ClangdChecks::IsClangd(command));
 }
