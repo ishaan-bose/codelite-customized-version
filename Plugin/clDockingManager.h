@@ -120,6 +120,5 @@ private:
     std::map<int, Share> m_shares;        // by the place of the dock
     std::map<wxWindow*, int> m_collapsed; // the width before CollapsePane()
     wxWindow* m_maximised = nullptr;
-    int m_sizeBeforeMaximise = 0;
     static wxRect m_hotRect;
 };

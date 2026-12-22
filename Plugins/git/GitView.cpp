@@ -174,12 +174,12 @@ GitView::GitView(wxWindow* parent, GitPlugin* git)
 
     // Toolbar
     auto images = clGetManager()->GetStdIcons();
-    m_toolbar->SetArtProvider(new clAuiToolBarArt());
     // The toolbar is above the lists, like the header of the other views. Tools that are not used often are in the
     // "..." menu
-    m_toolbar->GetContainingSizer()->Detach(m_toolbar);
-    m_toolbar->SetWindowStyleFlag(m_toolbar->GetWindowStyleFlag() & ~(wxAUI_TB_VERTICAL | wxAUI_TB_OVERFLOW));
-    m_toolbar->SetOrientation(wxHORIZONTAL);
+    // The toolbar of the base class is vertical, and it can not be turned
+    m_toolbar->Destroy();
+    m_toolbar = new wxAuiToolBar(this);
+    m_toolbar->SetArtProvider(new clAuiToolBarArt());
     GetSizer()->Insert(0, m_toolbar, wxSizerFlags(0).Expand());
     clAuiToolBarArt::AddTool(
         m_toolbar, XRCID("git_commit"), _("Commit"), images->LoadBitmap("git-commit"), _("Commit local changes"));

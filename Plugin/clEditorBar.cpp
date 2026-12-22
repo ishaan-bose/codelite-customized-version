@@ -454,22 +454,41 @@ void clEditorBar::ShowFolderMenu(size_t index)
         return;
     }
     wxMenu menu;
-    AppendFolder(&menu, m_folders[index], &menu);
+    AppendFolder(&menu, m_folders[index], &menu, true);
     m_breadcrumbsCtrl->ShowMenu(menu, index);
 }
 
-void clEditorBar::AppendFolder(wxMenu* menu, const wxString& folder, wxMenu* top_menu)
+void clEditorBar::AppendFolder(wxMenu* menu, const wxString& folder, wxMenu* top_menu, bool with_folders)
 {
     // A menu with more entries is hard to use
     constexpr size_t kMaxFiles = 40;
+    constexpr size_t kMaxFolders = 20;
+    const auto compare = [](const wxString& a, const wxString& b) { return a.CmpNoCase(b); };
     wxArrayString files;
     wxDir dir(folder);
     wxString name;
+
+    // Folders first, as in the list of the files. Hidden folders are left out
+    if (with_folders) {
+        wxArrayString folders;
+        for (bool found = dir.IsOpened() && dir.GetFirst(&name, wxEmptyString, wxDIR_DIRS); found;
+             found = dir.GetNext(&name)) {
+            folders.Add(name);
+        }
+        folders.Sort(compare);
+        for (size_t i = 0; i < std::min(folders.size(), kMaxFolders); ++i) {
+            auto* sub_menu = new wxMenu;
+            AppendFolder(sub_menu, folder + wxFileName::GetPathSeparator() + folders[i], top_menu, false);
+            wxString label = folders[i];
+            label.Replace("&", "&&");
+            menu->AppendSubMenu(sub_menu, label);
+        }
+    }
     for (bool found = dir.IsOpened() && dir.GetFirst(&name, wxEmptyString, wxDIR_FILES); found;
          found = dir.GetNext(&name)) {
         files.Add(name);
     }
-    files.Sort([](const wxString& a, const wxString& b) { return a.CmpNoCase(b); });
+    files.Sort(compare);
 
     BitmapLoader* images = clGetManager()->GetStdIcons();
     for (size_t i = 0; i < std::min(files.size(), kMaxFiles); ++i) {
@@ -482,7 +501,9 @@ void clEditorBar::AppendFolder(wxMenu* menu, const wxString& folder, wxMenu* top
         menu->Append(item);
         top_menu->Bind(wxEVT_MENU, [path](wxCommandEvent&) { clGetManager()->OpenFile(path); }, id);
     }
-    menu->AppendSeparator();
+    if (menu->GetMenuItemCount() > 0) {
+        menu->AppendSeparator();
+    }
     const int id = wxWindow::NewControlId();
     menu->Append(id, _("Open Containing Folder"));
     top_menu->Bind(wxEVT_MENU, [folder](wxCommandEvent&) { FileUtils::OpenFileExplorer(folder); }, id);

@@ -100,7 +100,7 @@ void clDockingManager::OnFrameSize(wxSizeEvent& event)
 
 bool clDockingManager::ScalePanes(const wxSize& new_size)
 {
-    if (!m_canScale) {
+    if (!m_canScale || m_maximised) {
         return false;
     }
 
@@ -196,29 +196,19 @@ void clDockingManager::ExpandPane(wxWindow* window, int width)
 
 void clDockingManager::MaximisePane(wxWindow* window, bool maximise)
 {
-    if (maximise == IsPaneMaximised(window)) {
+    wxAuiPaneInfo& pane = GetPane(window);
+    if (maximise == IsPaneMaximised(window) || !pane.IsOk() || (maximise && !pane.IsShown())) {
         return;
     }
-    wxAuiDockInfo* dock = FindDock(window);
+    // The base class hides the other panes, and shows them again later
     if (maximise) {
-        if (!dock) {
-            return;
-        }
-        int center = 0;
-        for (const auto& d : m_docks) {
-            if (d.dock_direction == wxAUI_DOCK_CENTER) {
-                center = IsSideDock(dock->dock_direction) ? d.rect.GetWidth() : d.rect.GetHeight();
-            }
-        }
         m_maximised = window;
-        m_sizeBeforeMaximise = dock->size;
-        SetDockSize(*dock, dock->size + center);
+        MaximizePane(pane);
     } else {
         m_maximised = nullptr;
-        if (dock) {
-            SetDockSize(*dock, m_sizeBeforeMaximise);
-        }
+        RestorePane(pane);
     }
+    Update();
 }
 
 bool clDockingManager::IsSashHot(const wxRect& rect) { return !m_hotRect.IsEmpty() && m_hotRect == rect; }

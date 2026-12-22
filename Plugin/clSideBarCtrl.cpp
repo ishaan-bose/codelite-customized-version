@@ -721,6 +721,7 @@ void clSideBarCtrl::OnToolMotion(wxMouseEvent& event)
         return;
     }
     m_dragging = true;
+    m_buttonsBar->GetToolBar()->UnsetToolTip();
     m_hint = std::make_unique<clDropHint>(this);
     wxEvtHandler::AddFilter(this);
     if (!m_buttonsBar->GetToolBar()->HasCapture()) {

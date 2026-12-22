@@ -955,7 +955,12 @@ void PluginManager::ToggleSecondarySidebarPane(const wxString& selectedWindow)
 void PluginManager::ToggleOutputPane(const wxString& selectedWindow)
 {
     auto& mgr = ManagerST::Get()->GetPerspectiveManager();
-    if (mgr.IsPaneVisible(PANE_OUTPUT)) {
+    const Notebook* book = clMainFrame::Get()->GetOutputPane()->GetNotebook();
+    const int current = book->GetSelection();
+    // When another tab is visible, go to the wanted tab: do not hide the panel
+    const bool is_current =
+        selectedWindow.empty() || (current != wxNOT_FOUND && book->GetPageText(current) == selectedWindow);
+    if (mgr.IsPaneVisible(PANE_OUTPUT) && is_current) {
         mgr.ShowOutputPane(selectedWindow, false, false);
     } else {
         mgr.ShowOutputPane(selectedWindow, true, true);

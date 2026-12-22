@@ -72,7 +72,7 @@ private:
     void OnBreadcrumbClicked(wxCommandEvent& event);
     /// The files and the folders of `folder`, a click opens the file
     void ShowFolderMenu(size_t index);
-    void AppendFolder(wxMenu* menu, const wxString& folder, wxMenu* top_menu);
+    void AppendFolder(wxMenu* menu, const wxString& folder, wxMenu* top_menu, bool with_folders);
 
 public:
     clEditorBar(wxWindow* parent);
