@@ -45,6 +45,7 @@
 #include "project.h" // wxStringSet_t
 
 #include <map>
+#include <memory>
 #include <optional>
 #include <queue>
 #include <set>
@@ -58,6 +59,7 @@ class wxTerminalViewCtrl;
 class clTreeCtrl;
 class clCommandProcessor;
 class GitCommitDlg;
+class GitChangeMarkers;
 
 #define GIT_TAB_NAME "Git"
 
@@ -190,6 +192,7 @@ class GitPlugin : public IPlugin
     wxString m_codeliteRemoteScriptPath;
     bool m_isEnabled = false;
     GitCommitDlg* m_commitDialog{nullptr};
+    std::unique_ptr<GitChangeMarkers> m_changeMarkers;
 
 #if USE_SFTP
     clSSH::Ptr_t m_ssh;
@@ -309,12 +312,13 @@ private:
 
 public:
     GitPlugin(IManager* manager);
-    ~GitPlugin() override = default;
+    ~GitPlugin() override;
 
     const wxString& GetRepositoryPath() const { return m_repositoryDirectory; }
     void WorkspaceClosed();
 
     bool IsRemoteWorkspace() const { return m_isRemoteWorkspace; }
+    const wxString& GetGitExecutable() const { return m_pathGITExecutable; }
 
     /**
      * @brief create git process and return the process handle

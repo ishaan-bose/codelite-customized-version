@@ -62,6 +62,7 @@
 #include "debuggerconfigtool.h"
 #include "debuggerpane.h"
 #include "drawingutils.h"
+#include "EditorView/clChangeMarkers.hpp"
 #include "editor_config.h"
 #include "event_notifier.h"
 #include "file_logger.h"
@@ -179,11 +180,12 @@ int ID_OPEN_URL = wxNOT_FOUND;
 // Margins. The orders here matters
 constexpr int FOLD_MARGIN_ID = 0;
 constexpr int NUMBER_MARGIN_ID = 1;
-constexpr int EDIT_TRACKER_MARGIN_ID = 2;
+constexpr int CHANGES_MARGIN_ID = 2; // added, modified and deleted lines (git)
 constexpr int SYMBOLS_MARGIN_ID = 3;
 constexpr int SYMBOLS_MARGIN_SEP_ID = 4;
 constexpr int LAST_MARGIN_ID = 4;
 constexpr int MARGIN_WIDTH = 16;
+constexpr int CHANGES_MARGIN_WIDTH = 5;
 
 /// A helper class that sets the cursor of the current control to
 /// left pointing arrow and restores it once its destroyed
@@ -534,6 +536,8 @@ clEditor::clEditor(wxWindow* parent)
     Bind(wxEVT_FILE_MODIFIED, &clEditor::OnFileModifiedExternally, this);
     Bind(wxEVT_FILE_DELETED, &clEditor::OnFileDeleted, this);
     Bind(wxEVT_STC_ZOOM, &clEditor::OnZoom, this);
+    m_bracketColouriser = std::make_unique<clBracketColouriser>(this);
+    m_stickyScroll = new clStickyScroll(clMainFrame::Get()->GetMainBook(), this);
     UpdateOptions();
     PreferencesChanged();
     EventNotifier::Get()->Bind(wxEVT_EDITOR_CONFIG_CHANGED, &clEditor::OnEditorConfigChanged, this);
@@ -838,12 +842,12 @@ void clEditor::SetProperties()
     // line number margin displays every thing but folding, bookmarks and breakpoint
     SetMarginMask(
         NUMBER_MARGIN_ID,
-        ~(mmt_folds | mmt_all_bookmarks | mmt_indicator | mmt_compiler | mmt_all_breakpoints | mmt_line_marker));
+        ~(mmt_folds | mmt_all_bookmarks | mmt_indicator | mmt_compiler | mmt_all_breakpoints | mmt_line_marker |
+          mmt_all_git));
 
-    // Hide the "Tracker" margin, we use the line numbers instead
-    SetMarginType(EDIT_TRACKER_MARGIN_ID, 4);
-    SetMarginWidth(EDIT_TRACKER_MARGIN_ID, 0);
-    SetMarginMask(EDIT_TRACKER_MARGIN_ID, 0);
+    // The changes since the last commit. The git plugin adds the markers
+    SetupChangesMargin();
+
     m_trackChanges = GetOptions()->IsTrackChanges();
     if (!m_trackChanges) {
         m_modifiedLines.clear();
@@ -862,8 +866,8 @@ void clEditor::SetProperties()
     SetMarginWidth(SYMBOLS_MARGIN_ID,
                    options->GetDisplayBookmarkMargin() ? FromDIP(MARGIN_WIDTH) : 0); // Symbol margin
 
-    // allow everything except for the folding symbols
-    SetMarginMask(SYMBOLS_MARGIN_ID, ~(wxSTC_MASK_FOLDERS));
+    // allow everything except for the folding symbols and the git changes: they have their own margins
+    SetMarginMask(SYMBOLS_MARGIN_ID, ~(mmt_folds | mmt_all_git));
 
     // Show number margin according to settings.
     UpdateLineNumberMarginWidth();
@@ -1081,6 +1085,21 @@ void clEditor::SetProperties()
     }
 
     SetIndentationGuides(options->GetShowIndentationGuidelines() ? 3 : 0);
+    // Many themes draw the guides with the background colour, so they can not be seen. Use a colour that is close to it,
+    // and a stronger one for the guide of the matching braces (it is drawn with the "brace light" style)
+    {
+        const wxColour text_bg_colour = StyleGetBackground(wxSTC_STYLE_DEFAULT);
+        const bool is_dark = DrawingUtils::IsDark(text_bg_colour);
+        StyleSetForeground(wxSTC_STYLE_INDENTGUIDE, text_bg_colour.ChangeLightness(is_dark ? 130 : 80));
+        StyleSetBackground(wxSTC_STYLE_INDENTGUIDE, text_bg_colour);
+    }
+
+    m_bracketColouriser->SetEnabled(clConfig::Get().Read(kConfigBracketPairColours, true));
+    m_bracketColouriser->UpdateStyles();
+    if (m_stickyScroll) {
+        m_stickyScroll->SetEnabled(clConfig::Get().Read(kConfigStickyScroll, true));
+        m_stickyScroll->UpdateStyles();
+    }
 
     size_t frame_flags = clMainFrame::Get()->GetFrameGeneralInfo().GetFlags();
     SetViewEOL(frame_flags & CL_SHOW_EOL ? true : false);
@@ -1672,6 +1691,12 @@ void clEditor::OnMarginClick(wxStyledTextEvent& event)
             }
         }
         break;
+    case CHANGES_MARGIN_ID: {
+        clEditorEvent event_clicked{wxEVT_EDITOR_CHANGES_MARGIN_CLICKED};
+        event_clicked.SetFileName(GetRemotePathOrLocal());
+        event_clicked.SetLineNumber(nLine);
+        EventNotifier::Get()->QueueEvent(event_clicked.Clone());
+    } break;
     case FOLD_MARGIN_ID:
         // fold margin
         {
@@ -6177,8 +6202,9 @@ void clEditor::UpdateLineNumberMarginWidth()
 void clEditor::OnZoom(wxStyledTextEvent& event)
 {
     event.Skip();
-    // When zooming, update the line number margin
+    // When zooming, update the line number margin, and the markers that have the height of the line
     UpdateLineNumberMarginWidth();
+    SetupChangesMargin();
     if (m_zoomProgrammatically) {
         m_zoomProgrammatically = false;
         return;
@@ -6193,6 +6219,12 @@ void clEditor::OnZoom(wxStyledTextEvent& event)
     for (auto editor : editors) {
         editor->SetZoomFactor(curzoom);
     }
+}
+
+void clEditor::SetupChangesMargin()
+{
+    const bool show = clConfig::Get().Read(kConfigGitChangeMarkers, true);
+    clChangeMarkers::SetupMargin(this, CHANGES_MARGIN_ID, show ? FromDIP(CHANGES_MARGIN_WIDTH) : 0);
 }
 
 void clEditor::DoToggleFold(int line, const wxString& textTag)

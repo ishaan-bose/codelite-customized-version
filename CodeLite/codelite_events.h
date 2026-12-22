@@ -929,5 +929,9 @@ wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_FILE_MODIFIED_EXTERNALLY, clFileS
 // User clicked on a margin with user data
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_EDITOR_MARGIN_CLICKED, clEditorEvent);
 
+// User clicked on the margin that shows the changed lines (see clChangeMarkers)
+// Input: event.GetFileName(), event.GetLineNumber() (0 based)
+wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_EDITOR_CHANGES_MARGIN_CLICKED, clEditorEvent);
+
 // The output view tab changed. The new active tab can be retrieved from event.GetString()
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_OUTPUT_VIEW_TAB_CHANGED, clCommandEvent);

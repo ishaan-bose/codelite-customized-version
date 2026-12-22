@@ -25,6 +25,8 @@
 #pragma once
 
 #include "Debugger/debuggermanager.h"
+#include "EditorView/clBracketColouriser.hpp"
+#include "EditorView/clStickyScroll.hpp"
 #include "LSP/CompletionItem.h"
 #include "SFTPClientData.hpp"
 #include "bookmark_manager.h"
@@ -46,6 +48,7 @@
 #include <cstdint>
 #include <limits>
 #include <map>
+#include <memory>
 #include <unordered_map>
 #include <vector>
 #include <wx/bitmap.h>
@@ -53,6 +56,7 @@
 #include <wx/filename.h>
 #include <wx/menu.h>
 #include <wx/stc/stc.h>
+#include <wx/weakref.h>
 
 class wxRichToolTip;
 class CCBoxTipWindow;
@@ -1069,6 +1073,7 @@ private:
 
     // Event handlers
     void OnIdle(wxIdleEvent& event);
+    void SetupChangesMargin();
     void OpenURL(wxCommandEvent& event);
     void OnHighlightWordChecked(wxCommandEvent& e);
     void OnRemoveMatchIndicator(wxCommandEvent& e);
@@ -1170,6 +1175,9 @@ private:
     std::unordered_map<int, wxString> m_breakpoints_tooltips;
     size_t m_default_text_width = std::numeric_limits<size_t>::max();
     bool m_scrollbar_recalc_is_required = false;
+    std::unique_ptr<clBracketColouriser> m_bracketColouriser;
+    // Owned by the main book, it deletes itself when the editor is destroyed
+    wxWeakRef<clStickyScroll> m_stickyScroll;
     // we keep an integer that will check whether a CC needs to be triggered
     // in the given location. This is done inside OnSciUpdateUI() method
     // after the styles have been updated

@@ -21,6 +21,17 @@ EditorOptionsGeneralGuidesPanel::EditorOptionsGeneralGuidesPanel(wxWindow* paren
     AddProperty(
         _("Matching braces"), m_options->GetHighlightMatchedBraces(), UPDATE_BOOL_CB(SetHighlightMatchedBraces));
     AddProperty(_("Modified lines"), m_options->IsTrackChanges(), UPDATE_BOOL_CB(SetTrackChanges));
+    AddProperty(_("Bracket pairs, a colour for each level"),
+                clConfig::Get().Read(kConfigBracketPairColours, true),
+                UPDATE_CLCONFIG_BOOL_CB(kConfigBracketPairColours));
+    AddProperty(_("Git changes in the margin"),
+                clConfig::Get().Read(kConfigGitChangeMarkers, true),
+                UPDATE_CLCONFIG_BOOL_CB(kConfigGitChangeMarkers));
+
+    AddHeader(_("Sticky scroll"));
+    AddProperty(_("Keep the current function and blocks at the top"),
+                clConfig::Get().Read(kConfigStickyScroll, true),
+                UPDATE_CLCONFIG_BOOL_CB(kConfigStickyScroll));
 
     AddHeader(_("Caret line"));
     AddProperty(_("Highlight caret line"), m_options->GetHighlightCaretLine(), UPDATE_BOOL_CB(SetHighlightCaretLine));

@@ -32,6 +32,7 @@
 #include "Diff/clDiffFrame.h"
 #include "GitApplyPatchDlg.h"
 #include "GitBlamePage.h"
+#include "GitChangeMarkers.hpp"
 #include "GitLocator.h"
 #include "GitStatusCode.hpp"
 #include "GitUserEmailDialog.h"
@@ -318,7 +319,11 @@ GitPlugin::GitPlugin(IManager* manager)
     GitEntry data;
     conf.ReadItem(data);
     m_configFlags = data.GetFlags();
+
+    m_changeMarkers = std::make_unique<GitChangeMarkers>(this);
 }
+
+GitPlugin::~GitPlugin() = default;
 
 void GitPlugin::CreateToolBar(clToolBarGeneric* toolbar) { wxUnusedVar(toolbar); }
 
@@ -378,6 +383,12 @@ void GitPlugin::CreatePluginMenu(wxMenu* pluginsMenu)
     item = new wxMenuItem(m_pluginMenu, XRCID("git_blame"), _("Show git blame"), _("Show blame"), wxITEM_NORMAL);
     item->SetBitmap(bmps->LoadBitmap("finger"));
     m_pluginMenu->Append(item);
+    m_pluginMenu->AppendSeparator();
+    m_pluginMenu->Append(XRCID("git_next_change"), _("Go to next change in the file"));
+    m_pluginMenu->Append(XRCID("git_previous_change"), _("Go to previous change in the file"));
+    m_pluginMenu->Append(XRCID("git_show_change"), _("Show the old text of the change"));
+    m_pluginMenu->Append(XRCID("git_revert_change"), _("Revert the change at the caret"));
+    m_pluginMenu->AppendSeparator();
     item = new wxMenuItem(m_pluginMenu, XRCID("git_apply_patch"), _("Apply Patch"), _("Apply Patch"), wxITEM_NORMAL);
     item->SetBitmap(bmps->LoadBitmap("patch"));
     m_pluginMenu->Append(item);
@@ -462,6 +473,7 @@ void GitPlugin::HookPopupMenu(wxMenu* menu, MenuType type)
 
 void GitPlugin::UnPlug()
 {
+    m_changeMarkers.reset();
     ClearCodeLiteRemoteInfo();
     // before this plugin is un-plugged we must remove the tab we added
     if (!m_mgr->BookDeletePage(PaneId::SIDE_BAR, m_console)) {

@@ -166,7 +166,7 @@ bool UnixProcessImpl::ReadFromFd(int fd, fd_set& rset, wxString& output, std::st
     if (FD_ISSET(fd, &rset)) {
         // there is something to read
         char buffer[BUFF_SIZE + 1]; // our read buffer
-        int bytesRead = read(fd, buffer, sizeof(buffer));
+        int bytesRead = read(fd, buffer, sizeof(buffer) - 1); // leave room for the terminator
         if (bytesRead > 0) {
 
             buffer[bytesRead] = 0; // always place a terminator
