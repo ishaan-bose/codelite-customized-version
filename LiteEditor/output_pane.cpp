@@ -73,6 +73,7 @@ OutputPane::OutputPane(wxWindow* parent, const wxString& caption, long style)
     EventNotifier::Get()->Bind(wxEVT_SHOW_OUTPUT_TAB, &OutputPane::OnToggleTab, this);
     EventNotifier::Get()->Bind(wxEVT_ACTIVE_EDITOR_CHANGED, &OutputPane::OnActiveEditorChanged, this);
     EventNotifier::Get()->Bind(wxEVT_INIT_DONE, &OutputPane::OnInitDone, this);
+    EventNotifier::Get()->Bind(wxEVT_PANE_MAXIMISED_CHANGED, &OutputPane::OnMaximisedChanged, this);
     m_book->Bind(wxEVT_BOOK_PAGE_CHANGED, &OutputPane::OnPageChanged, this);
     m_book->Bind(wxEVT_BOOK_PANEL_BUTTON, &OutputPane::OnPanelButton, this);
     m_book->Bind(wxEVT_BOOK_TAB_DCLICKED, &OutputPane::OnTabBarDClick, this);
@@ -92,6 +93,7 @@ OutputPane::~OutputPane()
     EventNotifier::Get()->Unbind(wxEVT_SHOW_OUTPUT_TAB, &OutputPane::OnToggleTab, this);
     EventNotifier::Get()->Unbind(wxEVT_ACTIVE_EDITOR_CHANGED, &OutputPane::OnActiveEditorChanged, this);
     EventNotifier::Get()->Unbind(wxEVT_INIT_DONE, &OutputPane::OnInitDone, this);
+    EventNotifier::Get()->Unbind(wxEVT_PANE_MAXIMISED_CHANGED, &OutputPane::OnMaximisedChanged, this);
 }
 
 void OutputPane::CreateGUIControls()
@@ -384,11 +386,12 @@ void OutputPane::OnActiveEditorChanged(wxCommandEvent& event)
     SetMaximised(false);
 }
 
-void OutputPane::SetMaximised(bool maximised)
+void OutputPane::SetMaximised(bool maximised) { clMainFrame::Get()->GetDockingManager().MaximisePane(this, maximised); }
+
+void OutputPane::OnMaximisedChanged(clCommandEvent& event)
 {
-    clDockingManager& docking = clMainFrame::Get()->GetDockingManager();
-    docking.MaximisePane(this, maximised);
-    m_book->SetMaximised(docking.IsPaneMaximised(this));
+    event.Skip();
+    m_book->SetMaximised(clMainFrame::Get()->GetDockingManager().IsPaneMaximised(this));
 }
 
 void OutputPane::OnTabBarDClick(wxBookCtrlEvent& event)

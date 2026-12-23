@@ -1,6 +1,7 @@
 #pragma once
 
 // clang-format off
+#include "clDragGuard.hpp"
 #include "aui/clDropHint.hpp"
 #include "cl_defs.h"
 #include "cl_command_event.h"
@@ -16,6 +17,7 @@
 #include <wx/sizer.h>
 #include <wx/toolbar.h>
 #include <wx/weakref.h>
+#include <wx/timer.h>
 // clang-format on
 
 #include <functional>
@@ -248,6 +250,7 @@ protected:
     void OnToolLeftUp(wxMouseEvent& event);
     void OnToolMotion(wxMouseEvent& event);
     void OnToolCaptureLost(wxMouseCaptureLostEvent& event);
+    void OnDragTimer(wxTimerEvent& event);
     /// Esc cancels a drag
     int FilterEvent(wxEvent& event) override;
     void UpdateDrag();
@@ -273,6 +276,8 @@ private:
     wxPoint m_pressedAt;
     bool m_dragging{false};
     std::unique_ptr<clDropHint> m_hint;
+    wxTimer m_dragTimer;
+    clDragGuard m_dragGuard;
     wxWeakRef<clSideBarCtrl> m_other;
     wxDirection m_otherEdge{wxRIGHT};
 };

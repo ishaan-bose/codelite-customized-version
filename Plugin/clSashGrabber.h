@@ -2,10 +2,12 @@
 
 #include "codelite_exports.h"
 
+#include <memory>
 #include <vector>
 #include <wx/event.h>
 #include <wx/eventfilter.h>
 #include <wx/gdicmn.h>
+#include <wx/timer.h>
 #include <wx/weakref.h>
 #include <wx/window.h>
 
@@ -50,8 +52,21 @@ private:
 
     clSashOwner* FindOwner(wxWindow* win, const wxPoint& screen_pt, int* orientation) const;
     void ClearHover();
+    /// Give the windows that got the resize cursor their own cursor back
+    void ResetCursors();
+    void WatchMouse();
+    /// Called by the timer: is the mouse still near a border?
+    void CheckMouse();
+
+    class Watcher : public wxTimer
+    {
+        void Notify() override { clSashGrabber::Get().CheckMouse(); }
+    };
 
     std::vector<clSashOwner*> m_owners;
     /// The window that got a mouse event from us, and should be told when the mouse leaves its border
     wxWeakRef<wxWindow> m_hoverWindow;
+    /// The windows that show the resize cursor because of us
+    std::vector<wxWeakRef<wxWindow>> m_cursorWindows;
+    std::unique_ptr<Watcher> m_watcher;
 };

@@ -27,6 +27,7 @@
 
 #include "Notebook.h"
 #include "clSashGrabber.h"
+#include "cl_command_event.h"
 #include "codelite_exports.h"
 
 #include <map>
@@ -54,6 +55,11 @@ public:
     /// Give the pane the space of the editors too, or give the space back
     void MaximisePane(wxWindow* window, bool maximise);
     bool IsPaneMaximised(wxWindow* window) const { return m_maximised && m_maximised == window; }
+    /// Show all the panes again, if one is maximised
+    void EndMaximised();
+    /// Call this before `pane` is shown or hidden. A maximised pane hides all the others, the editor too: this state
+    /// must end before the maximised pane is hidden, or before another pane is shown
+    static void PrepareToShow(wxAuiManager* aui, wxAuiPaneInfo& pane, bool show);
 
     /// The size of the window that the sizes of the panes belong to. The panes keep their share of the window
     wxSize GetLayoutSize() const { return m_layoutSize; }
@@ -87,12 +93,18 @@ private:
 
     const wxAuiDockUIPart* FindSash(const wxPoint& pt) const;
     wxAuiDockInfo* FindDock(int direction, int layer, int row);
+    /// Make sure that a hidden pane does not cover the editor when it is shown
+    void LimitHiddenPane(wxAuiPaneInfo& pane);
     void SetDockSize(wxAuiDockInfo& dock, int size);
     int GetMaxDockSize(const wxAuiDockInfo& dock) const;
     void DragTo(const wxPoint& pt);
     void HideDraggedPanes();
     void ShowDraggedPanes(int size);
     void EndDrag();
+    /// The drag of the border between two panes of the same dock. The base class does the work
+    void EndPaneDrag();
+    void ShowDragCursor(int orientation);
+    void HideDragCursor();
     void SetHotRect(const wxRect& rect);
     wxAuiDockInfo* FindDock(wxWindow* window);
     /// Return true if the size of a pane changed
@@ -115,6 +127,8 @@ private:
     };
 
     Drag m_drag;
+    std::vector<std::pair<wxWindow*, int>> m_paneProportions; // before the drag of a border between two panes
+    bool m_hasDragCursor = false;
     wxSize m_layoutSize;                  // The size of the window that the sizes of the panes belong to
     bool m_canScale = false;              // The window has several temporary sizes while the program starts
     std::map<int, Share> m_shares;        // by the place of the dock
@@ -122,3 +136,6 @@ private:
     wxWindow* m_maximised = nullptr;
     static wxRect m_hotRect;
 };
+
+/// Sent by EventNotifier: a pane was maximised, or the panes got their normal sizes back
+wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_PANE_MAXIMISED_CHANGED, clCommandEvent);
