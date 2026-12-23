@@ -1,6 +1,7 @@
 #include "clKeyboardManager.h"
 
 #include "WindowUtils.hpp"
+#include "clCommandRunner.hpp"
 #include "clKeyboardBindingConfig.h"
 #include "clKeymapPresets.hpp"
 #include "clMenuShortcutText.hpp"
@@ -338,6 +339,10 @@ void clKeyboardManager::DoUpdateChords(wxFrame* frame, const MenuItemDataIntMap_
         }
     }
 
+    if (!m_shortcutFilter) {
+        m_shortcutFilter = std::make_unique<clCommandRunner::ShortcutFilter>();
+    }
+
     // wxEVT_CHAR_HOOK goes from the focused window up to the frame, before the accelerators. So a control that needs
     // the key (for example, the terminal) gets it first
     if (m_chordsFrame != frame) {
@@ -373,14 +378,16 @@ void clKeyboardManager::OnCharHook(wxKeyEvent& event)
                 message = wxString::Format(_("There is no command for this key after %s"), first_step.DisplayString());
                 for (const auto& [shortcut, command_id] : m_chords) {
                     if (shortcut.GetFirstStep() == first_step && shortcut.GetSecondStep().IsPressed(event)) {
-                        message.Clear();
-                        wxCommandEvent menu_event{wxEVT_MENU, command_id};
-                        const wxMenuItem* item = clGetManager()->GetMenuBar()->FindItem(command_id);
-                        if (item && item->IsCheckable()) {
-                            menu_event.SetInt(item->IsChecked() ? 0 : 1);
+                        if (status_bar) {
+                            status_bar->SetMessage(wxEmptyString);
                         }
-                        m_chordsFrame->GetEventHandler()->AddPendingEvent(menu_event);
-                        break;
+                        if (clCommandRunner::IsEditCommand(command_id) && clCommandRunner::IsFocusOutsideEditor()) {
+                            // Do not change the code while the user types in another box
+                            clCommandRunner::ShowNotAvailable(command_id);
+                        } else {
+                            clCommandRunner::Run(command_id);
+                        }
+                        return;
                     }
                 }
             }
@@ -405,6 +412,17 @@ void clKeyboardManager::OnCharHook(wxKeyEvent& event)
         }
     }
     event.Skip();
+}
+
+void clKeyboardManager::CancelPendingStep()
+{
+    if (!m_pendingStep.IsOk()) {
+        return;
+    }
+    m_pendingStep.Clear();
+    if (auto status_bar = clGetManager()->GetStatusBar()) {
+        status_bar->SetMessage(wxEmptyString);
+    }
 }
 
 wxString clKeyboardManager::RemoveShortcutFromLabel(const wxString& label)

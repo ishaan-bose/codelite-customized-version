@@ -10,6 +10,9 @@ namespace SearchDataBuilder
 /// The places for "Search in" that have a name, for example "<Workspace Folder>", in the language of the user
 wxArrayString GetNamedPlaces();
 
+/// The folders in `where` that do not exist. Build() ignores them
+wxArrayString GetMissingFolders(const wxString& where);
+
 /// Make the request. `where` is a list of folders and places, with a semicolon between them. An entry that starts with
 /// a minus is a pattern to exclude
 SearchData Build(const FindInFilesSession& options, const wxString& where);

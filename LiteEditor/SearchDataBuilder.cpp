@@ -43,6 +43,28 @@ wxArrayString SearchDataBuilder::GetNamedPlaces()
             wxGetTranslation(SEARCH_IN_OPEN_FILES)};
 }
 
+wxArrayString SearchDataBuilder::GetMissingFolders(const wxString& where)
+{
+    static const wxArrayString named_places = {SEARCH_IN_WORKSPACE_FOLDER,
+                                               SEARCH_IN_WORKSPACE,
+                                               SEARCH_IN_PROJECT,
+                                               SEARCH_IN_CURR_FILE_PROJECT,
+                                               SEARCH_IN_CURRENT_FILE,
+                                               SEARCH_IN_OPEN_FILES};
+    const wxArrayString translated_places = GetNamedPlaces();
+    wxArrayString missing;
+    for (const wxString& place : ::wxStringTokenize(where, ";\n", wxTOKEN_STRTOK)) {
+        // "-": a pattern to exclude. The others: a file, a workspace, a project or a virtual folder
+        const bool is_special = place.StartsWith("-") || place.StartsWith("F: ") || place.StartsWith("W: ") ||
+                                place.StartsWith("V: ") || place.StartsWith("P: ");
+        if (!is_special && named_places.Index(place) == wxNOT_FOUND && translated_places.Index(place) == wxNOT_FOUND &&
+            !wxFileName::DirExists(place)) {
+            missing.Add(place);
+        }
+    }
+    return missing;
+}
+
 SearchData SearchDataBuilder::Build(const FindInFilesSession& options, const wxString& where)
 {
     SearchData data;

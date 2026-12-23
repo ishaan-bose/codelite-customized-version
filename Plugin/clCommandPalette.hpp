@@ -23,6 +23,7 @@ public:
         wxString path;         // "View > Appearance"
         wxArrayString aliases; // other names that find it
         bool is_recent = false;
+        bool is_enabled = true; // a disabled command is dimmed, as in the menu
     };
     using Entries_t = std::vector<Entry>;
 

@@ -70,9 +70,11 @@ protected:
     {
         const clCommandPalette::Entry& entry = m_entries[m_rows[row]];
         const int padding = clTheme::Get(clThemeSize::kPadding);
+        const wxColour dim_text = clTheme::Get(clThemeColour::kDimText);
         const wxColour text_colour =
-            clTheme::Get(IsSelected(row) ? clThemeColour::kSelectionText : clThemeColour::kText);
-        const wxColour dim_colour = IsSelected(row) ? text_colour : clTheme::Get(clThemeColour::kDimText);
+            !entry.is_enabled ? dim_text
+                              : clTheme::Get(IsSelected(row) ? clThemeColour::kSelectionText : clThemeColour::kText);
+        const wxColour dim_colour = IsSelected(row) ? text_colour : dim_text;
         dc.SetFont(GetFont());
 
         const auto draw = [&](const wxString& text, int x, const wxColour& colour) {

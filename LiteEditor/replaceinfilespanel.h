@@ -36,6 +36,8 @@ protected:
     wxComboBox* m_replaceWith;
     wxGauge* m_progress;
     wxArrayString m_filesModified;
+    // The encoding that the file of the temporary editor was read with
+    wxFontEncoding m_fileEncoding = wxFONTENCODING_UTF8;
     bool m_bmpsForDarkTheme = false;
 
 protected:
