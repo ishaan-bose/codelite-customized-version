@@ -25,6 +25,7 @@
 wxDEFINE_EVENT(wxEVT_SIDEBAR_SELECTION_CHANGED, clCommandEvent);
 wxDEFINE_EVENT(wxEVT_SIDEBAR_CONTEXT_MENU, clContextMenuEvent);
 wxDEFINE_EVENT(wxEVT_SIDEBAR_COLLAPSED, clCommandEvent);
+wxDEFINE_EVENT(wxEVT_SIDEBAR_STRIP_RESIZED, clCommandEvent);
 wxDEFINE_EVENT(wxEVT_SIDEBAR_PAGE_DRAGGED_OUT, clCommandEvent);
 
 #define CHECK_POINTER_RETURN(ptr, WHAT) \
@@ -443,6 +444,14 @@ int clSideBarCtrl::GetToolIdForBookPos(int book_index) const
     return wxNOT_FOUND;
 }
 
+void clSideBarCtrl::UpdatePageSizes()
+{
+    wxWindow* page = m_book->GetCurrentPage();
+    if (page && page->IsShownOnScreen() && m_pagesWithOldSizes.erase(page) > 0) {
+        clThemeManager::UpdateSizes(page);
+    }
+}
+
 void clSideBarCtrl::ChangeSelection(size_t pos)
 {
     if (pos >= m_book->GetPageCount()) {
@@ -454,6 +463,7 @@ void clSideBarCtrl::ChangeSelection(size_t pos)
     CallAfter(&clSideBarCtrl::MSWUpdateToolbarBitmaps, new_tool_id, old_tool_id);
     m_selectedToolId = new_tool_id;
     m_book->ChangeSelection(pos);
+    CallAfter(&clSideBarCtrl::UpdatePageSizes);
 
     clCommandEvent paged_changed_event{wxEVT_SIDEBAR_SELECTION_CHANGED};
     paged_changed_event.SetInt(pos);
@@ -633,6 +643,7 @@ void clSideBarCtrl::SetCollapsed(bool collapsed)
     m_collapsed = collapsed;
     m_book->Show(!collapsed);
     GetSizer()->Layout();
+    CallAfter(&clSideBarCtrl::UpdatePageSizes);
 
     clCommandEvent event{wxEVT_SIDEBAR_COLLAPSED};
     event.SetEventObject(this);
@@ -896,6 +907,13 @@ void clSideBarCtrl::OnBitmapsUpdated(clCommandEvent& event)
     event.Skip();
     PlaceButtons();
     Realize();
+    for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
+        m_pagesWithOldSizes.insert(m_book->GetPage(i));
+    }
+
+    clCommandEvent resized_event{wxEVT_SIDEBAR_STRIP_RESIZED};
+    resized_event.SetEventObject(this);
+    GetEventHandler()->ProcessEvent(resized_event);
 }
 
 void clSideBarCtrl::OnDPIChangedEvent(wxDPIChangedEvent& event)

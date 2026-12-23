@@ -276,6 +276,7 @@ void SyntaxHighlightDlg::OnThemeChanged(wxCommandEvent& event)
     wxString themeName = m_choiceLexerThemes->GetStringSelection();
     LoadLexer(themeName);
     m_isModified = true;
+    m_lexerThemeChanged = true;
 }
 
 void SyntaxHighlightDlg::SaveChanges()
@@ -291,8 +292,14 @@ void SyntaxHighlightDlg::SaveChanges()
         selProp.SetFgColour(m_colourPickerSelTextFgColour->GetColour().GetAsString(wxC2S_HTML_SYNTAX));
     }
 
-    // Update the active theme for the lexer
-    ColoursAndFontsManager::Get().SetActiveTheme(m_lexer->GetName(), m_choiceLexerThemes->GetStringSelection());
+    // Before the appearance is changed: these colours belong to the theme that is shown now
+    UpdateTextSelectionColours();
+
+    // Update the active theme for the lexer, only when the user changed it. The list can show an old theme
+    if (m_lexerThemeChanged) {
+        ColoursAndFontsManager::Get().SetActiveTheme(m_lexer->GetName(), m_choiceLexerThemes->GetStringSelection());
+        m_lexerThemeChanged = false;
+    }
 
     if (m_globalThemeChanged) {
         wxBusyInfo bi(_("Applying changes..."));
@@ -326,10 +333,15 @@ void SyntaxHighlightDlg::SaveChanges()
             break;
         }
         clThemeManager::Get().SetSettings(theme);
-    }
 
-    // Update the text selection colours
-    UpdateTextSelectionColours();
+        // The code can have other colours now too: show them
+        m_choiceGlobalTheme->SetStringSelection(clThemeManager::Get().GetEditorScheme());
+        DoUpdatePreview();
+        if (const auto lexer = ColoursAndFontsManager::Get().GetLexer(m_lexer->GetName())) {
+            m_lexer = lexer;
+        }
+        CallAfter(&SyntaxHighlightDlg::LoadLexer, m_lexer->GetThemeName());
+    }
 
     // Now save the changes to the file system
     ColoursAndFontsManager::Get().Save();
@@ -597,6 +609,7 @@ void SyntaxHighlightDlg::OnLexerSelected(wxCommandEvent& event)
         SaveChanges();
     }
     m_isModified = false;
+    m_lexerThemeChanged = false;
     m_lexer = ColoursAndFontsManager::Get().GetLexer(lexerName);
     LoadLexer("");
 }

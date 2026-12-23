@@ -24,6 +24,8 @@ public:
     void SetSelection(int selection);
     /// The width of the pane, after a layout was loaded
     void RestoreWidth();
+    /// Collapse the side bar if it was collapsed when CodeLite was closed. Call this when it has its pages
+    void RestoreCollapsed();
     clSideBarCtrl* GetNotebook() { return m_book; }
     SideBar* GetSidebar() { return m_sidebar; }
 

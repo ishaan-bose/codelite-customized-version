@@ -27,6 +27,7 @@
 
 #include "Notebook.h"
 #include "clSashGrabber.h"
+#include "cl_command_event.h"
 #include "codelite_exports.h"
 
 #include <map>
@@ -58,6 +59,9 @@ public:
     /// The size of the window that the sizes of the panes belong to. The panes keep their share of the window
     wxSize GetLayoutSize() const { return m_layoutSize; }
     void SetLayoutSize(const wxSize& size);
+
+    /// The sizes of the panes belong to `zoom` (in percent). Change them to the zoom that the program has now
+    void ScaleForZoom(int zoom);
 
     /// Give every pane its best size. A new pane gets at most a part of the window, and the window is very small while
     /// the program starts
@@ -99,6 +103,11 @@ private:
     bool ScalePanes(const wxSize& new_size);
     void OnFrameSize(wxSizeEvent& event);
     void OnInitDone(wxCommandEvent& event);
+    void OnBitmapsUpdated(clCommandEvent& event);
+    /// Docks that the user can resize, at the sides or at the top and the bottom
+    std::vector<wxAuiDockInfo*> GetResizableDocks(bool sides);
+    /// Make the docks smaller when they leave no space for the editor
+    void KeepEditorSpace(const std::vector<wxAuiDockInfo*>& docks, int length);
 
     void OnSashLeftDown(wxMouseEvent& event);
     void OnSashLeftUp(wxMouseEvent& event);
@@ -116,6 +125,7 @@ private:
 
     Drag m_drag;
     wxSize m_layoutSize;                  // The size of the window that the sizes of the panes belong to
+    int m_zoom = 100;                     // The zoom that the sizes of the panes belong to
     bool m_canScale = false;              // The window has several temporary sizes while the program starts
     std::map<int, Share> m_shares;        // by the place of the dock
     std::map<wxWindow*, int> m_collapsed; // the width before CollapsePane()

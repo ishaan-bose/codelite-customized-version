@@ -40,8 +40,10 @@ EditorOptionsGeneralIndentationPanel::EditorOptionsGeneralIndentationPanel(clPro
     Describe(_("Indent with tabs and not with spaces."), _("spaces"));
     AddProperty(_("Columns per indentation level"), m_options->GetIndentWidth(), UPDATE_INT_CB(SetIndentWidth));
     Describe(_("How many columns one press of the Tab key adds."), _("indent size spaces"));
+    SetRange(0, 16); // 0: the same as the width of a tab
     AddProperty(_("Tab width"), m_options->GetTabWidth(), UPDATE_INT_CB(SetTabWidth));
     Describe(_("How wide a tab character is shown."), _("indent size"));
+    SetRange(1, 16);
 
     AddHeader(_("Project style"));
     AddProperty(_("Use the .clang-format file"),

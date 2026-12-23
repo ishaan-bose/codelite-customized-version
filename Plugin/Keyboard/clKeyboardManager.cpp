@@ -575,6 +575,10 @@ void clKeyboardManager::GetAllAccelerators(MenuItemDataMap_t& accels) const { ac
 
 void clKeyboardManager::SetAccelerators(const MenuItemDataMap_t& accels, const wxString& keymap)
 {
+    if (!keymap.empty() && keymap != m_keymap && HasOwnShortcuts()) {
+        // Another keymap replaces all the shortcuts: keep a copy of the ones that the user chose
+        clKeyboardBindingConfig().Backup(".own-shortcuts.bak");
+    }
     m_accelTable = accels;
     if (!keymap.empty()) {
         m_keymap = keymap;
@@ -582,6 +586,19 @@ void clKeyboardManager::SetAccelerators(const MenuItemDataMap_t& accels, const w
 
     Update();
     Save();
+}
+
+bool clKeyboardManager::HasOwnShortcuts() const
+{
+    const auto sorted = [](const MenuItemData& item) {
+        const auto shortcuts = item.GetShortcuts();
+        return clKeyboardShortcut::Set_t(shortcuts.begin(), shortcuts.end());
+    };
+    const MenuItemDataMap_t preset = GetKeymapPresetAccelerators(m_keymap, m_accelTable);
+    return std::any_of(m_accelTable.begin(), m_accelTable.end(), [&](const auto& entry) {
+        const auto where = preset.find(entry.first);
+        return where != preset.end() && sorted(entry.second) != sorted(where->second);
+    });
 }
 
 void clKeyboardManager::Update()

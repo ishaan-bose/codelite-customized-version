@@ -9,6 +9,8 @@
 namespace
 {
 const std::array<wxString, 4> TYPE_CHECKING_MODES = {"off", "basic", "standard", "strict"};
+constexpr int MIN_LINE_LENGTH = 40;
+constexpr int MAX_LINE_LENGTH = 320; // ruff refuses more
 
 template <typename T>
 clPropertiesPage::Callback_t SaveTo(T* setting)
@@ -34,10 +36,10 @@ EditorSettingsPython::~EditorSettingsPython()
 void EditorSettingsPython::Build()
 {
     AddHeader(_("Python tools (basedpyright and ruff)"));
-    AddPropertyButton(PythonTools::GetStatusText(), GetInstallText(), [this](const wxString&, const wxAny&) {
+    AddPropertyButton(_("Python tools"), GetInstallText(), [this](const wxString&, const wxAny&) {
         CallAfter(&EditorSettingsPython::OnInstall);
     });
-    Describe(_("These two free programs find errors and format Python code."), _("python basedpyright ruff"));
+    Describe(GetStatusDescription(), _("python basedpyright ruff"));
     m_statusLine = GetPage()->GetLastLine();
     AddProperty(_("Use these tools for Python"), m_settings.enabled, SaveTo(&m_settings.enabled));
 
@@ -69,11 +71,17 @@ void EditorSettingsPython::Build()
     Describe(wxEmptyString, _("python"));
     AddProperty(_("Longest line"), m_settings.line_length, SaveTo(&m_settings.line_length));
     Describe(_("Longer lines are split when the file is formatted."), _("python line length"));
+    SetRange(MIN_LINE_LENGTH, MAX_LINE_LENGTH);
 }
 
 wxString EditorSettingsPython::GetInstallText()
 {
     return PythonTools::IsInstalled() ? _("Update...") : _("Install...");
+}
+
+wxString EditorSettingsPython::GetStatusDescription()
+{
+    return PythonTools::GetStatusText() + ". " + _("These two free programs find errors and format Python code.");
 }
 
 void EditorSettingsPython::OnInstall()
@@ -84,13 +92,13 @@ void EditorSettingsPython::OnInstall()
     wxCommandEvent event{wxEVT_PYTHON_TOOLS_CHANGED};
     EventNotifier::Get()->QueueEvent(event.Clone());
 
-    GetPage()->SetButtonTexts(m_statusLine, PythonTools::GetStatusText(), GetInstallText());
+    GetPage()->SetButtonTexts(m_statusLine, GetInstallText(), GetStatusDescription());
 }
 
 void EditorSettingsPython::OnConfigChanged(wxCommandEvent& event)
 {
     event.Skip();
-    m_settings.line_length = std::clamp(m_settings.line_length, 40, 320); // ruff refuses more than 320
+    m_settings.line_length = std::clamp(m_settings.line_length, MIN_LINE_LENGTH, MAX_LINE_LENGTH);
     if (m_settings == m_savedSettings) {
         return;
     }

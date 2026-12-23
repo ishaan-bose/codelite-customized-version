@@ -21,6 +21,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <unordered_map>
 #include <vector>
 
@@ -239,6 +240,8 @@ protected:
     long AddToolData(clSideBarToolData data);
     void DeleteToolData(long id);
     void ClearAllToolData();
+    /// Call this when a page is shown
+    void UpdatePageSizes();
     void MSWUpdateToolbarBitmaps(int new_selection, int old_selection);
     int GetToolIdForBookPos(int book_index) const;
     void ApplyBadges();
@@ -268,6 +271,7 @@ private:
     std::vector<wxString> m_defaultOrder; // the labels, in the order of AddPage()
     std::unordered_map<wxString, int> m_badges;
     bool m_collapsed{false};
+    std::set<wxWindow*> m_pagesWithOldSizes; // the zoom changed while they were hidden
 
     wxString m_pressedLabel;
     wxPoint m_pressedAt;
@@ -281,5 +285,7 @@ wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_SIDEBAR_SELECTION_CHANGED, clCom
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_SIDEBAR_CONTEXT_MENU, clContextMenuEvent);
 /// Sent to the control. IsSelected(): is it collapsed?
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_SIDEBAR_COLLAPSED, clCommandEvent);
+/// The strip with the icons can have another width now, see GetStripWidth(): the zoom changed
+wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_SIDEBAR_STRIP_RESIZED, clCommandEvent);
 /// Sent to the control. GetString(): the label of the page. GetInt(): the new index in the other side bar
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_SIDEBAR_PAGE_DRAGGED_OUT, clCommandEvent);

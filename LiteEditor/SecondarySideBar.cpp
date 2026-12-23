@@ -13,6 +13,12 @@
 
 #define VIEW_NAME "Secondary Sidebar"
 
+namespace
+{
+const wxString kConfigCollapsed = "secondary_side_bar.collapsed";
+const wxString kConfigWidth = "secondary_side_bar.width"; // before it was collapsed, without the zoom
+} // namespace
+
 SecondarySideBar::SecondarySideBar(wxWindow* parent, long style)
     : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, style)
 {
@@ -27,6 +33,7 @@ SecondarySideBar::SecondarySideBar(wxWindow* parent, long style)
     GetSizer()->Fit(this);
     m_book->Bind(wxEVT_SIDEBAR_CONTEXT_MENU, &SecondarySideBar::OnContextMenu, this);
     m_book->Bind(wxEVT_SIDEBAR_COLLAPSED, &SecondarySideBar::OnCollapsed, this);
+    m_book->Bind(wxEVT_SIDEBAR_STRIP_RESIZED, [this](clCommandEvent&) { RestoreWidth(); });
     m_book->Bind(wxEVT_SIDEBAR_PAGE_DRAGGED_OUT, &SecondarySideBar::OnPageDraggedOut, this);
     EventNotifier::Get()->Bind(wxEVT_EDITOR_CONFIG_CHANGED, &SecondarySideBar::OnSettingsChanged, this);
 }
@@ -90,8 +97,19 @@ void SecondarySideBar::OnPageDraggedOut(clCommandEvent& event)
 
 void SecondarySideBar::OnCollapsed(clCommandEvent& event)
 {
-    wxUnusedVar(event);
+    clConfig::Get().Write(kConfigCollapsed, event.IsSelected());
+    if (event.IsSelected() && GetSize().GetWidth() > m_book->GetStripWidth()) {
+        clConfig::Get().Write(kConfigWidth, GetSize().GetWidth() * 100 / clTheme::Scale(100));
+    }
     RestoreWidth();
+}
+
+void SecondarySideBar::RestoreCollapsed()
+{
+    // The strip of an empty side bar has nothing to click on
+    if (m_book->GetPageCount() > 0) {
+        m_book->SetCollapsed(clConfig::Get().Read(kConfigCollapsed, false));
+    }
 }
 
 void SecondarySideBar::RestoreWidth()
@@ -101,7 +119,8 @@ void SecondarySideBar::RestoreWidth()
         docking.CollapsePane(this, m_book->GetStripWidth());
     } else if (!docking.GetPane(this).IsResizable()) {
         // The layout was saved while the side bar was collapsed
-        docking.ExpandPane(this, clTheme::Scale(SideBar::kDefaultWidth));
+        docking.ExpandPane(
+            this, clTheme::Scale(clConfig::Get().Read(kConfigWidth, static_cast<int>(SideBar::kDefaultWidth))));
     }
 }
 

@@ -1,5 +1,6 @@
 #include "clDockingManager.h"
 
+#include "Theme/clTheme.hpp"
 #include "codelite_events.h"
 #include "event_notifier.h"
 #include "globals.h"
@@ -32,7 +33,12 @@ bool IsFixedSash(const wxAuiDockUIPart& part)
 
 wxRect clDockingManager::m_hotRect;
 
-clDockingManager::~clDockingManager() { clSashGrabber::Get().Remove(this); }
+clDockingManager::~clDockingManager()
+{
+    EventNotifier::Get()->Unbind(wxEVT_INIT_DONE, &clDockingManager::OnInitDone, this);
+    EventNotifier::Get()->Unbind(wxEVT_BITMAPS_UPDATED, &clDockingManager::OnBitmapsUpdated, this);
+    clSashGrabber::Get().Remove(this);
+}
 
 void clDockingManager::OnRender(wxAuiManagerEvent& event) { event.Skip(); }
 
@@ -52,6 +58,8 @@ void clDockingManager::SetManagedWindow(wxWindow* managedWnd)
     managedWnd->Bind(wxEVT_SET_CURSOR, &clDockingManager::OnSashCursor, this);
     managedWnd->Bind(wxEVT_SIZE, &clDockingManager::OnFrameSize, this);
     EventNotifier::Get()->Bind(wxEVT_INIT_DONE, &clDockingManager::OnInitDone, this);
+    EventNotifier::Get()->Bind(wxEVT_BITMAPS_UPDATED, &clDockingManager::OnBitmapsUpdated, this);
+    m_zoom = clTheme::Scale(100);
     clSashGrabber::Get().Add(this);
 }
 
@@ -117,14 +125,9 @@ bool clDockingManager::ScalePanes(const wxSize& new_size)
     for (const bool sides : {true, false}) {
         const int old_length = sides ? old_size.x : old_size.y;
         const int new_length = sides ? new_size.x : new_size.y;
-        std::vector<wxAuiDockInfo*> docks;
-        int total = 0;
-        for (auto& dock : m_docks) {
-            const bool is_side = IsSideDock(dock.dock_direction);
-            if (dock.dock_direction == wxAUI_DOCK_CENTER || is_side != sides || dock.toolbar || dock.fixed ||
-                !dock.resizable || dock.size <= 0 || dock.panes.IsEmpty()) {
-                continue;
-            }
+        const std::vector<wxAuiDockInfo*> docks = GetResizableDocks(sides);
+        for (wxAuiDockInfo* resizable_dock : docks) {
+            wxAuiDockInfo& dock = *resizable_dock;
             Share& share = m_shares[dock.dock_direction * 10000 + dock.dock_layer * 100 + dock.dock_row];
             if (share.size != dock.size) {
                 // The user changed it
@@ -134,20 +137,81 @@ bool clDockingManager::ScalePanes(const wxSize& new_size)
             share.size = std::max(static_cast<int>(share.share * new_length + 0.5), std::min(min_size, dock.size));
             changed = changed || dock.size != share.size;
             dock.size = share.size;
-            total += dock.size;
+        }
+        KeepEditorSpace(docks, new_length);
+    }
+    return changed;
+}
+
+std::vector<wxAuiDockInfo*> clDockingManager::GetResizableDocks(bool sides)
+{
+    std::vector<wxAuiDockInfo*> docks;
+    for (auto& dock : m_docks) {
+        if (dock.dock_direction != wxAUI_DOCK_CENTER && IsSideDock(dock.dock_direction) == sides && !dock.toolbar &&
+            !dock.fixed && dock.resizable && dock.size > 0 && !dock.panes.IsEmpty()) {
             docks.push_back(&dock);
         }
+    }
+    return docks;
+}
 
-        // Keep some space for the editor
-        const int available = new_length - m_frame->FromDIP(kMinCenterSizeDIP);
-        if (total > available && available > 0) {
-            for (auto* dock : docks) {
-                dock->size = dock->size * available / total;
-                m_shares[dock->dock_direction * 10000 + dock->dock_layer * 100 + dock->dock_row].size = dock->size;
+void clDockingManager::KeepEditorSpace(const std::vector<wxAuiDockInfo*>& docks, int length)
+{
+    int total = 0;
+    for (const wxAuiDockInfo* dock : docks) {
+        total += dock->size;
+    }
+    const int available = length - m_frame->FromDIP(kMinCenterSizeDIP);
+    if (total <= available || available <= 0) {
+        return;
+    }
+    for (wxAuiDockInfo* dock : docks) {
+        dock->size = dock->size * available / total;
+        m_shares[dock->dock_direction * 10000 + dock->dock_layer * 100 + dock->dock_row].size = dock->size;
+    }
+}
+
+void clDockingManager::OnBitmapsUpdated(clCommandEvent& event)
+{
+    event.Skip();
+    const int old_zoom = m_zoom;
+    m_zoom = clTheme::Scale(100);
+    for (auto& [_, width] : m_collapsed) {
+        width = width * m_zoom / old_zoom;
+    }
+    ScaleForZoom(old_zoom);
+}
+
+void clDockingManager::ScaleForZoom(int zoom)
+{
+    const int new_zoom = clTheme::Scale(100);
+    if (!m_frame || zoom <= 0 || zoom == new_zoom) {
+        return;
+    }
+    const auto scale = [zoom, new_zoom](int size) { return size > 0 ? size * new_zoom / zoom : size; };
+    if (!m_maximised) {
+        for (const bool sides : {true, false}) {
+            const auto docks = GetResizableDocks(sides);
+            for (wxAuiDockInfo* dock : docks) {
+                dock->size = scale(dock->size);
+            }
+            // The window is very small while the program starts. OnInitDone() looks at the space later
+            if (m_canScale) {
+                const wxSize size = m_frame->GetClientSize();
+                KeepEditorSpace(docks, sides ? size.x : size.y);
             }
         }
     }
-    return changed;
+    // The panes that are hidden now use these when they are shown
+    for (size_t i = 0; i < m_panes.GetCount(); ++i) {
+        wxAuiPaneInfo& pane = m_panes.Item(i);
+        if (!pane.IsResizable() || pane.IsToolbar() || pane.dock_direction == wxAUI_DOCK_CENTER) {
+            continue;
+        }
+        pane.BestSize(scale(pane.best_size.x), scale(pane.best_size.y));
+        pane.dock_size = scale(pane.dock_size);
+    }
+    Update();
 }
 
 wxAuiDockInfo* clDockingManager::FindDock(wxWindow* window)

@@ -93,6 +93,17 @@ public:
     }
 
 private:
+    /// Not a fixed minimum size: this one follows the zoom and the font
+    wxSize DoGetBestClientSize() const override
+    {
+        int width = 0;
+        for (const wxString& name : m_names) {
+            width = std::max(width, GetTextExtent(name).x);
+        }
+        // Room for the number of results
+        return {width + 4 * clTheme::Get(clThemeSize::kPadding) + GetTextExtent("000").x, clTheme::Scale(100)};
+    }
+
     void SetHover(int item)
     {
         if (item != m_hover) {
@@ -156,19 +167,15 @@ PreferencesDialog::PreferencesDialog(wxWindow* parent)
     m_list = new SettingsPageList(this);
     m_book = new wxSimplebook(this);
     AddPages();
-    int width = 0;
     for (const Page& page : m_pages) {
         m_list->Add(page.name);
-        width = std::max(width, m_list->GetTextExtent(page.name).x);
     }
-    // Room for the number of results
-    m_list->SetMinSize(wxSize(width + 4 * padding + m_list->GetTextExtent("000").x, -1));
 
     auto nothing_found = new wxPanel(m_book);
     nothing_found->SetSizer(new wxBoxSizer(wxVERTICAL));
     nothing_found->GetSizer()->Add(
         new wxStaticText(nothing_found, wxID_ANY, _("No setting has these words. Try a shorter word.")),
-        wxSizerFlags().Border(wxALL, 2 * padding));
+        wxSizerFlags().Border(wxALL, 16));
     m_book->AddPage(nothing_found, wxEmptyString);
 
     auto content = new wxBoxSizer(wxHORIZONTAL);
@@ -241,7 +248,10 @@ bool PreferencesDialog::IsRestartRequired() const
 
 bool PreferencesDialog::HasChanges() const
 {
-    return std::ranges::any_of(m_pages, [](const Page& page) { return page.window->IsModified(); });
+    return std::ranges::any_of(m_pages, [](const Page& page) {
+        return page.window->IsModified() ||
+               std::ranges::any_of(page.parts, [](const auto& part) { return part->HasUnsavedChanges(); });
+    });
 }
 
 void PreferencesDialog::SelectPage(size_t index)

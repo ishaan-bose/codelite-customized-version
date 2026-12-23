@@ -18,6 +18,8 @@
 struct clMenuBarButton::Native {
     static void SendCommand(const clMenuBarButton* self)
     {
+        // An open menu keeps the mouse and the keyboard, so the new window would not react
+        gtk_menu_shell_cancel(GTK_MENU_SHELL(self->m_menuBar->GetHandle()));
         if (wxFrame* frame = self->m_menuBar->GetFrame()) {
             wxCommandEvent event{wxEVT_MENU, self->m_command};
             event.SetEventObject(frame);

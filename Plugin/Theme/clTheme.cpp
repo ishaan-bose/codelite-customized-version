@@ -1,6 +1,7 @@
 #include "Theme/clTheme.hpp"
 
 #include "ColoursAndFontsManager.h"
+#include "Theme/clDialogStyle.hpp"
 #include "Theme/clThemeSchemes.hpp"
 #include "aui/clAuiToolBarArt.h"
 #include "bitmap_loader.h"
@@ -11,6 +12,8 @@
 #include "event_notifier.h"
 
 #include <algorithm>
+#include <map>
+#include <optional>
 #include <typeinfo>
 #include <wx/app.h>
 #include <wx/aui/auibar.h>
@@ -23,6 +26,8 @@
 
 const wxString clThemeSettings::FOLLOW_SYSTEM = "<follow system>";
 const wxString clThemeSettings::DESKTOP = "<desktop>";
+const wxString clThemeManager::DEFAULT_DARK_SCHEME = "VS Code Dark";
+const wxString clThemeManager::DEFAULT_LIGHT_SCHEME = "VS Code Light";
 
 namespace
 {
@@ -36,8 +41,6 @@ const wxString KEY_UI_FONT = "theme/ui_font";
 const wxString KEY_USER_SCHEME = "theme/user_scheme/"; // + dark or light
 const wxString KEY_APPEARANCE = "CodeLiteAppearance";  // the setting before there were schemes. 1: dark, 2: light
 
-const wxString DEFAULT_DARK_SCHEME = "VS Code Dark";
-const wxString DEFAULT_LIGHT_SCHEME = "VS Code Light";
 // The themes that CodeLite chose by itself before
 const wxArrayString OLD_DEFAULT_THEMES = {"Atom One-Dark", "Atom One Light"};
 
@@ -124,6 +127,19 @@ struct ToolIcon {
     wxString name;
 };
 
+/// The children that belong to this window. The dialogs and popups are also in wxTopLevelWindows: with them, each of
+/// them would be changed two times, and the second time with a wrong result
+std::vector<wxWindow*> GetInnerWindows(const wxWindow* window)
+{
+    std::vector<wxWindow*> result;
+    for (wxWindow* child : window->GetChildren()) {
+        if (!child->IsTopLevel()) {
+            result.push_back(child);
+        }
+    }
+    return result;
+}
+
 void FindToolIcons(wxWindow* window, std::vector<ToolIcon>& icons)
 {
     if (auto* toolbar = dynamic_cast<wxAuiToolBar*>(window)) {
@@ -139,31 +155,60 @@ void FindToolIcons(wxWindow* window, std::vector<ToolIcon>& icons)
             }
         }
     }
-    for (wxWindow* child : window->GetChildren()) {
+    for (wxWindow* child : GetInnerWindows(window)) {
         FindToolIcons(child, icons);
     }
+}
+
+/// What the colours of a window are used for. In some schemes several of them are the same colour (high contrast: the
+/// panels, the editor and the text fields are black), and then only this tells which one it is
+struct ColourRoles {
+    std::optional<clThemeColour> background;
+    std::optional<clThemeColour> foreground;
+};
+std::map<wxWindow*, ColourRoles> colour_roles;
+
+/// Find what `colour` is used for, and remember it in `role`
+wxColour FindNewColour(const wxColour& colour, std::optional<clThemeColour>& role)
+{
+    const auto previous = [](clThemeColour id) { return previous_palette[static_cast<size_t>(id)]; };
+    if (!role.has_value() || previous(*role) != colour) {
+        const auto where = std::find(previous_palette.begin(), previous_palette.end(), colour);
+        if (where == previous_palette.end()) {
+            role.reset();
+            return {};
+        }
+        role = static_cast<clThemeColour>(std::distance(previous_palette.begin(), where));
+    }
+    return clTheme::Get(*role);
 }
 
 /// Many panels copied a colour when they were created. Give them the new colour that has the same meaning
 void UpdateColours(wxWindow* window)
 {
-    for (wxWindow* child : window->GetChildren()) {
+    for (wxWindow* child : GetInnerWindows(window)) {
         UpdateColours(child);
     }
-    const auto replacement = [](const wxColour& colour) {
-        const auto where = std::find(previous_palette.begin(), previous_palette.end(), colour);
-        return where == previous_palette.end()
-                   ? wxColour()
-                   : clTheme::Get(static_cast<clThemeColour>(std::distance(previous_palette.begin(), where)));
-    };
+    if (!window->UseBgCol() && !window->UseForegroundColour()) {
+        return;
+    }
+    if (colour_roles.count(window) == 0) {
+        window->Bind(wxEVT_DESTROY, [window](wxWindowDestroyEvent& event) {
+            event.Skip();
+            if (event.GetEventObject() == window) {
+                colour_roles.erase(window);
+            }
+        });
+    }
+    ColourRoles& roles = colour_roles[window];
     if (window->UseBgCol()) {
-        const wxColour colour = replacement(window->GetBackgroundColour());
+        const wxColour colour = FindNewColour(window->GetBackgroundColour(), roles.background);
         if (colour.IsOk()) {
             window->SetBackgroundColour(colour);
         }
     }
     if (window->UseForegroundColour()) {
-        const wxColour colour = replacement(window->GetForegroundColour());
+        const wxColour colour = FindNewColour(window->GetForegroundColour(), roles.foreground);
         if (colour.IsOk()) {
             window->SetForegroundColour(colour);
         }
@@ -197,7 +242,7 @@ public:
 /// The controls keep the size that they computed for the old font and icons
 void UpdateSizes(wxWindow* window)
 {
-    for (wxWindow* child : window->GetChildren()) {
+    for (wxWindow* child : GetInnerWindows(window)) {
         UpdateSizes(child);
     }
     window->InvalidateBestSize();
@@ -216,6 +261,7 @@ void UpdateAllSizes()
         UpdateSizes(window);
         window->SendSizeEvent();
     }
+    clDialogStyle::UpdateSizes();
 }
 
 class SizesTimer : public wxTimer
@@ -338,6 +384,7 @@ void clThemeManager::Load()
     const wxString font = config.Read(KEY_UI_FONT, wxString());
     if (!font.empty()) {
         m_settings.ui_font.SetNativeFontInfo(font);
+        m_settings.ui_font = LimitFontSize(m_settings.ui_font);
     }
 
     if (m_settings.app_scheme.empty()) {
@@ -347,6 +394,20 @@ void clThemeManager::Load()
         m_migrateEditorScheme = true;
     }
 }
+
+wxFont clThemeManager::LimitFontSize(const wxFont& font)
+{
+    constexpr int SMALLEST = 6;
+    constexpr int LARGEST = 24;
+    if (!font.IsOk() || (font.GetPointSize() >= SMALLEST && font.GetPointSize() <= LARGEST)) {
+        return font;
+    }
+    wxFont result = font;
+    result.SetPointSize(std::clamp(font.GetPointSize(), SMALLEST, LARGEST));
+    return result;
+}
+
+void clThemeManager::UpdateSizes(wxWindow* window) { ::UpdateSizes(window); }
 
 void clThemeManager::Save() const
 {
@@ -373,7 +434,9 @@ void clThemeManager::ApplyColours()
         scheme = FindScheme(name);
         if (!scheme.has_value()) {
             // The user deleted this theme
-            scheme = clThemeSchemes::FindBuiltin(DEFAULT_DARK_SCHEME);
+            const bool light =
+                m_settings.app_scheme == clThemeSettings::FOLLOW_SYSTEM && !clThemeNative::IsDesktopDark();
+            scheme = clThemeSchemes::FindBuiltin(light ? DEFAULT_LIGHT_SCHEME : DEFAULT_DARK_SCHEME);
         }
     }
 
@@ -408,6 +471,7 @@ void clThemeManager::SetSettings(const clThemeSettings& settings)
 {
     clThemeSettings wanted = settings;
     wanted.zoom = std::clamp(wanted.zoom, MIN_ZOOM, MAX_ZOOM);
+    wanted.ui_font = LimitFontSize(wanted.ui_font);
     if (wanted == m_settings) {
         return;
     }

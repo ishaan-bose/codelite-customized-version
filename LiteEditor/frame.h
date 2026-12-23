@@ -697,6 +697,7 @@ private:
     wxPanel* m_mainPanel;
     wxString m_codeliteDownloadPageURL;
     wxString m_defaultLayout;
+    int m_defaultLayoutZoom = 100; // the zoom that the sizes in m_defaultLayout belong to
     bool m_loadLastSession;
     wxMenuBar* m_mainMenuBar;
 
