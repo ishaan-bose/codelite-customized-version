@@ -41,6 +41,8 @@ class CodeFormatter : public IPlugin
     /// Files waiting for a `textDocument/formatting` reply, and the hash of the editor text that was sent. The reply
     /// is dropped if the text changed in the meantime
     std::unordered_map<wxString, size_t> m_lspPendingFiles;
+    /// The same for the files that another program formats
+    std::unordered_map<wxString, wxUint64> m_pendingFiles;
 
 protected:
     wxString m_selectedFolder;
@@ -53,6 +55,8 @@ private:
     /// Format `editor`. With `selection_only`, only the selected text is formatted when the formatter can do that
     /// (only the LSP formatter can). Without a selection, the whole file is formatted
     bool DoFormatEditor(IEditor* editor, bool selection_only = false);
+    /// Did the user type while `filepath` was formatted? Then the result must not be used
+    bool IsChangedWhileFormatting(IEditor* editor, const wxString& filepath);
     bool DoFormatEditorWithLSP(IEditor* editor, bool selection_only = false);
     void OnScanFilesCompleted(const std::vector<wxString>& files);
     void OnWorkspaceLoaded(clWorkspaceEvent& e);

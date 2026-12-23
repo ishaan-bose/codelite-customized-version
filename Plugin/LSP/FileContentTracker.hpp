@@ -53,6 +53,8 @@ public:
      * @brief return the last seen content for filepath
      */
     bool get_last_content(const wxString& filepath, wxString* content);
+    /// Return one of the files, or an empty string when there is none
+    wxString get_any_file() const { return m_files.empty() ? wxString() : m_files.front().file_path; }
     void clear() { m_files.clear(); }
 };
 

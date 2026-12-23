@@ -149,6 +149,19 @@ TEST_CASE("ProblemsModel: the problems of the build come back when the file is c
     CHECK(model.GetProblems().empty());
 }
 
+TEST_CASE("ProblemsModel: the problems of the build stay when one of two servers is stopped")
+{
+    ProblemsModel model;
+    model.SetBuild({MakeBuildProblem("/a", 5)});
+    model.SetLive("/a", {MakeDiagnostic(5, 1, "live"), MakeDiagnostic(9, 1, "other server")});
+    // The "Problems" tab does this when the server of line 5 is stopped
+    model.ForgetLive("/a");
+    model.SetLive("/a", {MakeDiagnostic(9, 1, "other server")});
+    model.ForgetLive("/a");
+    REQUIRE(model.GetProblems().size() == 1);
+    CHECK(model.GetProblems()[0].origin == Problem::Origin::BUILD);
+}
+
 TEST_CASE("ProblemsModel::GetBuildMessage")
 {
     CHECK(ProblemsModel::GetBuildMessage("a.cpp:1:2: error: no x") == "no x");

@@ -97,6 +97,15 @@ bool IsClangd(const wxArrayString& command)
            wxFileName(StringUtils::StripDoubleQuotes(command[i])).GetFullName().StartsWith("clangd");
 }
 
+wxString GetUserConfigFile()
+{
+#ifdef __WXGTK__
+    return GetConfigFile(GetUserConfigHome()).GetFullPath();
+#else
+    return wxEmptyString;
+#endif
+}
+
 bool WriteConfig()
 {
 #ifdef __WXGTK__

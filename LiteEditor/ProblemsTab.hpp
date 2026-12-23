@@ -24,6 +24,7 @@ public:
 private:
     void OnSetDiagnostics(LSPEvent& event);
     void OnClearDiagnostics(LSPEvent& event);
+    void OnFileClosed(clCommandEvent& event);
     void OnBuildStarted(clBuildEvent& event);
     void OnBuildEnded(clBuildEvent& event);
     void OnRunOutputChanged(clCommandEvent& event);

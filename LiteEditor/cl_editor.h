@@ -353,6 +353,8 @@ public:
     void SetFileName(const wxFileName& name) { m_fileName = name; }
     /// The file has a new path (it was renamed or moved in the file list)
     void FileMoved(const wxFileName& new_path);
+    /// Tell the language servers and the "Problems" tab that nothing is open at this path any more
+    static void NotifyFileClosed(const wxString& path);
 
     // Return the project name
     const wxString& GetProject() const { return m_project; }

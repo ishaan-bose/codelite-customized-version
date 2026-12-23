@@ -70,6 +70,12 @@ LanguageServerPlugin::LanguageServerPlugin(IManager* manager)
     m_mgr->GetInfoBar()->Bind(wxEVT_BUTTON, &LanguageServerPlugin::OnSetupPython, this, XRCID("python-setup"));
     m_mgr->GetInfoBar()->Bind(
         wxEVT_BUTTON, &LanguageServerPlugin::OnNeverSetupPython, this, XRCID("python-setup-never"));
+    m_mgr->GetInfoBar()->Bind(
+        wxEVT_BUTTON, &LanguageServerPlugin::OnSetupPythonLater, this, XRCID("python-setup-later"));
+    m_mgr->GetInfoBar()->Bind(wxEVT_BUTTON, &LanguageServerPlugin::OnStartAgain, this, XRCID("lsp-start-again"));
+    m_mgr->GetInfoBar()->Bind(wxEVT_BUTTON, &LanguageServerPlugin::OnStartAgain, this, XRCID("lsp-open-settings"));
+    m_mgr->GetInfoBar()->Bind(
+        wxEVT_BUTTON, &LanguageServerPlugin::OnStartAgain, this, XRCID("python-tools-install-again"));
     EventNotifier::Get()->Bind(wxEVT_ACTIVE_EDITOR_CHANGED, &LanguageServerPlugin::OnActiveEditorChanged, this);
     EventNotifier::Get()->Bind(wxEVT_PYTHON_TOOLS_CHANGED, &LanguageServerPlugin::OnPythonToolsChanged, this);
 
@@ -189,7 +195,28 @@ void LanguageServerPlugin::OnSettings(wxCommandEvent& e)
 void LanguageServerPlugin::OnRestartLSP(wxCommandEvent& e)
 {
     wxUnusedVar(e);
+    LSP::Manager::GetInstance().ClearRestartCounters();
     LSP::Manager::GetInstance().Reload();
+}
+
+void LanguageServerPlugin::OnStartAgain(wxCommandEvent& event)
+{
+    // The buttons of the message about a server that crashed too often
+    m_mgr->GetInfoBar()->Dismiss();
+    if (event.GetId() == XRCID("lsp-open-settings")) {
+        CallAfter([this]() {
+            wxCommandEvent dummy;
+            OnSettings(dummy);
+        });
+    } else if (event.GetId() == XRCID("python-tools-install-again")) {
+        if (PythonTools::Install(EventNotifier::Get()->TopFrame())) {
+            wxCommandEvent changed_event{wxEVT_PYTHON_TOOLS_CHANGED};
+            EventNotifier::Get()->QueueEvent(changed_event.Clone());
+        }
+    } else {
+        wxCommandEvent dummy;
+        OnRestartLSP(dummy);
+    }
 }
 
 namespace
@@ -266,19 +293,28 @@ void LanguageServerPlugin::OfferPythonSetup()
         return;
     }
 
+    if (m_mgr->GetInfoBar()->IsShown()) {
+        return; // ask later, do not hide another message
+    }
+    m_mgr->DisplayMessage(_("Set up completion, error checks and formatting for Python? (downloads about 100 MB)"),
+                          wxICON_QUESTION,
+                          {{XRCID("python-setup"), _("Set up Python")},
+                           {XRCID("python-setup-later"), _("Not now")},
+                           {XRCID("python-setup-never"), _("Do not ask again")}});
+}
+
+void LanguageServerPlugin::OnSetupPythonLater(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    m_mgr->GetInfoBar()->Dismiss();
     m_pythonSetupOffered = true;
-    m_mgr->DisplayMessage(
-        _("Set up completion, error checks and formatting for Python? (downloads about 100 MB)"),
-        wxICON_QUESTION,
-        {{XRCID("python-setup"), _("Set up Python")},
-         {wxID_CANCEL, _("Not now")},
-         {XRCID("python-setup-never"), _("Do not ask again")}});
 }
 
 void LanguageServerPlugin::OnSetupPython(wxCommandEvent& event)
 {
     wxUnusedVar(event);
     m_mgr->GetInfoBar()->Dismiss();
+    m_pythonSetupOffered = true;
     if (PythonTools::IsInstalled() || PythonTools::Install(EventNotifier::Get()->TopFrame())) {
         wxCommandEvent changed_event{wxEVT_PYTHON_TOOLS_CHANGED};
         EventNotifier::Get()->QueueEvent(changed_event.Clone());
@@ -387,6 +423,9 @@ void LanguageServerPlugin::ConfigureLSPs(const std::vector<LSPDetector::Ptr_t>& 
             LanguageServerEntry entry;
             lsp->GetLanguageServerEntry(entry);
             config.AddServer(entry);
+            if (entry.GetLanguages().Index("cpp") != wxNOT_FOUND) {
+                clConfig::Get().Write(kCxxServerAdded, true);
+            }
             LSP_DEBUG() << "Adding LSP:" << entry.GetName() << endl;
         }
         config.SetEnabled(true);
@@ -413,6 +452,7 @@ void LanguageServerPlugin::OnLSPStopOne(clLanguageServerEvent& event)
 {
     LanguageServerProtocol::Ptr_t lsp = LSP::Manager::GetInstance().GetServerByName(event.GetLspName());
     CHECK_PTR_RET(lsp);
+    LSP::Manager::GetInstance().ClearRestartCounters();
     lsp->Stop();
 }
 
@@ -420,12 +460,13 @@ void LanguageServerPlugin::OnLSPStartOne(clLanguageServerEvent& event)
 {
     auto lsp = LSP::Manager::GetInstance().GetServerByName(event.GetLspName());
     CHECK_PTR_RET(lsp);
+    LSP::Manager::GetInstance().ClearRestartCounters();
     lsp->Start();
 }
 
 void LanguageServerPlugin::OnLSPRestartOne(clLanguageServerEvent& event)
 {
-
+    LSP::Manager::GetInstance().ClearRestartCounters();
     LSP::Manager::GetInstance().RestartServer(event.GetLspName());
 }
 

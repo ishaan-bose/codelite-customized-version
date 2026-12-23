@@ -12,6 +12,7 @@ class WXDLLIMPEXP_CL InitializeRequest : public LSP::Request
     bool m_withTokenTypes = false;
     bool m_configurationSupport = false;
     bool m_withWorkspaceFolder = false;
+    bool m_workspaceFoldersSupport = false;
 
 public:
     InitializeRequest(bool withTokenTypes, const wxString& rootUri = "");
@@ -37,5 +38,7 @@ public:
     void SetConfigurationSupport(bool support) { m_configurationSupport = support; }
     /// Send the root folder as a workspace folder too: some servers only look at `workspaceFolders`
     void SetWithWorkspaceFolder(bool b) { m_withWorkspaceFolder = b; }
+    /// Tell the server that we can add folders later with `workspace/didChangeWorkspaceFolders`
+    void SetWorkspaceFoldersSupport(bool support) { m_workspaceFoldersSupport = support; }
 };
 } // namespace LSP

@@ -62,10 +62,13 @@ class ClangdConfigWatcher
 public:
     /// @param source_folders the folders of the open source files
     /// @param database_folder the value of the clangd option `--compile-commands-dir`, if any
+    /// @param user_config the configuration file of the user, if any
     /// @return true when a file was changed, added or deleted. A file that is still being written is reported by a
     /// later call, when it did not change between two calls. A folder that is checked for the first time is not a
     /// change
-    bool Check(const std::set<std::filesystem::path>& source_folders, const std::filesystem::path& database_folder = {})
+    bool Check(const std::set<std::filesystem::path>& source_folders,
+               const std::filesystem::path& database_folder = {},
+               const std::filesystem::path& user_config = {})
     {
         std::set<std::filesystem::path> paths;
         for (std::filesystem::path folder : source_folders) {
@@ -81,6 +84,9 @@ public:
         }
         if (!database_folder.empty()) {
             paths.insert(database_folder / "compile_commands.json");
+        }
+        if (!user_config.empty()) {
+            paths.insert(user_config);
         }
         std::erase_if(m_files, [&paths](const auto& entry) { return !paths.contains(entry.first); });
 

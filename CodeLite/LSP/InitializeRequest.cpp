@@ -34,6 +34,9 @@ nlohmann::json LSP::InitializeRequest::ToJSON() const
     if (m_configurationSupport) {
         capabilities["workspace"]["configuration"] = true;
     }
+    if (m_workspaceFoldersSupport) {
+        capabilities["workspace"]["workspaceFolders"] = true;
+    }
     if (m_withWorkspaceFolder && !GetRootUri().empty()) {
         capabilities["workspace"]["workspaceFolders"] = true;
         auto folder = nlohmann::json::object();

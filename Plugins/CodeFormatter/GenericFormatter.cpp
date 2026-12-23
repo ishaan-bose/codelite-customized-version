@@ -149,6 +149,12 @@ void GenericFormatter::AsyncFormat(
 
     long pid = wxNOT_FOUND;
     if (ProcUtils::ShellExecAsync(cmd, &pid, this)) {
+        for (auto& [_, command] : m_pid_commands) {
+            // The user formats the file again: the old result does not match the text any more
+            if (command.m_filepath == filepath && command.m_sink == sink) {
+                command.m_sink = nullptr;
+            }
+        }
         m_pid_commands.insert({pid, CommandMetadata{cmd, filepath, sink}});
     }
 }
@@ -195,6 +201,11 @@ bool GenericFormatter::FormatRemoteFile(const wxString& filepath, wxEvtHandler* 
 
     // Create a copy
     wxString cmd = GetRemoteCommand();
+    if (is_clang_format_without_style(StringUtils::BuildCommandArrayFromString(cmd)) &&
+        !clConfig::Get().Read(kConfigUseClangFormatFile, true)) {
+        // The same as for a local file
+        cmd << " --style=LLVM";
+    }
 
     cmd = replace_macros(cmd, filepath);
     wxString wd = replace_macros(GetWorkingDirectory(), filepath);

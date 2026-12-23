@@ -251,6 +251,8 @@ bool LanguageServerProtocol::Start()
 void LanguageServerProtocol::DoClear()
 {
     m_filesTracker.clear();
+    m_pythonFolders.clear();
+    m_pythonInterpreter.clear();
     m_outputBuffer.clear();
     m_state = kUnInitialized;
     m_initializeRequestID = wxNOT_FOUND;
@@ -313,6 +315,12 @@ bool LanguageServerProtocol::SendOpenOrChangeRequest(IEditor& editor,
                                                      const wxString& languageId)
 {
     __PERF_IF_ENABLED(BlockTimer timer{"SendOpenOrChangeRequest"})
+    if (!IsInitialized()) {
+        // The message would be lost, but the tracker would say that the server knows this text. After that, the server
+        // and the editor have different texts. The files are sent when the server is ready: Manager::OnLSPInitialized()
+        return false;
+    }
+
     wxString filename = GetEditorFilePath(editor);
 
     wxString preContent;
@@ -361,6 +369,7 @@ bool LanguageServerProtocol::SendOpenOrChangeRequest(IEditor& editor,
 void LanguageServerProtocol::SyncEditor(IEditor& editor)
 {
     if (IsInitialized() && ShouldHandleFile(editor)) {
+        UpdatePythonInterpreter(editor);
         SendOpenOrChangeRequest(editor, editor.GetEditorText(), GetLanguageId(editor));
     }
 }
@@ -385,7 +394,11 @@ void LanguageServerProtocol::SendSaveRequest(IEditor& editor, const wxString& fi
 
         // before sending the save request, send a change request
         LSP_DEBUG() << "Flushing changes before save" << endl;
-        SendOpenOrChangeRequest(editor, fileContent, GetLanguageId(editor));
+        if (!SendOpenOrChangeRequest(editor, fileContent, GetLanguageId(editor))) {
+            return;
+        }
+        // A virtual environment can be new
+        UpdatePythonInterpreter(editor);
 
         LSP::CompletionRequest::Ptr_t req =
             LSP::MessageWithParams::MakeRequest(new LSP::DidSaveTextDocumentRequest(filename, fileContent));
@@ -429,12 +442,15 @@ void LanguageServerProtocol::SendCodeCompleteRequest(IEditor& editor, size_t lin
 void LanguageServerProtocol::OnFileLoaded(clCommandEvent& event)
 {
     event.Skip();
-    IEditor* editor = clGetManager()->GetActiveEditor();
+    // Not always the active one: a file that was changed on the disk is also loaded again in a background tab
+    IEditor* editor = clGetManager()->FindEditor(event.GetFileName());
     CHECK_PTR_RET(editor);
 
-    // starting fresh
-    m_filesTracker.erase(GetEditorFilePath(*editor));
-    OpenEditor(*editor);
+    if (editor == clGetManager()->GetActiveEditor()) {
+        OpenEditor(*editor);
+    } else if (m_filesTracker.exists(GetEditorFilePath(*editor))) {
+        SyncEditor(*editor);
+    }
 }
 
 void LanguageServerProtocol::OnFileClosed(clCommandEvent& event)
@@ -623,6 +639,8 @@ void LanguageServerProtocol::OnNetConnected(clCommandEvent& event)
     req->As<LSP::InitializeRequest>()->SetInitOptions(m_initOptions);
     if (IsLanguageSupported("python") && !IsHelper()) {
         req->As<LSP::InitializeRequest>()->SetConfigurationSupport(true);
+        // see UpdatePythonInterpreter()
+        req->As<LSP::InitializeRequest>()->SetWorkspaceFoldersSupport(true);
         // without a workspace there is no folder to search for modules, and the temporary folder is not one
         req->As<LSP::InitializeRequest>()->SetWithWorkspaceFolder(clWorkspaceManager::Get().IsWorkspaceOpened());
     }
@@ -938,14 +956,10 @@ void LanguageServerProtocol::HandleResponseError(LSP::ResponseMessage& response,
     LSP_DEBUG() << GetLogPrefix() << "received an error message:" << response.ToString() << endl;
     LSP::ResponseError errMsg(response.ToString());
     switch (errMsg.GetErrorCode()) {
-    case LSP::ResponseError::kErrorCodeInternalError:
-    case LSP::ResponseError::kErrorCodeInvalidRequest: {
-        // Restart this server
-        LSPEvent restartEvent(wxEVT_LSP_RESTART_NEEDED);
-        restartEvent.SetServerName(GetName());
-        m_cluster->AddPendingEvent(restartEvent);
-    } break;
     case LSP::ResponseError::kErrorCodeMethodNotFound: {
+        if (!msg_ptr) {
+            break;
+        }
         // Report this missing event
         LSPEvent eventMethodNotFound(wxEVT_LSP_METHOD_NOT_FOUND);
         eventMethodNotFound.SetServerName(GetName());
@@ -966,9 +980,12 @@ void LanguageServerProtocol::HandleResponseError(LSP::ResponseMessage& response,
         reparseEvent.SetServerName(GetName());
         m_cluster->AddPendingEvent(reparseEvent);
     } break;
+    case LSP::ResponseError::kErrorCodeInternalError:
+    case LSP::ResponseError::kErrorCodeInvalidRequest:
     case LSP::ResponseError::kErrorCodeUnknownErrorCode:
     default: {
-        // log it
+        // Log it. One request failed, but the server is still running: a restart would lose all the problems and hints,
+        // and the same request could fail again. A server that crashes is started again, see OnNetError()
         LSPEvent log_event(wxEVT_LSP_LOGMESSAGE);
         log_event.SetServerName(GetName());
         log_event.SetMessage(errMsg.GetMessage());
@@ -977,8 +994,8 @@ void LanguageServerProtocol::HandleResponseError(LSP::ResponseMessage& response,
     } break;
     }
 
-    // finally, call the request handler
-    if (msg_ptr->As<LSP::Request>()) {
+    // finally, call the request handler. A reply to an unknown request has none
+    if (msg_ptr && msg_ptr->As<LSP::Request>()) {
         msg_ptr->As<LSP::Request>()->SetServerName(GetName());
         msg_ptr->As<LSP::Request>()->HandleError(response, m_cluster);
     }
@@ -1096,8 +1113,13 @@ void LanguageServerProtocol::SendConfiguration(const JSONItem& request)
     for (int i = 0; i < count; ++i) {
         const wxString section = items[i]["section"].toString();
         auto answer = PythonTools::GetConfigurationSection(m_initOptions, section);
-        if (section == "python" && !m_pythonInterpreter.empty()) {
-            answer["pythonPath"] = m_pythonInterpreter.ToStdString(wxConvUTF8);
+        if (section == "python") {
+            const wxString scope = items[i]["scopeUri"].toString();
+            auto folder = m_pythonFolders.find(scope.empty() ? wxString() : FileUtils::FilePathFromURI(scope));
+            const wxString& interpreter = folder == m_pythonFolders.end() ? m_pythonInterpreter : folder->second;
+            if (!interpreter.empty()) {
+                answer["pythonPath"] = interpreter.ToStdString(wxConvUTF8);
+            }
         }
         result.push_back(std::move(answer));
     }
@@ -1110,20 +1132,61 @@ void LanguageServerProtocol::SendConfiguration(const JSONItem& request)
 void LanguageServerProtocol::UpdatePythonInterpreter(const IEditor& editor)
 {
     // The interpreter of a remote file is on the other computer: the server finds it there
-    if (IsHelper() || !IsLanguageSupported("python") || editor.IsRemoteFile()) {
+    if (!IsInitialized() || IsHelper() || !IsLanguageSupported("python") || editor.IsRemoteFile()) {
         return;
     }
 
-    const wxString interpreter = PythonTools::FindInterpreter(editor.GetFileName().GetPath());
-    if (interpreter == m_pythonInterpreter) {
+    auto notify = [this](const char* method, nlohmann::json params) {
+        LSP::JSONRpcMessage message{
+            JSONItem{nlohmann::json{{"jsonrpc", "2.0"}, {"method", method}, {"params", std::move(params)}}}};
+        m_network->Send(message.ToString());
+    };
+
+    // Each project with its own virtual environment is a folder of the server, so the files of two projects can be open
+    // together
+    const wxString folder = editor.GetFileName().GetPath();
+    const wxString interpreter = PythonTools::FindInterpreter(folder);
+    const wxString project = PythonTools::GetProjectFolder(folder, interpreter);
+    auto iter = m_pythonFolders.find(project);
+    if (iter != m_pythonFolders.end()) {
+        if (iter->second == interpreter) {
+            return;
+        }
+        iter->second = interpreter;
+    } else if (CanAddPythonFolder(project)) {
+        m_pythonFolders.insert({project, interpreter});
+        nlohmann::json added = {{"uri", LSP::FileNameToURI(project).ToStdString(wxConvUTF8)},
+                                {"name", project.AfterLast('/').ToStdString(wxConvUTF8)}};
+        notify("workspace/didChangeWorkspaceFolders",
+               {{"event", {{"added", nlohmann::json::array({added})}, {"removed", nlohmann::json::array()}}}});
         return;
+    } else if (interpreter == m_pythonInterpreter || clGetManager()->GetActiveEditor() != &editor) {
+        // The files outside of these folders share one interpreter: the active tab decides
+        return;
+    } else {
+        m_pythonInterpreter = interpreter;
     }
-    m_pythonInterpreter = interpreter;
 
     // The server asks for the configuration again
-    LSP::JSONRpcMessage message{JSONItem{nlohmann::json{
-        {"jsonrpc", "2.0"}, {"method", "workspace/didChangeConfiguration"}, {"params", {{"settings", nullptr}}}}}};
-    m_network->Send(message.ToString());
+    notify("workspace/didChangeConfiguration", {{"settings", nullptr}});
+}
+
+bool LanguageServerProtocol::CanAddPythonFolder(const wxString& folder) const
+{
+    if (folder.empty()) {
+        return false;
+    }
+
+    // The server checks a file twice, with both interpreters, when one folder is inside the other
+    auto is_inside = [](const wxString& path, const wxString& parent) {
+        return path == parent || path.StartsWith(parent + "/");
+    };
+    auto overlaps = [&](const wxString& other) { return is_inside(folder, other) || is_inside(other, folder); };
+    if (clWorkspaceManager::Get().IsWorkspaceOpened() &&
+        overlaps(wxFileName::DirName(clWorkspaceManager::Get().GetWorkspace()->GetDir()).GetPath())) {
+        return false;
+    }
+    return std::ranges::none_of(m_pythonFolders, [&](const auto& entry) { return overlaps(entry.first); });
 }
 
 void LanguageServerProtocol::SendApplyEditResult(size_t message_id, bool applied, const wxString& failure_reason)
@@ -1154,6 +1217,9 @@ void LanguageServerProtocol::FindReferences(IEditor& editor)
 {
     CHECK_EXPECTED_RETURN(IsReferencesSupported(), true);
     __PERF_IF_ENABLED(BlockTimer timer{"LSP->FindReferences"})
+
+    // make sure that the server has the latest content
+    SendOpenOrChangeRequest(editor, editor.GetEditorText(), GetLanguageId(editor));
 
     // send "references" message
     LSP_DEBUG() << GetLogPrefix() << "Sending `find references` request" << endl;
@@ -1190,11 +1256,15 @@ void LanguageServerProtocol::RenameSymbol(IEditor& editor)
         return;
     }
 
-    LSP::RenameRequest::Ptr_t req = LSP::MessageWithParams::MakeRequest(
-        new LSP::RenameRequest(newname,
-                               GetEditorFilePath(editor),
-                               editor.GetCurrentLine(),
-                               editor.GetColumnInChars(editor.GetCurrentPosition())));
+    // make sure that the server has the latest content
+    SendOpenOrChangeRequest(editor, editor.GetEditorText(), GetLanguageId(editor));
+
+    LSP::RenameRequest::Ptr_t req =
+        LSP::MessageWithParams::MakeRequest(new LSP::RenameRequest(newname,
+                                                                   GetEditorFilePath(editor),
+                                                                   editor.GetCurrentLine(),
+                                                                   editor.GetColumnInChars(editor.GetCurrentPosition()),
+                                                                   editor.GetModificationCount()));
     QueueMessage(req);
 }
 
@@ -1496,10 +1566,10 @@ wxString LanguageServerProtocol::GetCompileCommandsDir() const
     return wxEmptyString;
 }
 
-void LanguageServerProtocol::CheckFilesOnDisk(IEditor& editor)
+void LanguageServerProtocol::CheckFilesOnDisk()
 {
-    const wxString filename = GetEditorFilePath(editor);
-    if (!IsInitialized() || !IsClangd() || !m_filesTracker.exists(filename)) {
+    const wxString filename = m_filesTracker.get_any_file();
+    if (!IsInitialized() || !IsClangd() || filename.empty()) {
         return;
     }
     // clangd ignores `workspace/didChangeWatchedFiles`. After a "save" it checks all the open files, and it does not
