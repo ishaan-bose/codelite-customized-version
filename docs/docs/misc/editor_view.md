@@ -8,7 +8,7 @@
 - **Bracket pairs**: each nesting level of `()`, `[]` and `{}` has its own colour
 - **Indentation guides**: the lines are drawn with a colour that you can see in all the themes
 
-You can turn them on or off in the *Guides* page of the Preferences dialog
+You can turn them on or off in the *Editor* page of the Settings window (`File` > `Preferences` > `Settings...`)
 
 ## Git changes
 ---
@@ -31,4 +31,4 @@ CodeLite keeps a copy of a file each time you save it, also when the file is not
 - Right click a folder in the Explorer and select `Restore a deleted file...` to bring back a file that you saved in CodeLite before
 
 The copies are in the folder `local-history` of the CodeLite user data folder. Limits: 30 days, 100 versions for each file,
-200 MB in total, and only files up to 2 MB. Remote files are not copied. You can turn it off in the *Save Options* page of the Preferences dialog
+200 MB in total, and only files up to 2 MB. Remote files are not copied. You can turn it off in the *Files and Saving* page of the Settings window

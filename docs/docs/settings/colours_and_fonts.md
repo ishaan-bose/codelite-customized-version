@@ -37,7 +37,7 @@ To install a new theme:
 On some platforms (Windows & macOS) CodeLite offers to ability to change the appearance of the tab control, as well
 as their height and orientation
 
-1. From the `File` &#8594; `Preferences` &#8594; `Settings...` dialog, select the `Windows & Tabs` entry
+1. From the `File` &#8594; `Preferences` &#8594; `Settings...` dialog, select the `Appearance` page
 2. Under the `Tabs` section, you can change the following:
     - Tab style
     - Tab height

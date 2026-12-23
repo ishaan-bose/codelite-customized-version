@@ -55,7 +55,7 @@ chmod +x extension/debugAdapters/bin/OpenDebugAD7
 
 Since `cpptools` is not installed into a common place, you will have to configure CodeLite manually:
 
-* Go to: `File` &#8594; `Preferences` &#8594; `Debug Adapter Client...`
+* Go to: `File` &#8594; `Preferences` &#8594; `Additional` &#8594; `Debug Adapter Client...`
 * Click on the `+` button ("New")
 * Set the new DAP server name to `cpptool` and click `OK` 
 * You should now have a new tab named `cpptools`, select it and set the following values:
@@ -115,7 +115,7 @@ pip install --upgrade debugpy
 
 Once installed, go to:
 
-- `File` &#8594; `Preferences` &#8594; `Debug Adapter Client...`
+- `File` &#8594; `Preferences` &#8594; `Additional` &#8594; `Debug Adapter Client...`
 - Click on the magnifier button
 - Click `OK`
 
