@@ -1,0 +1,95 @@
+# For developers
+
+## Where the new code is
+
+| Area | Files |
+|---|---|
+| Completion ranking | `CodeLite/CompletionMatcher`, `Plugin/wxCodeCompletionBox*` |
+| Placeholders | `CodeLite/SnippetParser`, `CodeLite/SnippetSession`, `Plugin/clSnippetManager` |
+| New language server requests | `CodeLite/LSP/`: `CompletionResolve`, `DocumentHighlight`, `SelectionRange`, `InlayHint`, `PeekLocations`, `CallHierarchy` |
+| Sticky scroll, brackets, hints, peek, multiple selection | `Plugin/EditorView/` |
+| Git marks | `Plugins/git/GitChangeMarkers`, `GitChangePopup`, `Plugin/Diff/clLineDiff` |
+| Local history | `Plugin/LocalHistory/` |
+| Run and debug a file | `LiteEditor/RunDebugManager`, `LiteEditor/RunConfigurationDlg`, `Plugin/RunDebug/`, `Plugin/clDebuggerTerminal` |
+| Breakpoints in debug adapter sessions | `Plugins/DebugAdapterClient/BreakpointsHelper`, `Plugin/Debugger/clBreakpointEvents` |
+| Problems tab | `LiteEditor/ProblemsTab`, `Plugin/Problems/` |
+| clangd settings and refresh | `Plugin/LSP/ClangdChecks`, `ClangdConfigWatcher.hpp`, `LSPManagerUpdates.cpp` |
+| Python | `Plugin/LSP/PythonTools`, `Runtime/codelite-python-tools`, `LiteEditor/editorsettingspython` |
+| Keymaps and running commands | `Plugin/Keyboard/clKeymapPresets.hpp`, `clKeyboardManager`, `clCommandRunner`, `clMenuShortcutText` |
+| Command Palette | `Plugin/clCommandPalette`, `CodeLite/CommandMatcher`, `LiteEditor/PaletteSettings` |
+| Search | `LiteEditor/FindBar`, `LiteEditor/SearchView`, `LiteEditor/SearchDataBuilder`, `CodeLite/TextFile` |
+| Colours, zoom, dialogs | `Plugin/Theme/` |
+| Tabs, drag, side bar, panels | `Plugin/aui/`, `Plugin/clDockingManager`, `Plugin/clSideBarCtrl`, `LiteEditor/output_pane` |
+| Borders and drags | `Plugin/clSashGrabber`, `Plugin/clDragGuard.hpp` |
+| Location bar, start panel, Settings button | `Plugin/clBreadcrumbs`, `Plugin/clStartPanel`, `Plugin/clMenuBarButton` |
+| Settings window | `LiteEditor/options_dlg2`, `LiteEditor/editorsettings*`, `Plugin/clPropertiesPage` |
+
+Removed: `FindAndReplaceDialog` (now `FindBar`), `GotoAnythingDlg` (now `clCommandPalette`), `optionsdialogbase2.wxcp` (the
+Settings window is built in code).
+
+## Rules
+
+**A new command**
+
+1. Register it with `clKeyboardManager::AddAccelerator()`.
+2. If it needs a key, add it to each preset in `clKeymapPresets.hpp`. `"A | B"` means two shortcuts, `"Ctrl-K Ctrl-S"` two steps.
+3. Add it to **both** `Runtime/rc/menu.xrc` and `menu.macos.xrc`. Rare entries go under `Additional`.
+4. If a plugin registers it, add it to `GetOptionalCommands()`. The menu entry is then hidden when the plugin is off.
+5. If it changes the code, check that `clCommandRunner` sees it as an edit command.
+6. If it must work in the terminal, add it to `clBuiltinTerminalPane::GetFrameActions()`.
+
+**Colours and sizes.** Never write a fixed colour or pixel size. Use `clTheme::Get(clThemeColour::...)`,
+`clTheme::Get(clThemeSize::...)` and `clTheme::Scale()`. Use `clSystemSettings::GetColour()`, not `wxSystemSettings`.
+
+**A new setting.** Use `AddProperty()`, then `Describe()` with a short text and search words, `SetRange()` for a number, and
+`MoveToAdditional()` for a rare one.
+
+**A new dialog.** `clDialogStyle` gives it the buttons, the size and the position by itself. Give sizer borders without the zoom.
+
+**Files in their own encoding.** Use `CodeLite/TextFile` to read and write.
+
+**Drags.** Use `clDragGuard`, so that the drag ends when the release of the button is lost.
+
+**Painting.** Do not repaint or change titles directly in a "text changed" handler of the editor. Use `CallAfter`.
+
+## Reserved numbers in the editor component
+
+| Kind | Numbers |
+|---|---|
+| Markers | 0 run icon, 1-2 logpoints, 3-7 bookmarks, 8-14 breakpoints, 15-18 lines, errors and warnings, 19 breakpoint under the mouse, 22-24 git. Free: 20, 21 |
+| Indicators | 20-21 symbol at the caret, 22-25 bracket colours, 26 unused code |
+| Margins | 0 folding, 1 line numbers, 2 git, 3 breakpoints and bookmarks, 4 run icon, 5 separator |
+
+New markers must be made empty in the minimap (`LiteEditor/mainbook.cpp`).
+
+## Files that the program writes
+
+All are in `~/.codelite`.
+
+| Path | What it is |
+|---|---|
+| `config/codelite.conf` | Most settings. The colours and the zoom are the keys `theme/...` |
+| `config/keybindings.conf` | Shortcuts and the name of the keymap |
+| `config/run-configurations.json` | Run Configurations |
+| `local-history/` | Local history |
+| `python-tools/` | basedpyright and ruff |
+| `clangd-config/clangd/config.yaml` | Written for clangd. Do not edit it |
+| `run/` | Programs that were built from single files |
+
+## Tests
+
+```bash
+./build.sh --tests
+(cd .build-release && ctest --output-on-failure)
+```
+
+New unit tests are in `Tests/CodeliteTest` (completion, placeholders, palette, replace, call hierarchy) and `Tests/PluginTest`
+(editor view, local history, problems, Python, run and debug, automatic setup, keys and selection).
+
+- `scripts/screen-test/` runs CodeLite on a virtual screen, sends keys and clicks, and takes pictures.
+- `scripts/reachability/` checks that no command, menu entry or setting became unreachable.
+
+## Licences of added files
+
+- Icons in `svgs/line/`: Lucide, licence in the folder.
+- New colour schemes: `codelite-generate-themes/themes/LICENSES.txt`.
