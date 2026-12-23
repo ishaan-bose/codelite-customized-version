@@ -462,7 +462,7 @@ void SearchView::Search()
         // Only one at a time. The new one starts when this one ends
         m_isOutdated = true;
         m_searchAgain = true;
-        SearchThreadST::Get()->StopSearch();
+        RequestStop();
         return;
     }
 
@@ -472,6 +472,8 @@ void SearchView::Search()
         return;
     }
     data.SetOwner(this);
+    m_stopRequest = std::make_shared<std::atomic_bool>(false);
+    data.SetStopRequest(m_stopRequest);
     m_isRunning = true;
     m_isOutdated = false;
     m_isTooMany = false;
@@ -485,7 +487,14 @@ void SearchView::StopSearch()
     m_searchAgain = false;
     if (m_isRunning) {
         m_isOutdated = true;
-        SearchThreadST::Get()->StopSearch();
+        RequestStop();
+    }
+}
+
+void SearchView::RequestStop()
+{
+    if (m_stopRequest) {
+        *m_stopRequest = true;
     }
 }
 
@@ -502,10 +511,6 @@ void SearchView::ClearResults()
 void SearchView::OnSearchStart(wxCommandEvent& event)
 {
     std::unique_ptr<SearchData> data{static_cast<SearchData*>(event.GetClientData())};
-    if (m_isOutdated) {
-        // The thread forgets a request to stop that comes before the start
-        SearchThreadST::Get()->StopSearch();
-    }
 }
 
 void SearchView::OnSearchMatch(wxCommandEvent& event)
@@ -519,7 +524,7 @@ void SearchView::OnSearchMatch(wxCommandEvent& event)
     for (const SearchResult& result : *results) {
         if (m_matchCount >= kMaxResults) {
             m_isTooMany = true;
-            SearchThreadST::Get()->StopSearch();
+            RequestStop();
             break;
         }
         if (m_lastFile != result.GetFileName()) {

@@ -94,6 +94,8 @@ public:
     std::vector<LSP::Diagnostic> MergeDiagnostics(const wxString& server_name,
                                                   const wxString& path,
                                                   const std::vector<LSP::Diagnostic>& diagnostics);
+    /// The server was stopped: remove its problems from the editors and from the "Problems" tab
+    void ClearServerDiagnostics(const wxString& server_name);
     LanguageServerProtocol::Ptr_t GetServerByName(const wxString& name);
     LanguageServerProtocol::Ptr_t GetServerForLanguage(const wxString& lang);
     LanguageServerProtocol::Ptr_t GetServerForFileType(FileExtManager::FileType file_type);

@@ -82,6 +82,8 @@ protected:
     void CreateControls();
     void AddTools();
     void UpdateSizes();
+    /// The width that the texts of the 2 buttons need now
+    int MeasureButtons() const;
     void ShowReplaceRow(bool show);
     void UpdateTools();
     /// Move the bar to its place in the editor, or hide it while the editor is not visible
@@ -113,6 +115,8 @@ protected:
     // replace the current target
     // returns the length of the replacement text
     int DoReplace(const TargetRange& range);
+    /// The text that replaces the match that DoFind() found last, with the groups of a regular expression
+    wxString GetReplacement(const TargetRange& match) const;
     void DoReplaceAll();
     void DoSelectAll();
 
@@ -166,6 +170,7 @@ private:
     wxStaticText* m_message = nullptr;
     wxButton* m_buttonReplace = nullptr;
     wxButton* m_buttonReplaceAll = nullptr;
+    int m_buttonWidth = 0; // the result of MeasureButtons() when the bar got its sizes
     wxBoxSizer* m_replaceRow = nullptr;
 
     size_t m_searchFlags = 0;

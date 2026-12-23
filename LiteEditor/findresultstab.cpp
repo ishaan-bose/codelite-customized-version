@@ -246,6 +246,10 @@ void FindResultsTab::OnSearchMatch(wxCommandEvent& e)
     wxWindowUpdateLocker locker{m_sci};
     m_indicators.reserve(m_indicators.size() + res->size());
 
+    // Do not move to the end after every line: with thousands of results the program does not answer for minutes
+    const bool output_scrolls = m_outputScrolls;
+    m_outputScrolls = false;
+
     for (const auto& searchResult : *res) {
         if (m_matchInfo.empty() || m_matchInfo.rbegin()->second.GetFileName() != searchResult.GetFileName()) {
             if (!m_matchInfo.empty()) {
@@ -265,7 +269,15 @@ void FindResultsTab::OnSearchMatch(wxCommandEvent& e)
         m_indicators.emplace_back(indicatorStartPos);
         m_sci->IndicatorFillRange(indicatorStartPos, indicatorLen);
     }
-    ScrollToBottom();
+    m_outputScrolls = output_scrolls;
+
+    // OnSearchEnded() moves to the end at last, so here it is only to show the progress
+    constexpr int SCROLL_INTERVAL_MS = 100;
+    const wxLongLong now = wxGetLocalTimeMillis();
+    if (now - m_lastScroll >= SCROLL_INTERVAL_MS) {
+        m_lastScroll = now;
+        ScrollToBottom();
+    }
     wxDELETE(res);
 }
 

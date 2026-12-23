@@ -30,6 +30,7 @@
 #include "NotebookNavigationDlg.h"
 #include "SecondarySideBar.hpp"
 #include "UIHangDetector.hpp"
+#include "WindowLayoutGuard.hpp"
 #include "clCaptionBar.hpp"
 #include "clDockingManager.h"
 #include "clInfoBar.h"
@@ -728,6 +729,7 @@ private:
     wxString m_mainFrameTitleTemplate;
     wxWindowID m_lastFocusedWindowID{wxNOT_FOUND};
     std::unique_ptr<UIHangDetector> m_uiHangDetector;
+    WindowLayoutGuard m_layoutGuard;
     std::unique_ptr<RunDebugManager> m_runDebugManager;
     std::unique_ptr<PaletteSettings> m_paletteSettings;
 };

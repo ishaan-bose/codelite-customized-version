@@ -7,6 +7,7 @@
 #include "JSON.h"
 #include "Keyboard/clKeyboardManager.h"
 #include "LSP/PythonTools.hpp"
+#include "MovedPath.hpp"
 #include "Platform/Platform.hpp"
 #include "RunDebug/InlineValuesView.hpp"
 #include "RunDebug/ShellText.hpp"
@@ -160,6 +161,7 @@ RunDebugManager::RunDebugManager()
     notifier->Bind(wxEVT_EDITOR_RUN_ICON_CLICKED, &RunDebugManager::OnRunIconClicked, this);
     notifier->Bind(wxEVT_FILE_LOADED, &RunDebugManager::OnFileLoaded, this);
     notifier->Bind(wxEVT_FILE_SAVED, &RunDebugManager::OnFileLoaded, this);
+    notifier->Bind(wxEVT_PATH_MOVED, &RunDebugManager::OnPathMoved, this);
     notifier->Bind(wxEVT_ACTIVE_EDITOR_CHANGED, &RunDebugManager::OnActiveEditorChanged, this);
 
     auto frame = clMainFrame::Get();
@@ -191,6 +193,7 @@ RunDebugManager::~RunDebugManager()
     notifier->Unbind(wxEVT_EDITOR_RUN_ICON_CLICKED, &RunDebugManager::OnRunIconClicked, this);
     notifier->Unbind(wxEVT_FILE_LOADED, &RunDebugManager::OnFileLoaded, this);
     notifier->Unbind(wxEVT_FILE_SAVED, &RunDebugManager::OnFileLoaded, this);
+    notifier->Unbind(wxEVT_PATH_MOVED, &RunDebugManager::OnPathMoved, this);
     notifier->Unbind(wxEVT_ACTIVE_EDITOR_CHANGED, &RunDebugManager::OnActiveEditorChanged, this);
 
     auto frame = clMainFrame::Get();
@@ -247,6 +250,22 @@ void RunDebugManager::Save() const
         files.arrayAppend(std::move(item));
     }
     root.save(GetConfigurationsFile());
+}
+
+void RunDebugManager::OnPathMoved(clFileSystemEvent& event)
+{
+    event.Skip();
+    bool changed = false;
+    std::map<wxString, RunConfiguration> configurations;
+    for (const auto& [filename, config] : m_configurations) {
+        const auto new_name = GetMovedPath(filename, event.GetPath(), event.GetNewpath());
+        changed = changed || new_name;
+        configurations[new_name.value_or(filename)] = config;
+    }
+    if (changed) {
+        m_configurations.swap(configurations);
+        Save();
+    }
 }
 
 RunConfiguration RunDebugManager::GetConfiguration(const wxString& filename) const

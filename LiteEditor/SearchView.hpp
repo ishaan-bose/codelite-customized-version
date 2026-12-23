@@ -5,6 +5,8 @@
 #include "search_thread.h"
 #include "sessionmanager.h"
 
+#include <atomic>
+#include <memory>
 #include <vector>
 #include <wx/panel.h>
 #include <wx/timer.h>
@@ -52,6 +54,7 @@ private:
     void ScheduleSearch();
     void Search();
     void StopSearch();
+    void RequestStop();
     void ClearResults();
     void SetMessage(const wxString& message, bool is_error = false);
     void OpenResult(const wxTreeItemId& item);
@@ -97,6 +100,8 @@ private:
     bool m_isOutdated = false;  // its results are not wanted any more
     bool m_searchAgain = false; // start a new search when it ends
     bool m_isTooMany = false;   // it was stopped because there are too many results
+    // Stops the search of this view, and not the one of the Search tab: both use the same thread
+    std::shared_ptr<std::atomic_bool> m_stopRequest;
     size_t m_matchCount = 0;
     size_t m_fileCount = 0;
     wxString m_lastFile;

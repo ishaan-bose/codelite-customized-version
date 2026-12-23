@@ -1007,6 +1007,25 @@ std::vector<LSP::Diagnostic> Manager::MergeDiagnostics(const wxString& server_na
     return result;
 }
 
+void Manager::ClearServerDiagnostics(const wxString& server_name)
+{
+    std::vector<wxString> paths;
+    for (const auto& [path, servers] : m_serverDiagnostics) {
+        if (servers.contains(server_name)) {
+            paths.push_back(path);
+        }
+    }
+    for (const wxString& path : paths) {
+        // The other servers of the file keep their problems
+        const auto diagnostics = MergeDiagnostics(server_name, path, {});
+        LSPEvent event{diagnostics.empty() ? wxEVT_LSP_CLEAR_DIAGNOSTICS : wxEVT_LSP_SET_DIAGNOSTICS};
+        event.SetFileName(path);
+        event.GetLocation().SetPath(path);
+        event.SetDiagnostics(diagnostics);
+        EventNotifier::Get()->AddPendingEvent(event);
+    }
+}
+
 void Manager::OnSymbolFound(LSPEvent& event)
 {
     // if we have more than one location - prompt the user
@@ -1318,6 +1337,7 @@ void Manager::OnRestartNeeded(LSPEvent& event)
     if (crash_info.times > 3) {
         LSP_WARNING() << "Too many restart failures for LSP:" << event.GetServerName() << ". Will not restart it again"
                       << endl;
+        ClearServerDiagnostics(event.GetServerName());
         return;
     }
     RestartServer(event.GetServerName());
@@ -1348,6 +1368,7 @@ void Manager::RestartServer(const wxString& name)
 
         // Remove the old instance
         m_servers.erase(name);
+        ClearServerDiagnostics(name);
     }
 
     // Create new instance
@@ -1806,6 +1827,7 @@ void Manager::StopServer(const wxString& name)
     server->Stop();
     // Remove the old instance
     m_servers.erase(name);
+    ClearServerDiagnostics(name);
 }
 
 void Manager::DeleteServer(const wxString& name)

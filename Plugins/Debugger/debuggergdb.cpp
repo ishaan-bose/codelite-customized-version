@@ -573,8 +573,7 @@ bool DbgGdb::Break(const clDebuggerBreakpoint& bp)
     //------------------------------------------------------------------------
     if (bp.conditions.IsEmpty() == false &&
         bp.bp_type != BP_type_watchpt) { // It isn't possible to set conditions to a watchpoint as it's created
-        condition << "-c "
-                  << "\"" << bp.conditions << "\" ";
+        condition << "-c " << "\"" << bp.conditions << "\" ";
     }
 
     //------------------------------------------------------------------------
@@ -1399,23 +1398,15 @@ void DbgGdb::OnDataRead(clProcessEvent& e)
         return;
     }
 
-    wxArrayString lines = wxStringTokenize(bufferRead, "\n", wxTOKEN_STRTOK);
-    if (lines.IsEmpty()) {
+    // The output arrives in pieces that can end anywhere, also just before the "\n". Process only the complete lines,
+    // and keep the rest for the next piece
+    m_gdbOutputIncompleteLine << bufferRead;
+    const size_t last_newline = m_gdbOutputIncompleteLine.rfind('\n');
+    if (last_newline == wxString::npos) {
         return;
     }
-
-    // Prepend the partially saved line from previous iteration to the first line
-    // of this iteration
-    if (!m_gdbOutputIncompleteLine.empty()) {
-        lines.Item(0).Prepend(m_gdbOutputIncompleteLine);
-        m_gdbOutputIncompleteLine.Clear();
-    }
-
-    // If the last line is in-complete, remove it from the array and keep it for next iteration
-    if (!bufferRead.EndsWith("\n")) {
-        m_gdbOutputIncompleteLine = lines.Last();
-        lines.RemoveAt(lines.GetCount() - 1);
-    }
+    wxArrayString lines = wxStringTokenize(m_gdbOutputIncompleteLine.Mid(0, last_newline), "\n", wxTOKEN_STRTOK);
+    m_gdbOutputIncompleteLine.erase(0, last_newline + 1);
 
     // make sure we have enough memory for the new lines
 
@@ -1591,8 +1582,7 @@ bool DbgGdb::Jump(wxString filename, int line)
     tmpfileName.Replace("\\", "/");
 
     wxString command;
-    command << "-exec-jump "
-            << "\"\\\"" << tmpfileName << ":" << line << "\\\"\"";
+    command << "-exec-jump " << "\"\\\"" << tmpfileName << ":" << line << "\\\"\"";
     // return WriteCommand( command, new DbgCmdHandlerAsyncCmd( m_observer, this ) );
     return ExecCLICommand(command, new DbgCmdJumpHandler(m_observer));
 }

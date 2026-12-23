@@ -21,6 +21,7 @@ private:
     void OnFileSaved(clCommandEvent& event);
     void OnFileSavedAs(clFileSystemEvent& event);
     void OnFileRenamed(clFileSystemEvent& event);
+    void OnPathMoved(clFileSystemEvent& event);
     void OnEditorContextMenu(clContextMenuEvent& event);
     void OnFolderContextMenu(clContextMenuEvent& event);
     void OnShowHistory(wxCommandEvent& event);

@@ -76,6 +76,7 @@ private:
     void OnStopBuild(clBuildEvent& event);
     void OnRunIconClicked(clEditorEvent& event);
     void OnFileLoaded(clCommandEvent& event);
+    void OnPathMoved(clFileSystemEvent& event);
     void OnActiveEditorChanged(wxCommandEvent& event);
 
     /// Send the last lines of the program that runs, when they changed

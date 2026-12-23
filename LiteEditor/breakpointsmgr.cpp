@@ -25,9 +25,12 @@
 #include "breakpointsmgr.h"
 
 #include "BreakpointsView.hpp"
+#include "Debugger/clBreakpointEvents.hpp"
 #include "Debugger/debuggermanager.h"
+#include "MovedPath.hpp"
 #include "RunDebug/Logpoint.hpp"
 #include "breakpointpropertiesdlg.h"
+#include "codelite_events.h"
 #include "event_notifier.h"
 #include "file_logger.h"
 #include "fileutils.h"
@@ -47,6 +50,7 @@ BreakptMgr::BreakptMgr()
     m_expectingControl = false;
     EventNotifier::Get()->Bind(wxEVT_WORKSPACE_CLOSED, &BreakptMgr::OnWorkspaceClosed, this);
     EventNotifier::Get()->Bind(wxEVT_DEBUG_BREAKPOINTS_LIST, &BreakptMgr::OnReconcileBreakpoints, this);
+    EventNotifier::Get()->Bind(wxEVT_PATH_MOVED, &BreakptMgr::OnPathMoved, this);
 }
 
 BreakptMgr::~BreakptMgr()
@@ -54,6 +58,30 @@ BreakptMgr::~BreakptMgr()
     Clear();
     EventNotifier::Get()->Unbind(wxEVT_WORKSPACE_CLOSED, &BreakptMgr::OnWorkspaceClosed, this);
     EventNotifier::Get()->Unbind(wxEVT_DEBUG_BREAKPOINTS_LIST, &BreakptMgr::OnReconcileBreakpoints, this);
+    EventNotifier::Get()->Unbind(wxEVT_PATH_MOVED, &BreakptMgr::OnPathMoved, this);
+}
+
+bool BreakptMgr::GetPluginBreakpoint(const wxString& file, int lineno, clDebuggerBreakpoint& bp)
+{
+    clDebugEvent event(wxEVT_DBG_UI_GET_BREAKPOINT);
+    event.SetFileName(file);
+    event.SetLineNumber(lineno);
+    if (!EventNotifier::Get()->ProcessEvent(event)) {
+        return false;
+    }
+    bp = event.GetBreakpoints().empty() ? clDebuggerBreakpoint{} : event.GetBreakpoints().front();
+    return true;
+}
+
+bool BreakptMgr::SetPluginBreakpoint(const wxString& file, int lineno, const clDebuggerBreakpoint& bp)
+{
+    clDebugEvent event(wxEVT_DBG_UI_SET_BREAKPOINT);
+    event.SetFileName(file);
+    event.SetLineNumber(lineno);
+    if (!bp.IsNull()) {
+        event.GetBreakpoints().push_back(bp);
+    }
+    return EventNotifier::Get()->ProcessEvent(event);
 }
 
 bool BreakptMgr::AddBreakpointByAddress(const wxString& address)
@@ -77,7 +105,8 @@ bool BreakptMgr::AddBreakpointByLineno(
     }
     bp.is_enabled = !is_disabled;
     bp.conditions = conditions;
-    return AddBreakpoint(bp);
+    SetBestBPType(bp);
+    return SetPluginBreakpoint(file, lineno, bp) || AddBreakpoint(bp);
 }
 
 bool BreakptMgr::AddBreakpoint(const clDebuggerBreakpoint& bp)
@@ -130,6 +159,11 @@ void BreakptMgr::AddBreakpoint()
     dlg.EnterBPData(bp);
 
     if (dlg.ShowModal() != wxID_OK) {
+        return;
+    }
+
+    SetBestBPType(dlg.b);
+    if (SetPluginBreakpoint(dlg.b.file, dlg.b.lineno, dlg.b)) {
         return;
     }
 
@@ -575,9 +609,28 @@ void BreakptMgr::SetBreakpointDebuggerID(const int internal_id, const int debugg
     clLogMessage(wxT("SetBreakpointDebuggerID(): Failed to match internal_id to debugger_id"));
 }
 
+bool BreakptMgr::AskIgnoreCount(clDebuggerBreakpoint& bp)
+{
+    long newvalue = ::wxGetNumberFromUser(
+        _("Please enter the new ignore-count"), wxT(""), _("Set ignore-count"), bp.ignore_number, 0, 1000000);
+    if ((newvalue == -1) || (newvalue == (long)bp.ignore_number)) {
+        return false;
+    }
+    bp.ignore_number = newvalue;
+
+    // Explicitly set the best type, in case the user just reset a previously-ignored bp
+    SetBestBPType(bp);
+    return true;
+}
+
 // Set a breakpoint's ignore count
 bool BreakptMgr::IgnoreByLineno(const wxString& file, const int lineno)
 {
+    clDebuggerBreakpoint plugin_bp;
+    if (GetPluginBreakpoint(file, lineno, plugin_bp)) {
+        return !plugin_bp.IsNull() && AskIgnoreCount(plugin_bp) && SetPluginBreakpoint(file, lineno, plugin_bp);
+    }
+
     clDebuggerBreakpoint& bp = GetBreakpoint(file, lineno);
     if (bp.IsNull()) {
         return false;
@@ -587,20 +640,11 @@ bool BreakptMgr::IgnoreByLineno(const wxString& file, const int lineno)
         return false;
     }
 
-    long newvalue = ::wxGetNumberFromUser(
-        _("Please enter the new ignore-count"), wxT(""), _("Set ignore-count"), bp.ignore_number, 0, 1000000);
-    if ((newvalue == -1) || (newvalue == (long)bp.ignore_number)) {
+    clDebuggerBreakpoint new_bp = bp;
+    if (!AskIgnoreCount(new_bp) || !SetBPIgnoreCount(bp.GetId(), new_bp.ignore_number)) {
         return false;
     }
-
-    if (!SetBPIgnoreCount(bp.GetId(), newvalue)) {
-        return false;
-    }
-
-    bp.ignore_number = newvalue;
-
-    // Explicitly set the best type, in case the user just reset a previously-ignored bp
-    SetBestBPType(bp);
+    bp = new_bp;
 
     RefreshBreakpointMarkers();
     return true;
@@ -608,6 +652,14 @@ bool BreakptMgr::IgnoreByLineno(const wxString& file, const int lineno)
 
 void BreakptMgr::EditBreakpointByLineno(const wxString& file, const int lineno)
 {
+    clDebuggerBreakpoint plugin_bp;
+    if (GetPluginBreakpoint(file, lineno, plugin_bp)) {
+        if (!plugin_bp.IsNull() && ShowProperties(plugin_bp)) {
+            SetPluginBreakpoint(file, lineno, plugin_bp);
+        }
+        return;
+    }
+
     const clDebuggerBreakpoint& bp = GetBreakpoint(file, lineno);
     if (bp.IsNull())
         return;
@@ -626,17 +678,8 @@ void BreakptMgr::EditBreakpointByLineno(const wxString& file, const int lineno)
     EditBreakpoint(index, dummy);
 }
 
-void BreakptMgr::EditBreakpoint(int index, bool& bpExist)
+bool BreakptMgr::ShowProperties(clDebuggerBreakpoint& bp)
 {
-    // sanity
-    bpExist = true;
-    if (index < 0 || index >= (int)m_bps.size()) {
-        clLogMessage(wxT("BreakptMgr::EditBreakpoint: Insane index"));
-        bpExist = false;
-        return;
-    }
-
-    clDebuggerBreakpoint bp = m_bps.at(index);
     BreakptPropertiesDlg dlg(nullptr);
     wxString title;
     if (bp.bp_type == BP_type_watchpt) {
@@ -653,48 +696,67 @@ void BreakptMgr::EditBreakpoint(int index, bool& bpExist)
 
     dlg.EnterBPData(bp);
     if (dlg.ShowModal() != wxID_OK) {
-        return;
+        return false;
     }
 
     SetBestBPType(dlg.b); // The edited data's available. Use it to determine the best bp_type
     if (bp == dlg.b) {
         // Nothing was altered
+        return false;
+    }
+    bp = dlg.b;
+    return true;
+}
+
+void BreakptMgr::EditBreakpoint(int index, bool& bpExist)
+{
+    // sanity
+    bpExist = true;
+    if (index < 0 || index >= (int)m_bps.size()) {
+        clLogMessage(wxT("BreakptMgr::EditBreakpoint: Insane index"));
+        bpExist = false;
         return;
     }
 
-    // We've got our altered dlg.b If the debugger's running, we can update it now
+    clDebuggerBreakpoint bp = m_bps.at(index);
+    clDebuggerBreakpoint new_bp = bp;
+    if (!ShowProperties(new_bp)) {
+        return;
+    }
+
+    // We've got our altered new_bp If the debugger's running, we can update it now
     // Otherwise, it'll be automatically inserted correctly when the debugger starts
     IDebugger* dbgr = DebuggerMgr::Get().GetActiveDebugger();
     if (dbgr && dbgr->IsRunning()) {
-        if (CanThisBreakpointBeUpdated(dlg.b, bp)) {
-            if (dlg.b.ignore_number != bp.ignore_number) {
-                if (!SetBPIgnoreCount(dlg.b.debugger_id, dlg.b.ignore_number)) {
+        if (CanThisBreakpointBeUpdated(new_bp, bp)) {
+            if (new_bp.ignore_number != bp.ignore_number) {
+                if (!SetBPIgnoreCount(new_bp.debugger_id, new_bp.ignore_number)) {
                     return; // Harsh, but what else can one do?
                 }
             }
-            if (dlg.b.is_enabled != bp.is_enabled) {
-                if (!SetBPEnabledState(dlg.b.debugger_id, dlg.b.is_enabled)) {
+            if (new_bp.is_enabled != bp.is_enabled) {
+                if (!SetBPEnabledState(new_bp.debugger_id, new_bp.is_enabled)) {
                     return;
                 }
             }
-            if (dlg.b.conditions != bp.conditions) {
-                if (!SetBPConditon(dlg.b)) {
+            if (new_bp.conditions != bp.conditions) {
+                if (!SetBPConditon(new_bp)) {
                     return;
                 }
             }
-            if (dlg.b.commandlist != bp.commandlist) {
-                if (!SetBPCommands(dlg.b)) {
+            if (new_bp.commandlist != bp.commandlist) {
+                if (!SetBPCommands(new_bp)) {
                     return;
                 }
             }
         } else {
             // If it can't be updated (because gdb wouldn't be able to cope with the change), replace
-            ReplaceInDebugger(bp, dlg.b);
+            ReplaceInDebugger(bp, new_bp);
         }
     }
 
     // Replace the old data with the new, in m_bps
-    m_bps.at(index) = dlg.b;
+    m_bps.at(index) = new_bp;
     DeleteAllBreakpointMarkers();
     RefreshBreakpointMarkers();
 }
@@ -720,20 +782,23 @@ void BreakptMgr::ReplaceInDebugger(const clDebuggerBreakpoint& old_bp, const clD
 
 void BreakptMgr::AddOrReplaceBreakpoint(const wxString& file, int lineno, const clDebuggerBreakpoint& new_bp)
 {
-    clDebuggerBreakpoint& bp = GetBreakpoint(file, lineno);
-    if (bp.IsNull()) {
-        clDebuggerBreakpoint b = new_bp;
+    clDebuggerBreakpoint b = new_bp;
+    if (b.IsNull()) {
         b.file = file;
         b.lineno = lineno;
         b.internal_id = GetNextID();
         b.origin = BO_Editor;
-        SetBestBPType(b);
-        AddBreakpoint(b);
+    }
+    SetBestBPType(b);
+    if (SetPluginBreakpoint(file, lineno, b)) {
         return;
     }
 
-    clDebuggerBreakpoint b = new_bp;
-    SetBestBPType(b);
+    clDebuggerBreakpoint& bp = GetBreakpoint(file, lineno);
+    if (bp.IsNull()) {
+        AddBreakpoint(b);
+        return;
+    }
     if (b == bp) {
         return;
     }
@@ -746,7 +811,10 @@ void BreakptMgr::AddOrReplaceBreakpoint(const wxString& file, int lineno, const 
 
 bool BreakptMgr::EditLogMessageByLineno(const wxString& file, int lineno)
 {
-    clDebuggerBreakpoint bp = GetBreakpoint(file, lineno);
+    clDebuggerBreakpoint bp;
+    if (!GetPluginBreakpoint(file, lineno, bp)) {
+        bp = GetBreakpoint(file, lineno);
+    }
     wxTextEntryDialog dlg(clMainFrame::Get(),
                           _("Print this message when the line is reached, and do not stop.\n"
                             "Put expressions in braces, for example: i is {i}, size is {v.size()}\n"
@@ -774,7 +842,10 @@ bool BreakptMgr::EditLogMessageByLineno(const wxString& file, int lineno)
 
 bool BreakptMgr::EditHitCountByLineno(const wxString& file, int lineno)
 {
-    clDebuggerBreakpoint bp = GetBreakpoint(file, lineno);
+    clDebuggerBreakpoint bp;
+    if (!GetPluginBreakpoint(file, lineno, bp)) {
+        bp = GetBreakpoint(file, lineno);
+    }
     long count = ::wxGetNumberFromUser(_("Stop only from this hit on, for example 5 skips the first 4 hits."),
                                        _("Hit number:"),
                                        _("Hit Count"),
@@ -1211,6 +1282,25 @@ clDebuggerBreakpoint::Vec_t BreakptMgr::GetAllMemoryBreakpoints()
         }
     }
     return memoryBps;
+}
+
+void BreakptMgr::OnPathMoved(clFileSystemEvent& event)
+{
+    event.Skip();
+    bool changed = false;
+    for (clDebuggerBreakpoint& bp : m_bps) {
+        if (const auto path = GetMovedPath(bp.file, event.GetPath(), event.GetNewpath())) {
+            bp.file = *path;
+            changed = true;
+        }
+    }
+    if (changed) {
+        // The editors get their new file name from the same event
+        CallAfter([this]() {
+            DeleteAllBreakpointMarkers();
+            RefreshBreakpointMarkers();
+        });
+    }
 }
 
 void BreakptMgr::OnWorkspaceClosed(wxCommandEvent& event)

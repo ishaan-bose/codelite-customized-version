@@ -47,6 +47,7 @@ protected:
     SearchData m_searchData;
     wxString m_searchTitle;
     std::vector<int> m_indicators;
+    wxLongLong m_lastScroll;
     bool m_searchInProgress;
     bool m_searchEventsConnected = false;
     bool m_searchCancelled = false;
