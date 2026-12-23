@@ -376,6 +376,27 @@ public:
      */
     bool IsEditorModified() const override { return GetModify(); }
 
+    /**
+     * @brief are there changes to save? A file that was deleted on the disk counts as changed: this editor has the only
+     * copy of the text. These two hide the methods of wxStyledTextCtrl
+     */
+    bool GetModify() const { return m_missingOnDisk || wxStyledTextCtrl::GetModify(); }
+    void SetSavePoint()
+    {
+        m_missingOnDisk = false;
+        wxStyledTextCtrl::SetSavePoint();
+    }
+
+    /**
+     * @brief was the file of this editor deleted on the disk?
+     */
+    bool IsMissingOnDisk() const { return m_missingOnDisk; }
+
+    /**
+     * @brief is there an open question about saving over the changes of another program?
+     */
+    bool IsAskingToOverwrite() const { return m_askingToOverwrite; }
+
     // User clicked Ctrl+.
     void GotoDefinition();
 
@@ -781,6 +802,12 @@ public:
     void SetEditorLastModifiedTime(time_t modificationTime) { m_modifyTime = modificationTime; }
 
     /**
+     * @brief return true if another program changed the text of the file after we read or saved it. Always false for a
+     * remote file and for a file that does not exist
+     */
+    bool IsChangedOnDisk() const;
+
+    /**
      * @brief Get the editor's modification count
      */
     wxUint64 GetModificationCount() const override { return m_modificationCount; }
@@ -1072,6 +1099,13 @@ private:
     wxMenu* DoCreateDebuggerWatchMenu(const wxString& word);
 
     wxFontEncoding DetectEncoding(const wxString& filename);
+    /// The encoding of this file: used to read it again and to save it
+    wxFontEncoding GetFileEncoding() const;
+    /// Remember which encoding gives back the bytes of the file. `detected` is our first guess
+    void SetFileEncoding(wxFontEncoding detected, const wxString& text);
+    /// Read the file of this editor. Return false if it could not be read: `text` is then not the content of the file
+    bool ReadFromDisk(wxString& text, BOM& bom, wxFontEncoding encoding) const;
+    void SetDiskText(const wxString& text);
     void DoToggleFold(int line, const wxString& textTag);
 
     // Line numbers drawings
@@ -1142,6 +1176,8 @@ private:
 
     void OnFileModifiedExternally(clFileSystemEvent& event);
     void OnFileDeleted(clFileSystemEvent& event);
+    void OnFileNotFound(clFileSystemEvent& event);
+    void OnMissingFileTimer(wxTimerEvent& event);
 
     wxFileName m_fileName;
     wxString m_project;
@@ -1175,6 +1211,15 @@ private:
     int m_calltipDistance = 0;
     int m_calltipTicks = 0;
     time_t m_modifyTime;
+    // The text of the file on the disk, as we know it
+    size_t m_diskTextHash = 0;
+    // The file was on the disk and it is gone
+    bool m_missingOnDisk = false;
+    bool m_askingToOverwrite = false;
+    wxTimer m_missingFileTimer;
+    wxFontEncoding m_fileEncoding = wxFONTENCODING_DEFAULT;
+    // The encoding in the settings at the time when we read the file
+    wxFontEncoding m_settingsEncoding = wxFONTENCODING_DEFAULT;
     wxUint64 m_modificationCount;
     std::map<int, wxString> m_customCmds;
     bool m_isVisible;

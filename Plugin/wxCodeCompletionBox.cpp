@@ -364,10 +364,8 @@ void wxCodeCompletionBox::ShowCompletionBox(wxStyledTextCtrl* ctrl,
 
     DoShowCompletionBox(control_size);
 
-    if (m_stc) {
-        // Set the focus back to the completion control
-        m_stc->CallAfter(&wxStyledTextCtrl::SetFocus);
-    }
+    // Set the focus back to the completion control
+    wxCodeCompletionBoxManager::RestoreFocus(m_stc);
 
     // Display the help window
     StartTooltipWindowTimer();
@@ -499,8 +497,8 @@ void wxCodeCompletionBox::OnTooltipWindowTimer(wxTimerEvent& event)
             clWARNING() << "wxCodeCompletionBox::DoDisplayTipWindow(): Requesting tip for index:" << index
                         << ". m_entries.size():" << m_entries.size() << ". m_allEntries.size():" << m_allEntries.size()
                         << endl;
-            clWARNING() << "m_allEntries[" << index << "].GetText():" << m_allEntries[index]->GetText() << endl;
-            clWARNING() << "m_allEntries[" << index << "].GetCommnet():" << m_allEntries[index]->GetComment() << endl;
+            DoDestroyTipWindow();
+            return;
 
         } else {
             docComment = m_entries[index]->GetComment();
@@ -537,7 +535,7 @@ void wxCodeCompletionBox::OnTooltipWindowTimer(wxTimerEvent& event)
                 this, m_stc->PointFromPosition(m_stc->GetCurrentPos()), m_stc->GetCurrentPos());
 
             // restore focus to the editor
-            m_stc->CallAfter(&wxStyledTextCtrl::SetFocus);
+            wxCodeCompletionBoxManager::RestoreFocus(m_stc);
         }
     }
 }

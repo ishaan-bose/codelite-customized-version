@@ -13,6 +13,7 @@
 #include "globals.h"
 #include "ieditor.h"
 #include "imanager.h"
+#include "wxCodeCompletionBoxManager.h"
 
 #include <algorithm>
 #include <set>
@@ -63,6 +64,7 @@ bool IsActiveEditorCommand(const MenuItemData& command)
                                                 "id_replace",
                                                 "insert_breakpoint",
                                                 "insert_logpoint",
+                                                "local_history",
                                                 "peek_definition",
                                                 "peek_references"};
     return menus.count(command.parentMenu) || commands.count(command.resourceID);
@@ -359,6 +361,18 @@ void clPeekView::OnEditorModified(wxStyledTextEvent& event)
 {
     event.Skip();
     m_dirty = true;
+
+    // A formatter or a reload replaces the text: it removes everything, then adds the new text. Stay on the same line
+    const int type = event.GetModificationType();
+    if (m_ctrl && (type & wxSTC_MOD_DELETETEXT) && m_ctrl->GetLength() == 0) {
+        m_allTextRemoved = true;
+        return;
+    }
+    if (m_ctrl && (type & wxSTC_MOD_INSERTTEXT) && m_allTextRemoved) {
+        m_allTextRemoved = false;
+        m_line = std::min(m_line, m_ctrl->GetLineCount() - 1);
+        return;
+    }
 
     // Stay with the line when lines are added or removed above it
     if ((event.GetModificationType() & (wxSTC_MOD_INSERTTEXT | wxSTC_MOD_DELETETEXT)) == 0 ||
@@ -950,7 +964,7 @@ void clPeekView::OnEditorCharHook(wxKeyEvent& event)
 {
     if (event.GetKeyCode() == WXK_ESCAPE && !event.HasAnyModifiers() && IsShown() && m_ctrl &&
         !clKeyboardManager::Get()->IsWaitingForSecondStep() && m_ctrl->GetSelections() == 1 &&
-        !m_ctrl->CallTipActive() && !m_ctrl->AutoCompActive()) {
+        !m_ctrl->CallTipActive() && !m_ctrl->AutoCompActive() && !wxCodeCompletionBoxManager::Get().IsShown()) {
         CloseView();
         return;
     }

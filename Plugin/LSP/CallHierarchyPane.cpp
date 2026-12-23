@@ -43,6 +43,10 @@ public:
     bool requested = false;
 };
 
+// In milliseconds
+constexpr int kTimeout = 30000;
+constexpr int kTimerInterval = 2000;
+
 NodeData* GetNodeData(const clThemedTreeCtrl* tree, const wxTreeItemId& item)
 {
     return item.IsOk() ? dynamic_cast<NodeData*>(tree->GetItemData(item)) : nullptr;
@@ -89,6 +93,8 @@ CallHierarchyPane::CallHierarchyPane(wxWindow* parent)
     wxTheApp->Bind(wxEVT_MENU, &CallHierarchyPane::OnShowCallHierarchy, this, XRCID("call_hierarchy"));
     EventNotifier::Get()->Bind(wxEVT_LSP_CALL_HIERARCHY_ITEMS, &CallHierarchyPane::OnItems, this);
     EventNotifier::Get()->Bind(wxEVT_WORKSPACE_CLOSED, &CallHierarchyPane::OnWorkspaceClosed, this);
+    m_timer.SetOwner(this);
+    Bind(wxEVT_TIMER, &CallHierarchyPane::OnTimer, this, m_timer.GetId());
     ShowMessage(_("Put the caret on the name of a function, and choose Go > Show Call Hierarchy"));
 }
 
@@ -131,6 +137,46 @@ void CallHierarchyPane::OnShowCallHierarchy(wxCommandEvent& event)
         return;
     }
     ShowMessage(_("Loading..."));
+    m_prepareTime = wxGetUTCTimeMillis();
+    m_timer.Start(kTimerInterval);
+}
+
+void CallHierarchyPane::OnTimer(wxTimerEvent& event)
+{
+    wxUnusedVar(event);
+    // A server that was stopped or restarted never answers
+    const wxLongLong oldest = wxGetUTCTimeMillis() - kTimeout;
+    if (m_prepareToken != 0 && m_prepareTime < oldest) {
+        m_prepareToken = 0;
+        ShowMessage(_("The language server did not answer. Choose Go > Show Call Hierarchy to try again"));
+    }
+
+    std::vector<wxTreeItemId> expired;
+    std::erase_if(m_pending, [&](const auto& entry) {
+        const bool is_expired = entry.second.time < oldest;
+        if (is_expired) {
+            expired.push_back(entry.second.tree_item);
+        }
+        return is_expired;
+    });
+    for (const auto& tree_item : expired) {
+        ShowError(tree_item, _("The language server did not answer"));
+    }
+
+    if (m_prepareToken == 0 && m_pending.empty()) {
+        m_timer.Stop();
+    }
+}
+
+void CallHierarchyPane::ShowError(const wxTreeItemId& tree_item, const wxString& message)
+{
+    m_tree->DeleteChildren(tree_item);
+    m_tree->AppendItem(tree_item, message + ". " + _("Close and open this item to try again"));
+    // Expand it first: this asks for the calls if they were not requested
+    m_tree->Expand(tree_item);
+    if (auto data = GetNodeData(m_tree, tree_item)) {
+        data->requested = false;
+    }
 }
 
 void CallHierarchyPane::OnItems(LSPEvent& event)
@@ -159,12 +205,10 @@ void CallHierarchyPane::OnItems(LSPEvent& event)
         // An old reply: the tree shows another function now
         return;
     }
-    const wxTreeItemId tree_item = iter->second;
+    const wxTreeItemId tree_item = iter->second.tree_item;
     m_pending.erase(iter);
     if (!event.GetMessage().empty()) {
-        m_tree->DeleteChildren(tree_item);
-        m_tree->AppendItem(tree_item, event.GetMessage());
-        m_tree->Expand(tree_item);
+        ShowError(tree_item, event.GetMessage());
     } else {
         AddCalls(tree_item, event.GetCallHierarchyItems());
     }
@@ -212,7 +256,8 @@ void CallHierarchyPane::RequestCalls(const wxTreeItemId& tree_item)
 
     data->requested = true;
     const size_t token = ++m_lastToken;
-    m_pending[token] = tree_item;
+    m_pending[token] = {tree_item, wxGetUTCTimeMillis()};
+    m_timer.Start(kTimerInterval);
 
     m_tree->DeleteChildren(tree_item);
     auto server = LSP::Manager::GetInstance().GetServerByName(m_serverName);
@@ -220,7 +265,9 @@ void CallHierarchyPane::RequestCalls(const wxTreeItemId& tree_item)
         m_tree->AppendItem(tree_item, _("Loading..."));
     } else {
         m_pending.erase(token);
-        m_tree->AppendItem(tree_item, _("The language server is not running"));
+        m_tree->AppendItem(
+            tree_item, _("The language server is not running") + ". " + _("Close and open this item to try again"));
+        data->requested = false;
     }
 }
 

@@ -93,6 +93,7 @@
 #include <functional>
 #include <numeric>
 #include <optional>
+#include <set>
 #include <tuple>
 #include <wx/dataobj.h>
 #include <wx/display.h>
@@ -544,6 +545,9 @@ clEditor::clEditor(wxWindow* parent)
     Bind(wxCMD_EVENT_REMOVE_MATCH_INDICATOR, &clEditor::OnRemoveMatchIndicator, this);
     Bind(wxEVT_FILE_MODIFIED, &clEditor::OnFileModifiedExternally, this);
     Bind(wxEVT_FILE_DELETED, &clEditor::OnFileDeleted, this);
+    Bind(wxEVT_FILE_NOT_FOUND, &clEditor::OnFileNotFound, this);
+    m_missingFileTimer.SetOwner(this);
+    Bind(wxEVT_TIMER, &clEditor::OnMissingFileTimer, this, m_missingFileTimer.GetId());
     Bind(wxEVT_STC_ZOOM, &clEditor::OnZoom, this);
     m_bracketColouriser = std::make_unique<clBracketColouriser>(this);
     m_stickyScroll = new clStickyScroll(clMainFrame::Get()->GetMainBook(), this);
@@ -1790,6 +1794,19 @@ void clEditor::DefineMarker(int marker, int markerType, wxColor fore, wxColor ba
     MarkerSetBackground(marker, back);
 }
 
+namespace
+{
+wxCharBuffer EncodeText(const wxString& text, wxFontEncoding encoding)
+{
+    if (encoding == wxFONTENCODING_UTF8) {
+        return text.mb_str(wxConvUTF8);
+    }
+    return text.mb_str(wxCSConv(encoding));
+}
+
+size_t HashOf(const wxString& text) { return std::hash<std::wstring>{}(text.ToStdWstring()); }
+} // namespace
+
 bool clEditor::SaveFile()
 {
     if (!this->GetModify()) {
@@ -1797,7 +1814,28 @@ bool clEditor::SaveFile()
     }
 
     if (!GetFileName().FileExists()) {
-        return SaveFileAs();
+        if (m_modifyTime == 0) {
+            // It was never on the disk
+            return SaveFileAs();
+        }
+        // The file was deleted: SaveToFile() creates it again
+
+    } else if (IsChangedOnDisk()) {
+        // Never overwrite the changes of another program without asking
+        const wxString message = wxString::Format(_("Another program changed the file '%s' after you opened it.\nSave "
+                                                    "anyway? The changes of the other program "
+                                                    "will be lost."),
+                                                  GetFileName().GetFullName());
+        // Do not ask to reload the file at the same time
+        m_askingToOverwrite = true;
+        const int answer = ::clMessageBox(message,
+                                          _("File Changed on Disk"),
+                                          wxYES_NO | wxNO_DEFAULT | wxICON_WARNING,
+                                          EventNotifier::Get()->TopFrame());
+        m_askingToOverwrite = false;
+        if (answer != wxYES) {
+            return false;
+        }
     }
 
     // first save the file content
@@ -1896,10 +1934,9 @@ bool clEditor::SaveToFile(const wxFileName& fileName)
     // is removed when leaving the function
     FileUtils::Deleter deleter(intermediateFile);
 
-    // save the file using the user's defined encoding
+    // save the file with the encoding that it had when we opened it, or else with the user's defined encoding
     // unless we got a BOM set
-    wxCSConv fontEncConv(GetOptions()->GetFileFontEncoding());
-    bool useBuiltIn = (GetOptions()->GetFileFontEncoding() == wxFONTENCODING_UTF8);
+    wxFontEncoding encoding = GetFileEncoding();
 
     // trim lines / append LF if needed
     TrimText(GetOptions()->GetTrimLine(), GetOptions()->GetAppendLF());
@@ -1931,12 +1968,28 @@ bool clEditor::SaveToFile(const wxFileName& fileName)
     }
 
     // Convert the text
-    const wxWX2MBbuf buf = theText.mb_str(useBuiltIn ? (const wxMBConv&)wxConvUTF8 : (const wxMBConv&)fontEncConv);
+    wxCharBuffer buf = EncodeText(theText, encoding);
+    if (buf.length() == 0 && !theText.empty() && encoding != wxFONTENCODING_UTF8 &&
+        encoding != GetOptions()->GetFileFontEncoding()) {
+        // The user did not choose this encoding, so offer a way out
+        const wxString message =
+            wxString::Format(_("The file '%s' uses the encoding %s, which does not have all the characters of your "
+                               "text.\nSave the file as UTF-8?"),
+                             fileName.GetFullName(),
+                             wxFontMapper::GetEncodingName(encoding));
+        if (::clMessageBox(
+                message, "CodeLite", wxYES_NO | wxYES_DEFAULT | wxICON_WARNING, EventNotifier::Get()->TopFrame()) !=
+            wxYES) {
+            return false;
+        }
+        encoding = wxFONTENCODING_UTF8;
+        buf = EncodeText(theText, encoding);
+    }
     if (!buf.data()) {
         clMessageBox(wxString::Format(wxT("%s\n%s '%s'"),
                                       _("Save file failed!"),
                                       _("Could not convert the file to the requested encoding"),
-                                      wxFontMapper::GetEncodingName(GetOptions()->GetFileFontEncoding())),
+                                      wxFontMapper::GetEncodingName(encoding)),
                      "CodeLite",
                      wxOK | wxICON_WARNING);
         return false;
@@ -2009,6 +2062,9 @@ bool clEditor::SaveToFile(const wxFileName& fileName)
 
     // update the modification time of the file
     m_modifyTime = FileUtils::GetFileModificationTime(symlinkedFile);
+    SetDiskText(theText);
+    m_fileEncoding = encoding;
+    m_settingsEncoding = GetOptions()->GetFileFontEncoding();
     SetSavePoint();
 
     // update the tab title (remove the star from the file name)
@@ -3057,6 +3113,45 @@ void clEditor::GetBookmarkTooltip(int lineno, wxString& tip, wxString& title)
     }
 }
 
+wxFontEncoding clEditor::GetFileEncoding() const
+{
+    // A new choice in the settings wins
+    const wxFontEncoding from_settings = m_options->GetFileFontEncoding();
+    return m_fileEncoding == wxFONTENCODING_DEFAULT || from_settings != m_settingsEncoding ? from_settings
+                                                                                           : m_fileEncoding;
+}
+
+void clEditor::SetFileEncoding(wxFontEncoding detected, const wxString& text)
+{
+    m_settingsEncoding = GetOptions()->GetFileFontEncoding();
+    m_fileEncoding = m_settingsEncoding;
+    if (m_fileBom.Len() > 0 || text.empty()) {
+        return;
+    }
+
+    // ReadFileWithConversion() tries these in the same order, but it does not tell which one it used
+    const size_t file_size = FileUtils::GetFileSize(m_fileName);
+    for (wxFontEncoding encoding : {detected, wxFONTENCODING_UTF8, wxFONTENCODING_ISO8859_1}) {
+        if (EncodeText(text, encoding).length() == file_size) {
+            m_fileEncoding = encoding;
+            return;
+        }
+    }
+}
+
+bool clEditor::ReadFromDisk(wxString& text, BOM& bom, wxFontEncoding encoding) const
+{
+    bom.Clear();
+    if (ReadFileWithConversion(m_fileName.GetFullPath(), text, encoding, &bom)) {
+        return true;
+    }
+    // No text: this is fine only for an empty file
+    return m_fileName.FileExists() && m_fileName.IsFileReadable() &&
+           FileUtils::GetFileSize(m_fileName) <= static_cast<size_t>(bom.Len());
+}
+
+void clEditor::SetDiskText(const wxString& text) { m_diskTextHash = HashOf(text); }
+
 wxFontEncoding clEditor::DetectEncoding(const wxString& filename)
 {
     wxFontEncoding encoding = GetOptions()->GetFileFontEncoding();
@@ -3259,9 +3354,12 @@ void clEditor::OpenFile()
     // Read the file we currently support:
     // BOM, Auto-Detect encoding & User defined encoding
     m_fileBom.Clear();
-    ReadFileWithConversion(m_fileName.GetFullPath(), text, DetectEncoding(m_fileName.GetFullPath()), &m_fileBom);
+    const wxFontEncoding encoding = DetectEncoding(m_fileName.GetFullPath());
+    ReadFromDisk(text, m_fileBom, encoding);
+    SetFileEncoding(encoding, text);
 
     SetText(text);
+    SetDiskText(text);
 
     m_modifyTime = GetFileLastModifiedTime();
 
@@ -3983,6 +4081,9 @@ void clEditor::OnLeftDown(wxMouseEvent& event)
             // A single caret at the clicked position: the request uses the caret position
             SetSelection(link_pos, link_pos);
             handled = true;
+        } else if (mod == wxMOD_CONTROL) {
+            // Nothing to go to: this is a normal click. With Ctrl, Scintilla would add a second caret
+            event.SetControlDown(false);
         }
 
     } else if (mod == wxMOD_CONTROL && event.GetModifiers() == wxMOD_ALT && click_pos != wxSTC_INVALID_POSITION) {
@@ -4651,11 +4752,12 @@ void clEditor::UpdateSymbolHighlight()
         return;
     }
 
-    if (m_symbolHighlight.ticks >= kTicksBeforeRequest) {
+    if (m_symbolHighlight.ticks >= kTicksBeforeRequest || IsCompletionBoxShown()) {
+        // Done, or wait until the list is closed
         return;
     }
     ++m_symbolHighlight.ticks;
-    if (m_symbolHighlight.ticks == kTicksBeforeRequest && !IsCompletionBoxShown() && !GetWordAtCaret().empty() &&
+    if (m_symbolHighlight.ticks == kTicksBeforeRequest && !GetWordAtCaret().empty() &&
         EditorConfigST::Get()->GetInteger("highlight_word", 1) == 1) {
         m_symbolHighlight.requested = true;
         LSP::Manager::GetInstance().HighlightSymbolAtCaret(this);
@@ -4839,6 +4941,8 @@ void clEditor::DoMarkHyperlink(wxMouseEvent& event, bool isMiddle)
         if (FindLinkAt(event.GetPosition(), m_hyperLinkIndicatroStart, m_hyperLinkIndicatroEnd) != wxNOT_FOUND) {
             IndicatorFillRange(m_hyperLinkIndicatroStart, m_hyperLinkIndicatroEnd - m_hyperLinkIndicatroStart);
             SetSTCCursor(8);
+        } else if (GetSTCCursor() != wxSTC_CURSORNORMAL) {
+            SetSTCCursor(wxSTC_CURSORNORMAL);
         }
     }
 }
@@ -5817,10 +5921,16 @@ void clEditor::OnTimer(wxTimerEvent& event)
 {
     event.Skip();
     m_timerHighlightMarkers->Start(100, true);
-    if (!HasFocus())
+    // The text can also change without the focus: in the peek view, by "Replace All", or just before the user clicks
+    // somewhere else. A tab that was never used is not sent (a session can have many of them)
+    const bool has_focus = HasFocus();
+    if (has_focus || m_pendingChanges.modification_count != 0 || GetModify()) {
+        UpdateLanguageServers();
+    }
+    if (!has_focus) {
         return;
+    }
 
-    UpdateLanguageServers();
     UpdateSymbolHighlight();
     UpdateInlayHints();
     if (!HasSelection() && m_highlightedWordInfo.IsHasMarkers()) {
@@ -5974,7 +6084,6 @@ void clEditor::DoCancelCodeCompletionBox()
         m_calltip->Destroy();
         m_calltip = nullptr;
     }
-    // wxCodeCompletionBoxManager::Get().DestroyCCBox();
 }
 
 int clEditor::GetFirstSingleLineCommentPos(int from, int commentStyle)
@@ -6104,6 +6213,16 @@ void clEditor::CommentBlockSelection(const wxString& commentBlockStart, const wx
     ChooseCaretX();
 }
 
+namespace
+{
+/// The flags of the find bar, without the regular expressions: we look for the selected text as it is
+int GetPlainSearchFlags()
+{
+    const int flags = clMainFrame::Get()->GetMainBook()->GetFindBar()->GetSearchFlags();
+    return flags & ~(wxSTC_FIND_REGEXP | wxSTC_FIND_POSIX | wxSTC_FIND_CXX11REGEX);
+}
+} // namespace
+
 void clEditor::QuickAddNext()
 {
     if (!HasSelection()) {
@@ -6123,12 +6242,13 @@ void clEditor::QuickAddNext()
     }
 
     // Use the find flags of the quick find bar for this
-    int searchFlags = clMainFrame::Get()->GetMainBook()->GetFindBar()->GetSearchFlags();
+    const int searchFlags = GetPlainSearchFlags();
 
     wxString findWhat = GetTextRange(start, end);
-    int where = this->FindText(end, GetLength(), findWhat, searchFlags);
+    int where_end = wxNOT_FOUND;
+    int where = this->FindText(end, GetLength(), findWhat, searchFlags, &where_end);
     if (where != wxNOT_FOUND) {
-        AddSelection(where + findWhat.length(), where);
+        AddSelection(where_end, where);
         CenterLineIfNeeded(LineFromPos(where));
     }
 
@@ -6188,17 +6308,24 @@ void clEditor::InsertLineAbove()
 
 void clEditor::IndentLines(bool indent)
 {
-    const int first_line = LineFromPosition(GetSelectionStart());
-    int last_line = LineFromPosition(GetSelectionEnd());
-    if (last_line > first_line && GetSelectionEnd() == PositionFromLine(last_line)) {
-        // The selection ends at the start of this line, so nothing on it is selected
-        --last_line;
+    // Two carets can be on the same line: change it once
+    std::set<int> lines;
+    for (int i = 0; i < GetSelections(); ++i) {
+        const int first_line = LineFromPosition(GetSelectionNStart(i));
+        int last_line = LineFromPosition(GetSelectionNEnd(i));
+        if (last_line > first_line && GetSelectionNEnd(i) == PositionFromLine(last_line)) {
+            // The selection ends at the start of this line, so nothing on it is selected
+            --last_line;
+        }
+        for (int line = first_line; line <= last_line; ++line) {
+            lines.insert(line);
+        }
     }
 
     const int step = GetIndent() > 0 ? GetIndent() : GetTabWidth();
     BeginUndoAction();
-    for (int line = first_line; line <= last_line; ++line) {
-        if (indent && first_line != last_line && PositionFromLine(line) == GetLineEndPosition(line)) {
+    for (int line : lines) {
+        if (indent && lines.size() > 1 && PositionFromLine(line) == GetLineEndPosition(line)) {
             continue; // don't add spaces to an empty line
         }
         SetLineIndentation(line, std::max(0, GetLineIndentation(line) + (indent ? step : -step)));
@@ -6223,22 +6350,23 @@ void clEditor::QuickFindAll()
     int firstMatch(wxNOT_FOUND);
 
     // Use the find flags of the quick find bar for this
-    int searchFlags = clMainFrame::Get()->GetMainBook()->GetFindBar()->GetSearchFlags();
+    const int searchFlags = GetPlainSearchFlags();
     CallAfter(&clEditor::SetFocus);
 
-    int where = this->FindText(0, GetLength(), findWhat, searchFlags);
-    while (where != wxNOT_FOUND) {
+    int where_end = wxNOT_FOUND;
+    int where = this->FindText(0, GetLength(), findWhat, searchFlags, &where_end);
+    while (where != wxNOT_FOUND && where_end > where) {
         if (matches == 0) {
             firstMatch = where;
-            SetSelection(where, where + findWhat.length());
+            SetSelection(where, where_end);
             SetMainSelection(0);
             CenterLineIfNeeded(LineFromPos(where));
 
         } else {
-            AddSelection(where + findWhat.length(), where);
+            AddSelection(where_end, where);
         }
         ++matches;
-        where = this->FindText(where + findWhat.length(), GetLength(), findWhat, searchFlags);
+        where = this->FindText(where_end, GetLength(), findWhat, searchFlags, &where_end);
     }
     wxString message;
     message << _("Found and selected ") << GetSelections() << _(" matches");
@@ -6330,8 +6458,8 @@ void clEditor::OnMouseWheel(wxMouseEvent& event)
         event.Skip(false);
         return;
     } else if (IsCompletionBoxShown()) {
-        event.Skip(false);
-        // wxCodeCompletionBoxManager::Get().GetCCWindow()->DoMouseScroll(event);
+        // The list would stay at its old place
+        wxCodeCompletionBoxManager::Get().DestroyCCBox();
     }
 }
 
@@ -6414,12 +6542,22 @@ void clEditor::ReloadFromDisk(bool keepUndoHistory)
     if (!IsRemoteFile()) {
         // Read the file from the local disk and update the view.
         wxString text;
-        m_fileBom.Clear();
+        BOM bom;
 
         wxBusyCursor bc; // io operation tends to be lengthy
         // Read the file we currently support:
         // BOM, Auto-Detect encoding & User defined encoding
-        ReadFileWithConversion(m_fileName.GetFullPath(), text, GetOptions()->GetFileFontEncoding(), &m_fileBom);
+        const wxFontEncoding encoding = GetFileEncoding();
+        if (!ReadFromDisk(text, bom, encoding)) {
+            // Keep the text that we have: an empty editor could later be saved over the file
+            clWARNING() << "Failed to read file:" << m_fileName << endl;
+            m_mgr->SetStatusMessage(
+                wxString::Format(_("Could not read '%s'. The old text is kept"), m_fileName.GetFullName()), 5);
+            return;
+        }
+        m_fileBom = bom;
+        SetFileEncoding(encoding, text);
+        SetDiskText(text);
         UpdateViewContent(text, keepUndoHistory);
 
     } else {
@@ -6853,9 +6991,57 @@ void clEditor::ClearModifiedLines()
 
 void clEditor::OnFileDeleted(clFileSystemEvent& event) { event.Skip(); }
 
+void clEditor::OnFileNotFound(clFileSystemEvent& event)
+{
+    event.Skip();
+    if (!IsRemoteFile()) {
+        // Many programs replace a file by deleting it and creating it again: wait a moment
+        m_missingFileTimer.StartOnce(1000);
+    }
+}
+
+void clEditor::OnMissingFileTimer(wxTimerEvent& event)
+{
+    wxUnusedVar(event);
+    if (m_missingOnDisk || m_modifyTime == 0 || m_fileName.FileExists()) {
+        return;
+    }
+    m_missingOnDisk = true;
+    clMainFrame::Get()->GetMainBook()->SetPageTitle(this, GetFileName(), true);
+    if (clMainFrame::Get()->GetMainBook()->GetActiveEditor() == this) {
+        DoUpdateTLWTitle(false);
+    }
+    m_mgr->SetStatusMessage(
+        wxString::Format(_("'%s' was deleted on the disk. Save to create it again"), m_fileName.GetFullName()), 5);
+}
+
+bool clEditor::IsChangedOnDisk() const
+{
+    if (IsRemoteFile() || m_modifyTime == 0 || !m_fileName.FileExists() || GetFileLastModifiedTime() == m_modifyTime) {
+        return false;
+    }
+
+    // The time can change without a change of the content, for example after "git stash"
+    wxString text;
+    BOM bom;
+    if (!ReadFromDisk(text, bom, GetFileEncoding())) {
+        return true;
+    }
+    return HashOf(text) != m_diskTextHash && text != const_cast<clEditor*>(this)->GetText();
+}
+
 void clEditor::OnFileModifiedExternally(clFileSystemEvent& event)
 {
     event.Skip();
+    if (m_missingOnDisk) {
+        // It is back
+        m_missingOnDisk = false;
+        clMainFrame::Get()->GetMainBook()->SetPageTitle(this, GetFileName(), GetModify());
+        if (clMainFrame::Get()->GetMainBook()->GetActiveEditor() == this) {
+            DoUpdateTLWTitle(false);
+        }
+    }
+
     if (GetModify() && !IsRemoteFile()) {
         // There are unsaved changes here: ask first. This does nothing when the content is the same
         clMainFrame::Get()->GetMainBook()->CallAfter(&MainBook::ReloadExternallyModified, true);

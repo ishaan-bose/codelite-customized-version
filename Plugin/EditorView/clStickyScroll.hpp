@@ -28,6 +28,7 @@ public:
 private:
     void OnEditorUpdateUI(wxStyledTextEvent& event);
     void OnEditorModified(wxStyledTextEvent& event);
+    void OnEditorZoom(wxStyledTextEvent& event);
     void OnEditorDestroyed(wxWindowDestroyEvent& event);
     void OnIdle(wxIdleEvent& event);
     void OnPaint(wxPaintEvent& event);
@@ -38,10 +39,13 @@ private:
     std::vector<int> FindLines() const;
     void DrawLine(wxDC& dc, int line, int y, int height);
     int GetMarginsWidth() const;
+    /// The top of the peek view in the editor, or wxNOT_FOUND
+    int GetPeekViewTop() const;
 
     wxWeakRef<wxStyledTextCtrl> m_ctrl;
     bool m_enabled = false;
     bool m_dirty = true;
     std::vector<int> m_lines;
     wxRect m_editorRect;
+    int m_peekTop = wxNOT_FOUND;
 };

@@ -493,7 +493,9 @@ bool MainBook::AskUserToSave(clEditor* editor)
         return true;
 
     // unsaved changes
-    wxString msg = wxString::Format(_("Save changes to '%s'?"), editor->GetFileName().GetFullName());
+    wxString msg = wxString::Format(
+        editor->IsMissingOnDisk() ? _("'%s' was deleted on the disk. Save it again?") : _("Save changes to '%s'?"),
+        editor->GetFileName().GetFullName());
     long style = wxYES_NO | wxICON_WARNING;
     if (!ManagerST::Get()->IsShutdownInProgress()) {
         style |= wxCANCEL;
@@ -1130,99 +1132,111 @@ void MainBook::ReloadExternallyModified(bool prompt)
 {
     if (m_isWorkspaceReloading)
         return;
-    static int depth = wxNOT_FOUND;
-    ++depth;
 
-    // Protect against recursion
-    if (depth == 2) {
-        depth = wxNOT_FOUND;
+    // The dialogs below process events, so we can be called again
+    if (m_reloadingModifiedFiles) {
+        m_reloadModifiedFilesAgain = true;
         return;
     }
+    m_reloadingModifiedFiles = true;
+    m_reloadModifiedFilesAgain = false;
+    DoReloadExternallyModified(prompt);
+    m_reloadingModifiedFiles = false;
 
-    clEditor::Vec_t editors = GetAllEditors();
+    if (m_reloadModifiedFilesAgain) {
+        m_reloadModifiedFilesAgain = false;
+        CallAfter(&MainBook::ReloadExternallyModified, prompt);
+    }
+}
 
-    time_t workspaceModifiedTimeBefore = clCxxWorkspaceST::Get()->GetFileLastModifiedTime();
-
+void MainBook::DoReloadExternallyModified(bool prompt)
+{
     // filter list of editors for any whose files have been modified
+    clEditor::Vec_t editors;
     std::vector<std::pair<wxFileName, bool>> files;
-    size_t n = 0;
-    for (size_t i = 0; i < editors.size(); i++) {
-        time_t diskTime = editors[i]->GetFileLastModifiedTime();
-        time_t editTime = editors[i]->GetEditorLastModifiedTime();
-        if (diskTime != editTime) {
-            // update editor last mod time so that we don't keep bugging the user over the same file,
-            // unless it gets changed again
-            editors[i]->SetEditorLastModifiedTime(diskTime);
+    for (clEditor* editor : GetAllEditors()) {
+        const time_t diskTime = editor->GetFileLastModifiedTime();
+        if (editor->IsRemoteFile() || editor->IsMissingOnDisk() || !editor->GetFileName().FileExists() ||
+            editor->IsAskingToOverwrite() || diskTime == editor->GetEditorLastModifiedTime()) {
+            continue;
+        }
 
-            // A last check: see if the content of the file has actually changed. This avoids unnecessary reload
-            // offers after e.g. git stash
-            if (!CompareFileWithString(editors[i]->GetFileName().GetFullPath(), editors[i]->GetText())) {
-                files.push_back(std::make_pair(editors[i]->GetFileName(), !editors[i]->GetModify()));
-                editors[n++] = editors[i];
-            }
+        // A last check: see if the content of the file has actually changed. This avoids unnecessary reload
+        // offers after e.g. git stash
+        if (!editor->IsChangedOnDisk()) {
+            editor->SetEditorLastModifiedTime(diskTime);
+        } else if (!editor->GetModify()) {
+            // Nothing can be lost here
+            editor->ReloadFromDisk(true);
+        } else if (prompt) {
+            files.push_back({editor->GetFileName(), false});
+            editors.push_back(editor);
+        }
+        // else: do not drop unsaved changes without asking. The file watcher asks
+    }
+
+    if (editors.empty()) {
+        return;
+    }
+
+    const time_t workspaceModifiedTimeBefore = clCxxWorkspaceST::Get()->GetFileLastModifiedTime();
+
+    // The files as the user sees them in the question
+    std::vector<time_t> diskTimes;
+    for (clEditor* editor : editors) {
+        diskTimes.push_back(editor->GetFileLastModifiedTime());
+    }
+
+    int res = clConfig::Get().GetAnnoyingDlgAnswer("FilesModifiedDlg", wxNOT_FOUND);
+    if (res == wxNOT_FOUND) {
+        // User hasn't previously ticked the 'Remember my answer' checkbox
+        // Show the dialog
+        res = GetFilesModifiedDlg()->ShowModal();
+
+        if (res != wxID_CANCEL && GetFilesModifiedDlg()->GetRememberMyAnswer()) {
+            clConfig::Get().SetAnnoyingDlgAnswer("FilesModifiedDlg", res);
         }
     }
-    editors.resize(n);
-    if (n == 0)
-        return;
 
-    if (prompt) {
-
-        int res = clConfig::Get().GetAnnoyingDlgAnswer("FilesModifiedDlg", wxNOT_FOUND);
-        if (res == wxID_CANCEL) {
-            return; // User had previous ticked the 'Remember my answer' checkbox after he'd just chosen Ignore
+    if (res == FilesModifiedDlg::kID_BUTTON_LOAD) {
+        for (auto& [_, reload] : files) {
+            reload = true;
         }
-
-        if (res == wxNOT_FOUND) {
-            // User hasn't previously ticked the 'Remember my answer' checkbox
-            // Show the dialog
-            res = GetFilesModifiedDlg()->ShowModal();
-
-            if (GetFilesModifiedDlg()->GetRememberMyAnswer()) {
-                clConfig::Get().SetAnnoyingDlgAnswer("FilesModifiedDlg", res);
-            }
-
-            if (res == FilesModifiedDlg::kID_BUTTON_IGNORE) {
-                return;
-            }
-        }
-
-        if (res == FilesModifiedDlg::kID_BUTTON_CHOOSE) {
-            UserSelectFiles(
-                files,
+    } else if (res == FilesModifiedDlg::kID_BUTTON_CHOOSE) {
+        auto selection = files;
+        if (UserSelectFiles(
+                selection,
                 _("Reload Modified Files"),
                 _("Files have been modified outside the editor.\nChoose which files you would like to reload."),
-                false);
+                false) &&
+            selection.size() == files.size()) {
+            files.swap(selection);
         }
     }
 
-    time_t workspaceModifiedTimeAfter = clCxxWorkspaceST::Get()->GetFileLastModifiedTime();
-    if (workspaceModifiedTimeBefore != workspaceModifiedTimeAfter) {
+    if (workspaceModifiedTimeBefore != clCxxWorkspaceST::Get()->GetFileLastModifiedTime()) {
         // a workspace reload occurred between the "Reload Modified Files" and
         // the "Reload Workspace" dialog, cancel this it's not needed anymore
         return;
     }
 
+    // Tabs can be closed while the dialog is open
     // See issue: https://github.com/eranif/codelite/issues/663
-    clEditor::Vec_t editorsAgain = GetAllEditors();
+    const clEditor::Vec_t open_editors = GetAllEditors();
+    for (size_t i = 0; i < editors.size(); ++i) {
+        clEditor* editor = editors[i];
+        if (std::find(open_editors.begin(), open_editors.end(), editor) == open_editors.end()) {
+            continue;
+        }
 
-    // Make sure that the tabs that we have opened
-    // are still available in the main book
-    clEditor::Vec_t realEditorsList;
-    std::sort(editors.begin(), editors.end());
-    std::sort(editorsAgain.begin(), editorsAgain.end());
-    std::set_intersection(
-        editorsAgain.begin(), editorsAgain.end(), editors.begin(), editors.end(), std::back_inserter(realEditorsList));
-
-    // Update the "files" list
-    if (editors.size() != realEditorsList.size()) {
-        // something went wrong here...
-        CallAfter(&MainBook::ReloadExternallyModified, prompt);
-        return;
+        if (files[i].second) {
+            // The undo history is kept, so the user can get the old text back
+            editor->ReloadFromDisk(true);
+        } else {
+            // Don't keep bugging the user over the same file, unless it gets changed again
+            editor->SetEditorLastModifiedTime(diskTimes[i]);
+        }
     }
-
-    // reset the recursive protector
-    depth = wxNOT_FOUND;
 }
 
 bool MainBook::ClosePage(wxWindow* page)
@@ -1492,7 +1506,8 @@ void MainBook::UpdateTabIcon(clEditor* editor)
         return;
     }
     BitmapLoader* icons = clGetManager()->GetStdIcons();
-    const bool read_only = !editor->IsEditable() || FileUtils::IsFileReadOnly(editor->GetFileName());
+    const bool read_only =
+        !editor->IsEditable() || (!editor->IsMissingOnDisk() && FileUtils::IsFileReadOnly(editor->GetFileName()));
     m_book->SetPageBitmap(
         where,
         read_only ? icons->LoadBitmap("lock") : icons->GetBitmapForFile(editor->GetFileName().GetFullName(), false));
@@ -2334,8 +2349,13 @@ void MainBook::SetPageTitle(wxWindow* win, const wxFileName& filename, bool modi
         state.preview = false;
     }
     m_book->SetTabState(page, state);
-    SetPageTitle(page, CreateLabel(filename));
-    if (clEditor* editor = EditorOf(page)) {
+    clEditor* editor = EditorOf(page);
+    wxString label = CreateLabel(filename);
+    if (editor && editor->IsMissingOnDisk()) {
+        label << " " << _("(deleted)");
+    }
+    SetPageTitle(page, label);
+    if (editor) {
         // "Save as" can change the type of the file
         UpdateTabIcon(editor);
     }

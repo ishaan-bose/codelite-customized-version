@@ -429,18 +429,25 @@ void GitChangeMarkers::Select(FileState& state, int hunk_index)
     state.ctrl->VerticalCentreCaret();
 }
 
+wxString GitChangeMarkers::GetOldText(const FileState& state, const LineDiff::Hunk& hunk) const
+{
+    const auto lines = LineDiff::SplitLines(state.base);
+    const int end = std::min(hunk.base_start + hunk.base_count, static_cast<int>(lines.size()));
+    wxString old_text;
+    for (int i = hunk.base_start; i < end; ++i) {
+        old_text << (i > hunk.base_start ? "\n" : "") << wxString::FromUTF8(lines[i].data(), lines[i].length());
+    }
+    return old_text;
+}
+
 void GitChangeMarkers::ShowPopup(FileState& state, int hunk_index)
 {
     ClosePopup();
 
     auto* ctrl = state.ctrl;
     const auto& hunk = state.hunks[hunk_index];
-    const auto lines = LineDiff::SplitLines(state.base);
-    wxString old_text;
-    for (int i = hunk.base_start; i < hunk.base_start + hunk.base_count; ++i) {
-        old_text << (i > hunk.base_start ? "\n" : "") << wxString::FromUTF8(lines[i].data(), lines[i].length());
-    }
-
+    const wxString old_text = GetOldText(state, hunk);
+    m_popupHunk = hunk;
     m_popup = new GitChangePopup(ctrl, state.path, hunk, old_text, hunk_index, static_cast<int>(state.hunks.size()));
     m_popup->Bind(wxEVT_BUTTON, &GitChangeMarkers::OnPopupButton, this);
 
@@ -487,9 +494,17 @@ void GitChangeMarkers::OnPopupButton(wxCommandEvent& event)
 
     const int count = static_cast<int>(state->hunks.size());
     switch (event.GetId()) {
-    case wxID_UNDO:
+    case wxID_UNDO: {
+        // Git may have sent a new version of the file while the popup was open: revert only the change that it showed
+        const auto& hunk = state->hunks[index];
+        if (hunk.start != m_popupHunk.start || hunk.count != m_popupHunk.count ||
+            GetOldText(*state, hunk) != old_text) {
+            clGetManager()->SetStatusMessage(_("This change is different now. Open it again to revert it"), 5);
+            break;
+        }
         Revert(*state, index);
         break;
+    }
     case wxID_COPY:
         ::CopyToClipboard(old_text);
         break;

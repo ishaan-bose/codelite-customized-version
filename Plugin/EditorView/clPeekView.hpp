@@ -81,6 +81,8 @@ private:
     wxWeakRef<wxStyledTextCtrl> m_ctrl;
     /// The line of the editor that the view is attached to
     int m_line = 0;
+    /// The editor is empty now: the next text replaces the old one
+    bool m_allTextRemoved = false;
     int m_rows = 0;
     bool m_dirty = true;
     bool m_closing = false;

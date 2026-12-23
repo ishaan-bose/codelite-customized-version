@@ -1,5 +1,6 @@
 #include "wxCodeCompletionBoxManager.h"
 
+#include "cc_box_tip_window.h"
 #include "clSTCHelper.hpp"
 #include "clSnippetManager.hpp"
 #include "codelite_events.h"
@@ -367,6 +368,7 @@ void wxCodeCompletionBoxManager::InsertSelection(wxCodeCompletionBoxEntry::Ptr_t
             if (!ranges.empty()) {
                 // Multiple carets
                 int offset = 0;
+                const int length = static_cast<int>(textToInsert.utf8_str().length()); // in bytes
                 for (size_t i = 0; i < ranges.size(); ++i) {
                     int from = ranges.at(i).first;
                     int to = ranges.at(i).second;
@@ -374,17 +376,17 @@ void wxCodeCompletionBoxManager::InsertSelection(wxCodeCompletionBoxEntry::Ptr_t
                     to += offset;
                     // Once we enter that text into the editor, it will change the original
                     // offsets (in most cases the entered text is larger than that typed text)
-                    offset += textToInsert.length() - (to - from);
+                    offset += length - (to - from);
                     ctrl->Replace(from, to, textToInsert);
-                    ctrl->SetSelectionNStart(i, from + textToInsert.length());
-                    ctrl->SetSelectionNEnd(i, from + textToInsert.length());
+                    ctrl->SetSelectionNStart(i, from + length);
+                    ctrl->SetSelectionNEnd(i, from + length);
                 }
             } else {
                 ctrl->ReplaceSelection(textToInsert);
                 if (!userProvidedSignature || (!funcSig.IsEmpty() && (funcSig != "()"))) {
 
                     // Place the caret between the parenthesis
-                    int caretPos = start + textToInsert.length();
+                    int caretPos = start + static_cast<int>(textToInsert.utf8_str().length());
 
                     ctrl->SetCurrentPos(caretPos);
                     ctrl->SetSelection(caretPos, caretPos);
@@ -399,6 +401,7 @@ void wxCodeCompletionBoxManager::InsertSelection(wxCodeCompletionBoxEntry::Ptr_t
         if (!ranges.empty()) {
             // Multiple carets
             int offset = 0;
+            const int length = static_cast<int>(entryText.utf8_str().length()); // in bytes
             for (size_t i = 0; i < ranges.size(); ++i) {
                 int from = ranges.at(i).first;
                 int to = ranges.at(i).second;
@@ -406,10 +409,10 @@ void wxCodeCompletionBoxManager::InsertSelection(wxCodeCompletionBoxEntry::Ptr_t
                 to += offset;
                 // Once we enter that text into the editor, it will change the original
                 // offsets (in most cases the entered text is larger than that typed text)
-                offset += entryText.length() - (to - from);
+                offset += length - (to - from);
                 ctrl->Replace(from, to, entryText);
-                ctrl->SetSelectionNStart(i, from + entryText.length());
-                ctrl->SetSelectionNEnd(i, from + entryText.length());
+                ctrl->SetSelectionNStart(i, from + length);
+                ctrl->SetSelectionNEnd(i, from + length);
             }
         } else {
             // Default
@@ -513,9 +516,64 @@ void wxCodeCompletionBoxManager::OnStcModified(wxStyledTextEvent& event)
     }
 }
 
+bool wxCodeCompletionBoxManager::IsFocusElsewhere(const wxWindow* ctrl) const
+{
+    const wxWindow* focus = wxWindow::FindFocus();
+    if (focus == nullptr || focus == ctrl) {
+        return false;
+    }
+    // The list, or the help beside it
+    const wxWindow* tip = m_box ? static_cast<const wxWindow*>(m_box->m_tipWindow) : nullptr;
+    for (; focus != nullptr; focus = focus->GetParent()) {
+        if (focus == m_box || (tip && focus == tip)) {
+            return false;
+        }
+        if (focus->IsTopLevel()) {
+            break;
+        }
+    }
+    return true;
+}
+
+void wxCodeCompletionBoxManager::RestoreFocus(wxStyledTextCtrl* ctrl)
+{
+    if (ctrl) {
+        ctrl->CallAfter([ctrl]() {
+            // The user may be in another window now, for example in the find bar
+            if (!wxCodeCompletionBoxManager::Get().IsFocusElsewhere(ctrl)) {
+                ctrl->SetFocus();
+            }
+        });
+    }
+}
+
+bool wxCodeCompletionBoxManager::CanShowBox()
+{
+    if (!m_box || !m_stc) {
+        return false;
+    }
+    if (IsFocusElsewhere(m_stc)) {
+        // The user moved on while the entries were prepared
+        DestroyCCBox();
+        return false;
+    }
+    return true;
+}
+
+void wxCodeCompletionBoxManager::OnStcKillFocus(wxFocusEvent& event)
+{
+    event.Skip();
+    // The new window has the focus only after this event
+    CallAfter([this]() {
+        if (m_box && m_stc && IsFocusElsewhere(m_stc)) {
+            DestroyCCBox();
+        }
+    });
+}
+
 void wxCodeCompletionBoxManager::DoShowCCBoxEntries(const wxCodeCompletionBoxEntry::Vec_t& entries)
 {
-    if (m_box && m_stc) {
+    if (CanShowBox()) {
         m_box->ShowCompletionBox(m_stc, entries);
         DoConnectStcEventHandlers(m_stc);
     }
@@ -523,7 +581,7 @@ void wxCodeCompletionBoxManager::DoShowCCBoxEntries(const wxCodeCompletionBoxEnt
 
 void wxCodeCompletionBoxManager::DoShowCCBoxTags(const TagEntryPtrVector_t& tags)
 {
-    if (m_box && m_stc) {
+    if (CanShowBox()) {
         m_box->ShowCompletionBox(m_stc, tags);
         DoConnectStcEventHandlers(m_stc);
     }
@@ -582,6 +640,7 @@ void wxCodeCompletionBoxManager::DoConnectStcEventHandlers(wxStyledTextCtrl* ctr
         ctrl->SetClientObject(cd);
         ctrl->Bind(wxEVT_KEY_DOWN, &wxCodeCompletionBoxManager::OnStcKeyDown, this);
         ctrl->Bind(wxEVT_LEFT_DOWN, &wxCodeCompletionBoxManager::OnStcLeftDown, this);
+        ctrl->Bind(wxEVT_KILL_FOCUS, &wxCodeCompletionBoxManager::OnStcKillFocus, this);
     }
 }
 
@@ -604,7 +663,7 @@ void wxCodeCompletionBoxManager::InsertSelectionTemplateFunction(const wxString&
             textToInsert << "<>()";
             ctrl->ReplaceSelection(textToInsert);
             // Place the caret between the angle brackets
-            int caretPos = start + textToInsert.Len() - 3;
+            int caretPos = start + static_cast<int>(textToInsert.utf8_str().length()) - 3;
             ctrl->SetCurrentPos(caretPos);
             ctrl->SetSelection(caretPos, caretPos);
 
@@ -616,7 +675,7 @@ void wxCodeCompletionBoxManager::InsertSelectionTemplateFunction(const wxString&
 
 void wxCodeCompletionBoxManager::DoShowCCBoxLSPItems(const LSP::CompletionItem::Vec_t& items)
 {
-    if (m_box && m_stc) {
+    if (CanShowBox()) {
         m_box->ShowCompletionBox(m_stc, items);
         DoConnectStcEventHandlers(m_stc);
     }
