@@ -68,7 +68,8 @@ public:
 
     size_t GetSearchFlags() const { return m_searchFlags; }
     wxString GetFindWhat() const;
-    void SetFindWhat(const wxString& find_what);
+    /// F3 in `sci`. With `use_selection`, the selected text becomes the text to find, unless it is the last match
+    void FindFromEditor(wxStyledTextCtrl* sci, bool use_selection, bool is_next);
 
 protected:
     enum eFindFlags {
@@ -128,6 +129,10 @@ protected:
     void ToggleFlag(int flag);
     void SetInSelection(bool in_selection);
     wxString GetEditorSelection() const;
+    /// Put a text from an editor in the field, so that the search finds exactly this text
+    void SetFindText(const wxString& text);
+    /// Is the selection of the editor a match of the current search?
+    bool IsMatchSelected();
 
     // Events
     void OnTool(wxCommandEvent& event);
@@ -149,6 +154,7 @@ protected:
     void OnPaint(wxPaintEvent& event);
     void OnMouse(wxMouseEvent& event);
     void OnCaptureLost(wxMouseCaptureLostEvent& event);
+    void EndDrag();
 
     void ShowMoreMenu();
     void ShowHistoryMenu(wxTextCtrl* ctrl);

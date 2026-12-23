@@ -255,6 +255,8 @@ void FindReplaceHandler::ProcessCommandEvent(wxWindow* owner, wxCommandEvent& ev
         if (event.GetId() == XRCID("id_find")) {
             clMainFrame::Get()->GetMainBook()->ShowQuickBar(editor->GetFirstSelection(), false);
         } else if (event.GetId() == XRCID("id_replace")) {
+            // The bar can still be on an output panel, where nothing can be replaced
+            clMainFrame::Get()->GetMainBook()->GetFindBar()->SetEditor(editor);
             clMainFrame::Get()->GetMainBook()->ShowQuickBar(editor->GetFirstSelection(), true);
 
         } else if (event.GetId() == XRCID("ID_QUICK_ADD_NEXT")) {

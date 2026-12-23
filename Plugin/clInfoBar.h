@@ -6,6 +6,7 @@
 #include <vector>
 #include <wx/panel.h>
 #include <wx/timer.h>
+#include <wx/weakref.h>
 
 class wxBoxSizer;
 class wxStaticBitmap;
@@ -34,10 +35,12 @@ private:
     void OnThemeChanged(clCommandEvent& event);
     void UpdateColours();
     void UpdateIcon();
+    void RememberFocus();
 
     int m_flags = 0;
     wxStaticBitmap* m_icon = nullptr;
     wxStaticText* m_text = nullptr;
     wxBoxSizer* m_buttons = nullptr;
-    wxTimer m_timer; // follows the text cursor while the message is shown
+    wxWeakRef<wxWindow> m_oldFocus; // the window that had the focus before the user clicked on a button
+    wxTimer m_timer;                // follows the text cursor while the message is shown
 };

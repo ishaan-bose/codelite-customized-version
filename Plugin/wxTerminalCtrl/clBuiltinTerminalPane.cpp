@@ -2,6 +2,7 @@
 
 #include "ColoursAndFontsManager.h"
 #include "CompilerLocator/CompilerLocatorMSVC.h"
+#include "Keyboard/clCommandRunner.hpp"
 #include "Platform/MSYS2.hpp"
 #include "Platform/Platform.hpp"
 #include "TabStatusIcon.hpp"
@@ -737,6 +738,12 @@ const std::vector<std::pair<int, clKeyboardShortcut>>& clBuiltinTerminalPane::Ge
             XRCID("start_debugger"),
             XRCID("stop_debugger"),
             XRCID("restart_debugger"),
+            // Only while a debugger is running, see HandleTerminalShortcut()
+            XRCID("dbg_next"),
+            XRCID("dbg_stepin"),
+            XRCID("dbg_stepout"),
+            XRCID("pause_debugger"),
+            XRCID("insert_breakpoint"),
             XRCID("output_pane"),
             XRCID("problems_pane"),
             XRCID("workspace_pane"),
@@ -789,10 +796,18 @@ bool clBuiltinTerminalPane::HandleTerminalShortcut(const wxKeyEvent& event)
             continue;
         }
 
+        // Programs like "htop" and "mc" use F9 and F10 themselves
+        static const std::set<int> debug_actions = {XRCID("dbg_next"),
+                                                    XRCID("dbg_stepin"),
+                                                    XRCID("dbg_stepout"),
+                                                    XRCID("pause_debugger"),
+                                                    XRCID("insert_breakpoint")};
+        if (debug_actions.count(action) && !clCommandRunner::GetState(XRCID("stop_debugger")).enabled) {
+            continue;
+        }
+
         // Let the frame handle it, as if the user selected the menu item
-        wxCommandEvent menu_event{wxEVT_MENU, action};
-        menu_event.SetEventObject(frame);
-        frame->GetEventHandler()->AddPendingEvent(menu_event);
+        clCommandRunner::Run(action);
         return true; // consumed: the terminal must not see this key
     }
     return false;

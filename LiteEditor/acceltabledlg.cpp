@@ -24,6 +24,7 @@
 //////////////////////////////////////////////////////////////////////////////
 #include "acceltabledlg.h"
 
+#include "Keyboard/clCommandRunner.hpp"
 #include "Keyboard/newkeyshortcutdlg.h"
 #include "fileutils.h"
 #include "globals.h"
@@ -233,6 +234,20 @@ void AccelTableDlg::DoItemActivated()
     SelectCommand(resource_id);
 }
 
+bool AccelTableDlg::CheckUsable(const clKeyboardShortcut& shortcut)
+{
+    if (clCommandRunner::IsUsableShortcut(shortcut)) {
+        return true;
+    }
+    ::wxMessageBox(wxString::Format(_("'%s' can not be a shortcut: you need this key to type and to move in the text.\n"
+                                      "Add Ctrl or Alt to it, or use a function key (F1 to F12)."),
+                                    shortcut.DisplayString()),
+                   wxT("CodeLite"),
+                   wxOK | wxICON_WARNING | wxCENTER,
+                   this);
+    return false;
+}
+
 bool AccelTableDlg::AskForShortcut(const MenuItemData& mid, bool two_steps, clKeyboardShortcut& shortcut)
 {
     MenuItemData step = mid;
@@ -242,11 +257,12 @@ bool AccelTableDlg::AskForShortcut(const MenuItemData& mid, bool two_steps, clKe
             return false;
         }
         shortcut = step.accel;
-        return true;
+        return CheckUsable(shortcut);
     }
 
     step.action = mid.action + " - " + _("first key");
-    if (clKeyboardManager::Get()->PopupNewKeyboardShortcutDlg(this, step) != wxID_OK || !step.accel.IsOk()) {
+    if (clKeyboardManager::Get()->PopupNewKeyboardShortcutDlg(this, step) != wxID_OK || !step.accel.IsOk() ||
+        !CheckUsable(step.accel)) {
         return false;
     }
     const wxString first_step = step.accel.ToString();

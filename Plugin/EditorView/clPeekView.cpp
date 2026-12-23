@@ -1,6 +1,7 @@
 #include "clPeekView.hpp"
 
 #include "ColoursAndFontsManager.h"
+#include "Keyboard/clCommandRunner.hpp"
 #include "Keyboard/clKeyboardManager.h"
 #include "LSP/LSPManager.hpp"
 #include "clSTCHelper.hpp"
@@ -15,7 +16,6 @@
 #include "imanager.h"
 
 #include <algorithm>
-#include <set>
 #include <wx/app.h>
 #include <wx/dcbuffer.h>
 #include <wx/filename.h>
@@ -42,31 +42,6 @@ wxString GetRoomText(int rows)
 }
 
 bool IsRoomText(const wxString& text) { return !text.empty() && text.find_first_not_of(" \n") == wxString::npos; }
-
-/// Does the command use the caret, or the text, of the active editor? It is the editor below the view, where the user
-/// does not look, so these commands must not run while the view has the focus
-bool IsActiveEditorCommand(const MenuItemData& command)
-{
-    static const std::set<wxString> menus = {_("Edit"),
-                                             _("Code"),
-                                             _("Code | Refactor and Generate"),
-                                             _("Source Code Formatter"),
-                                             _("Go | Bookmarks"),
-                                             _("Go | C++")};
-    static const std::set<wxString> commands = {"ID_QUICK_ADD_NEXT",
-                                                "ID_QUICK_FIND_ALL",
-                                                "call_hierarchy",
-                                                "find_next_at_caret",
-                                                "find_previous_at_caret",
-                                                "git_revert_change",
-                                                "goto_linenumber",
-                                                "id_replace",
-                                                "insert_breakpoint",
-                                                "insert_logpoint",
-                                                "peek_definition",
-                                                "peek_references"};
-    return menus.count(command.parentMenu) || commands.count(command.resourceID);
-}
 
 bool HasFocusInside(const wxWindow* win)
 {
@@ -850,11 +825,8 @@ bool clPeekView::HandleCommand(int command_id)
         return true;
     }
 
-    MenuItemDataMap_t commands;
-    clKeyboardManager::Get()->GetAllAccelerators(commands);
-    const bool is_blocked = std::ranges::any_of(commands, [command_id](const auto& entry) {
-        return IsActiveEditorCommand(entry.second) && wxXmlResource::GetXRCID(entry.first) == command_id;
-    });
+    // The active editor is below the view, where the user does not look
+    const bool is_blocked = clCommandRunner::IsActiveEditorCommand(command_id);
     if (is_blocked) {
         clGetManager()->SetStatusMessage(_("Not available in the peek view"), 5);
     }

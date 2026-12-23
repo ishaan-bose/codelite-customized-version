@@ -27,6 +27,7 @@
 
 #include "BlockTimer.hpp"
 #include "Debugger/clBreakpointEvents.hpp"
+#include "EditorView/clOccurrences.hpp"
 
 // Disable BlockTimer for this file
 #undef __PERF_IF_ENABLED
@@ -6104,37 +6105,43 @@ void clEditor::CommentBlockSelection(const wxString& commentBlockStart, const wx
     ChooseCaretX();
 }
 
+int clEditor::GetOccurrenceFlags()
+{
+    // The first key press selected a word: look only for the same word, and not for "i" in "if". For a text that the
+    // user selected, use the options of the find bar, but never as a regular expression
+    if (GetSelections() == 1) {
+        m_isOccurrenceOfWord = m_occurrenceWord == std::pair<int, int>{GetSelectionStart(), GetSelectionEnd()};
+    }
+    if (m_isOccurrenceOfWord) {
+        return wxSTC_FIND_MATCHCASE | wxSTC_FIND_WHOLEWORD;
+    }
+    return clMainFrame::Get()->GetMainBook()->GetFindBar()->GetSearchFlags() &
+           (wxSTC_FIND_MATCHCASE | wxSTC_FIND_WHOLEWORD);
+}
+
+bool clEditor::SelectWordForOccurrences()
+{
+    if (!clOccurrences::SelectWord(this)) {
+        return false;
+    }
+    m_occurrenceWord = {GetSelectionStart(), GetSelectionEnd()};
+    return true;
+}
+
 void clEditor::QuickAddNext()
 {
     if (!HasSelection()) {
-        int start = WordStartPos(GetCurrentPos(), true);
-        int end = WordEndPos(GetCurrentPos(), true);
-        SetSelection(start, end);
+        SelectWordForOccurrences();
         return;
     }
 
-    int count = GetSelections();
-    int start = GetSelectionNStart(count - 1);
-    int end = GetSelectionNEnd(count - 1);
-    if (GetSelections() == 1) {
-        ClearSelections();
-        SetSelection(start, end);
-        SetMainSelection(0);
+    const auto where = clOccurrences::AddNext(this, GetOccurrenceFlags());
+    if (where.has_value()) {
+        CenterLineIfNeeded(LineFromPos(*where));
+        clGetManager()->SetStatusMessage(wxString::Format(_("Found and selected %d matches"), GetSelections()));
+    } else {
+        clGetManager()->SetStatusMessage(_("There are no more matches"), 5);
     }
-
-    // Use the find flags of the quick find bar for this
-    int searchFlags = clMainFrame::Get()->GetMainBook()->GetFindBar()->GetSearchFlags();
-
-    wxString findWhat = GetTextRange(start, end);
-    int where = this->FindText(end, GetLength(), findWhat, searchFlags);
-    if (where != wxNOT_FOUND) {
-        AddSelection(where + findWhat.length(), where);
-        CenterLineIfNeeded(LineFromPos(where));
-    }
-
-    wxString message;
-    message << _("Found and selected ") << GetSelections() << _(" matches");
-    clGetManager()->GetStatusBar()->SetMessage(message);
 }
 
 void clEditor::AddCaretOnNextLine(bool below)
@@ -6208,44 +6215,20 @@ void clEditor::IndentLines(bool indent)
 
 void clEditor::QuickFindAll()
 {
-    if (GetSelections() != 1)
+    if (GetSelections() != 1 || (!HasSelection() && !SelectWordForOccurrences())) {
         return;
+    }
 
-    int start = GetSelectionStart();
-    int end = GetSelectionEnd();
-    wxString findWhat = GetTextRange(start, end);
-    if (findWhat.IsEmpty())
-        return;
-
-    ClearSelections();
-
-    int matches(0);
-    int firstMatch(wxNOT_FOUND);
-
-    // Use the find flags of the quick find bar for this
-    int searchFlags = clMainFrame::Get()->GetMainBook()->GetFindBar()->GetSearchFlags();
+    wxBusyCursor busy;
     CallAfter(&clEditor::SetFocus);
-
-    int where = this->FindText(0, GetLength(), findWhat, searchFlags);
-    while (where != wxNOT_FOUND) {
-        if (matches == 0) {
-            firstMatch = where;
-            SetSelection(where, where + findWhat.length());
-            SetMainSelection(0);
-            CenterLineIfNeeded(LineFromPos(where));
-
-        } else {
-            AddSelection(where + findWhat.length(), where);
-        }
-        ++matches;
-        where = this->FindText(where + findWhat.length(), GetLength(), findWhat, searchFlags);
+    const int count = clOccurrences::SelectAll(this, GetOccurrenceFlags());
+    if (count > 0) {
+        CenterLineIfNeeded(LineFromPos(GetSelectionNStart(0)));
     }
-    wxString message;
-    message << _("Found and selected ") << GetSelections() << _(" matches");
-    clGetManager()->GetStatusBar()->SetMessage(message);
-    if (firstMatch != wxNOT_FOUND) {
-        SetMainSelection(0);
-    }
+    const wxString message = count >= clOccurrences::kMaxSelections
+                                 ? _("Found many matches. Only the first %d are selected")
+                                 : _("Found and selected %d matches");
+    clGetManager()->SetStatusMessage(wxString::Format(message, count));
 }
 
 void clEditor::CenterLineIfNeeded(int line, bool force)

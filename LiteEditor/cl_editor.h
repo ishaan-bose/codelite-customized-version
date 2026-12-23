@@ -590,6 +590,10 @@ public:
      * @brief find all occurrences of the selected text and select
      */
     void QuickFindAll();
+    /// The search flags for these two. Call it before the selection changes
+    int GetOccurrenceFlags();
+    /// Select the word at the caret, and remember that this was not a selection by the user
+    bool SelectWordForOccurrences();
 
     bool SelectRangeAfter(const LSP::Range& range) override;
     void SelectRange(const LSP::Range& range) override;
@@ -1196,6 +1200,8 @@ private:
     bool m_isFocused;
     BOM m_fileBom;
     bool m_findBookmarksActive;
+    std::pair<int, int> m_occurrenceWord{wxNOT_FOUND, wxNOT_FOUND}; // the word that SelectWordForOccurrences() selected
+    bool m_isOccurrenceOfWord = false;
     std::map<int, CompilerMessage> m_compilerMessagesMap;
     CLCommandProcessor m_commandsProcessor;
     wxString m_preProcessorsWords;

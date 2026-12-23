@@ -1,6 +1,7 @@
 #include "clKeyboardBindingConfig.h"
 
 #include "JSON.h"
+#include "clCommandRunner.hpp"
 #include "cl_standard_paths.h"
 #include "file_logger.h"
 #include "fileutils.h"
@@ -62,6 +63,12 @@ clKeyboardBindingConfig& clKeyboardBindingConfig::Load()
                 for (const wxString& shortcut : item["more_accelerators"].toArrayString()) {
                     binding.more_accels.emplace_back(shortcut);
                 }
+            }
+            // An older version accepted a letter without Ctrl or Alt, and then it could not be typed any more
+            auto shortcuts = binding.GetShortcuts();
+            if (std::erase_if(shortcuts, [](const auto& s) { return !clCommandRunner::IsUsableShortcut(s); }) > 0) {
+                clWARNING() << "Ignoring a shortcut without Ctrl or Alt for the command:" << binding.resourceID << endl;
+                binding.SetShortcuts(shortcuts);
             }
             MigrateOldResourceID(binding.resourceID);
             m_bindings.insert(std::make_pair(binding.resourceID, binding));

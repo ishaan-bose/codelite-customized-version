@@ -25,6 +25,7 @@
 #include "replaceinfilespanel.h"
 
 #include "ColoursAndFontsManager.h"
+#include "TextFile.hpp"
 #include "clFileSystemEvent.h"
 #include "clStrings.h"
 #include "clSystemSettings.h"
@@ -172,10 +173,10 @@ void ReplaceInFilesPanel::DoSaveResults(wxStyledTextCtrl* sci, MatchInfo_t::iter
     bool ok = true;
     if (dynamic_cast<clEditor*>(sci) == nullptr) {
         // it's a temp editor, check if we have any changes to save
-        wxCSConv fontEncConv(EditorConfigST::Get()->GetOptions()->GetFileFontEncoding());
-        if (sci->GetModify() &&
-            !FileUtils::WriteFileContent(begin->second.GetFileName(), sci->GetText(), fontEncConv)) {
-            wxMessageBox(_("Failed to save file:\n") + begin->second.GetFileName(),
+        if (sci->GetModify() && !TextFile::Write(begin->second.GetFileName(), sci->GetText(), m_fileEncoding)) {
+            wxMessageBox(_("Failed to save file:\n") + begin->second.GetFileName() +
+                             _("\n\nThe file was not changed. Maybe it is read-only, or the new text has characters "
+                               "that the encoding of this file does not have."),
                          _("CodeLite - Replace"),
                          wxICON_ERROR | wxOK);
             clDEBUG() << "Replace: Failed to write file" << begin->second.GetFileName();
@@ -207,7 +208,8 @@ wxStyledTextCtrl* ReplaceInFilesPanel::DoGetEditor(const wxString& fileName)
 
     // not open for editing, so make our own temp editor
     wxString content;
-    if (!ReadFileWithConversion(fileName, content)) {
+    m_fileEncoding = EditorConfigST::Get()->GetOptions()->GetFileFontEncoding();
+    if (!TextFile::Read(fileName, content, m_fileEncoding)) {
         wxMessageBox(_("Failed to open file:\n") + fileName, _("CodeLite - Replace"), wxICON_ERROR | wxOK);
         clDEBUG() << "Replace: Failed to read file" << fileName;
         return nullptr;
@@ -216,6 +218,12 @@ wxStyledTextCtrl* ReplaceInFilesPanel::DoGetEditor(const wxString& fileName)
     sci = new wxStyledTextCtrl(this);
     sci->Hide();
     sci->SetText(content);
+    if (sci->GetText() != content) {
+        // For example a file with zero bytes: the editor has only a part of it, and saving it would lose the rest
+        clDEBUG() << "Replace: not a text file" << fileName;
+        delete sci;
+        return nullptr;
+    }
     return sci;
 }
 

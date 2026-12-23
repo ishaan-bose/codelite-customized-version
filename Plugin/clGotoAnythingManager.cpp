@@ -1,5 +1,6 @@
 #include "clGotoAnythingManager.h"
 
+#include "Keyboard/clCommandRunner.hpp"
 #include "Keyboard/clKeyboardManager.h"
 #include "StringUtils.h"
 #include "bitmap_loader.h"
@@ -65,6 +66,11 @@ clCommandPalette::Entry MakePaletteEntry(const clGotoEntry& entry)
     }
     if (entry.GetResourceID() != wxID_ANY) {
         result.aliases = GetOldNames(entry.GetResourceID());
+        const clCommandRunner::State state = clCommandRunner::GetState(entry.GetResourceID());
+        result.is_enabled = state.enabled;
+        if (entry.IsCheckable() && state.checked.has_value()) {
+            result.entry.SetChecked(*state.checked);
+        }
     }
     return result;
 }
@@ -106,11 +112,11 @@ void clGotoAnythingManager::OnActionSelected(clGotoEvent& e)
     clConfig::Get().Write(kConfigRecentCommands, recent);
 
     if (entry.GetResourceID() != wxID_ANY) {
-        wxCommandEvent evtAction(wxEVT_MENU, entry.GetResourceID());
+        std::optional<bool> checked;
         if (entry.IsCheckable()) {
-            evtAction.SetInt(entry.IsChecked() ? 0 : 1); // Set the opposite value
+            checked = entry.IsChecked();
         }
-        EventNotifier::Get()->TopFrame()->GetEventHandler()->AddPendingEvent(evtAction);
+        clCommandRunner::Run(entry.GetResourceID(), checked);
     }
 }
 
