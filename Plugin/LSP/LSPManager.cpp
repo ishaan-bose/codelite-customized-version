@@ -1190,6 +1190,10 @@ void Manager::OnCompletionReady(LSPEvent& event)
         return;
     }
     auto ctrl = editor->GetCtrl();
+    if (wxCodeCompletionBoxManager::Get().IsFocusElsewhere(ctrl)) {
+        LSP_DEBUG() << "The user is in another window, dropping the completions" << endl;
+        return;
+    }
     const int request_pos = clSTCHelper::PositionFromLSP(ctrl, event.GetLocation().GetRange().GetStart());
     const int caret = ctrl->GetCurrentPos();
     if (ctrl->LineFromPosition(request_pos) != ctrl->LineFromPosition(caret) ||

@@ -8,6 +8,7 @@
 #include <unordered_map>
 #include <vector>
 #include <wx/panel.h>
+#include <wx/timer.h>
 #include <wx/treebase.h>
 
 class clThemedTreeCtrl;
@@ -23,12 +24,20 @@ public:
     static wxString GetTabLabel();
 
 private:
+    struct Pending {
+        wxTreeItemId tree_item;
+        wxLongLong time = 0;
+    };
+
     void OnShowCallHierarchy(wxCommandEvent& event);
     void OnItems(LSPEvent& event);
     void OnWorkspaceClosed(clWorkspaceEvent& event);
     void OnItemExpanding(wxTreeEvent& event);
     void OnItemActivated(wxTreeEvent& event);
     void OnContextMenu(wxTreeEvent& event);
+    void OnTimer(wxTimerEvent& event);
+    /// The request failed: show why, and allow another try
+    void ShowError(const wxTreeItemId& tree_item, const wxString& message);
 
     /// Remove everything, and show only this message
     void ShowMessage(const wxString& message);
@@ -45,5 +54,8 @@ private:
     /// The request for the function at the caret, or 0
     size_t m_prepareToken = 0;
     /// The requests for calls: token -> the item of the tree that waits for them
-    std::unordered_map<size_t, wxTreeItemId> m_pending;
+    std::unordered_map<size_t, Pending> m_pending;
+    /// Runs while we wait for a reply
+    wxTimer m_timer;
+    wxLongLong m_prepareTime = 0;
 };

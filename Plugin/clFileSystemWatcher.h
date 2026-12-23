@@ -49,6 +49,10 @@ struct WXDLLIMPEXP_SDK clWatchedFile {
     wxString m_remoteAccount;
     int m_consecutiveFailures{0};
     bool m_isMissing{false};
+    // The file changed, but it may not be complete yet
+    int m_pendingChecks{0};
+    time_t m_pendingModified{0};
+    size_t m_pendingSize{0};
 };
 
 using WatchedFilesMap = std::map<wxString, clWatchedFile>;

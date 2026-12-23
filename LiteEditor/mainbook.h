@@ -215,7 +215,10 @@ public:
 
     bool SaveAll(bool askUser, bool includeUntitled);
 
+    /// Reload the files that another program changed. Files with unsaved changes: ask first, or skip them if `prompt`
+    /// is false
     void ReloadExternallyModified(bool prompt);
+    void DoReloadExternallyModified(bool prompt);
 
     bool ClosePage(const wxString& text);
 
@@ -530,6 +533,9 @@ private:
     MainNotebook* m_book{nullptr};
     bool m_useBuffereLimit{true};
     bool m_isWorkspaceReloading{false};
+    // ReloadExternallyModified() is running / was called again while it was running
+    bool m_reloadingModifiedFiles{false};
+    bool m_reloadModifiedFilesAgain{false};
     bool m_reloadingDoRaise{true};  // Prevents multiple Raises() during RestoreSession()
     bool m_restoringSession{false}; // True while DoRestoreSession() opens the files (no focus changes)
     bool m_openingPreview{false};   // True until the tab of a preview is ready (no focus changes)

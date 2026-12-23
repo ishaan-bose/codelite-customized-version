@@ -55,6 +55,13 @@ void SnippetSession::OnInserted(int pos, int length)
 
 void SnippetSession::OnDeleted(int pos, int length)
 {
+    const SnippetRange deleted{pos, pos + length};
+    if (deleted.start <= m_range.start && m_range.end <= deleted.end) {
+        // The user can also type over a field that is the whole snippet: this is not the end of it
+        const auto active = GetActive();
+        m_isGone = m_isGone || deleted != m_range || std::ranges::find(active, m_range) == active.end();
+    }
+
     auto update = [pos, length](SnippetRange& range) {
         for (int* edge : {&range.start, &range.end}) {
             if (*edge > pos) {

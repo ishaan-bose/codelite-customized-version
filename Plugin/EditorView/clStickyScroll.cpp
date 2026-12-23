@@ -1,6 +1,7 @@
 #include "clStickyScroll.hpp"
 
 #include "StickyScopes.hpp"
+#include "clPeekView.hpp"
 #include "clSystemSettings.h"
 #include "drawingutils.h"
 
@@ -135,6 +136,7 @@ clStickyScroll::clStickyScroll(wxWindow* parent, wxStyledTextCtrl* ctrl)
     Bind(wxEVT_MOUSEWHEEL, &clStickyScroll::OnMouseWheel, this);
     ctrl->Bind(wxEVT_STC_UPDATEUI, &clStickyScroll::OnEditorUpdateUI, this);
     ctrl->Bind(wxEVT_STC_MODIFIED, &clStickyScroll::OnEditorModified, this);
+    ctrl->Bind(wxEVT_STC_ZOOM, &clStickyScroll::OnEditorZoom, this);
     ctrl->Bind(wxEVT_DESTROY, &clStickyScroll::OnEditorDestroyed, this);
 }
 
@@ -143,6 +145,7 @@ clStickyScroll::~clStickyScroll()
     if (m_ctrl) {
         m_ctrl->Unbind(wxEVT_STC_UPDATEUI, &clStickyScroll::OnEditorUpdateUI, this);
         m_ctrl->Unbind(wxEVT_STC_MODIFIED, &clStickyScroll::OnEditorModified, this);
+        m_ctrl->Unbind(wxEVT_STC_ZOOM, &clStickyScroll::OnEditorZoom, this);
         m_ctrl->Unbind(wxEVT_DESTROY, &clStickyScroll::OnEditorDestroyed, this);
     }
 }
@@ -173,6 +176,24 @@ void clStickyScroll::OnEditorModified(wxStyledTextEvent& event)
 {
     event.Skip();
     m_dirty = true;
+}
+
+void clStickyScroll::OnEditorZoom(wxStyledTextEvent& event)
+{
+    event.Skip();
+    // The lines have another height now
+    m_dirty = true;
+}
+
+int clStickyScroll::GetPeekViewTop() const
+{
+    for (const wxWindow* sibling : GetParent()->GetChildren()) {
+        if (sibling->IsShown() && dynamic_cast<const clPeekView*>(sibling) &&
+            sibling->GetRect().Intersects(m_editorRect)) {
+            return sibling->GetRect().y - m_editorRect.y;
+        }
+    }
+    return wxNOT_FOUND;
 }
 
 void clStickyScroll::OnEditorDestroyed(wxWindowDestroyEvent& event)
@@ -207,6 +228,12 @@ void clStickyScroll::OnIdle(wxIdleEvent& event)
         m_dirty = true;
     }
 
+    const int peek_top = GetPeekViewTop();
+    if (peek_top != m_peekTop) {
+        m_peekTop = peek_top;
+        m_dirty = true;
+    }
+
     if (m_dirty) {
         m_dirty = false;
         DoUpdate();
@@ -225,6 +252,10 @@ std::vector<int> clStickyScroll::FindLines() const
     const int caret_row = m_ctrl->VisibleFromDocLine(m_ctrl->GetCurrentLine());
     if (caret_row >= first_row) {
         max_rows = std::min(max_rows, caret_row - first_row);
+    }
+    if (m_peekTop != wxNOT_FOUND) {
+        // Do not cover the peek view
+        max_rows = std::min(max_rows, (m_peekTop - 1) / std::max(1, m_ctrl->TextHeight(0)));
     }
     if (max_rows <= 0) {
         return {};
