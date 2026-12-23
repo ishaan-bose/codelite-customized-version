@@ -1,5 +1,6 @@
 #pragma once
 
+#include "clSashGrabber.h"
 #include "cl_command_event.h"
 #include "wxTerminalCtrl/wxTerminalHistory.hpp"
 
@@ -47,11 +48,16 @@ struct TargetRange {
 ///
 /// There is one bar for all the editors: it moves to the editor that is searched. It is not a child of the editor,
 /// because Scintilla moves its child windows when it scrolls (see clStickyScroll).
-class FindBar : public wxPanel
+class FindBar : public wxPanel, public clSashOwner
 {
 public:
     explicit FindBar(wxWindow* parent);
     ~FindBar() override;
+
+    // clSashOwner: only used to stop a drag of the left side with Escape
+    wxWindow* GetSashWindow() const override { return const_cast<FindBar*>(this); }
+    int GetSashAt(const wxPoint& WXUNUSED(pt)) const override { return 0; }
+    bool CancelSashDrag() override;
 
     /// Show or hide the bar. The selected text of the editor becomes the text to find
     bool Show(bool show = true) override;
@@ -68,7 +74,8 @@ public:
 
     size_t GetSearchFlags() const { return m_searchFlags; }
     wxString GetFindWhat() const;
-    void SetFindWhat(const wxString& find_what);
+    /// F3 in `sci`. With `use_selection`, the selected text becomes the text to find, unless it is the last match
+    void FindFromEditor(wxStyledTextCtrl* sci, bool use_selection, bool is_next);
 
 protected:
     enum eFindFlags {
@@ -128,6 +135,10 @@ protected:
     void ToggleFlag(int flag);
     void SetInSelection(bool in_selection);
     wxString GetEditorSelection() const;
+    /// Put a text from an editor in the field, so that the search finds exactly this text
+    void SetFindText(const wxString& text);
+    /// Is the selection of the editor a match of the current search?
+    bool IsMatchSelected();
 
     // Events
     void OnTool(wxCommandEvent& event);
@@ -148,6 +159,7 @@ protected:
     void OnTimer(wxTimerEvent& event);
     void OnPaint(wxPaintEvent& event);
     void OnMouse(wxMouseEvent& event);
+    void EndResize(bool keep);
     void OnCaptureLost(wxMouseCaptureLostEvent& event);
 
     void ShowMoreMenu();
@@ -189,6 +201,7 @@ private:
     int m_width = 0;
     int m_dragStart = wxNOT_FOUND;
     int m_dragWidth = 0;
+    int m_dragOldWidth = 0; // the value of m_width before the drag
 
     wxTimer m_timer;
     wxTerminalHistory m_findHistory;

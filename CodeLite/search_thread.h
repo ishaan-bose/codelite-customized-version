@@ -316,6 +316,32 @@ public:
     }
 };
 
+/// Finds all the matches of a regular expression in one line
+class WXDLLIMPEXP_CL RegexLineSearch
+{
+public:
+    struct Match {
+        // In characters
+        size_t column = 0;
+        size_t length = 0;
+        wxArrayString captures;
+        using Vec_t = std::vector<Match>;
+    };
+
+    /// Returns false if the pattern is not valid. Calling it again with the same pattern costs nothing
+    bool Compile(const wxString& expr, bool match_case);
+    /// Empty matches are not returned
+    Match::Vec_t FindAll(const wxString& line) const;
+
+private:
+    wxString m_expr;
+    bool m_matchCase = false;
+    bool m_isCompiled = false;
+    wxRegEx m_first;
+    wxRegEx m_next; // for the matches after the first one
+    bool m_hasNext = false;
+};
+
 //----------------------------------------------------------
 // The search thread
 //----------------------------------------------------------
@@ -327,9 +353,7 @@ class WXDLLIMPEXP_CL SearchThread : public WorkerThread
     SearchResultList m_results;
     bool m_stopSearch;
     SearchSummary m_summary;
-    wxString m_reExpr;
-    wxRegEx m_regex;
-    bool m_matchCase;
+    RegexLineSearch m_regex;
     wxCriticalSection m_cs;
     wxStopWatch m_stopWatch;
 
@@ -417,9 +441,6 @@ private:
 
     // Send an event to the notified window
     void SendEvent(wxEventType type, wxEvtHandler* owner);
-
-    // return a compiled regex object for the expression
-    wxRegEx& GetRegex(const wxString& expr, bool matchCase);
 
     // Internal function
     bool AdjustLine(wxString& line, int& pos, const wxString& findString);

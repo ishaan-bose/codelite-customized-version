@@ -94,7 +94,10 @@ void clScrolledPanel::DoInitialize()
     /// On GTK, UP/DOWN arrows is used to navigate between controls
     /// Disable it by capturing the event and calling 'Skip(false)'
     Bind(wxEVT_KEY_DOWN, [&](wxKeyEvent& event) {
-        if (event.GetKeyCode() == WXK_UP || event.GetKeyCode() == WXK_DOWN) {
+        if (m_dragging && event.GetKeyCode() == WXK_ESCAPE) {
+            // wxGTK does not send wxEVT_CHAR_HOOK while the mouse is captured
+            DoCancelDrag();
+        } else if (event.GetKeyCode() == WXK_UP || event.GetKeyCode() == WXK_DOWN) {
             event.Skip(false);
         } else {
             event.Skip(true);
@@ -383,6 +386,10 @@ void clScrolledPanel::OnDragCaptureLost(wxMouseCaptureLostEvent& event)
 void clScrolledPanel::OnDragTimer(wxTimerEvent& event)
 {
     wxUnusedVar(event);
+    if (m_dragging && m_dragGuard.IsReleaseLost()) {
+        DoCancelDrag();
+        return;
+    }
     if (m_dragging) {
         const wxPoint pt = ScreenToClient(::wxGetMousePosition());
         OnDragging(pt);
@@ -440,6 +447,7 @@ void clScrolledPanel::DoBeginDrag()
         // Leaving the window does not cancel the drag
         CaptureMouse();
     }
+    m_dragGuard.Reset();
     m_dragTimer.Start(60);
     UpdateDropTarget(ScreenToClient(::wxGetMousePosition()));
 }

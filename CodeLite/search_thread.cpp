@@ -35,6 +35,7 @@
 #include <set>
 #include <wx/event.h>
 #include <wx/fontmap.h>
+#include <wx/log.h>
 #include <wx/stopwatch.h>
 #include <wx/tokenzr.h>
 
@@ -94,30 +95,75 @@ SearchData& SearchData::Copy(const SearchData& other)
 // SearchThread
 //----------------------------------------------------------------
 
-SearchThread::SearchThread()
-    : m_reExpr(wxT(""))
+SearchThread::SearchThread() { m_stopWatch.Start(); }
+
+bool RegexLineSearch::Compile(const wxString& expr, bool match_case)
 {
-    m_stopWatch.Start();
+    if (m_isCompiled && m_expr == expr && m_matchCase == match_case) {
+        return m_first.IsValid();
+    }
+    m_expr = expr;
+    m_matchCase = match_case;
+    m_isCompiled = true;
+
+#ifndef __WXMAC__
+    int flags = wxRE_ADVANCED;
+#else
+    int flags = wxRE_DEFAULT;
+#endif
+    if (!match_case) {
+        flags |= wxRE_ICASE;
+    }
+    if (!m_first.Compile(expr, flags)) {
+        return false;
+    }
+
+    // The next matches of a line are searched in the rest of the line, together with one character before it. The
+    // pattern can look at this character ("\b"), but not match it
+    wxLogNull no_log;
+    m_hasNext = m_next.Compile("(?<=[\\s\\S])(?:" + expr + ")", flags);
+    return true;
 }
 
-wxRegEx& SearchThread::GetRegex(const wxString& expr, bool matchCase)
+RegexLineSearch::Match::Vec_t RegexLineSearch::FindAll(const wxString& line) const
 {
-    if (m_reExpr == expr && matchCase == m_matchCase) {
-        return m_regex;
-    } else {
-        m_reExpr = expr;
-        m_matchCase = matchCase;
-#ifndef __WXMAC__
-        int flags = wxRE_ADVANCED;
-#else
-        int flags = wxRE_DEFAULT;
-#endif
-
-        if (!matchCase)
-            flags |= wxRE_ICASE;
-        m_regex.Compile(m_reExpr, flags);
+    Match::Vec_t matches;
+    if (!m_first.IsValid()) {
+        return matches;
     }
-    return m_regex;
+
+    size_t offset = 0; // where the next search starts
+    while (offset == 0 || offset < line.length()) {
+        const bool is_first = offset == 0;
+        const wxRegEx& regex = is_first || !m_hasNext ? m_first : m_next;
+        const size_t text_start = is_first ? 0 : (m_hasNext ? offset - 1 : offset);
+        const wxString text = line.Mid(text_start);
+        // Only the start of the line is a "^": without the flag, "^ " removes all the spaces and not only the first one
+        if (!regex.Matches(text, is_first ? 0 : wxRE_NOTBOL)) {
+            break;
+        }
+
+        size_t start = 0;
+        size_t length = 0;
+        regex.GetMatch(&start, &length);
+        const size_t column = text_start + start;
+        if (length == 0) {
+            // An empty match, for example "x*": there is nothing to show. Go on after the next character, or the same
+            // match is found again without end
+            offset = column + 1;
+            continue;
+        }
+
+        Match match;
+        match.column = column;
+        match.length = length;
+        for (size_t i = 0; i < regex.GetMatchCount(); ++i) {
+            match.captures.Add(regex.GetMatch(text, i));
+        }
+        matches.push_back(match);
+        offset = column + length;
+    }
+    return matches;
 }
 
 void SearchThread::PerformSearch(const SearchData& data) { Add(new SearchData(data)); }
@@ -290,9 +336,13 @@ void SearchThread::DoSearchFile(const wxString& fileName, const SearchData* data
     // support for other encoding
     wxFontEncoding enc = wxFontMapper::GetEncodingFromName(data->GetEncoding().c_str());
     wxCSConv fontEncConv(enc);
-    if (!FileUtils::ReadFileContent(fileName, fileData, fontEncConv) &&
+    // The file is not empty, so an empty text also means that the encoding is wrong
+    const auto read_file = [&](const wxMBConv& conv) {
+        return FileUtils::ReadFileContent(fileName, fileData, conv) && !fileData.empty();
+    };
+    if (!read_file(fontEncConv) &&
         // One wrong byte is enough to refuse a file in UTF-8. This encoding accepts every file
-        !(enc == wxFONTENCODING_UTF8 && FileUtils::ReadFileContent(fileName, fileData, wxConvISO8859_1))) {
+        !(enc == wxFONTENCODING_UTF8 && read_file(wxConvISO8859_1))) {
         m_summary.GetFailedFiles().Add(fileName);
         return;
     }
@@ -355,60 +405,29 @@ void SearchThread::DoSearchFile(const wxString& fileName, const SearchData* data
 void SearchThread::DoSearchLineRE(
     const wxString& line, const int lineNum, const int lineOffset, const wxString& fileName, const SearchData* data)
 {
-    wxRegEx& re = GetRegex(data->GetFindString(), data->IsMatchCase());
-    size_t col = 0;
-    int iCorrectedCol = 0;
-    int iCorrectedLen = 0;
-    wxString modLine = line;
-    if (re.IsValid()) {
-        while (re.Matches(modLine)) {
-            size_t start, len;
-            re.GetMatch(&start, &len);
-            if (len == 0) {
-                // An empty match, for example "x*": there is nothing to show. Go on after the next character, or the
-                // same match is found again without end
-                if (start + 1 >= modLine.length()) {
-                    break;
-                }
-                col += start + 1;
-                modLine = modLine.Mid(start + 1);
-                continue;
-            }
-            col += start;
+    if (!m_regex.Compile(data->GetFindString(), data->IsMatchCase())) {
+        return;
+    }
 
-            // Notify our match
-            // correct search Pos and Length owing to non plain ASCII multibyte characters
-            iCorrectedCol = StringUtils::UTF8Length(line.c_str(), col);
-            iCorrectedLen = StringUtils::UTF8Length(line.c_str(), col + len) - iCorrectedCol;
-            SearchResult result;
-            result.SetPosition(lineOffset + col);
-            result.SetColumnInChars((int)col);
-            result.SetColumn(iCorrectedCol);
-            result.SetLineNumber(lineNum);
-            result.SetPattern(line);
-            result.SetFileName(fileName);
-            result.SetLenInChars((int)len);
-            result.SetLen(iCorrectedLen);
-            result.SetFlags(data->m_flags);
-            result.SetFindWhat(data->GetFindString());
+    for (const auto& match : m_regex.FindAll(line)) {
+        // correct search Pos and Length owing to non plain ASCII multibyte characters
+        const int corrected_col = StringUtils::UTF8Length(line.c_str(), match.column);
+        const int corrected_len = StringUtils::UTF8Length(line.c_str(), match.column + match.length) - corrected_col;
+        SearchResult result;
+        result.SetPosition(lineOffset + match.column);
+        result.SetColumnInChars((int)match.column);
+        result.SetColumn(corrected_col);
+        result.SetLineNumber(lineNum);
+        result.SetPattern(line);
+        result.SetFileName(fileName);
+        result.SetLenInChars((int)match.length);
+        result.SetLen(corrected_len);
+        result.SetFlags(data->m_flags);
+        result.SetFindWhat(data->GetFindString());
+        result.SetRegexCaptures(match.captures);
 
-            wxArrayString regexCaptures;
-            for (size_t i = 0; i < re.GetMatchCount(); ++i) {
-                regexCaptures.Add(re.GetMatch(modLine, i));
-            }
-            result.SetRegexCaptures(regexCaptures);
-
-            // Make sure our match is not on a comment
-            m_results.push_back(result);
-            m_summary.SetNumMatchesFound(m_summary.GetNumMatchesFound() + 1);
-
-            col += len;
-
-            // adjust the line
-            if (line.Length() - col <= 0)
-                break;
-            modLine = modLine.Right(line.Length() - col);
-        }
+        m_results.push_back(result);
+        m_summary.SetNumMatchesFound(m_summary.GetNumMatchesFound() + 1);
     }
 }
 

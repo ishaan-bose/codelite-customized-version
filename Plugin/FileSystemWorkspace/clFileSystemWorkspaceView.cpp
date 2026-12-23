@@ -35,6 +35,8 @@ clFileSystemWorkspaceView::clFileSystemWorkspaceView(wxWindow* parent, const wxS
     GetToolBar()->Bind(wxEVT_TOOL, &clFileSystemWorkspaceView::OnSettings, this, wxID_PREFERENCES);
     int width = GetTextExtent(wxT("ReleaseWithDebugInfo")).GetWidth();
     m_choiceConfigs = new wxChoice(GetToolBar(), wxID_ANY, wxDefaultPosition, wxSize(width, wxNOT_FOUND));
+    // The wheel over the closed list must not choose another configuration
+    m_choiceConfigs->Bind(wxEVT_MOUSEWHEEL, [](wxMouseEvent&) {});
     m_choiceConfigs->SetToolTip(_("Choose build configuration"));
     m_choiceConfigs->Bind(wxEVT_CHOICE, &clFileSystemWorkspaceView::OnChoiceConfigSelected, this);
 

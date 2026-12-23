@@ -42,7 +42,8 @@ int clSnippetManager::InsertTextSimple(wxStyledTextCtrl* ctrl, const wxString& t
     } else {
         ctrl->InsertText(curpos, text);
     }
-    curpos += text.length();
+    // Positions are bytes, not characters
+    curpos += static_cast<int>(text.utf8_str().length());
     return curpos;
 }
 
@@ -151,6 +152,8 @@ void clSnippetManager::OnModified(wxStyledTextEvent& event)
             session.OnDeleted(event.GetPosition(), event.GetLength());
         }
     }
+    // OnUpdateUI() stops when this was the last one: do not unbind while the event is sent
+    std::erase_if(m_sessions, [](const SnippetSession& session) { return session.IsGone(); });
 }
 
 void clSnippetManager::OnUpdateUI(wxStyledTextEvent& event)

@@ -718,6 +718,10 @@ int clGetScaledSize(int size)
 
 void clKill(int processID, wxSignal signo, bool kill_whole_group, bool as_superuser)
 {
+    if (processID <= 0) {
+        // 0 and negative numbers mean a group of processes, for example CodeLite itself
+        return;
+    }
 #ifdef __WXMSW__
     wxUnusedVar(as_superuser);
     ::wxKill(processID, signo, nullptr, kill_whole_group ? wxKILL_CHILDREN : wxKILL_NOCHILDREN);
@@ -1011,14 +1015,16 @@ wxString clGetVisibleSelection(const wxStyledTextCtrl& ctrl)
     CHECK_COND_RET_EMPTY_STRING(end_pos > start_pos);
 
     // Make sure we only pick visible chars (embedded ANSI colour can break the selected word)
-    wxString res;
+    // The positions are bytes of UTF-8: a letter can have more than one
+    std::string res;
     res.reserve(end_pos - start_pos + 1);
     for (; start_pos < end_pos; start_pos++) {
         if (ctrl.StyleGetVisible(ctrl.GetStyleAt(start_pos))) {
-            res << static_cast<wxChar>(ctrl.GetCharAt(start_pos));
+            res += static_cast<char>(ctrl.GetCharAt(start_pos));
         }
     }
-    return res;
+    const wxString text = wxString::FromUTF8(res.data(), res.length());
+    return text.empty() ? wxString(res.data(), wxConvISO8859_1, res.length()) : text;
 }
 
 int GetClangFormatIntProperty(const wxString& clang_format_content, const wxString& name)

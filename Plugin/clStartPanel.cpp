@@ -169,9 +169,9 @@ clStartPanel::clStartPanel(wxWindow* parent)
 
     auto* sizer = new wxBoxSizer(wxVERTICAL);
     const int padding = clTheme::Get(clThemeSize::kPadding);
-    auto* text = new wxStaticText(this, wxID_ANY, _("No folder or workspace is open. Drop a folder here, or:"));
-    text->Wrap(clTheme::Scale(220));
-    sizer->Add(text, wxSizerFlags().Expand().Border(wxALL, padding));
+    m_text = new wxStaticText(this, wxID_ANY, _("No folder or workspace is open. Drop a folder here, or:"));
+    m_text->Wrap(clTheme::Scale(220));
+    sizer->Add(m_text, wxSizerFlags().Expand().Border(wxALL, padding));
     AddLink(sizer, "folder-yellow-opened", _("Open Folder..."), "open_folder");
     AddLink(sizer, "workspace-button", _("Open Workspace..."), "switch_to_workspace");
     AddLink(sizer, "plus", _("New Project..."), "new_project");
@@ -194,6 +194,8 @@ void clStartPanel::OnThemeChanged(clCommandEvent& event)
 {
     event.Skip();
     SetBackgroundColour(clSystemSettings::GetDefaultPanelColour());
+    // The zoom may be new too
+    m_text->Wrap(clTheme::Scale(220));
     Refresh();
 }
 
@@ -220,6 +222,10 @@ void clStartPanel::UpdateFolders()
     }
     m_folders = folders;
     m_foldersSizer->Clear(true);
+    if (folders.empty()) {
+        Layout();
+        return;
+    }
 
     auto* title = new wxStaticText(this, wxID_ANY, _("Recent folders"));
     title->SetFont(title->GetFont().Bold());

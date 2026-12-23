@@ -115,6 +115,8 @@ public:
     }
     ~OptionsConfigPage() override = default;
     bool IsRestartRequired() const { return m_isRestartRequired; }
+    /// Did the user change something that is not a value of a row? For example with a button that opens a dialog
+    virtual bool HasUnsavedChanges() const { return false; }
 
 protected:
     clPropertiesPage* GetPage() const { return m_page; }
@@ -136,6 +138,8 @@ protected:
     }
     /// The row that was added last is rarely used
     void MoveToAdditional() { m_page->MoveToAdditional(); }
+    /// See clPropertiesPage::SetRange()
+    void SetRange(long min, long max) { m_page->SetRange(min, max); }
 
     OptionsConfigPtr m_options;
     bool m_isRestartRequired = false;

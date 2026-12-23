@@ -25,6 +25,7 @@
 wxDEFINE_EVENT(wxEVT_SIDEBAR_SELECTION_CHANGED, clCommandEvent);
 wxDEFINE_EVENT(wxEVT_SIDEBAR_CONTEXT_MENU, clContextMenuEvent);
 wxDEFINE_EVENT(wxEVT_SIDEBAR_COLLAPSED, clCommandEvent);
+wxDEFINE_EVENT(wxEVT_SIDEBAR_STRIP_RESIZED, clCommandEvent);
 wxDEFINE_EVENT(wxEVT_SIDEBAR_PAGE_DRAGGED_OUT, clCommandEvent);
 
 #define CHECK_POINTER_RETURN(ptr, WHAT) \
@@ -169,6 +170,8 @@ clSideBarCtrl::clSideBarCtrl(wxWindow* parent, wxWindowID id, const wxPoint& pos
     PlaceButtons();
     Bind(wxEVT_SIZE, &clSideBarCtrl::OnSize, this);
     Bind(wxEVT_DPI_CHANGED, &clSideBarCtrl::OnDPIChangedEvent, this);
+    m_dragTimer.SetOwner(this);
+    Bind(wxEVT_TIMER, &clSideBarCtrl::OnDragTimer, this, m_dragTimer.GetId());
     EventNotifier::Get()->Bind(wxEVT_BITMAPS_UPDATED, &clSideBarCtrl::OnBitmapsUpdated, this);
 }
 
@@ -443,6 +446,14 @@ int clSideBarCtrl::GetToolIdForBookPos(int book_index) const
     return wxNOT_FOUND;
 }
 
+void clSideBarCtrl::UpdatePageSizes()
+{
+    wxWindow* page = m_book->GetCurrentPage();
+    if (page && page->IsShownOnScreen() && m_pagesWithOldSizes.erase(page) > 0) {
+        clThemeManager::UpdateSizes(page);
+    }
+}
+
 void clSideBarCtrl::ChangeSelection(size_t pos)
 {
     if (pos >= m_book->GetPageCount()) {
@@ -454,6 +465,7 @@ void clSideBarCtrl::ChangeSelection(size_t pos)
     CallAfter(&clSideBarCtrl::MSWUpdateToolbarBitmaps, new_tool_id, old_tool_id);
     m_selectedToolId = new_tool_id;
     m_book->ChangeSelection(pos);
+    CallAfter(&clSideBarCtrl::UpdatePageSizes);
 
     clCommandEvent paged_changed_event{wxEVT_SIDEBAR_SELECTION_CHANGED};
     paged_changed_event.SetInt(pos);
@@ -633,6 +645,7 @@ void clSideBarCtrl::SetCollapsed(bool collapsed)
     m_collapsed = collapsed;
     m_book->Show(!collapsed);
     GetSizer()->Layout();
+    CallAfter(&clSideBarCtrl::UpdatePageSizes);
 
     clCommandEvent event{wxEVT_SIDEBAR_COLLAPSED};
     event.SetEventObject(this);
@@ -723,11 +736,21 @@ void clSideBarCtrl::OnToolMotion(wxMouseEvent& event)
     m_dragging = true;
     m_buttonsBar->GetToolBar()->UnsetToolTip();
     m_hint = std::make_unique<clDropHint>(this);
+    m_dragGuard.Reset();
+    m_dragTimer.Start(100);
     wxEvtHandler::AddFilter(this);
     if (!m_buttonsBar->GetToolBar()->HasCapture()) {
         m_buttonsBar->GetToolBar()->CaptureMouse();
     }
     UpdateDrag();
+}
+
+void clSideBarCtrl::OnDragTimer(wxTimerEvent& event)
+{
+    wxUnusedVar(event);
+    if (m_dragging && m_dragGuard.IsReleaseLost()) {
+        EndDrag(false);
+    }
 }
 
 void clSideBarCtrl::OnToolCaptureLost(wxMouseCaptureLostEvent& event)
@@ -741,7 +764,9 @@ void clSideBarCtrl::OnToolCaptureLost(wxMouseCaptureLostEvent& event)
 
 int clSideBarCtrl::FilterEvent(wxEvent& event)
 {
-    if (m_dragging && event.GetEventType() == wxEVT_CHAR_HOOK &&
+    // wxGTK does not send wxEVT_CHAR_HOOK while the mouse is captured
+    const wxEventType type = event.GetEventType();
+    if (m_dragging && (type == wxEVT_CHAR_HOOK || type == wxEVT_KEY_DOWN) &&
         static_cast<wxKeyEvent&>(event).GetKeyCode() == WXK_ESCAPE) {
         EndDrag(false);
         return Event_Processed;
@@ -814,6 +839,7 @@ void clSideBarCtrl::EndDrag(bool drop)
     const wxString label = m_pressedLabel;
     m_pressedLabel.clear();
     m_dragging = false;
+    m_dragTimer.Stop();
     m_hint.reset();
     wxEvtHandler::RemoveFilter(this);
     if (m_buttonsBar->GetToolBar()->HasCapture()) {
@@ -896,6 +922,13 @@ void clSideBarCtrl::OnBitmapsUpdated(clCommandEvent& event)
     event.Skip();
     PlaceButtons();
     Realize();
+    for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
+        m_pagesWithOldSizes.insert(m_book->GetPage(i));
+    }
+
+    clCommandEvent resized_event{wxEVT_SIDEBAR_STRIP_RESIZED};
+    resized_event.SetEventObject(this);
+    GetEventHandler()->ProcessEvent(resized_event);
 }
 
 void clSideBarCtrl::OnDPIChangedEvent(wxDPIChangedEvent& event)

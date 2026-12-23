@@ -3,9 +3,13 @@
 #include "LSP/LSPEvent.h"
 #include "LSP/ResponseError.h"
 
+#include <wx/app.h>
 #include <wx/msgdlg.h>
 
-LSP::RenameRequest::RenameRequest(const wxString& new_name, const wxString& filename, size_t line, size_t column)
+LSP::RenameRequest::RenameRequest(
+    const wxString& new_name, const wxString& filename, size_t line, size_t column, wxUint64 modificationCount)
+    : m_filename(filename)
+    , m_modificationCount(modificationCount)
 {
     SetMethod("textDocument/rename");
     m_params.reset(new RenameParams());
@@ -28,6 +32,9 @@ std::optional<LSPEvent> LSP::RenameRequest::OnResponse(const LSP::ResponseMessag
 
     LSPEvent event_edit_files{wxEVT_LSP_EDIT_FILES};
     event_edit_files.SetAnswer(true); // Prompt the user
+    // The edits are only good for the text that was sent
+    event_edit_files.SetFileName(m_filename);
+    event_edit_files.SetModificationCount(m_modificationCount);
     event_edit_files.SetChanges(modifications);
     owner->AddPendingEvent(event_edit_files);
 
@@ -55,6 +62,8 @@ void LSP::RenameRequest::HandleError(const LSP::ResponseMessage& response, wxEvt
     // {"error":{"code":-32001,"message":"invalid name: conflict with the symbol in
     // C:/msys64/home/eran/devl/test_cpp/main.cpp:9:17"},"id":111,"jsonrpc":"2.0"}
     LSP::ResponseError errMsg(response.ToString());
-    wxMessageBox(
-        wxString::Format(_("Rename symbol error:\n%s"), errMsg.GetMessage()), "CodeLite", wxICON_ERROR | wxCENTER);
+    // Not here: the server object called us, and it can be deleted while the message is open
+    wxTheApp->CallAfter([message = wxString::Format(_("Rename symbol error:\n%s"), errMsg.GetMessage())]() {
+        wxMessageBox(message, "CodeLite", wxICON_ERROR | wxCENTER);
+    });
 }

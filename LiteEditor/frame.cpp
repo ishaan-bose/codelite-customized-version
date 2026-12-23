@@ -36,6 +36,7 @@
 #include "FileManager.hpp"
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "FindBar.h"
+#include "Keyboard/clCommandRunner.hpp"
 #include "LSP/LSPManager.hpp"
 #include "Notebook.h"
 #include "NotebookNavigationDlg.h"
@@ -1984,6 +1985,10 @@ void clMainFrame::DispatchCommandEvent(wxCommandEvent& event)
 
     if (event.GetId() == XRCID("id_find")) {
         wxStyledTextCtrl* stc = dynamic_cast<wxStyledTextCtrl*>(wxWindow::FindFocus());
+        if (!stc) {
+            // The focus is in a list, a tree, ...
+            stc = editor;
+        }
         if (stc) {
             GetMainBook()->GetFindBar()->SetEditor(stc);
             GetMainBook()->ShowQuickBar(::clGetVisibleSelection(*stc), false);
@@ -2033,7 +2038,14 @@ void clMainFrame::OnFileExistUpdateUI(wxUpdateUIEvent& event)
 {
     CHECK_SHUTDOWN();
     auto editor = GetEditorFromEvent(GetMainBook(), event);
-    event.Enable(editor != nullptr);
+    bool enable = editor != nullptr;
+    if (!enable && event.GetId() == XRCID("goto_linenumber")) {
+        enable = CurrentSTC(this) != nullptr;
+    } else if (!enable && (event.GetId() == XRCID("find_next") || event.GetId() == XRCID("find_previous"))) {
+        // These also work in the output panels
+        enable = dynamic_cast<wxStyledTextCtrl*>(wxWindow::FindFocus()) != nullptr;
+    }
+    event.Enable(enable);
 }
 
 void clMainFrame::OnAbout(wxCommandEvent& WXUNUSED(event))
@@ -2142,6 +2154,7 @@ void clMainFrame::LoadSession(const wxString& sessionName)
         } else {
             // no workspace to open, so just restore any previously open editors
             GetMainBook()->RestoreSession(session);
+            ManagerST::Get()->GetBreakpointsMgr()->LoadSession(session);
         }
     }
 
@@ -3374,13 +3387,16 @@ void clMainFrame::OnDebugStopUI(wxUpdateUIEvent& e)
 
 void clMainFrame::OnDebugManageBreakpointsUI(wxUpdateUIEvent& e)
 {
+    const auto has_breakpoint = [](bool enabled) {
+        const auto bps = ManagerST::Get()->GetBreakpointsMgr()->GetUserBreakpoints();
+        return std::any_of(bps.begin(), bps.end(), [&](const auto& bp) { return bp.is_enabled == enabled; });
+    };
     if (e.GetId() == XRCID("delete_all_breakpoints")) {
-        const std::vector<clDebuggerBreakpoint> bps = ManagerST::Get()->GetBreakpointsMgr()->GetBreakpoints();
-        e.Enable(bps.size());
+        e.Enable(!ManagerST::Get()->GetBreakpointsMgr()->GetUserBreakpoints().empty());
     } else if (e.GetId() == XRCID("disable_all_breakpoints")) {
-        e.Enable(ManagerST::Get()->GetBreakpointsMgr()->AreThereEnabledBreakpoints());
+        e.Enable(has_breakpoint(true));
     } else if (e.GetId() == XRCID("enable_all_breakpoints")) {
-        e.Enable(ManagerST::Get()->GetBreakpointsMgr()->AreThereDisabledBreakpoints());
+        e.Enable(has_breakpoint(false));
     } else {
 
         e.Enable(true);
@@ -3624,6 +3640,7 @@ void clMainFrame::CompleteInitialization()
     UpdateAUI();
     m_mgr.UseBestSizes();
     m_defaultLayout = m_mgr.SavePerspective();
+    m_defaultLayoutZoom = clTheme::Scale(100);
     Layout();
     SelectBestEnvSet();
 
@@ -4754,14 +4771,8 @@ void clMainFrame::OnPrevTab(wxCommandEvent& e)
 void clMainFrame::OnNextPrevTab_UI(wxUpdateUIEvent& e)
 {
     CHECK_SHUTDOWN();
-    clEditor* editor = GetMainBook()->GetActiveEditor();
-    bool hasEditor = editor ? true : false;
-    if (!hasEditor) {
-        e.Enable(false);
-        return;
-    }
-
-    e.Enable(true);
+    // Any tab, for example also a comparison of two files
+    e.Enable(GetMainBook()->GetCurrentPage() != nullptr);
 }
 
 void clMainFrame::OnIncrementalSearch(wxCommandEvent& event)
@@ -5165,6 +5176,7 @@ void clMainFrame::OnFindResourceXXX(wxCommandEvent& e)
 {
     // sanity
     if (!clWorkspaceManager::Get().IsWorkspaceOpened()) {
+        clCommandRunner::ShowNotAvailable(XRCID("find_resource"));
         return;
     }
 
@@ -5353,7 +5365,17 @@ void clMainFrame::OnRestoreDefaultLayout(wxCommandEvent& e)
     DetachedPanesInfo dpi;
     clGetManager()->GetConfigTool()->WriteObject("DetachedPanesList", &dpi);
 
+    // The layout knows nothing about these: without this, a collapsed side bar gets a wide pane with nothing in it
+    GetOutputPane()->SetMaximised(false);
+    m_sidebar->GetNotebook()->SetCollapsed(false);
+    m_secondary_sidebar->GetNotebook()->SetCollapsed(false);
+
     m_mgr.LoadPerspective(m_defaultLayout, false);
+    m_mgr.SetLayoutSize(GetClientSize());
+    m_mgr.ScaleForZoom(m_defaultLayoutZoom);
+    // The tabs stay in the side bar where the user put them
+    m_mgr.GetPane(m_sidebar).Show(m_sidebar->GetNotebook()->GetPageCount() > 0);
+    m_mgr.GetPane(m_secondary_sidebar).Show(m_secondary_sidebar->GetNotebook()->GetPageCount() > 0);
     m_mgr.Update();
 }
 
@@ -6260,39 +6282,26 @@ void clMainFrame::OnMainBookMovePage(wxCommandEvent& e)
     GetMainBook()->MovePage(e.GetId() == XRCID("wxEVT_BOOK_MOVE_TAB_RIGHT"));
 }
 
-void clMainFrame::OnFindNext(wxCommandEvent& event)
+namespace
 {
-    event.Skip();
-    auto stc = dynamic_cast<wxStyledTextCtrl*>(wxWindow::FindFocus());
-    CHECK_PTR_RET(stc);
-    event.Skip(false);
-
-    auto find_bar = GetMainBook()->GetFindBar();
-    OptionsConfigPtr opts = EditorConfigST::Get()->GetOptions();
-    if (opts->GetFindNextOrPreviousUseSelection()) {
-        wxString selection =
-            stc->GetSelectedText().IsEmpty() ? GetMainBook()->GetFindBar()->GetFindWhat() : stc->GetSelectedText();
-        find_bar->SetFindWhat(selection);
-    }
-    find_bar->FindNext();
-}
-
-void clMainFrame::OnFindPrevious(wxCommandEvent& event)
+void FindNextOrPrevious(MainBook* book, wxCommandEvent& event, bool is_next)
 {
-    event.Skip();
+    // The focus can be in a list or a tree: then search in the code
     auto stc = dynamic_cast<wxStyledTextCtrl*>(wxWindow::FindFocus());
-    CHECK_PTR_RET(stc);
-    event.Skip(false);
-
-    auto find_bar = GetMainBook()->GetFindBar();
-    OptionsConfigPtr opts = EditorConfigST::Get()->GetOptions();
-    if (opts->GetFindNextOrPreviousUseSelection()) {
-        wxString selection =
-            stc->GetSelectedText().IsEmpty() ? GetMainBook()->GetFindBar()->GetFindWhat() : stc->GetSelectedText();
-        find_bar->SetFindWhat(selection);
+    if (!stc) {
+        stc = book->GetActiveEditor();
     }
-    find_bar->FindPrevious();
+    if (!stc) {
+        event.Skip();
+        return;
+    }
+    const bool use_selection = EditorConfigST::Get()->GetOptions()->GetFindNextOrPreviousUseSelection();
+    book->GetFindBar()->FindFromEditor(stc, use_selection, is_next);
 }
+} // namespace
+
+void clMainFrame::OnFindNext(wxCommandEvent& event) { FindNextOrPrevious(GetMainBook(), event, true); }
+void clMainFrame::OnFindPrevious(wxCommandEvent& event) { FindNextOrPrevious(GetMainBook(), event, false); }
 
 void clMainFrame::OnCustomiseToolbar(wxCommandEvent& event)
 {

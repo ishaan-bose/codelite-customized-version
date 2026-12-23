@@ -20,6 +20,7 @@
 #include <wx/button.h>
 #include <wx/dcbuffer.h>
 #include <wx/menu.h>
+#include <wx/regex.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 #include <wx/stc/stc.h>
@@ -79,11 +80,13 @@ FindBar::FindBar(wxWindow* parent)
     CreateControls();
 
     Bind(wxEVT_CHAR_HOOK, &FindBar::OnCharHook, this);
+    clSashGrabber::Get().Add(this);
     Bind(wxEVT_PAINT, &FindBar::OnPaint, this);
     Bind(wxEVT_IDLE, &FindBar::OnIdle, this);
     Bind(wxEVT_LEFT_DOWN, &FindBar::OnMouse, this);
     Bind(wxEVT_LEFT_UP, &FindBar::OnMouse, this);
     Bind(wxEVT_MOTION, &FindBar::OnMouse, this);
+    Bind(wxEVT_LEAVE_WINDOW, &FindBar::OnMouse, this);
     Bind(wxEVT_MOUSE_CAPTURE_LOST, &FindBar::OnCaptureLost, this);
     m_timer.Bind(wxEVT_TIMER, &FindBar::OnTimer, this);
 
@@ -97,6 +100,7 @@ FindBar::FindBar(wxWindow* parent)
 
 FindBar::~FindBar()
 {
+    clSashGrabber::Get().Remove(this);
     clConfig::Get().SetQuickFindSearchItems(m_findHistory.m_commands);
     clConfig::Get().SetQuickFindReplaceItems(m_replaceHistory.m_commands);
 
@@ -382,6 +386,9 @@ bool FindBar::DoShow(bool show, const wxString& find_what, bool show_replace)
             m_timer.Stop();
         }
         const bool had_focus = wxWindow::FindFocus() && IsDescendant(wxWindow::FindFocus());
+        if (HasCapture()) {
+            EndResize(true);
+        }
         Place();
         if (m_sci && (had_focus || was_active)) {
             m_sci->SetFocus();
@@ -401,8 +408,9 @@ bool FindBar::DoShow(bool show, const wxString& find_what, bool show_replace)
         SetInSelection(true);
     } else {
         SetInSelection(false);
-        if (!text.empty()) {
-            m_textCtrlFind->ChangeValue(text);
+        // Ctrl+F on a match of the regular expression keeps the expression
+        if (!text.empty() && !((m_searchFlags & wxSTC_FIND_REGEXP) && IsMatchSelected())) {
+            SetFindText(text);
         }
     }
 
@@ -454,7 +462,18 @@ void FindBar::SetEditor(wxStyledTextCtrl* sci)
 }
 
 wxString FindBar::GetFindWhat() const { return m_textCtrlFind->GetValue(); }
-void FindBar::SetFindWhat(const wxString& find_what) { m_textCtrlFind->ChangeValue(find_what); }
+
+void FindBar::SetFindText(const wxString& text)
+{
+    // This is a text from an editor. In a regular expression, for example "(" has another meaning
+    m_textCtrlFind->ChangeValue(m_searchFlags & wxSTC_FIND_REGEXP ? wxRegEx::QuoteMeta(text) : text);
+}
+
+bool FindBar::IsMatchSelected()
+{
+    const TargetRange selection{m_sci->GetSelectionStart(), m_sci->GetSelectionEnd()};
+    return selection.end_pos > selection.start_pos && DoFind(FIND_DEFAULT, selection).Equals(selection);
+}
 
 //--------------------------------------------------------------------------------------------------------------------
 // Searching
@@ -566,6 +585,20 @@ TargetRange FindBar::DoFindWithWrap(size_t find_flags)
         UpdateCount();
     }
     return result;
+}
+
+void FindBar::FindFromEditor(wxStyledTextCtrl* sci, bool use_selection, bool is_next)
+{
+    SetEditor(sci);
+    const wxString text = use_selection ? GetEditorSelection() : wxString();
+    // The selection is often the last match. Do not replace the text of the user with it: "a.*b" would become the
+    // text that it found
+    if (!text.empty() && !text.Contains("\n") && !IsMatchSelected()) {
+        SetFindText(text);
+        RefreshMatches();
+        UpdateTools();
+    }
+    is_next ? FindNext() : FindPrevious();
 }
 
 void FindBar::FindPrevious() { DoFindWithWrap(FIND_PREV | FIND_GOTOLINE); }
@@ -686,7 +719,7 @@ void FindBar::DoSelectAll()
     }
     wxBusyCursor bc;
     UpdateFindHistory();
-    const auto matches = DoFindAll(GetSearchRange());
+    const auto matches = DoFindAll(GetSearchRange(), kMaxMatches);
     if (matches.empty()) {
         UpdateCount();
         return;
@@ -698,7 +731,11 @@ void FindBar::DoSelectAll()
         m_sci->AddSelection(matches[i].start_pos, matches[i].end_pos);
     }
     m_sci->SetMainSelection(0);
-    clGetManager()->SetStatusMessage(wxString::Format(_("Selected %lu matches"), (unsigned long)matches.size()), 3);
+    // More selections make the editor very slow
+    const wxString message = matches.size() >= kMaxMatches
+                                 ? _("There are many matches. Only the first %lu are selected")
+                                 : _("Selected %lu matches");
+    clGetManager()->SetStatusMessage(wxString::Format(message, (unsigned long)matches.size()), 5);
 }
 
 int FindBar::DoReplace(const TargetRange& range)
@@ -980,7 +1017,7 @@ void FindBar::FindWordAtCaret(wxCommandEvent& event, size_t find_flags)
         }
         m_sci->SetSelection(start, end);
     }
-    m_textCtrlFind->ChangeValue(text);
+    SetFindText(text);
     DoFindWithWrap(find_flags | FIND_GOTOLINE);
     RefreshMatches();
 }
@@ -1080,30 +1117,63 @@ void FindBar::OnPaint(wxPaintEvent& WXUNUSED(event))
     dc.DrawRectangle(GetClientRect());
 }
 
+bool FindBar::CancelSashDrag()
+{
+    if (!HasCapture()) {
+        return false;
+    }
+    EndResize(false);
+    return true;
+}
+
+void FindBar::EndResize(bool keep)
+{
+    if (HasCapture()) {
+        ReleaseMouse();
+    }
+    SetCursor(wxNullCursor);
+    if (keep) {
+        clConfig::Get().Write(kConfigWidth, m_width);
+    } else {
+        m_width = m_dragOldWidth;
+        Place();
+    }
+}
+
 void FindBar::OnMouse(wxMouseEvent& event)
 {
-    // Drag the left side to change the width
-    const bool is_on_edge = event.GetX() < clTheme::Scale(8);
+    if (HasCapture() && event.Moving()) {
+        // The release of the button was lost
+        EndResize(true);
+        return;
+    }
+    // Drag the left side to change the width. When the mouse leaves, for example to a button of this bar, the cursor
+    // must go back: the buttons show the cursor of the bar
+    const bool is_on_edge = !event.Leaving() && event.GetX() < clTheme::Scale(8);
     SetCursor(is_on_edge || HasCapture() ? wxCursor(wxCURSOR_SIZEWE) : wxNullCursor);
 
     const int mouse_x = wxGetMousePosition().x;
     if (event.LeftDown() && is_on_edge) {
         m_dragStart = mouse_x;
         m_dragWidth = GetSize().x;
+        m_dragOldWidth = m_width;
         CaptureMouse();
     } else if (event.Dragging() && HasCapture()) {
         const int zoomed_width = m_dragWidth + m_dragStart - mouse_x;
         m_width = std::max(kMinWidth, zoomed_width * 100 / std::max(1, clTheme::Scale(100)));
         Place();
     } else if (event.LeftUp() && HasCapture()) {
-        ReleaseMouse();
-        clConfig::Get().Write(kConfigWidth, m_width);
+        EndResize(true);
     } else {
         event.Skip();
     }
 }
 
-void FindBar::OnCaptureLost(wxMouseCaptureLostEvent& WXUNUSED(event)) {}
+void FindBar::OnCaptureLost(wxMouseCaptureLostEvent& WXUNUSED(event))
+{
+    SetCursor(wxNullCursor);
+    clConfig::Get().Write(kConfigWidth, m_width);
+}
 
 void FindBar::ShowMoreMenu()
 {

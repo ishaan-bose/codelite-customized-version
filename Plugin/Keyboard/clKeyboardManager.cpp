@@ -1,6 +1,7 @@
 #include "clKeyboardManager.h"
 
 #include "WindowUtils.hpp"
+#include "clCommandRunner.hpp"
 #include "clKeyboardBindingConfig.h"
 #include "clKeymapPresets.hpp"
 #include "clMenuShortcutText.hpp"
@@ -338,6 +339,10 @@ void clKeyboardManager::DoUpdateChords(wxFrame* frame, const MenuItemDataIntMap_
         }
     }
 
+    if (!m_shortcutFilter) {
+        m_shortcutFilter = std::make_unique<clCommandRunner::ShortcutFilter>();
+    }
+
     // wxEVT_CHAR_HOOK goes from the focused window up to the frame, before the accelerators. So a control that needs
     // the key (for example, the terminal) gets it first
     if (m_chordsFrame != frame) {
@@ -373,14 +378,16 @@ void clKeyboardManager::OnCharHook(wxKeyEvent& event)
                 message = wxString::Format(_("There is no command for this key after %s"), first_step.DisplayString());
                 for (const auto& [shortcut, command_id] : m_chords) {
                     if (shortcut.GetFirstStep() == first_step && shortcut.GetSecondStep().IsPressed(event)) {
-                        message.Clear();
-                        wxCommandEvent menu_event{wxEVT_MENU, command_id};
-                        const wxMenuItem* item = clGetManager()->GetMenuBar()->FindItem(command_id);
-                        if (item && item->IsCheckable()) {
-                            menu_event.SetInt(item->IsChecked() ? 0 : 1);
+                        if (status_bar) {
+                            status_bar->SetMessage(wxEmptyString);
                         }
-                        m_chordsFrame->GetEventHandler()->AddPendingEvent(menu_event);
-                        break;
+                        if (clCommandRunner::IsEditCommand(command_id) && clCommandRunner::IsFocusOutsideEditor()) {
+                            // Do not change the code while the user types in another box
+                            clCommandRunner::ShowNotAvailable(command_id);
+                        } else {
+                            clCommandRunner::Run(command_id);
+                        }
+                        return;
                     }
                 }
             }
@@ -405,6 +412,17 @@ void clKeyboardManager::OnCharHook(wxKeyEvent& event)
         }
     }
     event.Skip();
+}
+
+void clKeyboardManager::CancelPendingStep()
+{
+    if (!m_pendingStep.IsOk()) {
+        return;
+    }
+    m_pendingStep.Clear();
+    if (auto status_bar = clGetManager()->GetStatusBar()) {
+        status_bar->SetMessage(wxEmptyString);
+    }
 }
 
 wxString clKeyboardManager::RemoveShortcutFromLabel(const wxString& label)
@@ -575,6 +593,10 @@ void clKeyboardManager::GetAllAccelerators(MenuItemDataMap_t& accels) const { ac
 
 void clKeyboardManager::SetAccelerators(const MenuItemDataMap_t& accels, const wxString& keymap)
 {
+    if (!keymap.empty() && keymap != m_keymap && HasOwnShortcuts()) {
+        // Another keymap replaces all the shortcuts: keep a copy of the ones that the user chose
+        clKeyboardBindingConfig().Backup(".own-shortcuts.bak");
+    }
     m_accelTable = accels;
     if (!keymap.empty()) {
         m_keymap = keymap;
@@ -582,6 +604,19 @@ void clKeyboardManager::SetAccelerators(const MenuItemDataMap_t& accels, const w
 
     Update();
     Save();
+}
+
+bool clKeyboardManager::HasOwnShortcuts() const
+{
+    const auto sorted = [](const MenuItemData& item) {
+        const auto shortcuts = item.GetShortcuts();
+        return clKeyboardShortcut::Set_t(shortcuts.begin(), shortcuts.end());
+    };
+    const MenuItemDataMap_t preset = GetKeymapPresetAccelerators(m_keymap, m_accelTable);
+    return std::any_of(m_accelTable.begin(), m_accelTable.end(), [&](const auto& entry) {
+        const auto where = preset.find(entry.first);
+        return where != preset.end() && sorted(entry.second) != sorted(where->second);
+    });
 }
 
 void clKeyboardManager::Update()

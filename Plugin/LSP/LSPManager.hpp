@@ -371,6 +371,18 @@ protected:
     void OnBuildEnded(clBuildEvent& event);
     void OnOpenResourceShowing(clOpenResourceEvent& event);
     void OnEditorClosed(clCommandEvent& event);
+    /// Tell the user that a server for the language of this editor crashed too often
+    void ShowBrokenServer(IEditor* editor);
+    /// A file or a folder has a new path: it was renamed, moved or saved with another name
+    void OnFileMoved(clFileSystemEvent& event);
+    /// Send the open files at this path (a file or a folder) to the servers
+    void OpenMovedFiles(const wxString& new_path);
+    /// Remove the problems from the editors
+    void ClearEditorsDiagnostics();
+    /// Ask clangd to look for changed headers
+    void CheckFilesOnDisk();
+    /// Is the text of the file still the same? If not, tell the user that the result is not used
+    bool IsTextUnchanged(const wxString& path, wxUint64 modification_count) const;
     void OnAllEditorsClosed(wxCommandEvent& event);
     void OnActiveEditorChanged(wxCommandEvent& event);
     void OnWorkspaceScanCompleted(clWorkspaceEvent& event);
@@ -471,6 +483,8 @@ protected:
 
     std::unordered_map<wxString, LanguageServerProtocol::Ptr_t> m_servers;
     std::unordered_map<wxString, CrashInfo> m_restartCounters;
+    /// Servers that crashed too often, and the user does not know it yet
+    wxStringSet_t m_brokenServers;
     std::unordered_map<wxString, std::vector<LSP::SymbolInformation>> m_symbols_to_file_cache;
     /// the last diagnostics per file (remote or local path). The editor keeps only one per line
     std::unordered_map<wxString, std::vector<LSP::Diagnostic>> m_diagnostics;
@@ -479,10 +493,13 @@ protected:
     /// The code actions that arrived, and the servers that did not reply yet
     struct PendingCodeActions {
         wxString path;
+        wxUint64 modification_count = 0; // of the text that was sent
         wxStringSet_t servers;
         std::vector<std::pair<wxString, LSP::CodeAction>> actions; // server name, action
     };
     PendingCodeActions m_pendingCodeActions;
+    /// The file of the code action that waits for its edit, and the modification count of its text
+    std::pair<wxString, wxUint64> m_resolvedCodeAction;
     wxTimer m_codeActionsTimer;
     /// files that wait for a docblock (remote or local path), with the hash of the text that was sent
     std::unordered_map<wxString, size_t> m_pendingDocBlocks;
@@ -512,6 +529,7 @@ protected:
     std::unordered_set<wxString> m_sentFiles;
     ClangdConfigWatcher m_clangdConfig;
     std::unique_ptr<wxTimer> m_clangdTimer;
+    int m_clangdTicks{0};
     bool m_shutdown_in_progress{false};
     std::function<void(const wxString, const wxString&, Manager::LogLevel)> m_logsink{nullptr};
 };

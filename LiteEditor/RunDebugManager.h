@@ -33,7 +33,7 @@ public:
     /// Does `action` work on the current file? The file must have a language that we can run, and one of these is true:
     /// - there is no workspace
     /// - the workspace is a folder without a program (or a build command)
-    /// - run and debug only: the file is a program that is in no project of the workspace
+    /// - run and debug only: the file is a program (or any Python file) that is in no project of the workspace
     /// - the user selected "Current file" in the run configurations
     bool IsCurrentFileMode(Action action) const;
 
@@ -96,6 +96,7 @@ private:
     Session m_session;
     IProcess* m_process = nullptr;
     wxWeakRef<TerminalHost> m_run_terminal; // the terminal of the last program
+    std::map<wxString, wxWeakRef<TerminalHost>> m_run_terminals; // by file name
     wxString m_run_output;
     wxTimer m_run_timer;
     bool m_use_current_file = false;

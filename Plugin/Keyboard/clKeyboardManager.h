@@ -30,10 +30,12 @@
 #include "macros.h"
 
 #include <list>
+#include <memory>
 #include <set>
 #include <vector>
 #include <wx/accel.h>
 #include <wx/event.h>
+#include <wx/eventfilter.h>
 #include <wx/frame.h>
 #include <wx/longlong.h>
 #include <wx/menu.h>
@@ -215,6 +217,7 @@ private:
     clKeyboardShortcut m_pendingStep;                         // the first step, while waiting for the second one
     wxLongLong m_pendingStepTime = 0;
     wxWeakRef<wxFrame> m_chordsFrame;
+    std::unique_ptr<wxEventFilter> m_shortcutFilter; // see clCommandRunner::ShortcutFilter
 
     /**
      * @brief an internal struct used by the 2nd AddAccelerator() overload
@@ -322,6 +325,11 @@ public:
     bool IsWaitingForSecondStep() const;
 
     /**
+     * @brief forget the first step of a two-step shortcut: the user does something else now
+     */
+    void CancelPendingStep();
+
+    /**
      * @brief remove from `label` (the label of a menu item) the shortcut that this class added to it
      */
     static wxString RemoveShortcutFromLabel(const wxString& label);
@@ -350,6 +358,11 @@ public:
      * @brief the name of the keymap preset that the current shortcuts are based on
      */
     const wxString& GetActiveKeymap() const { return m_keymap; }
+
+    /**
+     * @brief return true if the user changed shortcuts: they are not the same as those of the active keymap preset
+     */
+    bool HasOwnShortcuts() const;
 
     /**
      * @brief return `accels` with the shortcuts of the keymap preset `preset`. Every command gets its classic

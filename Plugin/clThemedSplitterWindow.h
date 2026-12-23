@@ -48,6 +48,7 @@ protected:
     void OnSizeRatio(wxSizeEvent& event);
     void OnDragStart(wxMouseEvent& event);
     void OnDragEnd(wxMouseEvent& event);
+    void OnDragMotion(wxMouseEvent& event);
     void ApplyRatio(double ratio);
     double GetRatio() const;
     void SaveRatio();

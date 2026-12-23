@@ -36,6 +36,8 @@ struct clPropertiesCell {
     wxString keywords;    // only used by the search
     wxString text;        // the displayed value (also the current selection of a choice)
     wxColour colour;      // for LineKind::COLOUR
+    long min = -10000;    // for LineKind::INTEGER
+    long max = 10000;
     bool checked = false;
     bool hidden = false; // does not match the search
 
@@ -50,8 +52,6 @@ struct clPropertiesCell {
 namespace
 {
 constexpr int kFirstChoiceId = wxID_HIGHEST + 1;
-constexpr int kMinNumber = -10000;
-constexpr int kMaxNumber = 10000;
 
 /// Split a text into lines that are not wider than `width`
 std::vector<wxString> WrapText(wxDC& dc, const wxString& text, int width)
@@ -95,6 +95,9 @@ public:
         Bind(wxEVT_SET_FOCUS, &clPropertiesView::OnFocus, this);
         Bind(wxEVT_KILL_FOCUS, &clPropertiesView::OnFocus, this);
     }
+
+    /// Not a fixed minimum size: this one follows the zoom
+    wxSize DoGetBestClientSize() const override { return {clTheme::Scale(360), clTheme::Scale(200)}; }
 
     /// Compute the position of all the rows again
     void Rebuild()
@@ -691,7 +694,6 @@ clPropertiesPage::clPropertiesPage(wxWindow* parent, wxWindowID id)
 {
     SetSizer(new wxBoxSizer(wxVERTICAL));
     m_view = new clPropertiesView(this);
-    m_view->SetMinSize(wxSize(clTheme::Scale(360), clTheme::Scale(200)));
     GetSizer()->Add(m_view, wxSizerFlags(1).Expand());
     EventNotifier::Get()->Bind(wxEVT_SYS_COLOURS_CHANGED, &clPropertiesPage::OnColoursChanged, this);
 }
@@ -771,11 +773,18 @@ void clPropertiesPage::MoveToAdditional()
     m_cells.back()->additional = true;
 }
 
-void clPropertiesPage::SetButtonTexts(size_t line, const wxString& label, const wxString& button_label)
+void clPropertiesPage::SetRange(long min, long max)
+{
+    CHECK_COND_RET(!m_cells.empty() && min <= max);
+    m_cells.back()->min = min;
+    m_cells.back()->max = max;
+}
+
+void clPropertiesPage::SetButtonTexts(size_t line, const wxString& button_label, const wxString& description)
 {
     CHECK_COND_RET(line < m_cells.size());
-    m_cells[line]->label = label;
     m_cells[line]->text = button_label;
+    m_cells[line]->description = description;
     m_view->Rebuild();
 }
 
@@ -1116,7 +1125,7 @@ void clPropertiesPage::SetNumber(size_t line, const wxString& text)
         wxBell();
         return;
     }
-    number = std::clamp<long>(number, kMinNumber, kMaxNumber);
+    number = std::clamp(number, m_cells[line]->min, m_cells[line]->max);
     SetCellText(line, wxString() << number);
     UpdateLineData(line, LineKind::INTEGER, number, nullptr);
     // call the user callback for this change

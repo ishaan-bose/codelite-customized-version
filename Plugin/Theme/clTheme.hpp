@@ -7,6 +7,7 @@
 #include <wx/event.h>
 #include <wx/font.h>
 #include <wx/string.h>
+#include <wx/window.h>
 
 /// The colours of the program (everything except the text of the code editor). Always ask for a colour by what it is
 /// used for, and never write a fixed colour in a control: the user can choose between many colour schemes.
@@ -107,6 +108,9 @@ public:
     /// All the colour schemes: each can be used for the program and for the code editor
     wxArrayString GetSchemes() const;
     static bool IsDarkScheme(const wxString& name);
+    /// Used when nothing is chosen, or when the chosen scheme does not exist any more
+    static const wxString DEFAULT_DARK_SCHEME;
+    static const wxString DEFAULT_LIGHT_SCHEME;
     /// The scheme that is used now. Empty: the colours of the desktop
     const wxString& GetActiveScheme() const { return m_activeScheme; }
     /// The scheme for the code editor
@@ -114,6 +118,11 @@ public:
 
     static constexpr int MIN_ZOOM = 80;
     static constexpr int MAX_ZOOM = 200;
+    /// `font` with a size that leaves the program usable: a larger one would push the buttons off the screen
+    static wxFont LimitFontSize(const wxFont& font);
+    /// Compute the sizes in `window` again. After a zoom change this is done for all the windows, but GTK does not give
+    /// the new font to a hidden control: call this when it is shown
+    static void UpdateSizes(wxWindow* window);
     /// One step up or down. 0: back to 100%
     void Zoom(int direction);
 

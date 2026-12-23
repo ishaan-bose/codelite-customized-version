@@ -83,6 +83,8 @@ class WXDLLIMPEXP_SDK LanguageServerProtocol : public wxEvtHandler
     bool m_displayDiagnostics = true;
     bool m_helper = false;
     wxString m_pythonInterpreter;
+    /// The projects with their own virtual environment: the folder, and its interpreter
+    std::map<wxString, wxString> m_pythonFolders;
     int m_lastCompletionRequestId = wxNOT_FOUND;
     wxArrayString m_semanticTokensTypes;
     /// the characters that trigger `textDocument/onTypeFormatting`
@@ -286,6 +288,8 @@ public:
     void SendConfiguration(const JSONItem& request);
     /// The active file may belong to another virtual environment: tell the Python server
     void UpdatePythonInterpreter(const IEditor& editor);
+    /// Can the Python server get this folder as one more workspace folder?
+    bool CanAddPythonFolder(const wxString& folder) const;
 
     /**
      * @brief answer a `workspace/applyEdit` request with an `ApplyWorkspaceEditResult`
@@ -390,7 +394,7 @@ public:
      * @brief clangd only: look for files that were added or changed on the disk, for example a header that was missing.
      * Only the open files that need it are parsed again
      */
-    void CheckFilesOnDisk(IEditor& editor);
+    void CheckFilesOnDisk();
 
     /**
      * @brief find the definition or the references of the symbol at the caret, for the peek view. The reply fires

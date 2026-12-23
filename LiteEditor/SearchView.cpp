@@ -1,5 +1,6 @@
 #include "SearchView.hpp"
 
+#include "Keyboard/clKeyboardManager.h"
 #include "SearchDataBuilder.hpp"
 #include "Theme/clTheme.hpp"
 #include "aui/clAuiToolBarArt.h"
@@ -69,9 +70,22 @@ void FillComboBox(wxComboBox* control, const wxArrayString& items, const wxStrin
 {
     // This is not a change by the user. Clear() sends an event on GTK
     wxEventBlocker blocker{control, wxEVT_TEXT};
+    const bool is_same = control->GetValue() == value;
+    const long caret = control->GetInsertionPoint();
+    long from = 0;
+    long to = 0;
+    control->GetSelection(&from, &to);
     control->Clear();
     control->Append(items);
     control->ChangeValue(value);
+    if (!is_same) {
+        control->SetInsertionPointEnd();
+    } else if (from < to) {
+        control->SetSelection(from, to);
+    } else {
+        // The user goes on typing here
+        control->SetInsertionPoint(caret);
+    }
 }
 
 /// Select the match in the editor. The file can be changed since the search: then look for the same text near the line
@@ -393,6 +407,10 @@ void SearchView::Start(const wxString& find_what,
     if (text.empty()) {
         if (IEditor* editor = clGetManager()->GetActiveEditor()) {
             text = editor->GetCtrl()->GetSelectedText();
+            if (m_choices.flags & wxFRD_REGULAREXPRESSION) {
+                // Find exactly the selected code: "foo(" is not a complete regular expression
+                text = wxRegEx::QuoteMeta(text);
+            }
         }
     }
     if (!text.empty() && !text.Contains("\n")) {
@@ -435,6 +453,13 @@ bool SearchView::MakeRequest(SearchData& data)
             SetMessage(_("This regular expression is not complete"), true);
             return false;
         }
+    }
+
+    const wxArrayString missing = SearchDataBuilder::GetMissingFolders(m_where->GetValue());
+    if (!missing.empty()) {
+        // Do not search in another place than the user asked for
+        SetMessage(wxString::Format(_("This folder does not exist: %s"), missing[0]), true);
+        return false;
     }
 
     data = SearchDataBuilder::Build(m_choices, m_where->GetValue());
@@ -610,11 +635,15 @@ void SearchView::ReplaceInFiles()
     if (!MakeRequest(data)) {
         return;
     }
+    // The search reads the files from the disk
+    if (!clMainFrame::Get()->GetMainBook()->SaveAll(true, false)) {
+        // The user pressed Cancel
+        SetMessage(_("Replace was cancelled"));
+        return;
+    }
     FindInFilesSession::AddToHistory(m_choices.replace_with_array, m_choices.replace_with);
     SaveChoices();
 
-    // The search reads the files from the disk
-    clMainFrame::Get()->GetMainBook()->SaveAll(true, false);
     // The user chooses the changes to make in this tab
     clGetManager()->ShowOutputPane(REPLACE_IN_FILES);
     data.SetOwner(clMainFrame::Get()->GetOutputPane()->GetReplaceResultsTab());
@@ -695,6 +724,11 @@ void SearchView::OnTool(wxCommandEvent& event)
 
 void SearchView::OnCharHook(wxKeyEvent& event)
 {
+    if (clKeyboardManager::Get()->IsWaitingForSecondStep()) {
+        event.Skip();
+        return;
+    }
+
     const int key = event.GetKeyCode();
     const bool is_in_results = wxWindow::FindFocus() == m_results || m_results->IsDescendant(wxWindow::FindFocus());
     const auto run = [this](const wxString& command) {

@@ -668,7 +668,8 @@ void BuildTabView::Initialise(CompilerPtr compiler, bool only_errors, const wxSt
 
 wxString BuildTabView::MakeAbsolute(const wxString& filepath)
 {
-    if (!filepath.StartsWith("..")) {
+    // The path of a remote file is only changed when it is clearly a relative one: it can not be checked here
+    if (wxFileName(filepath).IsAbsolute() || (m_isRemoteBuild && !filepath.StartsWith(".."))) {
         clDEBUG() << "(Build Tab View) file:" << filepath << "is already in absolute path" << endl;
         return filepath; // already absolute path
     }

@@ -27,6 +27,7 @@
 
 #include "SecondarySideBar.hpp"
 #include "SideBar.hpp"
+#include "Theme/clTheme.hpp"
 #include "clDockingManager.h"
 #include "clStrings.h"
 #include "cl_config.h"
@@ -63,6 +64,19 @@ void RestoreFocus(wxWindow* window)
 
 /// The size of the window when the layout was saved
 wxString LayoutSizeKey(const wxString& name) { return "layout-size/" + name; }
+
+/// The same layout has several names: "Default" and "default.layout". Use one of them everywhere, or two versions of it
+/// are kept and the older one can win
+wxString NormaliseName(const wxString& name)
+{
+    wxString result = name.Lower();
+    if (!result.empty() && !result.EndsWith(".layout")) {
+        result << ".layout";
+    }
+    return result;
+}
+
+const wxString CONFIG_HIDDEN_PANES = "layout/panes-hidden-by-toggle";
 } // namespace
 
 PerspectiveManager::PerspectiveManager()
@@ -71,7 +85,10 @@ PerspectiveManager::PerspectiveManager()
 {
     wxString active = EditorConfigST::Get()->GetString(wxT("ActivePerspective"));
     if (active.IsEmpty() == false) {
-        m_active = active;
+        m_active = NormaliseName(active);
+    }
+    for (const wxString& pane : clConfig::Get().Read(CONFIG_HIDDEN_PANES, wxArrayString())) {
+        m_panesHiddenByToggle.push_back(pane);
     }
 }
 
@@ -93,14 +110,23 @@ void PerspectiveManager::DeleteAllPerspectives()
         }
     }
     m_perspectives.clear();
+    SetPanesHiddenByToggle({});
 }
 
-void PerspectiveManager::LoadPerspective(const wxString& name)
+void PerspectiveManager::LoadPerspective(const wxString& layout_name)
 {
+    if (layout_name.empty()) {
+        clGetManager()->GetDockingManager()->Update();
+        return;
+    }
+    const wxString name = NormaliseName(layout_name);
+    // The new layout shows the other panes again: the panel is not maximised any more
+    clMainFrame::Get()->GetOutputPane()->SetMaximised(false);
     m_active = name;
     wxString content;
     if (GetPerspective(name, &content)) {
         clDockingManager& docking = clMainFrame::Get()->GetDockingManager();
+        docking.EndMaximised();
         docking.LoadPerspective(content);
         // The window can have another size than when the layout was saved: the panes keep their share of it
         const int width = clConfig::Get().Read(LayoutSizeKey(name) + "/width", 0);
@@ -108,6 +134,7 @@ void PerspectiveManager::LoadPerspective(const wxString& name)
         if (width > 0 && height > 0) {
             docking.SetLayoutSize(wxSize(width, height));
         }
+        docking.ScaleForZoom(clConfig::Get().Read(LayoutSizeKey(name) + "/zoom", 0));
         clMainFrame::Get()->GetWorkspacePane()->RestoreWidth();
         clMainFrame::Get()->GetSecondarySideBar()->RestoreWidth();
         m_active = name;
@@ -123,10 +150,7 @@ void PerspectiveManager::LoadPerspective(const wxString& name)
 
 void PerspectiveManager::SavePerspective(const wxString& name, bool notify)
 {
-    wxString pname = name;
-    if (pname.empty()) {
-        pname = GetActive();
-    }
+    const wxString pname = NormaliseName(name.empty() ? GetActive() : name);
 
     // Do not save the size of a maximised panel
     clDockingManager& docking = clMainFrame::Get()->GetDockingManager();
@@ -134,7 +158,10 @@ void PerspectiveManager::SavePerspective(const wxString& name, bool notify)
     wxString currentLayout = docking.SavePerspective();
     clConfig::Get().Write(LayoutSizeKey(pname) + "/width", docking.GetLayoutSize().GetWidth());
     clConfig::Get().Write(LayoutSizeKey(pname) + "/height", docking.GetLayoutSize().GetHeight());
-    SetPerspectiveToCache(name, currentLayout);
+    clConfig::Get().Write(LayoutSizeKey(pname) + "/zoom", clTheme::Scale(100));
+    SetPerspectiveToCache(pname, currentLayout);
+    // Not only when CodeLite is closed: it may crash
+    FileUtils::WriteFileContent(DoGetPathFromName(pname), currentLayout);
     bool save_required = (m_active != pname);
     m_active = pname;
 
@@ -150,16 +177,7 @@ void PerspectiveManager::SavePerspective(const wxString& name, bool notify)
 
 wxString PerspectiveManager::DoGetPathFromName(const wxString& name) const
 {
-    wxString file;
-    wxString filename = name;
-
-    filename.MakeLower();
-    if (!filename.EndsWith(wxT(".layout"))) {
-        filename << wxT(".layout");
-    }
-
-    file << clStandardPaths::Get().GetUserDataDir() << wxT("/config/") << filename;
-    return file;
+    return clStandardPaths::Get().GetUserDataDir() + "/config/" + NormaliseName(name);
 }
 
 void PerspectiveManager::SavePerspectiveIfNotExists(const wxString& name)
@@ -317,8 +335,9 @@ void PerspectiveManager::OnAuiRender(wxAuiManagerEvent& event)
 
 bool PerspectiveManager::GetPerspective(const wxString& name, wxString* perspective) const
 {
-    if (m_perspectives.count(name)) {
-        *perspective = m_perspectives.find(name)->second;
+    const auto iter = m_perspectives.find(NormaliseName(name));
+    if (iter != m_perspectives.end()) {
+        *perspective = iter->second;
         return true;
     }
 
@@ -338,7 +357,7 @@ bool PerspectiveManager::GetPerspective(const wxString& name, wxString* perspect
 
 void PerspectiveManager::SetPerspectiveToCache(const wxString& name, const wxString& content)
 {
-    m_perspectives.insert_or_assign(name, content);
+    m_perspectives.insert_or_assign(NormaliseName(name), content);
 }
 
 void PerspectiveManager::FlushCacheToDisk()
@@ -353,6 +372,7 @@ void PerspectiveManager::FlushCacheToDisk()
 void PerspectiveManager::DoShowPane(wxAuiPaneInfo& pane_info)
 {
     if (pane_info.IsOk() && !pane_info.IsShown() && m_aui && pane_info.best_size != wxDefaultSize) {
+        clDockingManager::PrepareToShow(m_aui, pane_info, true);
         pane_info.MinSize(pane_info.best_size); // saved while hiding
         pane_info.Show();
         m_aui->Update();
@@ -364,6 +384,7 @@ void PerspectiveManager::DoShowPane(wxAuiPaneInfo& pane_info)
 void PerspectiveManager::DoHidePane(wxAuiPaneInfo& pane_info)
 {
     if (pane_info.IsOk() && pane_info.IsShown() && m_aui) {
+        clDockingManager::PrepareToShow(m_aui, pane_info, false);
         int width = 0;
         int height = 0;
         pane_info.window->GetSize(&width, &height);
@@ -406,6 +427,27 @@ namespace
 std::vector<wxString> GetMainPanes() { return {PANE_LEFT_SIDEBAR, PANE_RIGHT_SIDEBAR, PANE_OUTPUT}; }
 } // namespace
 
+bool PerspectiveManager::HasContent(const wxString& pane) const
+{
+    if (pane == PANE_LEFT_SIDEBAR) {
+        return clMainFrame::Get()->GetWorkspacePane()->GetNotebook()->GetPageCount() > 0;
+    }
+    if (pane == PANE_RIGHT_SIDEBAR) {
+        return clMainFrame::Get()->GetSecondarySideBar()->GetNotebook()->GetPageCount() > 0;
+    }
+    return true;
+}
+
+void PerspectiveManager::SetPanesHiddenByToggle(const std::vector<wxString>& panes)
+{
+    m_panesHiddenByToggle = panes;
+    wxArrayString names;
+    for (const wxString& pane : panes) {
+        names.Add(pane);
+    }
+    clConfig::Get().Write(CONFIG_HIDDEN_PANES, names);
+}
+
 void PerspectiveManager::ToggleMainPanes()
 {
     CHECK_PTR_RET(m_aui);
@@ -431,14 +473,20 @@ void PerspectiveManager::ToggleMainPanes()
     wxWindowUpdateLocker locker{m_aui->GetManagedWindow()};
     if (!visiblePanes.empty()) {
         // Remember what is visible now, and hide all the panes
-        m_panesHiddenByToggle = visiblePanes;
+        SetPanesHiddenByToggle(visiblePanes);
         for (const wxString& pane : visiblePanes) {
             set_visible(pane, false);
         }
     } else {
-        // Restore the panes that we hid. If we did not hide anything, show all of them
-        const std::vector<wxString> panesToShow = m_panesHiddenByToggle.empty() ? mainPanes : m_panesHiddenByToggle;
-        m_panesHiddenByToggle.clear();
+        // Restore the panes that we hid. If we did not hide anything, show all of them. Not the empty ones
+        const auto is_empty = [this](const wxString& pane) { return !HasContent(pane); };
+        std::vector<wxString> panesToShow = m_panesHiddenByToggle;
+        std::erase_if(panesToShow, is_empty);
+        if (panesToShow.empty()) {
+            panesToShow = mainPanes;
+            std::erase_if(panesToShow, is_empty);
+        }
+        SetPanesHiddenByToggle({});
         for (const wxString& pane : panesToShow) {
             set_visible(pane, true);
         }

@@ -13,6 +13,8 @@ wxDEFINE_EVENT(wxEVT_FILE_NOT_FOUND, clFileSystemEvent);
 
 // In milliseconds
 constexpr int FILE_CHECK_INTERVAL = 500;
+// How many checks to wait for a file that keeps changing
+constexpr int MAX_PENDING_CHECKS = 4;
 
 clFileSystemWatcher::clFileSystemWatcher(bool notifyGlobally)
     : m_notifyGlobally{notifyGlobally}
@@ -84,12 +86,24 @@ void clFileSystemWatcher::HandleLocalFiles()
             auto file_size = FileUtils::GetFileSize(fn);
 
             if (f.m_isMissing || old_modified_time != curr_modified_time || old_size != file_size) {
+                // The other program may still be writing: an editor must not read half of a file. So wait until two
+                // checks give the same result, but not forever (a log file can grow all the time)
+                const bool is_stable =
+                    f.m_pendingChecks > 0 && f.m_pendingModified == curr_modified_time && f.m_pendingSize == file_size;
+                if (m_notifyGlobally && !is_stable && f.m_pendingChecks < MAX_PENDING_CHECKS) {
+                    f.m_pendingChecks++;
+                    f.m_pendingModified = curr_modified_time;
+                    f.m_pendingSize = file_size;
+                    continue;
+                }
+
                 // Fire a modified event
                 clFileSystemEvent evt{wxEVT_FILE_MODIFIED};
                 evt.SetPath(fullpath);
                 PostEvent(f.m_owner, evt);
             }
             f.m_isMissing = false;
+            f.m_pendingChecks = 0;
             f.m_fileSize = file_size;
             f.m_lastModified = curr_modified_time;
         }

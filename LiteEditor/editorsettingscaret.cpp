@@ -31,9 +31,11 @@ EditorSettingsCaret::EditorSettingsCaret(clPropertiesPage* page, OptionsConfigPt
     AddHeader(_("Caret and scrolling"));
     AddProperty(_("Caret blink period"), m_options->GetCaretBlinkPeriod(), UPDATE_INT_CB(SetCaretBlinkPeriod));
     Describe(_("In milliseconds. 0: the caret does not blink."), _("cursor"));
+    SetRange(0, 5000);
     MoveToAdditional();
     AddProperty(_("Caret width"), m_options->GetCaretWidth(), UPDATE_INT_CB(SetCaretWidth));
     Describe(_("In pixels."), _("cursor"));
+    SetRange(1, 10);
     MoveToAdditional();
     AddProperty(_("Use block caret"),
                 m_options->HasOption(OptionsConfig::Opt_UseBlockCaret),

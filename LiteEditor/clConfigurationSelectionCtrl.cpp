@@ -15,6 +15,8 @@ clConfigurationSelectionCtrl::clConfigurationSelectionCtrl(
     SetBackgroundColour(clSystemSettings::GetDefaultPanelColour());
     SetSizer(new wxBoxSizer(wxVERTICAL));
     m_choice = new wxChoice(this, wxID_ANY, pos, size, {});
+    // The wheel over the closed list must not choose another configuration
+    m_choice->Bind(wxEVT_MOUSEWHEEL, [](wxMouseEvent&) {});
     m_choice->Bind(wxEVT_CHOICE, &clConfigurationSelectionCtrl::OnChoice, this);
     GetSizer()->Add(m_choice, 1, wxEXPAND | wxALL, 5);
 

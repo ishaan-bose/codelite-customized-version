@@ -29,6 +29,9 @@ WXDLLIMPEXP_SDK wxString BuildConfig(const Options& options, const wxString& use
 /// True if the first word of `command` is clangd
 WXDLLIMPEXP_SDK bool IsClangd(const wxArrayString& command);
 
+/// The file of the user, that is copied to the configuration file. Empty when CodeLite does not write one
+WXDLLIMPEXP_SDK wxString GetUserConfigFile();
+
 /// Write the configuration file. Return true if its content changed (clangd must be restarted)
 WXDLLIMPEXP_SDK bool WriteConfig();
 

@@ -35,6 +35,7 @@
 #include "DebuggerCallstackView.h"
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "Keyboard/clKeyboardManager.h"
+#include "MovedPath.hpp"
 #include "NewProjectDialog.h"
 #include "RunDebug/InlineValuesView.hpp"
 #include "Scripting/CodeLiteLUA.hpp"
@@ -282,6 +283,7 @@ Manager::Manager()
     EventNotifier::Get()->Bind(wxEVT_DEBUGGER_SET_MEMORY, &Manager::OnDebuggerSetMemory, this);
     EventNotifier::Get()->Bind(wxEVT_TOOLTIP_DESTROY, &Manager::OnHideGdbTooltip, this);
     EventNotifier::Get()->Bind(wxEVT_DEBUG_ENDING, &Manager::OnDebuggerStopping, this);
+    EventNotifier::Get()->Bind(wxEVT_PATH_MOVED, &Manager::OnPathMoved, this);
     EventNotifier::Get()->Bind(wxEVT_DEBUG_ENDED, &Manager::OnDebuggerStopped, this);
     EventNotifier::Get()->Bind(wxEVT_DEBUG_SET_FILELINE, &Manager::OnDebuggerAtFileLine, this);
     EventNotifier::Get()->Bind(wxEVT_DEBUGGER_QUERY_LOCALS, &Manager::OnInlineValues, this);
@@ -319,6 +321,7 @@ Manager::~Manager()
     EventNotifier::Get()->Unbind(wxEVT_DEBUGGER_REFRESH_PANE, &Manager::OnUpdateDebuggerActiveView, this);
     EventNotifier::Get()->Unbind(wxEVT_DEBUGGER_SET_MEMORY, &Manager::OnDebuggerSetMemory, this);
     EventNotifier::Get()->Unbind(wxEVT_DEBUG_ENDING, &Manager::OnDebuggerStopping, this);
+    EventNotifier::Get()->Unbind(wxEVT_PATH_MOVED, &Manager::OnPathMoved, this);
     EventNotifier::Get()->Unbind(wxEVT_DEBUG_ENDED, &Manager::OnDebuggerStopped, this);
     EventNotifier::Get()->Unbind(wxEVT_DEBUG_SET_FILELINE, &Manager::OnDebuggerAtFileLine, this);
     EventNotifier::Get()->Unbind(wxEVT_DEBUGGER_QUERY_LOCALS, &Manager::OnInlineValues, this);
@@ -410,6 +413,21 @@ void Manager::OpenWorkspace(const wxString& path)
     clGetManager()->ClosePage(_("Welcome!"));
 }
 
+void Manager::OnPathMoved(clFileSystemEvent& event)
+{
+    event.Skip();
+    if (!clCxxWorkspaceST::Get()->IsOpen()) {
+        return;
+    }
+    const wxString path = clCxxWorkspaceST::Get()->GetWorkspaceFileName().GetFullPath();
+    if (const auto new_path = GetMovedPath(path, event.GetPath(), event.GetNewpath())) {
+        // The projects have the old paths in memory too
+        clMainFrame::Get()->GetMessageBar()->DisplayMessage(
+            wxString::Format(_("The open workspace was moved. Open it again from its new place: %s"), *new_path),
+            wxICON_WARNING);
+    }
+}
+
 void Manager::ReloadWorkspace()
 {
     if (!IsWorkspaceOpen())
@@ -419,8 +437,19 @@ void Manager::ReloadWorkspace()
     EventNotifier::Get()->NotifyWorkspaceReloadStartEvet(clCxxWorkspaceST::Get()->GetWorkspaceFileName().GetFullPath());
 
     DbgStop();
+    const wxString path = clCxxWorkspaceST::Get()->GetWorkspaceFileName().GetFullPath();
     clCxxWorkspaceST::Get()->ReloadWorkspace();
-    DoSetupWorkspace(clCxxWorkspaceST::Get()->GetWorkspaceFileName().GetFullPath());
+    if (!clCxxWorkspaceST::Get()->IsOpen()) {
+        // For example, the file was renamed or deleted. The workspace is empty now: do not leave it as the open one
+        clWorkspaceEvent closed_event(wxEVT_WORKSPACE_CLOSED);
+        EventNotifier::Get()->ProcessEvent(closed_event);
+        wxMessageBox(_("Could not load the workspace again, so it was closed:\n") + path,
+                     "CodeLite",
+                     wxOK | wxICON_WARNING,
+                     clMainFrame::Get());
+        return;
+    }
+    DoSetupWorkspace(path);
     EventNotifier::Get()->NotifyWorkspaceReloadEndEvent(clCxxWorkspaceST::Get()->GetWorkspaceFileName().GetFullPath());
 }
 
@@ -1793,7 +1822,8 @@ void Manager::DbgStart(long attachPid)
         }
     }
 
-#if defined(__WXGTK__)
+    // On Linux the program runs in the "Debug" tab, so no other terminal is needed
+#if defined(__WXGTK__) && !defined(__linux__)
     wxString terminal;
     wxArrayString tokens;
     wxArrayString configuredTerminal;
@@ -2005,11 +2035,12 @@ void Manager::DbgStart(long attachPid)
 #ifndef __WXMSW__
         m_debuggerTerminal.Launch(clDebuggerTerminalPOSIX::MakeExeTitle(exepath, args));
         if (!m_debuggerTerminal.IsValid()) {
-            ::wxMessageBox(_("Could not launch terminal for debugger"),
-                           "CodeLite",
-                           wxOK | wxCENTER | wxICON_ERROR,
-                           clMainFrame::Get());
-            return;
+            // Not a reason to stop: the output of the program is in the output of the debugger then
+            clWARNING() << "Could not open a terminal for the program" << endl;
+            clMainFrame::Get()->GetMessageBar()->DisplayMessage(
+                _("The \"Debug\" terminal could not be opened. The program runs without it: its output is in the "
+                  "output of the debugger, and it cannot read input"),
+                wxICON_WARNING);
         }
 #endif
     }
@@ -2334,8 +2365,8 @@ void Manager::UpdateGotControl(const DebuggerEventData& e)
         clMainFrame::Get()->SetWindowStyleFlag(curFlags | wxSTAY_ON_TOP);
         clMainFrame::Get()->Raise();
         clMainFrame::Get()->SetWindowStyleFlag(curFlags);
-        m_dbgCanInteract = true;
     }
+    m_dbgCanInteract = true;
 
     SendCmdEvent(wxEVT_DEBUG_EDITOR_GOT_CONTROL);
 

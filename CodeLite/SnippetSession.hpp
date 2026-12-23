@@ -29,6 +29,9 @@ public:
     /// The active field. More than one range when the number is used more than once
     std::vector<SnippetRange> GetActive() const;
 
+    /// The text of the snippet was removed, alone or with the text around it (e.g. a formatter replaced the whole file)
+    bool IsGone() const { return m_isGone; }
+
     /// The whole snippet
     const SnippetRange& GetRange() const { return m_range; }
     bool Contains(int pos) const { return m_range.start <= pos && pos <= m_range.end; }
@@ -40,4 +43,5 @@ private:
     std::vector<SnippetField> m_fields; // in the order of the text
     std::vector<int> m_numbers;         // the order to visit them: 1, 2, ..., 0
     size_t m_current = 0;
+    bool m_isGone = false;
 };

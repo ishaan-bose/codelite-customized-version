@@ -58,6 +58,8 @@ protected:
     bool IsMatchesFilter(const wxString& filter, const MenuItemData& item);
     AccelItemData* DoGetItemData(const wxDataViewItem& item);
 
+    /// Tell the user why a letter without Ctrl or Alt can not be a shortcut
+    bool CheckUsable(const clKeyboardShortcut& shortcut);
     /// Ask the user for a shortcut. Returns false if the user cancelled the dialog
     bool AskForShortcut(const MenuItemData& mid, bool two_steps, clKeyboardShortcut& shortcut);
 

@@ -11,12 +11,14 @@
 #include "clThemedListCtrl.h"
 #include "codelite_events.h"
 #include "event_notifier.h"
+#include "fileutils.h"
 #include "frame.h"
 #include "globals.h"
 #include "imanager.h"
 #include "manager.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <iterator>
 #include <map>
 #include <optional>
@@ -103,6 +105,7 @@ ProblemsTab::ProblemsTab(wxWindow* parent, BuildTab* build_tab)
     auto notifier = EventNotifier::Get();
     notifier->Bind(wxEVT_LSP_SET_DIAGNOSTICS, &ProblemsTab::OnSetDiagnostics, this);
     notifier->Bind(wxEVT_LSP_CLEAR_DIAGNOSTICS, &ProblemsTab::OnClearDiagnostics, this);
+    notifier->Bind(wxEVT_FILE_CLOSED, &ProblemsTab::OnFileClosed, this);
     notifier->Bind(wxEVT_BUILD_STARTED, &ProblemsTab::OnBuildStarted, this);
     notifier->Bind(wxEVT_BUILD_ENDED, &ProblemsTab::OnBuildEnded, this);
     notifier->Bind(wxEVT_RUN_OUTPUT_CHANGED, &ProblemsTab::OnRunOutputChanged, this);
@@ -118,6 +121,7 @@ ProblemsTab::~ProblemsTab()
     auto notifier = EventNotifier::Get();
     notifier->Unbind(wxEVT_LSP_SET_DIAGNOSTICS, &ProblemsTab::OnSetDiagnostics, this);
     notifier->Unbind(wxEVT_LSP_CLEAR_DIAGNOSTICS, &ProblemsTab::OnClearDiagnostics, this);
+    notifier->Unbind(wxEVT_FILE_CLOSED, &ProblemsTab::OnFileClosed, this);
     notifier->Unbind(wxEVT_BUILD_STARTED, &ProblemsTab::OnBuildStarted, this);
     notifier->Unbind(wxEVT_BUILD_ENDED, &ProblemsTab::OnBuildEnded, this);
     notifier->Unbind(wxEVT_RUN_OUTPUT_CHANGED, &ProblemsTab::OnRunOutputChanged, this);
@@ -168,6 +172,10 @@ void ProblemsTab::CreateToolBar()
 void ProblemsTab::OnSetDiagnostics(LSPEvent& event)
 {
     event.Skip();
+    if (!event.GetServerName().empty()) {
+        // One of the servers was stopped: its problems are not fixed
+        m_model.ForgetLive(event.GetFileName());
+    }
     m_model.SetLive(event.GetFileName(), event.GetDiagnostics());
     ScheduleUpdate();
 }
@@ -177,12 +185,20 @@ void ProblemsTab::OnClearDiagnostics(LSPEvent& event)
     event.Skip();
     if (event.GetFileName().empty()) {
         m_model.ForgetLive();
-    } else if (!clGetManager()->FindEditor(event.GetFileName())) {
-        // The file was closed, its errors are still there
+    } else if (!event.GetServerName().empty() || !clGetManager()->FindEditor(event.GetFileName())) {
+        // The server was stopped or the file was closed, its errors are still there
         m_model.ForgetLive(event.GetFileName());
     } else {
         m_model.ClearLive(event.GetFileName());
     }
+    ScheduleUpdate();
+}
+
+void ProblemsTab::OnFileClosed(clCommandEvent& event)
+{
+    event.Skip();
+    // Do not wait for the server: it may be down
+    m_model.ForgetLive(event.GetFileName());
     ScheduleUpdate();
 }
 
@@ -212,7 +228,8 @@ void ProblemsTab::OnBuildEnded(clBuildEvent& event)
         Problem problem;
         problem.kind = match.sev == Compiler::kSevError ? Problem::Kind::ERROR_KIND : Problem::Kind::WARNING;
         problem.origin = Problem::Origin::BUILD;
-        problem.path = match.file_path;
+        // The same path as the live problems: links are followed. A remote file does not exist here
+        problem.path = wxFileName::FileExists(match.file_path) ? FileUtils::RealPath(match.file_path) : match.file_path;
         // The compilers count from 1
         problem.range = MakeRange(match.line_number > 0 ? match.line_number - 1 : -1, match.column - 1);
         problem.message = ProblemsModel::GetBuildMessage(text);
@@ -359,6 +376,9 @@ void ProblemsTab::UpdateList()
     wxWindowUpdateLocker locker{m_list};
     const Problem* selected = GetSelectedProblem();
     const std::optional<Problem> old_selection = selected ? std::optional<Problem>(*selected) : std::nullopt;
+    const wxTreeItemId first_item = m_list->GetFirstVisibleItem();
+    const int first_row = first_item.IsOk() ? m_list->ItemToRow(wxDataViewItem(first_item.GetID())) : wxNOT_FOUND;
+    std::optional<size_t> new_selection;
     m_rows = std::move(rows);
     m_list->DeleteAllItems();
     for (const Problem& problem : m_rows) {
@@ -376,9 +396,24 @@ void ProblemsTab::UpdateList()
         cols.push_back(problem.source);
         cols.push_back(problem.message.BeforeFirst('\n'));
         m_list->AppendItem(cols);
-        if (old_selection && *old_selection == problem) {
-            m_list->SelectRow(m_list->GetItemCount() - 1);
+        // The line changes while the user types above the problem: use the nearest one with the same text
+        if (old_selection && old_selection->path == problem.path && old_selection->message == problem.message &&
+            old_selection->origin == problem.origin) {
+            const auto distance = [&](size_t row) {
+                return std::abs(m_rows[row].GetLine() - old_selection->GetLine());
+            };
+            const size_t row = m_list->GetItemCount() - 1;
+            if (!new_selection || distance(row) < distance(*new_selection)) {
+                new_selection = row;
+            }
         }
+    }
+    if (new_selection) {
+        m_list->SelectRow(*new_selection);
+    }
+    if (first_row > 0 && !m_rows.empty()) {
+        // Stay at the same place of the list
+        m_list->SetFirstVisibleRow(std::min<size_t>(first_row, m_rows.size() - 1));
     }
 
     wxString note;

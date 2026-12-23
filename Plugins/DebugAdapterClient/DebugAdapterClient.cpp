@@ -225,6 +225,7 @@ DebugAdapterClient::DebugAdapterClient(IManager* manager)
     m_client.Bind(wxEVT_DAP_RUN_IN_TERMINAL_REQUEST, &DebugAdapterClient::OnDapRunInTerminal, this);
     m_client.Bind(wxEVT_DAP_EXITED_EVENT, &DebugAdapterClient::OnDapExited, this);
     m_client.Bind(wxEVT_DAP_TERMINATED_EVENT, &DebugAdapterClient::OnDapExited, this);
+    m_client.Bind(wxEVT_DAP_LOST_CONNECTION, &DebugAdapterClient::OnDapLostConnection, this);
     m_client.Bind(wxEVT_DAP_LAUNCH_RESPONSE, &DebugAdapterClient::OnDapLaunchResponse, this);
     m_client.Bind(wxEVT_DAP_STOPPED_EVENT, &DebugAdapterClient::OnDapStoppedEvent, this);
     m_client.Bind(wxEVT_DAP_THREADS_RESPONSE, &DebugAdapterClient::OnDapThreadsResponse, this);
@@ -293,6 +294,7 @@ void DebugAdapterClient::UnPlug()
     m_client.Unbind(wxEVT_DAP_RUN_IN_TERMINAL_REQUEST, &DebugAdapterClient::OnDapRunInTerminal, this);
     m_client.Unbind(wxEVT_DAP_EXITED_EVENT, &DebugAdapterClient::OnDapExited, this);
     m_client.Unbind(wxEVT_DAP_TERMINATED_EVENT, &DebugAdapterClient::OnDapExited, this);
+    m_client.Unbind(wxEVT_DAP_LOST_CONNECTION, &DebugAdapterClient::OnDapLostConnection, this);
     m_client.Unbind(wxEVT_DAP_LAUNCH_RESPONSE, &DebugAdapterClient::OnDapLaunchResponse, this);
     m_client.Unbind(wxEVT_DAP_STOPPED_EVENT, &DebugAdapterClient::OnDapStoppedEvent, this);
     m_client.Unbind(wxEVT_DAP_THREADS_RESPONSE, &DebugAdapterClient::OnDapThreadsResponse, this);
@@ -549,15 +551,20 @@ void DebugAdapterClient::OnDebugNext(clDebugEvent& event)
 
 void DebugAdapterClient::OnDebugStop(clDebugEvent& event)
 {
-    CHECK_IS_DAP_CONNECTED();
+    // Also while the session is starting
+    if (!m_connecting) {
+        CHECK_IS_DAP_CONNECTED();
+    }
     DAP_DEBUG() << "-> Stop" << endl;
     DoCleanup();
 }
 
 void DebugAdapterClient::OnDebugIsRunning(clDebugEvent& event)
 {
-    CHECK_IS_DAP_CONNECTED();
-    event.SetAnswer(m_client.IsConnected());
+    if (!m_connecting) {
+        CHECK_IS_DAP_CONNECTED();
+    }
+    event.SetAnswer(true);
 }
 
 void DebugAdapterClient::OnDebugCanInteract(clDebugEvent& event)
@@ -703,6 +710,7 @@ void DebugAdapterClient::InitializeUI()
 
 void DebugAdapterClient::DoCleanup()
 {
+    StopConnecting();
     m_client.Reset();
     ClearDebuggerMarker();
     StopProcess();
@@ -953,6 +961,21 @@ void DebugAdapterClient::OnDapExited(DAPEvent& event)
 {
     event.Skip();
     DAP_DEBUG() << "dap-server exited" << endl;
+    if (!m_breakpointsHelper && !m_dap_server) {
+        // This message arrived after the end of the session
+        return;
+    }
+    DoCleanup();
+}
+
+void DebugAdapterClient::OnDapLostConnection(DAPEvent& event)
+{
+    event.Skip();
+    if (m_client.IsConnected() || !m_breakpointsHelper) {
+        // The connection of an older session
+        return;
+    }
+    DAP_WARNING() << "Lost the connection to the dap-server" << endl;
     DoCleanup();
 }
 
@@ -1455,9 +1478,7 @@ void DebugAdapterClient::OnConnectTimer(wxTimerEvent& event)
     }
 
     if (m_connect_time.Time() > kConnectTimeoutMs) {
-        StopConnecting();
-        m_client.Reset();
-        m_dap_server.reset();
+        DoCleanup();
         clMessageBox(
             "Failed to connect to DAP server using socket", DAP_MESSAGE_BOX_TITLE, wxICON_ERROR | wxOK | wxCENTRE);
     }
@@ -1465,6 +1486,8 @@ void DebugAdapterClient::OnConnectTimer(wxTimerEvent& event)
 
 void DebugAdapterClient::StartSession(dap::Transport* transport)
 {
+    // The old one gives its breakpoints back, so this must be first
+    m_breakpointsHelper.reset();
     m_breakpointsHelper = std::make_unique<BreakpointsHelper>(m_client, m_session);
 
     // Notify about debug start event
@@ -1509,17 +1532,19 @@ void DebugAdapterClient::OnProcessOutput(clProcessEvent& event)
 void DebugAdapterClient::OnProcessTerminated(clProcessEvent& event)
 {
     event.Skip();
+    if (m_dap_server && event.GetProcess() && !m_dap_server->IsProcess(event.GetProcess())) {
+        // The server of an older session
+        return;
+    }
     const bool was_connecting = m_connecting != nullptr;
-    StopConnecting();
-    m_client.Reset();
     m_dap_server.reset();
-
-    RestoreUI();
     DAP_DEBUG() << event.GetOutput() << endl;
     DAP_DEBUG() << "dap-server terminated" << endl;
 
-    clDebugEvent e(wxEVT_DEBUG_ENDED);
-    EventNotifier::Get()->AddPendingEvent(e);
+    // The server can end without a message, for example when it crashed. This also gives the breakpoints back, and
+    // sends wxEVT_DEBUG_ENDED
+    DoCleanup();
+    RestoreUI();
     // Keep the output of the program on the screen. The event above loads the normal layout, so do it after that
     EventNotifier::Get()->CallAfter([this]() { ShowScriptTerminal(); });
 

@@ -41,6 +41,7 @@ class SyntaxHighlightDlg : public SyntaxHighlightBaseDlg
 {
     bool m_isModified = false;
     bool m_globalThemeChanged = false;
+    bool m_lexerThemeChanged = false; // the user chose another theme for the selected language
     bool m_promptForRestart = false;
     LexerConf::Ptr_t m_lexer;
 
@@ -104,4 +105,3 @@ public:
     ~SyntaxHighlightDlg() override;
     bool IsRestartRequired() const;
 };
-

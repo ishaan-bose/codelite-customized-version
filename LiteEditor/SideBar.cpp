@@ -64,7 +64,7 @@ wxString WorkspaceLabel() { return _("Workspace"); }
 wxString ExplorerLabel() { return _("Explorer"); }
 wxString TabsLabel() { return _("Tabs"); }
 const wxString kConfigCollapsed = "sidebar/collapsed";
-const wxString kConfigWidth = "sidebar/width"; // before it was collapsed
+const wxString kConfigWidth = "sidebar/width-without-zoom"; // before it was collapsed
 } // namespace
 
 SideBar::SideBar(wxWindow* parent, const wxString& caption, wxAuiManager* mgr, long style)
@@ -110,6 +110,7 @@ void SideBar::CreateGUIControls()
     m_book = new clSideBarCtrl(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, style);
     m_book->Bind(wxEVT_SIDEBAR_CONTEXT_MENU, &SideBar::OnContextMenu, this);
     m_book->Bind(wxEVT_SIDEBAR_COLLAPSED, &SideBar::OnCollapsed, this);
+    m_book->Bind(wxEVT_SIDEBAR_STRIP_RESIZED, [this](clCommandEvent&) { RestoreWidth(); });
     m_book->Bind(wxEVT_SIDEBAR_PAGE_DRAGGED_OUT, &SideBar::OnPageDraggedOut, this);
 
     // Calculate the widest tab (the one with the 'Workspace' label)
@@ -266,6 +267,7 @@ void SideBar::OnInitDone(wxCommandEvent& event)
     // Move tabs to the secondary bar if needed
     MoveToSecondarySideBar();
     m_book->SetCollapsed(clConfig::Get().Read(kConfigCollapsed, false));
+    m_secondarySideBar->RestoreCollapsed();
 }
 
 void SideBar::SelectTab(const wxString& tabTitle)
@@ -335,7 +337,7 @@ void SideBar::OnCollapsed(clCommandEvent& event)
 {
     clConfig::Get().Write(kConfigCollapsed, event.IsSelected());
     if (event.IsSelected() && GetSize().GetWidth() > m_book->GetStripWidth()) {
-        clConfig::Get().Write(kConfigWidth, GetSize().GetWidth());
+        clConfig::Get().Write(kConfigWidth, GetSize().GetWidth() * 100 / clTheme::Scale(100));
     }
     RestoreWidth();
 }
@@ -347,7 +349,7 @@ void SideBar::RestoreWidth()
         docking.CollapsePane(this, m_book->GetStripWidth());
     } else if (!docking.GetPane(this).IsResizable()) {
         // The layout was saved while the side bar was collapsed
-        docking.ExpandPane(this, clConfig::Get().Read(kConfigWidth, clTheme::Scale(kDefaultWidth)));
+        docking.ExpandPane(this, clTheme::Scale(clConfig::Get().Read(kConfigWidth, kDefaultWidth)));
     }
 }
 

@@ -41,6 +41,7 @@ bool clThemedSplitterWindow::Create(
     Bind(wxEVT_SIZE, &clThemedSplitterWindow::OnSizeRatio, this);
     Bind(wxEVT_LEFT_DOWN, &clThemedSplitterWindow::OnDragStart, this);
     Bind(wxEVT_LEFT_UP, &clThemedSplitterWindow::OnDragEnd, this);
+    Bind(wxEVT_MOTION, &clThemedSplitterWindow::OnDragMotion, this);
     return true;
 }
 
@@ -112,6 +113,25 @@ void clThemedSplitterWindow::OnDragEnd(wxMouseEvent& event)
         }
         SaveRatio();
     });
+}
+
+void clThemedSplitterWindow::OnDragMotion(wxMouseEvent& event)
+{
+    if (m_dragMode != wxSPLIT_DRAG_DRAGGING || event.LeftIsDown()) {
+        event.Skip();
+        return;
+    }
+    // The release of the button was lost: keep the border where it is
+    m_dragMode = wxSPLIT_DRAG_NONE;
+    if (HasCapture()) {
+        ReleaseMouse();
+    }
+    SetCursor(wxNullCursor);
+    SetSashHot(false);
+    if (m_pendingRatio > 0) {
+        m_pendingRatio = GetRatio();
+    }
+    SaveRatio();
 }
 
 int clThemedSplitterWindow::GetSashAt(const wxPoint& pt) const

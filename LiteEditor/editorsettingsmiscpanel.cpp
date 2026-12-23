@@ -88,7 +88,8 @@ EditorSettingsMiscPanel::EditorSettingsMiscPanel(clPropertiesPage* page, Options
     AddProperty(_("Redirect stdout/stderr to file"),
                 clConfig::Get().Read(kConfigRedirectLogOutput, true),
                 UPDATE_CLCONFIG_BOOL_CB(kConfigRedirectLogOutput));
-    Describe(_("Messages of CodeLite go to a file and not to the terminal it was started from."), _("log"));
+    Describe(_("Messages of CodeLite go to a file and not to the terminal it was started from. Works after a restart."),
+             _("log"));
     MoveToAdditional();
 #endif
 

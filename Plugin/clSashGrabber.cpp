@@ -2,10 +2,22 @@
 
 #include <algorithm>
 #include <wx/cursor.h>
+#include <wx/dataview.h>
+#include <wx/utils.h>
 
 namespace
 {
 constexpr int kToleranceDIP = 4;
+constexpr int kWatchInterval = 50;
+
+wxPoint GetScreenPosition(const wxWindow* win, const wxMouseEvent& event)
+{
+    if (dynamic_cast<const wxDataViewCtrl*>(win)) {
+        // The native list counts from the start of its content, also when it is scrolled to the right
+        return ::wxGetMousePosition();
+    }
+    return win->ClientToScreen(event.GetPosition());
+}
 } // namespace
 
 clSashGrabber::clSashGrabber() { wxEvtHandler::AddFilter(this); }
@@ -30,6 +42,10 @@ void clSashGrabber::Add(clSashOwner* owner)
 void clSashGrabber::Remove(clSashOwner* owner)
 {
     m_owners.erase(std::remove(m_owners.begin(), m_owners.end(), owner), m_owners.end());
+    if (m_owners.empty()) {
+        // This object lives longer than wxWidgets, the timer must not
+        m_watcher.reset();
+    }
 }
 
 clSashOwner* clSashGrabber::FindOwner(wxWindow* win, const wxPoint& screen_pt, int* orientation) const
@@ -64,11 +80,50 @@ void clSashGrabber::ClearHover()
     }
 }
 
+void clSashGrabber::ResetCursors()
+{
+    for (const auto& win : m_cursorWindows) {
+        if (win && !win->IsBeingDeleted()) {
+#ifdef __WXGTK__
+            win->GTKUpdateCursor();
+#endif
+        }
+    }
+    m_cursorWindows.clear();
+}
+
+void clSashGrabber::WatchMouse()
+{
+    if (!m_watcher) {
+        m_watcher = std::make_unique<Watcher>();
+    }
+    if (!m_watcher->IsRunning()) {
+        m_watcher->Start(kWatchInterval);
+    }
+}
+
+void clSashGrabber::CheckMouse()
+{
+    if (wxWindow::GetCapture()) {
+        // Wait for the end of the drag
+        return;
+    }
+    const wxPoint mouse = ::wxGetMousePosition();
+    int orientation = 0;
+    wxWindow* win = ::wxFindWindowAtPoint(mouse);
+    if (!win || !FindOwner(win, mouse, &orientation)) {
+        m_watcher->Stop();
+        ResetCursors();
+        ClearHover();
+    }
+}
+
 int clSashGrabber::FilterEvent(wxEvent& event)
 {
     const wxEventType type = event.GetEventType();
     const bool is_mouse = type == wxEVT_MOTION || type == wxEVT_LEFT_DOWN || type == wxEVT_LEFT_DCLICK;
-    if (!is_mouse && type != wxEVT_SET_CURSOR && type != wxEVT_LEAVE_WINDOW && type != wxEVT_CHAR_HOOK) {
+    if (!is_mouse && type != wxEVT_SET_CURSOR && type != wxEVT_LEAVE_WINDOW && type != wxEVT_CHAR_HOOK &&
+        type != wxEVT_KEY_DOWN) {
         return Event_Skip;
     }
 
@@ -76,7 +131,8 @@ int clSashGrabber::FilterEvent(wxEvent& event)
         return Event_Skip;
     }
 
-    if (type == wxEVT_CHAR_HOOK) {
+    if (type == wxEVT_CHAR_HOOK || type == wxEVT_KEY_DOWN) {
+        // wxGTK does not send wxEVT_CHAR_HOOK while the mouse is captured: there, Escape comes only as a key down event
         if (static_cast<wxKeyEvent&>(event).GetKeyCode() == WXK_ESCAPE && wxWindow::GetCapture()) {
             // An owner may go away while we loop
             const auto owners = m_owners;
@@ -100,30 +156,29 @@ int clSashGrabber::FilterEvent(wxEvent& event)
         return Event_Skip;
     }
 
-    wxPoint pt;
+    wxPoint screen_pt;
     if (type == wxEVT_SET_CURSOR) {
-        const auto& cursor_event = static_cast<wxSetCursorEvent&>(event);
-        pt = wxPoint(cursor_event.GetX(), cursor_event.GetY());
-        if (!win->GetClientRect().Contains(pt)) {
-            // The event is passed to the parents too, using their coordinates
-            return Event_Skip;
-        }
+        // wxWidgets asks the parents too, using their coordinates but the same event object: do not use the position of
+        // the event
+        screen_pt = ::wxGetMousePosition();
     } else {
         const auto& mouse_event = static_cast<wxMouseEvent&>(event);
         if (type == wxEVT_MOTION && mouse_event.Dragging()) {
             return Event_Skip;
         }
-        pt = mouse_event.GetPosition();
+        screen_pt = GetScreenPosition(win, mouse_event);
     }
 
     int orientation = 0;
-    clSashOwner* owner = FindOwner(win, win->ClientToScreen(pt), &orientation);
+    clSashOwner* owner = FindOwner(win, screen_pt, &orientation);
     if (!owner) {
+        ResetCursors();
         if (type != wxEVT_SET_CURSOR && m_hoverWindow) {
             ClearHover();
         }
         return Event_Skip;
     }
+    WatchMouse();
 
     wxWindow* owner_window = owner->GetSashWindow();
     if (owner_window == win) {
@@ -135,6 +190,12 @@ int clSashGrabber::FilterEvent(wxEvent& event)
     }
 
     if (type == wxEVT_SET_CURSOR) {
+        // On GTK, this window keeps the cursor until it gets another mouse event, and the windows inside it that have
+        // no cursor of their own show it too. When the mouse enters a pane, GTK sends an "enter" event to all the
+        // windows around the mouse, but later only the innermost one gets events: so remember to give the cursor back
+        if (std::find(m_cursorWindows.begin(), m_cursorWindows.end(), win) == m_cursorWindows.end()) {
+            m_cursorWindows.push_back(win);
+        }
         static_cast<wxSetCursorEvent&>(event).SetCursor(
             wxCursor(orientation == wxVERTICAL ? wxCURSOR_SIZEWE : wxCURSOR_SIZENS));
         return Event_Processed;
@@ -148,7 +209,7 @@ int clSashGrabber::FilterEvent(wxEvent& event)
     wxMouseEvent owner_event(static_cast<wxMouseEvent&>(event));
     owner_event.SetEventObject(owner_window);
     owner_event.SetId(owner_window->GetId());
-    owner_event.SetPosition(owner_window->ScreenToClient(win->ClientToScreen(pt)));
+    owner_event.SetPosition(owner_window->ScreenToClient(screen_pt));
     owner_window->GetEventHandler()->ProcessEvent(owner_event);
     return Event_Processed;
 }

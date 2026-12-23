@@ -5,6 +5,7 @@
 
 #include <vector>
 #include <wx/panel.h>
+#include <wx/stattext.h>
 
 /// A row with an icon and a text that works like a link: it is highlighted under the mouse and sends wxEVT_BUTTON.
 /// It can also be used with the keyboard (Tab, Enter and Space)
@@ -59,6 +60,7 @@ private:
     void UpdateFolders();
     void AddLink(wxSizer* sizer, const wxString& bitmap, const wxString& text, const wxString& command);
 
+    wxStaticText* m_text = nullptr;
     wxSizer* m_foldersSizer = nullptr;
     wxArrayString m_folders;
 };

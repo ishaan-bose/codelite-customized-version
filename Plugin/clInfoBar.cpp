@@ -89,6 +89,7 @@ void clInfoBar::DisplayMessage(const wxString& message,
         m_buttons->Add(button, 0, wxLEFT, clTheme::Get(clThemeSize::kGap));
     }
 
+    RememberFocus();
     Place();
     Show();
     Raise();
@@ -97,8 +98,27 @@ void clInfoBar::DisplayMessage(const wxString& message,
 
 void clInfoBar::Dismiss()
 {
+    const wxWindow* focus = wxWindow::FindFocus();
+    const bool had_focus = focus && IsDescendant(const_cast<wxWindow*>(focus));
     m_timer.Stop();
     Hide();
+    if (!had_focus) {
+        return;
+    }
+    // The button had the focus: without this, the next keys go nowhere
+    if (m_oldFocus && m_oldFocus->IsShownOnScreen()) {
+        m_oldFocus->SetFocus();
+    } else if (IEditor* editor = clGetManager()->GetActiveEditor()) {
+        editor->SetActive();
+    }
+}
+
+void clInfoBar::RememberFocus()
+{
+    wxWindow* focus = wxWindow::FindFocus();
+    if (focus && !IsDescendant(focus)) {
+        m_oldFocus = focus;
+    }
 }
 
 void clInfoBar::Place()
@@ -170,6 +190,7 @@ void clInfoBar::OnParentSize(wxSizeEvent& event)
 void clInfoBar::OnTimer(wxTimerEvent& WXUNUSED(event))
 {
     if (IsShown()) {
+        RememberFocus();
         Place();
     } else {
         m_timer.Stop();

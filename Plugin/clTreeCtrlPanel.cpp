@@ -353,7 +353,10 @@ void clTreeCtrlPanel::DoExpandItem(const wxDataViewItem& parent, bool expand, bo
             // logic for the same node (see the comment on the declaration for details).
             GetTreeCtrl()->Expand(parent);
         }
-        SelectItem(parent);
+        if (!GetTreeCtrl()->IsBusy()) {
+            // During a drag, a folder opens when the mouse waits on it: keep the selection
+            SelectItem(parent);
+        }
     }
 }
 
@@ -985,14 +988,13 @@ void clTreeCtrlPanel::OnFileClicked(wxDataViewEvent& event)
 
 void clTreeCtrlPanel::OnItemsDropped(wxDataViewEvent& event)
 {
-    const wxString target = GetItemData(event.GetItem())->GetPath();
-    wxArrayString folders, files;
-    GetSelections(folders, files);
-    wxArrayString paths = folders;
-    paths.insert(paths.end(), files.begin(), files.end());
-    // The content of a selected folder moves with the folder
-    std::erase_if(paths, [&folders](const wxString& path) {
-        return std::any_of(folders.begin(), folders.end(), [&path](const wxString& folder) {
+    const wxString target = event.GetValue().GetString();
+    // Not the selection: it can have changed during the drag
+    const wxArrayString dragged = GetTreeCtrl()->GetDraggedPaths();
+    wxArrayString paths = dragged;
+    // The content of a dragged folder moves with the folder
+    std::erase_if(paths, [&dragged](const wxString& path) {
+        return std::any_of(dragged.begin(), dragged.end(), [&path](const wxString& folder) {
             return path.StartsWith(folder + wxFileName::GetPathSeparator());
         });
     });
@@ -1495,6 +1497,10 @@ void clTreeCtrlPanel::RefreshTree()
 void clTreeCtrlPanel::OnFilesCreated(clFileSystemEvent& event)
 {
     event.Skip();
+    if (GetTreeCtrl()->IsBusy()) {
+        // Do not change the tree now. The refresh timer finds the new files later
+        return;
+    }
     wxArrayString files, folders;
     wxDataViewItemArray fileItems, folderItems;
     GetSelections(folders, folderItems, files, fileItems);

@@ -70,6 +70,7 @@ protected:
     void OnMenuCustomTarget(wxCommandEvent& event);
     void OnFileSaved(clCommandEvent& event);
     void OnFileRenamed(clFileSystemEvent& event);
+    void OnPathMoved(clFileSystemEvent& event);
     void OnFileDeleted(clFileSystemEvent& event);
     void OnReplaceInFiles(clFileSystemEvent& event);
     void OnSourceControlPulled(clSourceControlEvent& event);

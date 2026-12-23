@@ -85,7 +85,8 @@ public:
      *
      * If at least one of them is visible, remember which ones are visible and hide all of them. Otherwise, show only
      * the panes that the previous call hid. If the previous call did not hide anything (for example, CodeLite started
-     * without these panes), show all of them. The remembered panes are kept in memory only.
+     * without these panes), show all of them. The remembered panes are saved in the settings.
+     * A side bar without tabs is never shown.
      * It does not touch the toolbar or the pane captions.
      */
     void ToggleMainPanes();
@@ -124,6 +125,10 @@ protected:
     void DoHidePane(wxAuiPaneInfo& pane_info);
 
 private:
+    /// Does the pane have something to show? A side bar is empty after all its tabs were moved to the other one
+    bool HasContent(const wxString& pane) const;
+    void SetPanesHiddenByToggle(const std::vector<wxString>& panes);
+
     struct SavedPaneInfo {
         wxSize min_size;
         wxString perspective;
@@ -136,4 +141,3 @@ private:
     wxAuiManager* m_aui = nullptr;
     std::vector<wxString> m_panesHiddenByToggle; // the main panes that ToggleMainPanes() hid
 };
-

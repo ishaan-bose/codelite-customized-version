@@ -177,6 +177,29 @@ TEST_CASE("SnippetSession: changes outside of the snippet")
     CHECK(doc.session.GetRange() == SnippetRange{16, 16});
 }
 
+TEST_CASE("SnippetSession: the text around it is replaced")
+{
+    // A formatter or a reload removes all the text and adds the new one
+    Document doc{"int x;\n", "f(${1:a})", "\n"};
+    doc.Delete(0, static_cast<int>(doc.text.size()));
+    CHECK(doc.session.IsGone());
+}
+
+TEST_CASE("SnippetSession: typing over the text is not the end of it")
+{
+    Document doc{"x = ", "f(${1:a})", ";"};
+    doc.Type("foo");
+    CHECK_FALSE(doc.session.IsGone());
+    // The field is the whole snippet
+    Document field{"", "${1:a}", ""};
+    field.Type("foo");
+    CHECK_FALSE(field.session.IsGone());
+    CHECK(field.Active() == "foo");
+    // Undo of the insertion
+    doc.Delete(4, 6);
+    CHECK(doc.session.IsGone());
+}
+
 TEST_CASE("SnippetSession: a snippet that starts with a field")
 {
     Document doc{"x = ", "${1:a}.b", ";"};

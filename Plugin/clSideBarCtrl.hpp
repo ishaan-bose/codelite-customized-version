@@ -1,6 +1,7 @@
 #pragma once
 
 // clang-format off
+#include "clDragGuard.hpp"
 #include "aui/clDropHint.hpp"
 #include "cl_defs.h"
 #include "cl_command_event.h"
@@ -16,11 +17,13 @@
 #include <wx/sizer.h>
 #include <wx/toolbar.h>
 #include <wx/weakref.h>
+#include <wx/timer.h>
 // clang-format on
 
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <unordered_map>
 #include <vector>
 
@@ -239,6 +242,8 @@ protected:
     long AddToolData(clSideBarToolData data);
     void DeleteToolData(long id);
     void ClearAllToolData();
+    /// Call this when a page is shown
+    void UpdatePageSizes();
     void MSWUpdateToolbarBitmaps(int new_selection, int old_selection);
     int GetToolIdForBookPos(int book_index) const;
     void ApplyBadges();
@@ -248,6 +253,7 @@ protected:
     void OnToolLeftUp(wxMouseEvent& event);
     void OnToolMotion(wxMouseEvent& event);
     void OnToolCaptureLost(wxMouseCaptureLostEvent& event);
+    void OnDragTimer(wxTimerEvent& event);
     /// Esc cancels a drag
     int FilterEvent(wxEvent& event) override;
     void UpdateDrag();
@@ -268,11 +274,14 @@ private:
     std::vector<wxString> m_defaultOrder; // the labels, in the order of AddPage()
     std::unordered_map<wxString, int> m_badges;
     bool m_collapsed{false};
+    std::set<wxWindow*> m_pagesWithOldSizes; // the zoom changed while they were hidden
 
     wxString m_pressedLabel;
     wxPoint m_pressedAt;
     bool m_dragging{false};
     std::unique_ptr<clDropHint> m_hint;
+    wxTimer m_dragTimer;
+    clDragGuard m_dragGuard;
     wxWeakRef<clSideBarCtrl> m_other;
     wxDirection m_otherEdge{wxRIGHT};
 };
@@ -281,5 +290,7 @@ wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_SIDEBAR_SELECTION_CHANGED, clCom
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_SIDEBAR_CONTEXT_MENU, clContextMenuEvent);
 /// Sent to the control. IsSelected(): is it collapsed?
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_SIDEBAR_COLLAPSED, clCommandEvent);
+/// The strip with the icons can have another width now, see GetStripWidth(): the zoom changed
+wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_SIDEBAR_STRIP_RESIZED, clCommandEvent);
 /// Sent to the control. GetString(): the label of the page. GetInt(): the new index in the other side bar
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_SIDEBAR_PAGE_DRAGGED_OUT, clCommandEvent);

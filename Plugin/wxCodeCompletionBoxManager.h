@@ -53,6 +53,12 @@ protected:
     void OnStcLeftDown(wxMouseEvent& event);
     void OnDismissBox(wxCommandEvent& event);
     void OnAppActivate(wxActivateEvent& event);
+    void OnStcKillFocus(wxFocusEvent& event);
+
+    /// Can the box be shown now? Destroys it if the user is in another window
+    bool CanShowBox();
+    /// Give the focus back to `ctrl`, but only if the list or its help window took it
+    static void RestoreFocus(wxStyledTextCtrl* ctrl);
 
     void DoShowCCBoxTags(const TagEntryPtrVector_t& tags);
     void DoShowCCBoxLSPItems(const LSP::CompletionItem::Vec_t& items);
@@ -135,6 +141,11 @@ public:
                            const wxSize& control_size = wxDefaultSize);
 
     /**
+     * @brief is the user in another window than `ctrl` and the completion box?
+     */
+    bool IsFocusElsewhere(const wxWindow* ctrl) const;
+
+    /**
      * @brief do we have a completion box shown?
      */
     bool IsShown() const { return m_box != nullptr; }
@@ -144,4 +155,3 @@ public:
      */
     wxCodeCompletionBox* GetCCWindow() { return m_box; }
 };
-

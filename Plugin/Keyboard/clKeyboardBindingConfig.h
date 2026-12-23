@@ -45,7 +45,8 @@ public:
     clKeyboardBindingConfig& Save();
 
     /// Make a copy of the file on the disk, before its content is moved to the new version
-    void Backup() const;
+    /// Copy the file. `suffix` is added to its name
+    void Backup(const wxString& suffix = ".v100.bak") const;
 
     /// Return true if the loaded file was saved before the shortcuts had an active keymap, and before a command could
     /// have more than one shortcut
@@ -75,4 +76,3 @@ public:
     const wxString& GetKeymap() const { return m_keymap; }
     const MenuItemDataMap_t& GetBindings() const { return m_bindings; }
 };
-

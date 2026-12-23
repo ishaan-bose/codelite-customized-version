@@ -66,6 +66,7 @@ EditorSettingsWindow::EditorSettingsWindow(clPropertiesPage* page, OptionsConfig
     Describe(_("Show an X on each tab."), _("x"));
     AddProperty(_("Dir parts in tab label"), m_options->GetTabShowPath(), UPDATE_INT_CB(SetTabShowPath));
     Describe(_("How many folder names to show in front of the file name."), _("path folder"));
+    SetRange(0, 20);
 
     AddHeader(_("Status bar"));
     AddProperty(_("Show current line number"),
@@ -109,6 +110,7 @@ EditorSettingsWindow::EditorSettingsWindow(clPropertiesPage* page, OptionsConfig
                 clConfig::Get().Read(kConfigToolbarGroupSpacing, 30),
                 UPDATE_CLCONFIG_INT_CB(kConfigToolbarGroupSpacing));
     Describe(_("In pixels."), _("toolbar spacing"));
+    SetRange(0, 200);
     MoveToAdditional();
 
     AddHeader(_("Window"));

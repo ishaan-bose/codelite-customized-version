@@ -1,6 +1,7 @@
 #include "clKeyboardBindingConfig.h"
 
 #include "JSON.h"
+#include "clCommandRunner.hpp"
 #include "cl_standard_paths.h"
 #include "file_logger.h"
 #include "fileutils.h"
@@ -63,6 +64,12 @@ clKeyboardBindingConfig& clKeyboardBindingConfig::Load()
                     binding.more_accels.emplace_back(shortcut);
                 }
             }
+            // An older version accepted a letter without Ctrl or Alt, and then it could not be typed any more
+            auto shortcuts = binding.GetShortcuts();
+            if (std::erase_if(shortcuts, [](const auto& s) { return !clCommandRunner::IsUsableShortcut(s); }) > 0) {
+                clWARNING() << "Ignoring a shortcut without Ctrl or Alt for the command:" << binding.resourceID << endl;
+                binding.SetShortcuts(shortcuts);
+            }
             MigrateOldResourceID(binding.resourceID);
             m_bindings.insert(std::make_pair(binding.resourceID, binding));
         }
@@ -103,12 +110,12 @@ clKeyboardBindingConfig& clKeyboardBindingConfig::Save()
     return *this;
 }
 
-void clKeyboardBindingConfig::Backup() const
+void clKeyboardBindingConfig::Backup(const wxString& suffix) const
 {
     wxFileName fn(clStandardPaths::Get().GetUserDataDir(), "keybindings.conf");
     fn.AppendDir("config");
     wxLogNull no_log;
-    if (!::wxCopyFile(fn.GetFullPath(), fn.GetFullPath() + ".v100.bak")) {
+    if (!::wxCopyFile(fn.GetFullPath(), fn.GetFullPath() + suffix)) {
         clWARNING() << "Failed to backup file:" << fn.GetFullPath() << endl;
     }
 }

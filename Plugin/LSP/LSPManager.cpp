@@ -7,6 +7,7 @@
 #include "FileSystemWorkspace/clFileSystemWorkspaceView.hpp"
 #include "LSP/DiagnosticsData.hpp"
 #include "LSP/LSPEvent.h"
+#include "LSP/PythonTools.hpp"
 #include "LSPOutlineViewDlg.h"
 #include "LanguageServerConfig.h"
 #include "StringUtils.h"
@@ -212,6 +213,8 @@ Manager::Manager()
     EventNotifier::Get()->Bind(wxEVT_WORKSPACE_CLOSED, &Manager::OnWorkspaceClosed, this);
     EventNotifier::Get()->Bind(wxEVT_WORKSPACE_LOADED, &Manager::OnWorkspaceOpen, this);
     EventNotifier::Get()->Bind(wxEVT_FILE_CLOSED, &Manager::OnEditorClosed, this);
+    EventNotifier::Get()->Bind(wxEVT_PATH_MOVED, &Manager::OnFileMoved, this);
+    EventNotifier::Get()->Bind(wxEVT_FILE_SAVEAS, &Manager::OnFileMoved, this);
     EventNotifier::Get()->Bind(wxEVT_ALL_EDITORS_CLOSED, &Manager::OnAllEditorsClosed, this);
     EventNotifier::Get()->Bind(wxEVT_ACTIVE_EDITOR_CHANGED, &Manager::OnActiveEditorChanged, this);
     EventNotifier::Get()->Bind(wxEVT_GOING_DOWN, &Manager::OnGoinDown, this);
@@ -276,6 +279,8 @@ Manager::~Manager()
     EventNotifier::Get()->Unbind(wxEVT_WORKSPACE_CLOSED, &Manager::OnWorkspaceClosed, this);
     EventNotifier::Get()->Unbind(wxEVT_WORKSPACE_LOADED, &Manager::OnWorkspaceOpen, this);
     EventNotifier::Get()->Unbind(wxEVT_FILE_CLOSED, &Manager::OnEditorClosed, this);
+    EventNotifier::Get()->Unbind(wxEVT_PATH_MOVED, &Manager::OnFileMoved, this);
+    EventNotifier::Get()->Unbind(wxEVT_FILE_SAVEAS, &Manager::OnFileMoved, this);
     EventNotifier::Get()->Unbind(wxEVT_ALL_EDITORS_CLOSED, &Manager::OnAllEditorsClosed, this);
     EventNotifier::Get()->Unbind(wxEVT_ACTIVE_EDITOR_CHANGED, &Manager::OnActiveEditorChanged, this);
     EventNotifier::Get()->Unbind(wxEVT_WORKSPACE_FILES_SCANNED, &Manager::OnWorkspaceScanCompleted, this);
@@ -350,7 +355,8 @@ void Manager::ShowOutlineView(IEditor* editor)
         if (event.has_value()) {
             ShowQuickOutlineDialog(event.value());
         } else {
-            ::clMessageBox(_("Could not find symbols for the current editor"));
+            // Not here: the server object called us, and it can be deleted while the message is open
+            wxTheApp->CallAfter([]() { ::clMessageBox(_("Could not find symbols for the current editor")); });
         }
     };
     RequestSymbolsForEditor(editor, std::move(cb));
@@ -956,8 +962,11 @@ std::vector<LanguageServerProtocol::Ptr_t> Manager::GetServersForEditor(const IE
 
 LanguageServerProtocol::Ptr_t Manager::GetFormattingServer(FileExtManager::FileType file_type)
 {
-    for (const auto& [_, server] : m_servers) {
-        if (server->IsHelper() && server->CanHandle(file_type) && server->IsDocumentFormattingSupported()) {
+    // ruff can run only for its warnings
+    const bool use_ruff = PythonTools::Settings::Load().format;
+    for (const auto& [name, server] : m_servers) {
+        if ((use_ruff || name != PythonTools::RUFF) && server->IsHelper() && server->CanHandle(file_type) &&
+            server->IsDocumentFormattingSupported()) {
             return server;
         }
     }
@@ -1021,6 +1030,8 @@ void Manager::ClearServerDiagnostics(const wxString& server_name)
         LSPEvent event{diagnostics.empty() ? wxEVT_LSP_CLEAR_DIAGNOSTICS : wxEVT_LSP_SET_DIAGNOSTICS};
         event.SetFileName(path);
         event.GetLocation().SetPath(path);
+        // The user did not fix the problems: the server was stopped. The "Problems" tab needs to know this
+        event.SetServerName(server_name);
         event.SetDiagnostics(diagnostics);
         EventNotifier::Get()->AddPendingEvent(event);
     }
@@ -1190,6 +1201,10 @@ void Manager::OnCompletionReady(LSPEvent& event)
         return;
     }
     auto ctrl = editor->GetCtrl();
+    if (wxCodeCompletionBoxManager::Get().IsFocusElsewhere(ctrl)) {
+        LSP_DEBUG() << "The user is in another window, dropping the completions" << endl;
+        return;
+    }
     const int request_pos = clSTCHelper::PositionFromLSP(ctrl, event.GetLocation().GetRange().GetStart());
     const int caret = ctrl->GetCurrentPos();
     if (ctrl->LineFromPosition(request_pos) != ctrl->LineFromPosition(caret) ||
@@ -1320,6 +1335,10 @@ void Manager::OnRestartNeeded(LSPEvent& event)
     // 2. The interval between crashes is less than 1 minute
 
     LSP_DEBUG() << "LSP:" << event.GetServerName() << "needs to be restarted" << endl;
+    if (auto server = GetServerByName(event.GetServerName()); !server || server->IsRunning()) {
+        // The server was stopped or started again after this event was sent
+        return;
+    }
     auto iter = m_restartCounters.find(event.GetServerName());
     if (iter == m_restartCounters.end()) {
         iter = m_restartCounters.insert({event.GetServerName(), {}}).first;
@@ -1338,9 +1357,44 @@ void Manager::OnRestartNeeded(LSPEvent& event)
         LSP_WARNING() << "Too many restart failures for LSP:" << event.GetServerName() << ". Will not restart it again"
                       << endl;
         ClearServerDiagnostics(event.GetServerName());
+
+        m_brokenServers.insert(event.GetServerName());
+        ShowBrokenServer(clGetManager()->GetActiveEditor());
         return;
     }
     RestartServer(event.GetServerName());
+}
+
+void Manager::ShowBrokenServer(IEditor* editor)
+{
+    CHECK_PTR_RET(editor);
+    // Not for a server that the user does not need: for example, "rust-analyzer" can be broken on a computer without
+    // Rust
+    const wxString language = LanguageServerProtocol::GetLanguageId(*editor);
+    auto iter = std::ranges::find_if(m_brokenServers, [&](const wxString& name) {
+        auto server = GetServerByName(name);
+        return server && !server->IsRunning() && server->IsLanguageSupported(language);
+    });
+    if (iter == m_brokenServers.end()) {
+        return;
+    }
+    const wxString name = *iter;
+    m_brokenServers.erase(iter); // tell it once
+
+    // The buttons are handled by the language server plugin
+    std::vector<std::pair<wxWindowID, wxString>> buttons = {{XRCID("lsp-start-again"), _("Start again")}};
+    if ((name == PythonTools::BASEDPYRIGHT || name == PythonTools::RUFF) &&
+        !m_remoteHelper->IsRemoteWorkspaceOpened()) {
+        buttons.push_back({XRCID("python-tools-install-again"), _("Install again")});
+    }
+    buttons.push_back({XRCID("lsp-open-settings"), _("Settings...")});
+    buttons.push_back({wxID_CANCEL, _("Close")});
+    clGetManager()->DisplayMessage(
+        wxString::Format(_("The language server \"%s\" stopped several times and is off now. Completion and error "
+                           "checks may be missing."),
+                         name),
+        wxICON_WARNING,
+        buttons);
 }
 
 LanguageServerProtocol::Ptr_t Manager::GetServerByName(const wxString& name)
@@ -1597,14 +1651,18 @@ void Manager::StopAll(const std::unordered_set<wxString>& languages)
     }
     LSP_DEBUG() << "LSP: Success" << endl;
 
-    // Clear all markers
-    ClearAllDiagnostics();
+    // Clear all markers. StopServer() did it for the servers of some languages: the other servers keep their problems
+    if (languages.empty()) {
+        ClearAllDiagnostics();
+    }
 }
 
 void Manager::StartAll(const std::unordered_set<wxString>& languages)
 {
     // create a new list
-    ClearAllDiagnostics();
+    if (languages.empty()) {
+        ClearAllDiagnostics();
+    }
 
     LSP_DEBUG() << "LSP: Staring all servers..." << endl;
     if (languages.empty()) {
@@ -1738,6 +1796,11 @@ void Manager::OnSetDiagnostics(LSPEvent& event)
 void Manager::OnClearDiagnostics(LSPEvent& event)
 {
     event.Skip();
+    if (event.GetFileName().empty()) {
+        // All the files. An old event with problems can have arrived after ClearAllDiagnostics()
+        ClearEditorsDiagnostics();
+        return;
+    }
     IEditor* editor = FindEditor(event);
     if (editor) {
         editor->DelAllCompilerMarkers();
@@ -1747,16 +1810,21 @@ void Manager::OnClearDiagnostics(LSPEvent& event)
     }
 }
 
-void Manager::ClearAllDiagnostics()
+void Manager::ClearEditorsDiagnostics()
 {
     m_diagnostics.clear();
-    m_serverDiagnostics.clear();
     IEditor::List_t editors;
     clGetManager()->GetAllEditors(editors);
     for (IEditor* editor : editors) {
         editor->DelAllCompilerMarkers();
         ShowUnusedCode(editor);
     }
+}
+
+void Manager::ClearAllDiagnostics()
+{
+    m_serverDiagnostics.clear();
+    ClearEditorsDiagnostics();
 
     // Tell the "Problems" tab. No file name: all the files
     LSPEvent event{wxEVT_LSP_CLEAR_DIAGNOSTICS};
@@ -1795,7 +1863,7 @@ void Manager::OnEditorConfigChanged(wxCommandEvent& event)
     }
 
     // The checks were switched on or off
-    if (m_remoteHelper->IsRemoteWorkspaceOpened() || !ClangdChecks::WriteConfig()) {
+    if (m_shutdown_in_progress || m_remoteHelper->IsRemoteWorkspaceOpened() || !ClangdChecks::WriteConfig()) {
         return;
     }
     std::vector<wxString> names;
@@ -1812,7 +1880,11 @@ void Manager::OnEditorConfigChanged(wxCommandEvent& event)
     }
 }
 
-void Manager::ClearRestartCounters() { m_restartCounters.clear(); }
+void Manager::ClearRestartCounters()
+{
+    m_restartCounters.clear();
+    m_brokenServers.clear();
+}
 
 void Manager::OnBuildEnded(clBuildEvent& event) { event.Skip(); }
 
@@ -1842,6 +1914,10 @@ IEditor* Manager::FindEditor(const LSPEvent& event) const { return FindEditor(ev
 
 IEditor* Manager::FindEditor(const wxString& path) const
 {
+    if (path.empty()) {
+        // A local file has an empty remote path
+        return nullptr;
+    }
     IEditor::List_t all_editors;
     clGetManager()->GetAllEditors(all_editors);
     for (IEditor* editor : all_editors) {
@@ -2040,6 +2116,8 @@ void Manager::OnActiveEditorChanged(wxCommandEvent& event)
     event.Skip();
     UpdateNavigationBar();
     StartServersForEditor(clGetManager()->GetActiveEditor());
+    ShowBrokenServer(clGetManager()->GetActiveEditor());
+    CheckFilesOnDisk();
     // keep the document links up to date for the editor context menu and Ctrl-click
     GetDocumentLinks(clGetManager()->GetActiveEditor());
 }
@@ -2158,18 +2236,22 @@ void Manager::RequestCodeActions(IEditor* editor,
                                  const wxArrayString& only)
 {
     constexpr int kTimeoutMs = 3000;
+    m_codeActionsTimer.Stop(); // it belongs to the last request
     m_pendingCodeActions = {};
     m_pendingCodeActions.path = editor->GetRemotePathOrLocal();
+    m_pendingCodeActions.modification_count = editor->GetModificationCount();
     for (const auto& server : GetServersForEditor(*editor)) {
-        if (server->IsCodeActionSupported()) {
+        if (server->IsInitialized() && server->IsCodeActionSupported()) {
             m_pendingCodeActions.servers.insert(server->GetName());
             server->SendCodeActionRequest(*editor, range, diags, only);
         }
     }
-    if (m_pendingCodeActions.servers.size() > 1) {
-        // do not wait forever for a server that hangs
-        m_codeActionsTimer.StartOnce(kTimeoutMs);
+    if (m_pendingCodeActions.servers.empty()) {
+        clGetManager()->SetStatusMessage(_("No code actions available"), 3);
+        return;
     }
+    // do not wait forever for a server that hangs
+    m_codeActionsTimer.StartOnce(m_pendingCodeActions.servers.size() > 1 ? kTimeoutMs : 3 * kTimeoutMs);
 }
 
 void Manager::OnCodeActionAvailable(LSPEvent& event)
@@ -2203,6 +2285,16 @@ void Manager::OnCodeActionsTimeout(wxTimerEvent& event)
     }
 }
 
+bool Manager::IsTextUnchanged(const wxString& path, wxUint64 modification_count) const
+{
+    const IEditor* editor = FindEditor(path);
+    if (editor && editor->GetModificationCount() == modification_count) {
+        return true;
+    }
+    clGetManager()->SetStatusMessage(_("The text was changed in the meantime, nothing was done. Try again"), 5);
+    return false;
+}
+
 void Manager::ShowCodeActions()
 {
     m_codeActionsTimer.Stop();
@@ -2213,6 +2305,11 @@ void Manager::ShowCodeActions()
     auto& actions = pending.actions;
     if (actions.empty()) {
         clGetManager()->SetStatusMessage(_("No code actions available"), 3);
+        return;
+    }
+
+    // The edits are for the text that was sent to the servers
+    if (!IsTextUnchanged(pending.path, pending.modification_count)) {
         return;
     }
 
@@ -2260,6 +2357,11 @@ void Manager::ShowCodeActions()
         }
     }
 
+    // The file can be loaded again from the disk while the list is open
+    if (!IsTextUnchanged(pending.path, pending.modification_count)) {
+        return;
+    }
+
     const auto& [server_name, action] = actions[selected];
     if (action.NeedsResolve()) {
         auto server = GetServerByName(server_name);
@@ -2267,6 +2369,7 @@ void Manager::ShowCodeActions()
 
         if (server->IsCodeActionResolveSupported()) {
             // the edit is applied when the resolved action arrives, see OnCodeActionResolved
+            m_resolvedCodeAction = {pending.path, pending.modification_count};
             server->SendCodeActionResolveRequest(pending.path, action);
             return;
         }
@@ -2280,7 +2383,8 @@ void Manager::ShowCodeActions()
 void Manager::OnCodeActionResolved(LSPEvent& event)
 {
     event.Skip();
-    if (event.GetCodeActions().empty()) {
+    if (event.GetCodeActions().empty() || event.GetFileName() != m_resolvedCodeAction.first ||
+        !IsTextUnchanged(m_resolvedCodeAction.first, m_resolvedCodeAction.second)) {
         return;
     }
     ApplyCodeAction(event.GetServerName(), event.GetFileName(), event.GetCodeActions()[0]);
@@ -2471,6 +2575,11 @@ bool ApplyRenameFile(const LSP::WorkspaceEditChange& change, wxString* error)
 
 void Manager::OnApplyEdits(LSPEvent& event)
 {
+    // The reply to "Rename Symbol" has the file and its version
+    if (!event.GetFileName().empty() && !IsTextUnchanged(event.GetFileName(), event.GetModificationCount())) {
+        return;
+    }
+
     wxString failure_reason;
     bool applied = ApplyEdits(event.GetChanges(), event.IsAnswer(), &failure_reason);
 

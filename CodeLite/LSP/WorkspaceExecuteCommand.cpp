@@ -2,6 +2,7 @@
 
 #include "LSP/ResponseError.h"
 
+#include <wx/app.h>
 #include <wx/msgdlg.h>
 
 namespace LSP
@@ -34,8 +35,9 @@ void WorkspaceExecuteCommand::HandleError(const LSP::ResponseMessage& response,
     //  "message":"Cannot rename symbol: symbol is not a supported kind (e.g. namespace, macro)"},
     //  "id":42,"jsonrpc":"2.0"}
     LSP::ResponseError errMsg(response.ToString());
-    wxMessageBox(wxString::Format(_("Error from language server %s:\n%s"), m_languageServerName, errMsg.GetMessage()),
-                 m_languageServerName,
-                 wxICON_ERROR | wxCENTER);
+    // Not here: the server object called us, and it can be deleted while the message is open
+    wxTheApp->CallAfter(
+        [message = wxString::Format(_("Error from language server %s:\n%s"), m_languageServerName, errMsg.GetMessage()),
+         title = m_languageServerName]() { wxMessageBox(message, title, wxICON_ERROR | wxCENTER); });
 }
 } // namespace LSP

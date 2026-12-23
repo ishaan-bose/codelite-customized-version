@@ -78,6 +78,7 @@ private:
     void ShowPopup(FileState& state, int hunk_index);
     void Revert(FileState& state, int hunk_index);
     void ClosePopup();
+    wxString GetOldText(const FileState& state, const LineDiff::Hunk& hunk) const;
 
     GitPlugin* m_plugin = nullptr;
     bool m_enabled = true;
@@ -85,4 +86,6 @@ private:
     std::map<IProcess*, Request> m_requests;
     wxTimer m_timer;
     wxWeakRef<GitChangePopup> m_popup;
+    /// The change that the popup shows
+    LineDiff::Hunk m_popupHunk;
 };
