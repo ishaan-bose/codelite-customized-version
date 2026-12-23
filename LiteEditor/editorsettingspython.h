@@ -9,10 +9,12 @@ class EditorSettingsPython : public OptionsConfigPage
 public:
     EditorSettingsPython(clPropertiesPage* page, OptionsConfigPtr options);
     ~EditorSettingsPython() override;
+    bool HasUnsavedChanges() const override { return !(m_settings == m_savedSettings); }
 
 private:
     void Build();
     static wxString GetInstallText();
+    static wxString GetStatusDescription();
     void OnInstall();
     /// The user pressed OK or Apply
     void OnConfigChanged(wxCommandEvent& event);

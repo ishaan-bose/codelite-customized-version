@@ -68,6 +68,7 @@ EditorOptionsGeneralGuidesPanel::EditorOptionsGeneralGuidesPanel(clPropertiesPag
     MoveToAdditional();
     AddProperty(_("Indicator column"), m_options->GetRightMarginColumn(), UPDATE_INT_CB(SetRightMarginColumn));
     Describe(_("The column of that vertical line."), _("ruler"));
+    SetRange(1, 1000);
     MoveToAdditional();
 
     AddHeader(_("Debugger line"));

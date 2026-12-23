@@ -69,6 +69,8 @@ protected:
     void OnShortcutsUpdated(clCommandEvent& event);
     void OnColoursSelected(wxCommandEvent& event);
     void OnKeyboardSelected(wxCommandEvent& event);
+    /// Use the shortcuts of this keymap. Asks first when the user has own shortcuts
+    void LoadKeymap(const wxString& preset);
     void OnWorkspaceActivated(wxDataViewEvent& event) override;
     void UpdateRecentWorkspaces();
     /// Sort `m_items` by the current sort column and fill the list. Each row keeps the index of its data in `m_items`

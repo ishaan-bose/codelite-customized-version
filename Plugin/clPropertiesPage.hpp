@@ -89,10 +89,14 @@ public:
     /// The row that was added last is rarely used: show it below the "Additional" line at the end of the page. The rows
     /// there are hidden until the user opens it
     void MoveToAdditional();
+    /// The smallest and the largest number for the row that was added last. Other numbers are changed to the nearest
+    /// one
+    void SetRange(long min, long max);
     /// The line of the row that was added last
     size_t GetLastLine() const { return m_cells.size() - 1; }
-    /// Change the texts of a row that was added with AddPropertyButton()
-    void SetButtonTexts(size_t line, const wxString& label, const wxString& button_label);
+    /// Change the texts of a row that was added with AddPropertyButton(). The label can not be changed: the row is
+    /// found by it, for example from the Command Palette
+    void SetButtonTexts(size_t line, const wxString& button_label, const wxString& description);
 
     /// Show only the rows that match all the words of `text`. Returns the number of matching rows
     size_t SetFilter(const wxString& text);

@@ -50,15 +50,16 @@ EditorSettingsFiles::EditorSettingsFiles(clPropertiesPage* page, OptionsConfigPt
     AddProperty(_("Allow only single instance"),
                 clConfig::Get().Read(kConfigSingleInstance, false),
                 UPDATE_CLCONFIG_BOOL_CB(kConfigSingleInstance));
-    Describe(_("Files that you open later are shown in the same window."), _("one window"));
+    Describe(_("Files that you open later are shown in the same window. Works after a restart."), _("one window"));
     MoveToAdditional();
 
     AddHeader(_("Language of the program"));
     AddProperty(_("Enable localization"), m_options->GetUseLocale(), UPDATE_BOOL_CB(SetUseLocale));
-    Describe(_("Show CodeLite in another language, if there is a translation."), _("translation language"));
+    Describe(_("Show CodeLite in another language, if there is a translation. Works after a restart."),
+             _("translation language"));
     MoveToAdditional();
     AddProperty(_("Locale to use"), locales, selected_locale, UPDATE_TEXT_CB(SetPreferredLocale));
-    Describe(_("The language to use."), _("translation language"));
+    Describe(_("The language to use. Works after a restart."), _("translation language"));
     MoveToAdditional();
 }
 

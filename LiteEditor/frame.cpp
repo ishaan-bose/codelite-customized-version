@@ -3640,6 +3640,7 @@ void clMainFrame::CompleteInitialization()
     UpdateAUI();
     m_mgr.UseBestSizes();
     m_defaultLayout = m_mgr.SavePerspective();
+    m_defaultLayoutZoom = clTheme::Scale(100);
     Layout();
     SelectBestEnvSet();
 
@@ -5364,7 +5365,17 @@ void clMainFrame::OnRestoreDefaultLayout(wxCommandEvent& e)
     DetachedPanesInfo dpi;
     clGetManager()->GetConfigTool()->WriteObject("DetachedPanesList", &dpi);
 
+    // The layout knows nothing about these: without this, a collapsed side bar gets a wide pane with nothing in it
+    GetOutputPane()->SetMaximised(false);
+    m_sidebar->GetNotebook()->SetCollapsed(false);
+    m_secondary_sidebar->GetNotebook()->SetCollapsed(false);
+
     m_mgr.LoadPerspective(m_defaultLayout, false);
+    m_mgr.SetLayoutSize(GetClientSize());
+    m_mgr.ScaleForZoom(m_defaultLayoutZoom);
+    // The tabs stay in the side bar where the user put them
+    m_mgr.GetPane(m_sidebar).Show(m_sidebar->GetNotebook()->GetPageCount() > 0);
+    m_mgr.GetPane(m_secondary_sidebar).Show(m_secondary_sidebar->GetNotebook()->GetPageCount() > 0);
     m_mgr.Update();
 }
 

@@ -43,6 +43,7 @@
 #include <algorithm>
 #include <wx/arrstr.h>
 #include <wx/choice.h>
+#include <wx/msgdlg.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 
@@ -181,6 +182,10 @@ void WelcomePage::CreateContent()
     grid->Add(new wxStaticText(m_content, wxID_ANY, _("Keyboard shortcuts")), wxSizerFlags().CenterVertical());
     grid->Add(m_keyboardChoice, wxSizerFlags().Expand());
     left->Add(grid, wxSizerFlags().Expand().Border(wxLEFT, padding));
+    // GTK chooses the next entry when the wheel is turned over a closed list. That would change a setting by accident
+    for (wxChoice* choice : {m_coloursChoice, m_keyboardChoice}) {
+        choice->Bind(wxEVT_MOUSEWHEEL, [](wxMouseEvent&) {});
+    }
     m_coloursChoice->Bind(wxEVT_CHOICE, &WelcomePage::OnColoursSelected, this);
     m_keyboardChoice->Bind(wxEVT_CHOICE, &WelcomePage::OnKeyboardSelected, this);
 
@@ -257,8 +262,26 @@ void WelcomePage::OnColoursSelected(wxCommandEvent& event)
 
 void WelcomePage::OnKeyboardSelected(wxCommandEvent& event)
 {
-    const wxString preset = m_keyboardChoice->GetString(event.GetSelection());
+    // The choice must close its list before a question is shown
+    CallAfter(&WelcomePage::LoadKeymap, m_keyboardChoice->GetString(event.GetSelection()));
+}
+
+void WelcomePage::LoadKeymap(const wxString& preset)
+{
     auto* keyboard = clKeyboardManager::Get();
+    if (preset == keyboard->GetActiveKeymap()) {
+        return;
+    }
+    if (keyboard->HasOwnShortcuts() &&
+        ::wxMessageBox(wxString::Format(_("You changed some keyboard shortcuts yourself. The shortcuts of \"%s\" "
+                                          "replace them.\n\nReplace your own shortcuts?"),
+                                        preset),
+                       _("Keyboard shortcuts"),
+                       wxYES_NO | wxNO_DEFAULT | wxCENTER | wxICON_QUESTION,
+                       wxGetTopLevelParent(this)) != wxYES) {
+        UpdateChoices();
+        return;
+    }
     MenuItemDataMap_t accels;
     keyboard->GetAllAccelerators(accels);
     keyboard->SetAccelerators(keyboard->GetKeymapPresetAccelerators(preset, accels), preset);

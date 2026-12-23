@@ -9,9 +9,11 @@ class EditorSettingsAppearance : public OptionsConfigPage
 public:
     EditorSettingsAppearance(clPropertiesPage* page, OptionsConfigPtr options);
     ~EditorSettingsAppearance() override;
+    bool HasUnsavedChanges() const override { return !(m_settings == m_savedSettings); }
 
 private:
     void Build();
+    /// The description of the font row: it has the name of the font
     wxString GetFontText() const;
     void OnChooseFont();
     void OnResetFont();

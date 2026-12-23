@@ -360,6 +360,11 @@ public:
     const wxString& GetActiveKeymap() const { return m_keymap; }
 
     /**
+     * @brief return true if the user changed shortcuts: they are not the same as those of the active keymap preset
+     */
+    bool HasOwnShortcuts() const;
+
+    /**
      * @brief return `accels` with the shortcuts of the keymap preset `preset`. Every command gets its classic
      * shortcut (the one passed to AddAccelerator()), and then the shortcuts of the preset are applied on top. A command
      * whose shortcut the preset uses for another command loses it. Nothing is saved or applied: pass the result to

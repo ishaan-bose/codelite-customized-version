@@ -1,5 +1,6 @@
 #include "Theme/clThemeSchemes.hpp"
 
+#include <optional>
 #include <vector>
 #include <wx/app.h>
 #include <wx/fontutil.h>
@@ -27,6 +28,18 @@ gboolean desktop_prefers_dark = FALSE;
 bool desktop_theme_is_dark = false;
 int desktop_dpi = 96 * 1024;
 bool dpi_changed = false;
+/// The value for GTK while a colour scheme is used. Empty: the desktop decides
+std::optional<bool> wanted_dark;
+
+/// wxWidgets writes the choice of the desktop here when it changes, also when the user chose a fixed colour scheme
+void OnPreferDarkChanged(GtkSettings* settings, GParamSpec*, gpointer)
+{
+    gboolean dark = FALSE;
+    g_object_get(settings, "gtk-application-prefer-dark-theme", &dark, nullptr);
+    if (wanted_dark.has_value() && *wanted_dark != static_cast<bool>(dark)) {
+        g_object_set(settings, "gtk-application-prefer-dark-theme", static_cast<gboolean>(*wanted_dark), nullptr);
+    }
+}
 
 /// The rules for the native controls. `@name` colours are defined in front of it, and `$<number>` is a size in pixels
 /// that follows the zoom
@@ -259,6 +272,8 @@ void clThemeNative::Initialise()
         desktop_dpi = dpi;
     }
 
+    g_signal_connect(settings, "notify::gtk-application-prefer-dark-theme", G_CALLBACK(OnPreferDarkChanged), nullptr);
+
     if (GDBusConnection* bus = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, nullptr)) {
         // Never closed: we listen as long as CodeLite runs
         g_dbus_connection_signal_subscribe(bus,
@@ -299,6 +314,7 @@ void clThemeNative::Apply(const clThemePalette* palette, bool dark, const clThem
         gtk_settings_reset_property(settings, "gtk-font-name");
     }
 
+    wanted_dark = palette ? std::make_optional(dark) : std::nullopt;
     if (palette) {
         // The same base on every desktop, so that the shape of the controls is always the same
         g_object_set(settings,

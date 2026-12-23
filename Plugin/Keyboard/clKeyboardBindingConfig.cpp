@@ -110,12 +110,12 @@ clKeyboardBindingConfig& clKeyboardBindingConfig::Save()
     return *this;
 }
 
-void clKeyboardBindingConfig::Backup() const
+void clKeyboardBindingConfig::Backup(const wxString& suffix) const
 {
     wxFileName fn(clStandardPaths::Get().GetUserDataDir(), "keybindings.conf");
     fn.AppendDir("config");
     wxLogNull no_log;
-    if (!::wxCopyFile(fn.GetFullPath(), fn.GetFullPath() + ".v100.bak")) {
+    if (!::wxCopyFile(fn.GetFullPath(), fn.GetFullPath() + suffix)) {
         clWARNING() << "Failed to backup file:" << fn.GetFullPath() << endl;
     }
 }

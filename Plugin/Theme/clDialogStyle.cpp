@@ -26,7 +26,29 @@
 namespace
 {
 /// The dialogs that are done, and still exist: some are only hidden, and shown again later
-std::vector<wxWeakRef<wxDialog>> styled_dialogs;
+struct StyledDialog {
+    wxWeakRef<wxDialog> dialog;
+    int size_zoom;                      // the zoom of the program when the dialog got its size
+    int last_zoom;                      // the zoom that UpdateSizes() saw last
+    wxSize zoomed_size = wxDefaultSize; // the size when the zoom was changed while the dialog was open
+
+    /// The zoom that the current size belongs to
+    int GetSizeZoom() const
+    {
+        const bool resized = zoomed_size != wxDefaultSize && zoomed_size != dialog->GetSize();
+        return resized ? last_zoom : size_zoom;
+    }
+};
+std::vector<StyledDialog> styled_dialogs;
+
+StyledDialog* FindStyled(const wxDialog* dialog)
+{
+    const auto where =
+        std::ranges::find_if(styled_dialogs, [dialog](const auto& entry) { return entry.dialog.get() == dialog; });
+    return where == styled_dialogs.end() ? nullptr : &*where;
+}
+
+bool IsStyled(const wxDialog* dialog) { return FindStyled(dialog) != nullptr; }
 
 enum class Role {
     kNone,   // not a button of the dialog itself
@@ -342,17 +364,14 @@ void ArrangeDialog(wxDialog* dialog)
 void SaveSize(const wxDialog* dialog)
 {
     const wxString key = GetSizeKey(dialog);
-    if (key.empty() || dialog->IsMaximized()) {
+    const StyledDialog* styled = FindStyled(dialog);
+    if (key.empty() || !styled || dialog->IsMaximized()) {
         return;
     }
-    // Without the zoom
-    const wxSize size = dialog->GetSize() * 100 / std::max(1, clTheme::Scale(100));
+    // Without the zoom. The zoom can be changed while the dialog is open, for example in the Settings window: use the
+    // one that the size belongs to
+    const wxSize size = dialog->GetSize() * 100 / std::max(1, styled->GetSizeZoom());
     clConfig::Get().Write(key, wxString::Format("%dx%d", size.x, size.y));
-}
-
-bool IsStyled(const wxDialog* dialog)
-{
-    return std::ranges::any_of(styled_dialogs, [dialog](const auto& ref) { return ref.get() == dialog; });
 }
 
 /// The control that has the focus inside the dialog, or gets it when the dialog becomes active. Null when there is none
@@ -439,14 +458,33 @@ void clDialogStyle::Initialise()
     }
 }
 
+void clDialogStyle::UpdateSizes()
+{
+    for (StyledDialog& styled : styled_dialogs) {
+        wxDialog* dialog = styled.dialog.get();
+        if (!dialog || !dialog->IsShown() || !dialog->GetSizer()) {
+            continue;
+        }
+        if (const int zoom = clTheme::Scale(100); zoom != styled.last_zoom) {
+            styled.size_zoom = styled.GetSizeZoom();
+            styled.zoomed_size = dialog->GetSize();
+            styled.last_zoom = zoom;
+        }
+        wxSize best = dialog->GetSizer()->ComputeFittingWindowSize(dialog);
+        best.DecTo(GetScreen(dialog).GetSize() - wxSize(clTheme::Scale(40), clTheme::Scale(60)));
+        dialog->SetMinSize(best);
+        KeepContentVisible(dialog);
+    }
+}
+
 void clDialogStyle::Apply(wxDialog* dialog)
 {
     // The dialogs of the desktop have no sizer, and popups have no title
     if (!dialog || !dialog->GetSizer() || !dialog->HasFlag(wxCAPTION) || IsStyled(dialog)) {
         return;
     }
-    std::erase_if(styled_dialogs, [](const auto& ref) { return ref.get() == nullptr; });
-    styled_dialogs.emplace_back(dialog);
+    std::erase_if(styled_dialogs, [](const auto& entry) { return entry.dialog.get() == nullptr; });
+    styled_dialogs.push_back({dialog, clTheme::Scale(100), clTheme::Scale(100)});
 
     // Before the rows of buttons get their own spaces
     ArrangeSizer(dialog->GetSizer(), true);
@@ -461,6 +499,16 @@ void clDialogStyle::Apply(wxDialog* dialog)
         wxWindow* default_item = dialog->GetDefaultItem();
         if (main_button && !(default_item && row->GetItem(default_item))) {
             main_button->SetDefault();
+        }
+        // "Apply" is disabled after it is used, and a disabled button gets no keys: Esc and Enter would do nothing
+        for (const wxSizerItem* item : row->GetChildren()) {
+            const auto button = dynamic_cast<wxButton*>(item->GetWindow());
+            if (button && main_button && GetRole(button) == Role::kApply) {
+                button->Bind(wxEVT_BUTTON, [main_button](wxCommandEvent& event) {
+                    event.Skip();
+                    main_button->CallAfter(&wxButton::SetFocus);
+                });
+            }
         }
     }
     dialog->Bind(wxEVT_CHAR_HOOK, &OnCharHook);
