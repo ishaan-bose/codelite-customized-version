@@ -31,6 +31,8 @@ constexpr const char* kFormat = "Python/format";
 constexpr const char* kFormatOnSave = "Python/format-on-save";
 constexpr const char* kLineLength = "Python/line-length";
 constexpr const char* kInterpreter = "Python/interpreter";
+/// The servers that Configure() switched off
+constexpr const char* kReplacedServers = "Python/replaced-servers";
 
 #ifdef __WXMSW__
 const wxString SCRIPTS_FOLDER = "Scripts";
@@ -165,6 +167,19 @@ void Configure()
 {
     const Settings settings = Settings::Load();
     auto& config = LanguageServerConfig::Get();
+    wxArrayString replaced = clConfig::Get().Read(kReplacedServers, wxArrayString{});
+    if (!settings.enabled && !replaced.empty()) {
+        // The other servers for Python work again
+        for (const wxString& name : replaced) {
+            if (config.GetServers().contains(name)) {
+                config.GetServer(name).SetEnabled(true);
+            }
+        }
+        replaced.clear();
+        clConfig::Get().Write(kReplacedServers, replaced);
+        config.Save();
+    }
+
     bool found = false;
     for (const wxString& name : {BASEDPYRIGHT, RUFF}) {
         auto entry = CreateServerEntry(name, settings);
@@ -180,10 +195,14 @@ void Configure()
     if (settings.enabled) {
         for (auto& [name, entry] : config.GetServers()) {
             if (name != BASEDPYRIGHT && name != RUFF && entry.GetLanguages().size() == 1 &&
-                entry.GetLanguages()[0] == "python") {
+                entry.GetLanguages()[0] == "python" && entry.IsEnabled()) {
                 entry.SetEnabled(false);
+                if (replaced.Index(name) == wxNOT_FOUND) {
+                    replaced.Add(name);
+                }
             }
         }
+        clConfig::Get().Write(kReplacedServers, replaced);
         config.SetEnabled(true);
     }
     config.Save();
@@ -271,6 +290,19 @@ wxString FindInterpreter(const wxString& folder)
     const wxString path = FindVirtualEnvironment(folder);
     // the same order as "Run"
     return path.empty() ? ThePlatform->AnyWhich({"python", "python3"}).value_or(wxString()) : path;
+}
+
+wxString GetProjectFolder(const wxString& folder, const wxString& interpreter)
+{
+    // <project>/.venv/bin/python
+    if (interpreter.empty() || interpreter != FindVirtualEnvironment(folder)) {
+        return wxEmptyString;
+    }
+    wxFileName dir = wxFileName::DirName(wxFileName(interpreter).GetPath());
+    dir.RemoveLastDir();
+    dir.RemoveLastDir();
+    const wxString project = dir.GetPath();
+    return dir.GetDirCount() == 0 || project == wxFileName::GetHomeDir() ? wxString() : project;
 }
 
 nlohmann::json GetConfigurationSection(const wxString& options, const wxString& section)

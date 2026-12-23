@@ -136,4 +136,11 @@ TEST_CASE("clangd settings: find the changes")
     folder.Write("other/.clangd", "x");
     CHECK_FALSE(watcher.Check({folder.path / "src", folder.path / "other"}));
     CHECK_FALSE(watcher.Check({folder.path / "src", folder.path / "other"}));
+
+    // The configuration file of the user is in another folder
+    const fs::path user_config = folder.path / "home" / "config.yaml";
+    CHECK_FALSE(watcher.Check(sources, {}, user_config));
+    folder.Write("home/config.yaml", "x");
+    CHECK_FALSE(watcher.Check(sources, {}, user_config));
+    CHECK(watcher.Check(sources, {}, user_config));
 }

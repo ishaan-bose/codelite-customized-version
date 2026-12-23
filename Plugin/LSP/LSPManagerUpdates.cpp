@@ -1,5 +1,6 @@
 // The parts of LSP::Manager that keep the editor and clangd up to date without an action of the user: the inlay hints,
 // and the changes on the disk
+#include "ClangdChecks.hpp"
 #include "EditorView/InlayHintsView.hpp"
 #include "LSPManager.hpp"
 #include "globals.h"
@@ -7,6 +8,7 @@
 #include "macros.h"
 
 #include <algorithm>
+#include <wx/dialog.h>
 
 namespace LSP
 {
@@ -67,8 +69,20 @@ void Manager::OnClangdTimer(wxTimerEvent& event)
     wxUnusedVar(event);
     CHECK_COND_RET(!m_shutdown_in_progress);
 
-    auto iter = std::ranges::find_if(
-        m_servers, [](const auto& entry) { return entry.second->IsClangd() && entry.second->IsInitialized(); });
+    // Do not start a server again while the user works in a dialog, for example a list of quick fixes or "Rename
+    // Symbol"
+    for (wxWindow* window : wxTopLevelWindows) {
+        auto dialog = dynamic_cast<wxDialog*>(window);
+        if (dialog && dialog->IsModal()) {
+            return;
+        }
+    }
+
+    // A clangd that crashed too often is not running: new compile settings can repair it
+    auto iter = std::ranges::find_if(m_servers, [this](const auto& entry) {
+        return entry.second->IsClangd() && (entry.second->IsInitialized() ||
+                                            (!entry.second->IsRunning() && m_restartCounters.contains(entry.first)));
+    });
     if (iter == m_servers.end()) {
         return;
     }
@@ -76,8 +90,9 @@ void Manager::OnClangdTimer(wxTimerEvent& event)
 
     IEditor::List_t editors;
     clGetManager()->GetAllEditors(editors);
-    std::erase_if(
-        editors, [&server](IEditor* editor) { return editor->IsRemoteFile() || !server->CanHandle(*editor); });
+    std::erase_if(editors, [&server](IEditor* editor) {
+        return editor->IsRemoteFile() || !server->IsLanguageSupported(LanguageServerProtocol::GetLanguageId(*editor));
+    });
     if (editors.empty()) {
         return;
     }
@@ -86,31 +101,78 @@ void Manager::OnClangdTimer(wxTimerEvent& event)
     for (const IEditor* editor : editors) {
         folders.insert(std::filesystem::path{editor->GetFileName().GetPath().ToStdWstring()});
     }
-    if (m_clangdConfig.Check(folders, std::filesystem::path{server->GetCompileCommandsDir().ToStdWstring()})) {
+    if (m_clangdConfig.Check(folders,
+                             std::filesystem::path{server->GetCompileCommandsDir().ToStdWstring()},
+                             std::filesystem::path{ClangdChecks::GetUserConfigFile().ToStdWstring()})) {
         // clangd finds a new file only after 30 seconds, and it keeps the old errors until the next edit
         LSP_DEBUG() << "The compile settings were changed. Restarting" << server->GetName() << endl;
         clGetManager()->SetStatusMessage(_("The compile settings were changed, reading the code again"), 3);
+        m_restartCounters.erase(server->GetName());
         RestartServer(server->GetName());
         return;
     }
 
-    // The missing header can appear at any time: created here, by a build, or by git
-    if (HasMissingInclude()) {
-        server->CheckFilesOnDisk(*editors.front());
+    // The missing header can appear at any time: created here, by a build, or by git. A header can also be changed by a
+    // command in the terminal of CodeLite. clangd does nothing when all the files are the same
+    constexpr int kTicksBetweenChecks = 5;
+    ++m_clangdTicks;
+    if (HasMissingInclude() || (m_clangdTicks % kTicksBetweenChecks == 0 && wxTheApp->IsActive())) {
+        CheckFilesOnDisk();
+    }
+}
+
+void Manager::CheckFilesOnDisk()
+{
+    if (m_shutdown_in_progress || m_remoteHelper->IsRemoteWorkspaceOpened()) {
+        return;
+    }
+    for (const auto& [_, server] : m_servers) {
+        server->CheckFilesOnDisk();
     }
 }
 
 void Manager::OnAppActivated(wxActivateEvent& event)
 {
     event.Skip();
-    if (!event.GetActive() || m_shutdown_in_progress) {
-        return;
+    if (event.GetActive()) {
+        // Another program can have changed the headers
+        CheckFilesOnDisk();
     }
-    // Another program can have changed the headers
-    IEditor* editor = clGetManager()->GetActiveEditor();
-    if (editor && !editor->IsRemoteFile()) {
-        if (auto server = GetServerForEditor(*editor)) {
-            server->CheckFilesOnDisk(*editor);
+}
+
+void Manager::OnFileMoved(clFileSystemEvent& event)
+{
+    event.Skip();
+    // The tabs get their new path in another handler of this event
+    CallAfter(&Manager::OpenMovedFiles, event.GetNewpath());
+}
+
+void Manager::OpenMovedFiles(const wxString& new_path)
+{
+    CHECK_COND_RET(!m_shutdown_in_progress);
+    IEditor::List_t editors;
+    clGetManager()->GetAllEditors(editors);
+    for (IEditor* editor : editors) {
+        const wxString path = editor->GetFileName().GetFullPath();
+        if (editor->IsRemoteFile() || (path != new_path && !path.StartsWith(new_path + wxFILE_SEP_PATH))) {
+            continue;
+        }
+        // The marks of the old file. The servers find the problems again
+        if (!m_diagnostics.contains(editor->GetRemotePathOrLocal())) {
+            editor->DelAllCompilerMarkers();
+            ShowUnusedCode(editor);
+        }
+        const bool is_active = editor == clGetManager()->GetActiveEditor();
+        if (is_active) {
+            UpdateNavigationBar();
+            StartServersForEditor(editor);
+        }
+        for (const auto& [_, server] : m_servers) {
+            if (is_active) {
+                server->OpenEditor(*editor);
+            } else {
+                server->SyncEditor(*editor);
+            }
         }
     }
 }

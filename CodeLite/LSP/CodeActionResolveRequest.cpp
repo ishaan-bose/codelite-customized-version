@@ -4,6 +4,7 @@
 #include "LSP/ResponseError.h"
 #include "event_notifier.h"
 
+#include <wx/app.h>
 #include <wx/msgdlg.h>
 
 LSP::CodeActionResolveRequest::CodeActionResolveRequest(const wxString& languageServerName,
@@ -43,7 +44,8 @@ void LSP::CodeActionResolveRequest::HandleError(const LSP::ResponseMessage& resp
                                                 [[maybe_unused]] wxEvtHandler* owner)
 {
     LSP::ResponseError errMsg(response.ToString());
-    wxMessageBox(wxString::Format(_("Error from language server %s:\n%s"), m_languageServerName, errMsg.GetMessage()),
-                 m_languageServerName,
-                 wxICON_ERROR | wxCENTER);
+    // Not here: the server object called us, and it can be deleted while the message is open
+    wxTheApp->CallAfter(
+        [message = wxString::Format(_("Error from language server %s:\n%s"), m_languageServerName, errMsg.GetMessage()),
+         title = m_languageServerName]() { wxMessageBox(message, title, wxICON_ERROR | wxCENTER); });
 }

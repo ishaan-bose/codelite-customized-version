@@ -42,6 +42,12 @@ TEST_CASE("Python tools: find the virtual environment")
     CHECK(PythonTools::FindVirtualEnvironment(root + "/other").empty());
     CHECK(PythonTools::FindVirtualEnvironment("").empty());
 
+    // The project of the virtual environment
+    CHECK(PythonTools::GetProjectFolder(root + "/app", root + "/app/.venv/bin/python") == root + "/app");
+    CHECK(PythonTools::GetProjectFolder(root + "/app/src/pkg", root + "/app/.venv/bin/python") == root + "/app");
+    CHECK(PythonTools::GetProjectFolder(root + "/app", "/usr/bin/python3").empty());
+    CHECK(PythonTools::GetProjectFolder(root + "/other", "").empty());
+
     wxFileName::Rmdir(root, wxPATH_RMDIR_RECURSIVE);
 }
 #endif

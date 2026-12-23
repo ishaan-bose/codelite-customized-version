@@ -54,6 +54,9 @@ protected:
     void OnFixLSPPaths(wxCommandEvent& event);
     void OnActiveEditorChanged(wxCommandEvent& event);
     void OnSetupPython(wxCommandEvent& event);
+    void OnSetupPythonLater(wxCommandEvent& event);
+    /// The user pressed a button of the message about a server that crashed too often
+    void OnStartAgain(wxCommandEvent& event);
     void OnNeverSetupPython(wxCommandEvent& event);
     void OnPythonToolsChanged(wxCommandEvent& event);
     /// Offer to install the Python tools, once per session, when a Python file is open and nothing handles it

@@ -612,11 +612,7 @@ clEditor::clEditor(wxWindow* parent)
 clEditor::~clEditor()
 {
     // Report file-close event
-    if (GetFileName().IsOk() && GetFileName().FileExists()) {
-        clCommandEvent eventClose(wxEVT_FILE_CLOSED);
-        eventClose.SetFileName(FileUtils::RealPath(GetFileName().GetFullPath()));
-        EventNotifier::Get()->AddPendingEvent(eventClose);
-    }
+    NotifyFileClosed(GetRemotePathOrLocal());
     wxDELETE(m_richTooltip);
     EventNotifier::Get()->Unbind(wxEVT_ACTIVE_EDITOR_CHANGED, &clEditor::OnActiveEditorChanged, this);
     EventNotifier::Get()->Unbind(wxEVT_EDITOR_CONFIG_CHANGED, &clEditor::OnEditorConfigChanged, this);
@@ -1884,7 +1880,11 @@ bool clEditor::SaveFileAs(const wxString& newname, const wxString& savePath)
     m_watcher = std::make_unique<clWatchedFileLocker>(name.GetFullPath(), this);
 
     // Update the file's path
+    const wxString old_path = GetRemotePathOrLocal();
     m_fileName = name;
+    if (old_path != GetRemotePathOrLocal()) {
+        NotifyFileClosed(old_path);
+    }
 
     // update the tab title (again) since we really want to trigger an update to the file tooltip
     clMainFrame::Get()->GetMainBook()->SetPageTitle(this, m_fileName, false);
@@ -3418,8 +3418,20 @@ void clEditor::CreateRemote(const wxString& local_path, const wxString& remote_p
     OpenFile();
 }
 
+void clEditor::NotifyFileClosed(const wxString& path)
+{
+    // Also when the file does not exist any more: the language servers and the "Problems" tab still know it. A new file
+    // that was never saved has no folder
+    if (wxFileName(path).IsAbsolute()) {
+        clCommandEvent event(wxEVT_FILE_CLOSED);
+        event.SetFileName(path);
+        EventNotifier::Get()->AddPendingEvent(event);
+    }
+}
+
 void clEditor::FileMoved(const wxFileName& new_path)
 {
+    NotifyFileClosed(GetFileName().GetFullPath()); // the file is not there any more, so its real path is not known
     SetFileName(new_path);
     m_watcher = std::make_unique<clWatchedFileLocker>(new_path.GetFullPath(), this);
     SetSyntaxHighlight(false);

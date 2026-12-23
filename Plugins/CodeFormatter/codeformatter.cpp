@@ -245,7 +245,9 @@ bool CodeFormatter::DoFormatEditor(IEditor* editor, bool selection_only)
 
     // save the file formatting it
     if (editor->IsEditorModified()) {
-        editor->Save();
+        if (!editor->Save()) {
+            return false;
+        }
 #if USE_SFTP
         // By default, `editor->Save()`, for remote files, will save the file in an async mode ("later"), but we need
         // this to happen NOW. So call `clSFTPManager::Get().AwaitSaveFile`
@@ -262,9 +264,27 @@ bool CodeFormatter::DoFormatEditor(IEditor* editor, bool selection_only)
 
     bool res = is_remote ? f->FormatRemoteFile(file_path, this) : f->FormatFile(file_path, this);
     if (res) {
+        m_pendingFiles[file_path] = editor->GetModificationCount();
         editor->ClearModifiedLines();
     }
     return res;
+}
+
+bool CodeFormatter::IsChangedWhileFormatting(IEditor* editor, const wxString& filepath)
+{
+    auto where = m_pendingFiles.find(filepath);
+    if (where == m_pendingFiles.end()) {
+        return false; // the file was not formatted from its editor
+    }
+    const wxUint64 modification_count = where->second;
+    m_pendingFiles.erase(where);
+    if (!editor || editor->GetModificationCount() == modification_count) {
+        return false;
+    }
+    m_mgr->SetStatusMessage(
+        wxString::Format(_("The file '%s' was changed while it was formatted, the changes were not applied"), filepath),
+        3);
+    return true;
 }
 
 bool CodeFormatter::DoFormatEditorWithLSP(IEditor* editor, bool selection_only)
@@ -330,6 +350,7 @@ bool CodeFormatter::DoFormatFile(const wxString& fileName, bool is_remote_format
     if (is_remote_format) {
         return f->FormatRemoteFile(fileName, this);
     } else {
+        m_pendingFiles.erase(fileName);
         return f->FormatFile(fileName, this);
     }
 }
@@ -615,6 +636,7 @@ void CodeFormatter::OnFormatCompleted(clSourceFormatEvent& event)
     event.Skip();
     const wxString& filepath = event.GetFileName();
     auto editor = m_mgr->FindEditor(filepath);
+    const bool is_changed = IsChangedWhileFormatting(editor, filepath);
 
     const wxString formattedString = event.GetFormattedString();
     if (formattedString.empty()) {
@@ -622,6 +644,11 @@ void CodeFormatter::OnFormatCompleted(clSourceFormatEvent& event)
         wxString message;
         message << wxT("\u26A0") << _(" formatter replied with an empty string");
         m_mgr->SetStatusMessage(message, 3);
+        return;
+    }
+
+    if (is_changed) {
+        // Do not lose what the user typed
         return;
     }
 
@@ -637,8 +664,9 @@ void CodeFormatter::OnFormatCompleted(clSourceFormatEvent& event)
 
         if (editor->IsEditorModified() /* it should be.. */) {
             // need to set the editor back to "saved" status
-            editor->Save();
-            inc_save_count(filepath);
+            if (editor->Save()) {
+                inc_save_count(filepath);
+            }
         }
     } else {
         // no editor is opened, update the file content
@@ -654,7 +682,13 @@ void CodeFormatter::OnInplaceFormatCompleted(clSourceFormatEvent& event)
     const wxString& filepath = event.GetFileName();
     auto editor = m_mgr->FindEditor(filepath);
 
-    if (editor) {
+    if (IsChangedWhileFormatting(editor, filepath)) {
+        // Keep what the user typed. The file was saved before it was formatted: save the new text over the result, or
+        // the editor asks if it should load the file again
+        if (editor->Save()) {
+            inc_save_count(filepath);
+        }
+    } else if (editor) {
         // need to update the file itself
         editor->ReloadFromDisk(true);
     }
@@ -714,8 +748,9 @@ void CodeFormatter::OnLSPFormatCompleted(LSPEvent& event)
 
     if (editor->IsEditorModified()) {
         // set the editor back to "saved" status, like the other formatters do
-        editor->Save();
-        inc_save_count(filepath);
+        if (editor->Save()) {
+            inc_save_count(filepath);
+        }
     }
 }
 

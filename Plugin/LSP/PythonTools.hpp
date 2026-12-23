@@ -58,6 +58,10 @@ WXDLLIMPEXP_SDK wxString FindVirtualEnvironment(const wxString& folder);
 /// "venv" or "env") in `folder` or in a folder above it, or the one in the PATH
 WXDLLIMPEXP_SDK wxString FindInterpreter(const wxString& folder);
 
+/// Return the folder that holds the virtual environment of `interpreter`, when it is `folder` or a folder above it.
+/// Return an empty string for another interpreter, and for the home folder: it is too big for a project
+WXDLLIMPEXP_SDK wxString GetProjectFolder(const wxString& folder, const wxString& interpreter);
+
 /// Return the part of `options` (a JSON object) that a server asks for, for example "basedpyright.analysis". The result
 /// is `null` when there is none
 WXDLLIMPEXP_SDK nlohmann::json GetConfigurationSection(const wxString& options, const wxString& section);
