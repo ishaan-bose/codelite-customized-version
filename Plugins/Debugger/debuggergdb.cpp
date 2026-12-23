@@ -160,7 +160,6 @@ static wxString MakeId()
 
 DbgGdb::DbgGdb()
     : m_debuggeePid(wxNOT_FOUND)
-    , m_cliHandler(nullptr)
     , m_break_at_main(false)
     , m_attachedMode(false)
     , m_goingDown(false)
@@ -398,6 +397,7 @@ void DbgGdb::DoCleanup()
     SetIsRemoteDebugging(false);
     SetIsRemoteExtended(false);
     EmptyQueue();
+    m_cliHandlers.clear();
     m_gdbOutputArr.Clear();
     m_bpList.clear();
     m_debuggeeProjectName.Clear();
@@ -445,7 +445,7 @@ bool DbgGdb::Stop()
         }
     }
 
-    if (!m_attachedMode) {
+    if (!m_attachedMode && m_debuggeePid > 0) {
         clKill((int)m_debuggeePid, wxSIGKILL, true, (m_info.flags & DebuggerInformation::kRunAsSuperuser));
     }
 
@@ -915,10 +915,9 @@ void DbgGdb::Poke()
             // not a gdb message, get the command associated with the message
             wxString id = reCommand.GetMatch(curline, 1);
 
-            if (GetCliHandler() && GetCliHandler()->GetCommandId() == id) {
+            if (auto handler = PopCliHandler(id)) {
                 // probably the "^done" message of the CLI command
-                GetCliHandler()->ProcessOutput(curline);
-                SetCliHandler(nullptr); // we are done processing the CLI
+                handler->ProcessOutput(curline);
 
             } else {
                 // strip the id from the line
@@ -1335,20 +1334,29 @@ bool DbgGdb::ExecCLICommand(const wxString& command, DbgCmdCLIHandler* handler)
 
     if (handler) {
         handler->SetCommandId(id);
-        SetCliHandler(handler);
+        m_cliHandlers.emplace_back(handler);
     }
     return true;
 }
 
-void DbgGdb::SetCliHandler(DbgCmdCLIHandler* handler)
+std::unique_ptr<DbgCmdCLIHandler> DbgGdb::PopCliHandler(const wxString& id)
 {
-    if (m_cliHandler) {
-        delete m_cliHandler;
+    auto iter = std::find_if(
+        m_cliHandlers.begin(), m_cliHandlers.end(), [&](const auto& handler) { return handler->GetCommandId() == id; });
+    if (iter == m_cliHandlers.end()) {
+        return nullptr;
     }
-    m_cliHandler = handler;
+    auto handler = std::move(*iter);
+    // gdb answers in order, so there will be no answer for the older ones
+    m_cliHandlers.erase(m_cliHandlers.begin(), std::next(iter));
+    return handler;
 }
 
-DbgCmdCLIHandler* DbgGdb::GetCliHandler() { return m_cliHandler; }
+DbgCmdCLIHandler* DbgGdb::GetCliHandler()
+{
+    // gdb runs the commands in order: the output belongs to the first one
+    return m_cliHandlers.empty() ? nullptr : m_cliHandlers.front().get();
+}
 
 bool DbgGdb::ListChildren(const wxString& name, int userReason)
 {

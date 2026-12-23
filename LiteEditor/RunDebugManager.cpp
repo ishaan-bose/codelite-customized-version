@@ -259,9 +259,17 @@ void RunDebugManager::OnPathMoved(clFileSystemEvent& event)
     std::map<wxString, RunConfiguration> configurations;
     for (const auto& [filename, config] : m_configurations) {
         const auto new_name = GetMovedPath(filename, event.GetPath(), event.GetNewpath());
-        changed = changed || new_name;
-        configurations[new_name.value_or(filename)] = config;
+        const auto new_dir = GetMovedPath(config.working_dir, event.GetPath(), event.GetNewpath());
+        changed = changed || new_name || new_dir;
+        auto& new_config = configurations[new_name.value_or(filename)];
+        new_config = config;
+        new_config.working_dir = new_dir.value_or(config.working_dir);
     }
+    std::map<wxString, wxWeakRef<TerminalHost>> terminals;
+    for (const auto& [filename, terminal] : m_run_terminals) {
+        terminals[GetMovedPath(filename, event.GetPath(), event.GetNewpath()).value_or(filename)] = terminal;
+    }
+    m_run_terminals.swap(terminals);
     if (changed) {
         m_configurations.swap(configurations);
         Save();
@@ -289,10 +297,12 @@ bool RunDebugManager::IsCurrentFileMode(Action action) const
                 return false;
             }
         } else {
-            // A program that is in no project of the open workspace (it has the run icon next to its main function):
-            // the user wants to start this file, not the active project
-            const bool is_other_program = clCxxWorkspaceST::Get()->IsOpen() && editor->GetProjectName().empty() &&
-                                          editor->MarkerNext(0, 1 << smt_run_main) != wxNOT_FOUND;
+            // A program that is in no project of the open workspace: a Python file, or a file that has the run icon
+            // next to its main function. The user wants to start this file, not the active project
+            const bool is_program = editor->MarkerNext(0, 1 << smt_run_main) != wxNOT_FOUND ||
+                                    GetLanguage(editor->GetFileName().GetFullName()) == Lang::PYTHON;
+            const bool is_other_program =
+                clCxxWorkspaceST::Get()->IsOpen() && editor->GetProjectName().empty() && is_program;
             if (action == Action::BUILD || !is_other_program) {
                 return false;
             }
@@ -477,15 +487,24 @@ void RunDebugManager::DoRun()
         wxString::FromUTF8(ShellText::BuildRunCommand(env, program, m_session.config.args.ToStdString(wxConvUTF8)));
 
     // One terminal for each file. A new shell every time: the previous program could still wait for input
-    const wxString title = _("Run: ") + wxFileName(m_session.filename).GetFullName();
+    const wxFileName file(m_session.filename);
+    wxString title = _("Run: ") + file.GetFullName();
     auto terminals = clGetManager()->GetTerminalManager();
     CHECK_PTR_RET(terminals);
-    terminals->CloseTerminalByTitle(title);
+    terminals->CloseTerminal(m_run_terminals[m_session.filename].get());
+    std::erase_if(m_run_terminals, [](const auto& entry) { return !entry.second; }); // these tabs were closed
+    const bool has_same_name = std::any_of(m_run_terminals.begin(), m_run_terminals.end(), [&](const auto& entry) {
+        return wxFileName(entry.first).GetFullName() == file.GetFullName();
+    });
+    if (has_same_name && file.GetDirCount() > 0) {
+        title << " (" << file.GetDirs().Last() << ")";
+    }
     auto terminal = terminals->AddTerminal(terminals->GetDefaultShell(), GetWorkingDirectory(), std::nullopt, title);
     if (!terminal) {
         ShowError(_("Failed to start Terminal!"));
         return;
     }
+    m_run_terminals[m_session.filename] = terminal;
     terminal->GetCtrl()->SendCommand(command);
 
     // The program can fail at any time, so check its output until the terminal is closed
@@ -548,9 +567,11 @@ void RunDebugManager::DoDebug()
             return;
         }
         python_packages = GetPythonPackages(m_session.filename, debugpy.AfterLast(' ').Trim());
+        SetStatusMessage(_("Debugging ") + wxFileName(m_session.filename).GetFullName());
         event.SetDebuggerName(DEBUGPY_NAME);
         event.SetExecutableName(m_session.filename);
     } else {
+        SetStatusMessage(_("Debugging ") + wxFileName(m_session.filename).GetFullName());
         event.SetDebuggerName(GDB_NAME);
         event.SetExecutableName("\"" + m_session.executable + "\"");
     }

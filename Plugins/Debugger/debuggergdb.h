@@ -30,6 +30,8 @@
 #include "debugger.h"
 #include "ssh/ssh_account_info.h"
 
+#include <list>
+#include <memory>
 #include <vector>
 #include <wx/event.h>
 #include <wx/hashmap.h>
@@ -55,7 +57,7 @@ class DbgGdb : public wxEvtHandler, public IDebugger
     long m_debuggeePid;
     ConsoleFinder m_consoleFinder;
     std::vector<clDebuggerBreakpoint> m_bpList;
-    DbgCmdCLIHandler* m_cliHandler;
+    std::list<std::unique_ptr<DbgCmdCLIHandler>> m_cliHandlers; // the commands that wait for an answer of gdb
     IProcess* m_gdbProcess;
     wxArrayString m_gdbOutputArr;
     wxString m_gdbOutputIncompleteLine;
@@ -83,7 +85,7 @@ protected:
 protected:
     bool DoLocateGdbExecutable(const wxString& debuggerPath, wxString& dbgExeName, const DebugSessionInfo& sessionInfo);
     bool DoInitializeGdb(const DebugSessionInfo& sessionInfo);
-    void SetCliHandler(DbgCmdCLIHandler* handler);
+    std::unique_ptr<DbgCmdCLIHandler> PopCliHandler(const wxString& id);
     DbgCmdCLIHandler* GetCliHandler();
 
 public:

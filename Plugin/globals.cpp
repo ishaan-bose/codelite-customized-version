@@ -718,6 +718,10 @@ int clGetScaledSize(int size)
 
 void clKill(int processID, wxSignal signo, bool kill_whole_group, bool as_superuser)
 {
+    if (processID <= 0) {
+        // 0 and negative numbers mean a group of processes, for example CodeLite itself
+        return;
+    }
 #ifdef __WXMSW__
     wxUnusedVar(as_superuser);
     ::wxKill(processID, signo, nullptr, kill_whole_group ? wxKILL_CHILDREN : wxKILL_NOCHILDREN);

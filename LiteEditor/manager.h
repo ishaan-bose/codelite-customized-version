@@ -172,6 +172,9 @@ public:
      */
     void ReloadWorkspace();
 
+    /// A file or a folder was renamed or moved: tell the user when the workspace was in it
+    void OnPathMoved(clFileSystemEvent& event);
+
     /**
      * Close the current workspace and save all
      * changes

@@ -64,12 +64,20 @@ public:
     /// Pass the focus to the terminal control (if it was created)
     void SetFocus() override;
 
+    /// Did the shell end by itself? The tab stays open then, with a message that says what happened
+    bool IsEnded() const { return m_ended; }
+
 private:
     friend class clBuiltinTerminalPane;
+    /// Show a message above the terminal: its shell ended, and the user did not ask for it
+    void ShowEnded(const wxString& shellCommand);
     /// Set the terminal control (which must be a child of this panel). Can be called once.
     void SetCtrl(wxTerminalViewCtrl* ctrl, bool showProgressBar);
 
     wxTerminalViewCtrl* m_terminal{nullptr};
+    wxString m_folder;   // the folder that the shell started in
+    bool m_used = false; // the user pressed a key in this terminal
+    bool m_ended = false;
 };
 
 class WXDLLIMPEXP_SDK clBuiltinTerminalPane : public wxPanel
@@ -92,7 +100,7 @@ public:
      * @param parent The parent window of the new host
      * @param shellCmd The command that starts the shell
      * @param workingDirectory The directory to start in. If empty, the workspace directory is used (local workspaces
-     * only)
+     * only). A directory that does not exist is replaced: a shell cannot start there
      * @param sshAccount If set, the shell connects to this SSH account
      * @param persistTabTitle If true, the title that the shell sets does not change the tab title
      * @return The new host, or nullptr if it could not be created
@@ -122,7 +130,8 @@ public:
      * @brief Find the tab with the given title.
      * @param tabTitle The title to look for
      * @param makeVisible If true and the tab exists, select it and show the Terminal pane
-     * @return The host of the first tab with this title, or nullptr if there is none
+     * @return The host of the first tab with this title, or nullptr if there is none. A tab whose shell ended is
+     * ignored
      */
     TerminalHost* FindTerminalByTitle(const wxString& tabTitle, bool makeVisible = false);
 
@@ -131,6 +140,12 @@ public:
      * @param tabTitle The title of the tab to close
      */
     void CloseTerminalByTitle(const wxString& tabTitle);
+
+    /**
+     * @brief Close the tab of this terminal. Does nothing if it is not a tab of this pane.
+     * @param host The host that AddTerminal() returned
+     */
+    void CloseTerminal(TerminalHost* host);
 
     /**
      * @brief Get the terminal of the selected tab.
@@ -176,7 +191,7 @@ protected:
     void PromptForNewTerminal();
     TerminalHost*
     DoCreateTerminal(wxWindow* parent, const wxString& shellCommand, std::optional<wxString> workingDirectory);
-    void BindTerminalEvents(TerminalHost* host, bool persistTabTitle);
+    void BindTerminalEvents(TerminalHost* host, const wxString& shellCommand, bool persistTabTitle);
     void DoOpenLink(const wxString& linkText);
     void OnWorkspaceLoaded(clWorkspaceEvent& event);
     void OnInitDone(wxCommandEvent& e);

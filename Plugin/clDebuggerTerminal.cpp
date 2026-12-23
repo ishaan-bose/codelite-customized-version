@@ -46,6 +46,7 @@
 #include <memory>
 #include <terminal_view.h>
 #include <wx/stopwatch.h>
+#include <wx/weakref.h>
 #endif
 
 namespace
@@ -102,13 +103,16 @@ std::pair<wxString /*tty*/, long /*pid*/> LaunchBuiltinTerminal()
     const wxString reply = wxFileName::CreateTempFileName("codelite-tty");
     FileUtils::RemoveFile(reply);
 
+    // Remember the tab and not its title: the user can have a terminal with the same title
+    static wxWeakRef<TerminalHost> last_terminal;
+    terminals->CloseTerminal(last_terminal.get());
     const wxString title = _("Debug");
-    terminals->CloseTerminalByTitle(title);
     auto terminal = terminals->AddTerminal(
         wxString::Format("/bin/sh \"%s\" \"%s\"", script.GetFullPath(), reply), wxEmptyString, std::nullopt, title);
     if (!terminal) {
         return {"", wxNOT_FOUND};
     }
+    last_terminal = terminal;
     StartNow(terminal->GetCtrl());
 
     // This normally takes a few milliseconds
@@ -116,6 +120,15 @@ std::pair<wxString /*tty*/, long /*pid*/> LaunchBuiltinTerminal()
     wxStopWatch timer;
     while (timer.Time() < kTimeoutMs && !wxFileName::FileExists(reply)) {
         wxMilliSleep(5);
+        // The event that the shell ended: there will be no answer, so do not wait for it
+        // It must never be called without a pending event: wxWidgets keeps the lock of the list then
+        wxEvtHandler* handler = terminal->GetCtrl();
+        handler->CallAfter([]() {});
+        handler->ProcessPendingEvents();
+        if (terminal->IsEnded()) {
+            clWARNING() << "The shell of the debug terminal ended" << endl;
+            break;
+        }
     }
     wxString content;
     if (wxFileName::FileExists(reply) && FileUtils::ReadFileContent(reply, content)) {
