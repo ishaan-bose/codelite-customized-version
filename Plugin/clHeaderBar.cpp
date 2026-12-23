@@ -198,6 +198,10 @@ void clHeaderBar::OnMotion(wxMouseEvent& event)
     event.Skip();
     clControlWithItems* parent = dynamic_cast<clControlWithItems*>(GetParent());
     const int x = GetScrolledX(event);
+    if (m_isDragging && !event.LeftIsDown()) {
+        // The release of the button was lost
+        DoCancelDrag();
+    }
     if (m_isDragging) {
         wxCHECK_RET(m_draggedCol > -1 && m_draggedCol < (int)m_columns.size(), "Dragging but the column is invalid");
         const int delta = x - m_dragOffset - Item(m_draggedCol).GetRect().GetRight();

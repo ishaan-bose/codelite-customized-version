@@ -133,6 +133,7 @@ public:
 
     /// Give the panel the space of the editors too, or give it back
     void SetMaximised(bool maximised);
+    void OnMaximisedChanged(clCommandEvent& event);
     const wxString& GetCaption() const { return m_caption; }
 
     /**

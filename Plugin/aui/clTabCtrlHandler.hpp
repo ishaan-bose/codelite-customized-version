@@ -5,6 +5,7 @@
 #if wxCHECK_VERSION(3, 3, 0)
 
 #include "aui/clDropHint.hpp"
+#include "clDragGuard.hpp"
 
 #include <memory>
 #include <wx/aui/auibook.h>
@@ -69,6 +70,7 @@ private:
     clTabDropTarget m_target;
     std::unique_ptr<clDropHint> m_hint;
     wxTimer m_timer;
+    clDragGuard m_guard;
 };
 
 #endif // wxCHECK_VERSION(3, 3, 0)

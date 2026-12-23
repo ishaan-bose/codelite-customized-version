@@ -101,6 +101,7 @@ void PerspectiveManager::LoadPerspective(const wxString& name)
     wxString content;
     if (GetPerspective(name, &content)) {
         clDockingManager& docking = clMainFrame::Get()->GetDockingManager();
+        docking.EndMaximised();
         docking.LoadPerspective(content);
         // The window can have another size than when the layout was saved: the panes keep their share of it
         const int width = clConfig::Get().Read(LayoutSizeKey(name) + "/width", 0);
@@ -353,6 +354,7 @@ void PerspectiveManager::FlushCacheToDisk()
 void PerspectiveManager::DoShowPane(wxAuiPaneInfo& pane_info)
 {
     if (pane_info.IsOk() && !pane_info.IsShown() && m_aui && pane_info.best_size != wxDefaultSize) {
+        clDockingManager::PrepareToShow(m_aui, pane_info, true);
         pane_info.MinSize(pane_info.best_size); // saved while hiding
         pane_info.Show();
         m_aui->Update();
@@ -364,6 +366,7 @@ void PerspectiveManager::DoShowPane(wxAuiPaneInfo& pane_info)
 void PerspectiveManager::DoHidePane(wxAuiPaneInfo& pane_info)
 {
     if (pane_info.IsOk() && pane_info.IsShown() && m_aui) {
+        clDockingManager::PrepareToShow(m_aui, pane_info, false);
         int width = 0;
         int height = 0;
         pane_info.window->GetSize(&width, &height);

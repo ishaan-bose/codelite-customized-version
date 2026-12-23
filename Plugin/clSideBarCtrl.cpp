@@ -169,6 +169,8 @@ clSideBarCtrl::clSideBarCtrl(wxWindow* parent, wxWindowID id, const wxPoint& pos
     PlaceButtons();
     Bind(wxEVT_SIZE, &clSideBarCtrl::OnSize, this);
     Bind(wxEVT_DPI_CHANGED, &clSideBarCtrl::OnDPIChangedEvent, this);
+    m_dragTimer.SetOwner(this);
+    Bind(wxEVT_TIMER, &clSideBarCtrl::OnDragTimer, this, m_dragTimer.GetId());
     EventNotifier::Get()->Bind(wxEVT_BITMAPS_UPDATED, &clSideBarCtrl::OnBitmapsUpdated, this);
 }
 
@@ -723,11 +725,21 @@ void clSideBarCtrl::OnToolMotion(wxMouseEvent& event)
     m_dragging = true;
     m_buttonsBar->GetToolBar()->UnsetToolTip();
     m_hint = std::make_unique<clDropHint>(this);
+    m_dragGuard.Reset();
+    m_dragTimer.Start(100);
     wxEvtHandler::AddFilter(this);
     if (!m_buttonsBar->GetToolBar()->HasCapture()) {
         m_buttonsBar->GetToolBar()->CaptureMouse();
     }
     UpdateDrag();
+}
+
+void clSideBarCtrl::OnDragTimer(wxTimerEvent& event)
+{
+    wxUnusedVar(event);
+    if (m_dragging && m_dragGuard.IsReleaseLost()) {
+        EndDrag(false);
+    }
 }
 
 void clSideBarCtrl::OnToolCaptureLost(wxMouseCaptureLostEvent& event)
@@ -741,7 +753,9 @@ void clSideBarCtrl::OnToolCaptureLost(wxMouseCaptureLostEvent& event)
 
 int clSideBarCtrl::FilterEvent(wxEvent& event)
 {
-    if (m_dragging && event.GetEventType() == wxEVT_CHAR_HOOK &&
+    // wxGTK does not send wxEVT_CHAR_HOOK while the mouse is captured
+    const wxEventType type = event.GetEventType();
+    if (m_dragging && (type == wxEVT_CHAR_HOOK || type == wxEVT_KEY_DOWN) &&
         static_cast<wxKeyEvent&>(event).GetKeyCode() == WXK_ESCAPE) {
         EndDrag(false);
         return Event_Processed;
@@ -814,6 +828,7 @@ void clSideBarCtrl::EndDrag(bool drop)
     const wxString label = m_pressedLabel;
     m_pressedLabel.clear();
     m_dragging = false;
+    m_dragTimer.Stop();
     m_hint.reset();
     wxEvtHandler::RemoveFilter(this);
     if (m_buttonsBar->GetToolBar()->HasCapture()) {

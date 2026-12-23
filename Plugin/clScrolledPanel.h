@@ -1,6 +1,7 @@
 #pragma once
 
 #include "clCustomScrollBar.h"
+#include "clDragGuard.hpp"
 #include "clScrollBar.h"
 #include "codelite_exports.h"
 #include "wxCustomControls.hpp"
@@ -40,6 +41,7 @@ private:
     bool m_dragging = false;
     bool m_dragDenied = false;
     wxTimer m_dragTimer;
+    clDragGuard m_dragGuard;
     bool m_neverShowHScrollbar = false;
     bool m_neverShowVScrollbar = false;
 
@@ -198,4 +200,3 @@ public:
      */
     void SetNeverShowScrollBar(wxOrientation d, bool b);
 };
-

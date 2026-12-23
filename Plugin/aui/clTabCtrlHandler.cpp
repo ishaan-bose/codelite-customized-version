@@ -207,6 +207,7 @@ void clTabCtrlHandler::StartDrag()
     HideToolTip();
     wxEvtHandler::AddFilter(this);
     m_hint = std::make_unique<clDropHint>(wxGetTopLevelParent(m_book));
+    m_guard.Reset();
     m_timer.Start(kScrollInterval);
 }
 
@@ -261,6 +262,10 @@ void clTabCtrlHandler::EndDrag(bool drop)
 void clTabCtrlHandler::OnTimer(wxTimerEvent& event)
 {
     wxUnusedVar(event);
+    if (m_dragging && m_guard.IsReleaseLost()) {
+        EndDrag(false);
+        return;
+    }
     if (m_dragging) {
         ScrollTabs(::wxGetMousePosition());
         UpdateDrag();

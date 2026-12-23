@@ -191,7 +191,12 @@ void Gripper::OnLeftDClick(wxMouseEvent& event)
 
 void Gripper::OnMotion(wxMouseEvent& event)
 {
-    if (!HasCapture() || !event.LeftIsDown()) {
+    if (HasCapture() && !event.LeftIsDown()) {
+        // The release of the button was lost
+        OnLeftUp(event);
+        return;
+    }
+    if (!HasCapture()) {
         return;
     }
     // Use the screen position: this window moves together with the mouse

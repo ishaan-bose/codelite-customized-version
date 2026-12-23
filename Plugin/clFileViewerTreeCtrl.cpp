@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <utility>
+#include <wx/filename.h>
 #include <wx/utils.h>
 
 #ifdef __WXGTK__
@@ -91,6 +92,30 @@ clFileViewerTreeCtrl::~clFileViewerTreeCtrl()
     if (m_dragging) {
         wxEvtHandler::RemoveFilter(this);
     }
+    if (HasCapture()) {
+        ReleaseMouse();
+    }
+}
+
+void clFileViewerTreeCtrl::ForgetItems()
+{
+    ++m_deletions;
+    m_pressed = wxDataViewItem();
+    m_dropTarget = wxDataViewItem();
+    m_hoverFolder = wxDataViewItem();
+}
+
+wxDataViewItem clFileViewerTreeCtrl::GetItemAtScreen(const wxPoint& screen_pt) const
+{
+    wxPoint pt = ScreenToClient(screen_pt);
+    if (!GetClientRect().Contains(pt)) {
+        return wxDataViewItem();
+    }
+#ifdef __WXGTK__
+    auto* list = GTK_TREE_VIEW(const_cast<clFileViewerTreeCtrl*>(this)->GtkGetTreeView());
+    gtk_tree_view_convert_widget_to_bin_window_coords(list, pt.x, pt.y, &pt.x, &pt.y);
+#endif
+    return GetItemAt(pt);
 }
 
 wxDataViewItem clFileViewerTreeCtrl::GetItemAt(const wxPoint& pt) const
@@ -156,7 +181,11 @@ void clFileViewerTreeCtrl::OnLeftUp(wxMouseEvent& event)
 
     // A click on the arrow is handled by the native control, after this event: look at the result
     const bool was_expanded = m_wasExpanded;
-    CallAfter([this, item, was_expanded]() {
+    CallAfter([this, item, was_expanded, deletions = m_deletions]() {
+        if (deletions != m_deletions) {
+            // The item may be gone
+            return;
+        }
         const clTreeCtrlData* data = IsSelected(item) ? GetItemData(item) : nullptr;
         if (data && data->IsFile()) {
             SendTreeEvent(wxEVT_FILE_TREE_CLICKED, item);
@@ -186,7 +215,8 @@ void clFileViewerTreeCtrl::OnMotion(wxMouseEvent& event)
         return;
     }
 
-    const wxPoint delta = event.GetPosition() - m_pressedAt;
+    // Not the position of the event: it can include the horizontal scroll of the list
+    const wxPoint delta = ::wxGetMousePosition() - m_pressedAt;
     const int threshold = clTheme::Scale(5);
     const clTreeCtrlData* data = GetItemData(m_pressed);
     // The top folders stay where they are
@@ -196,7 +226,17 @@ void clFileViewerTreeCtrl::OnMotion(wxMouseEvent& event)
     if (!IsSelected(m_pressed)) {
         SelectOnly(m_pressed);
     }
+    m_draggedPaths.clear();
+    wxDataViewItemArray selections;
+    GetSelections(selections);
+    for (const wxDataViewItem& selection : selections) {
+        const clTreeCtrlData* selected = GetItemData(selection);
+        if (selected && (selected->IsFile() || selected->IsFolder())) {
+            m_draggedPaths.Add(selected->GetPath());
+        }
+    }
     m_dragging = true;
+    m_dragGuard.Reset();
     m_hint = std::make_unique<clDropHint>(this);
     wxEvtHandler::AddFilter(this);
     if (!HasCapture()) {
@@ -218,29 +258,30 @@ wxRect clFileViewerTreeCtrl::GetRowOnScreen(const wxDataViewItem& item) const
     return wxRect(ClientToScreen(rect.GetPosition()), rect.GetSize());
 }
 
+bool clFileViewerTreeCtrl::CanDropInto(const wxString& folder) const
+{
+    // Not into itself, and not to the folder where it already is
+    const wxString folder_path = folder + wxFileName::GetPathSeparator();
+    return std::none_of(
+               m_draggedPaths.begin(),
+               m_draggedPaths.end(),
+               [&](const wxString& path) { return folder_path.StartsWith(path + wxFileName::GetPathSeparator()); }) &&
+           std::any_of(m_draggedPaths.begin(), m_draggedPaths.end(), [&](const wxString& path) {
+               return wxFileName(path).GetPath() != folder;
+           });
+}
+
 void clFileViewerTreeCtrl::UpdateDrag()
 {
     const wxPoint mouse = ::wxGetMousePosition();
-    const wxPoint pt = ScreenToClient(mouse);
-    const wxDataViewItem item = GetClientRect().Contains(pt) ? GetItemAt(pt) : wxDataViewItem();
+    const wxDataViewItem item = GetItemAtScreen(mouse);
     if (item != m_hoverFolder) {
         m_hoverFolder = item;
         m_hoverSince = ::wxGetLocalTimeMillis();
     }
 
     m_dropTarget = GetFolderOf(item);
-    wxDataViewItemArray selections;
-    GetSelections(selections);
-    // Not into itself, and not to the folder where it already is
-    for (wxDataViewItem parent = m_dropTarget; parent.IsOk(); parent = GetItemParent(parent)) {
-        if (selections.Index(parent) != wxNOT_FOUND) {
-            m_dropTarget = wxDataViewItem();
-            break;
-        }
-    }
-    if (std::all_of(selections.begin(), selections.end(), [this](const wxDataViewItem& selection) {
-            return GetItemParent(selection) == m_dropTarget;
-        })) {
+    if (m_dropTarget.IsOk() && !CanDropInto(GetItemData(m_dropTarget)->GetPath())) {
         m_dropTarget = wxDataViewItem();
     }
 
@@ -251,8 +292,8 @@ void clFileViewerTreeCtrl::UpdateDrag()
         m_hint->ShowArea(row);
     }
 
-    wxString label =
-        selections.size() == 1 ? GetItemText(selections[0]) : wxString::Format(_("%zu items"), selections.size());
+    wxString label = m_draggedPaths.size() == 1 ? wxFileName(m_draggedPaths[0]).GetFullName()
+                                                : wxString::Format(_("%zu items"), m_draggedPaths.size());
     if (m_dropTarget.IsOk()) {
         label << wxString::FromUTF8("  \u2192  ") << GetItemData(m_dropTarget)->GetName();
     }
@@ -267,14 +308,13 @@ void clFileViewerTreeCtrl::OnDragTimer(wxTimerEvent&)
         if (mouse.LeftIsDown() && m_pressed.IsOk()) {
             wxMouseEvent event(wxEVT_MOTION);
             event.SetLeftDown(true);
-            event.SetPosition(ScreenToClient(mouse.GetPosition()));
             OnMotion(event);
         } else {
             m_dragTimer.Stop();
         }
         return;
     }
-    if (!mouse.LeftIsDown()) {
+    if (m_dragGuard.IsReleaseLost()) {
         EndDrag(false);
         return;
     }
@@ -284,7 +324,8 @@ void clFileViewerTreeCtrl::OnDragTimer(wxTimerEvent&)
     const clTreeCtrlData* data = m_hoverFolder.IsOk() ? GetItemData(m_hoverFolder) : nullptr;
     if (data && data->IsFolder() && !IsExpanded(m_hoverFolder) &&
         ::wxGetLocalTimeMillis() - m_hoverSince > kOpenDelay) {
-        Expand(m_hoverFolder);
+        const wxDataViewItem folder = m_hoverFolder; // Expand() can reset the saved items
+        Expand(folder);
     }
 
     // Scroll near the top and the bottom
@@ -301,7 +342,9 @@ void clFileViewerTreeCtrl::OnDragTimer(wxTimerEvent&)
 
 int clFileViewerTreeCtrl::FilterEvent(wxEvent& event)
 {
-    if (m_dragging && event.GetEventType() == wxEVT_CHAR_HOOK &&
+    // wxGTK does not send wxEVT_CHAR_HOOK while the mouse is captured
+    const wxEventType type = event.GetEventType();
+    if (m_dragging && (type == wxEVT_CHAR_HOOK || type == wxEVT_KEY_DOWN) &&
         static_cast<wxKeyEvent&>(event).GetKeyCode() == WXK_ESCAPE) {
         EndDrag(false);
         return Event_Processed;
@@ -320,11 +363,12 @@ void clFileViewerTreeCtrl::EndDrag(bool drop)
         ReleaseMouse();
     }
 
-    const wxDataViewItem target = m_dropTarget;
+    const wxString target = m_dropTarget.IsOk() ? GetItemData(m_dropTarget)->GetPath() : wxString();
     m_dropTarget = wxDataViewItem();
-    if (drop && target.IsOk()) {
+    m_hoverFolder = wxDataViewItem();
+    if (drop && !target.empty()) {
         // The owner can show a dialog: let this event end first
-        CallAfter([this, target]() { SendTreeEvent(wxEVT_FILE_TREE_DROPPED, target); });
+        CallAfter([this, target]() { SendTreeEvent(wxEVT_FILE_TREE_DROPPED, wxDataViewItem(), target); });
     }
 }
 
@@ -467,7 +511,7 @@ void clFileViewerTreeCtrl::OnLeftDown(wxMouseEvent& event)
         return;
     }
     m_pressed = item;
-    m_pressedAt = event.GetPosition();
+    m_pressedAt = ::wxGetMousePosition();
     m_wasExpanded = IsExpanded(item);
     if (m_allowMove) {
         m_dragTimer.Start(30);

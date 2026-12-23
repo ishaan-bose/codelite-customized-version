@@ -1166,6 +1166,7 @@ private:
     // Pressing the mouse on a breakpoint: a click removes it, a drag moves it
     int m_pressedBreakpointLine = wxNOT_FOUND;
     wxPoint m_pressedBreakpointPt;
+    wxCursor m_cursorBeforeDrag;
     bool m_draggingBreakpoint = false;
 
     // Keep the tip open while the mouse moves to it

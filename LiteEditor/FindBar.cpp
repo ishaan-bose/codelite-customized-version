@@ -79,11 +79,13 @@ FindBar::FindBar(wxWindow* parent)
     CreateControls();
 
     Bind(wxEVT_CHAR_HOOK, &FindBar::OnCharHook, this);
+    clSashGrabber::Get().Add(this);
     Bind(wxEVT_PAINT, &FindBar::OnPaint, this);
     Bind(wxEVT_IDLE, &FindBar::OnIdle, this);
     Bind(wxEVT_LEFT_DOWN, &FindBar::OnMouse, this);
     Bind(wxEVT_LEFT_UP, &FindBar::OnMouse, this);
     Bind(wxEVT_MOTION, &FindBar::OnMouse, this);
+    Bind(wxEVT_LEAVE_WINDOW, &FindBar::OnMouse, this);
     Bind(wxEVT_MOUSE_CAPTURE_LOST, &FindBar::OnCaptureLost, this);
     m_timer.Bind(wxEVT_TIMER, &FindBar::OnTimer, this);
 
@@ -97,6 +99,7 @@ FindBar::FindBar(wxWindow* parent)
 
 FindBar::~FindBar()
 {
+    clSashGrabber::Get().Remove(this);
     clConfig::Get().SetQuickFindSearchItems(m_findHistory.m_commands);
     clConfig::Get().SetQuickFindReplaceItems(m_replaceHistory.m_commands);
 
@@ -1080,30 +1083,59 @@ void FindBar::OnPaint(wxPaintEvent& WXUNUSED(event))
     dc.DrawRectangle(GetClientRect());
 }
 
+bool FindBar::CancelSashDrag()
+{
+    if (!HasCapture()) {
+        return false;
+    }
+    EndResize(false);
+    return true;
+}
+
+void FindBar::EndResize(bool keep)
+{
+    if (HasCapture()) {
+        ReleaseMouse();
+    }
+    SetCursor(wxNullCursor);
+    if (keep) {
+        clConfig::Get().Write(kConfigWidth, m_width);
+    } else {
+        m_width = m_dragOldWidth;
+        Place();
+    }
+}
+
 void FindBar::OnMouse(wxMouseEvent& event)
 {
-    // Drag the left side to change the width
-    const bool is_on_edge = event.GetX() < clTheme::Scale(8);
+    if (HasCapture() && event.Moving()) {
+        // The release of the button was lost
+        EndResize(true);
+        return;
+    }
+    // Drag the left side to change the width. When the mouse leaves, for example to a button of this bar, the cursor
+    // must go back: the buttons show the cursor of the bar
+    const bool is_on_edge = !event.Leaving() && event.GetX() < clTheme::Scale(8);
     SetCursor(is_on_edge || HasCapture() ? wxCursor(wxCURSOR_SIZEWE) : wxNullCursor);
 
     const int mouse_x = wxGetMousePosition().x;
     if (event.LeftDown() && is_on_edge) {
         m_dragStart = mouse_x;
         m_dragWidth = GetSize().x;
+        m_dragOldWidth = m_width;
         CaptureMouse();
     } else if (event.Dragging() && HasCapture()) {
         const int zoomed_width = m_dragWidth + m_dragStart - mouse_x;
         m_width = std::max(kMinWidth, zoomed_width * 100 / std::max(1, clTheme::Scale(100)));
         Place();
     } else if (event.LeftUp() && HasCapture()) {
-        ReleaseMouse();
-        clConfig::Get().Write(kConfigWidth, m_width);
+        EndResize(true);
     } else {
         event.Skip();
     }
 }
 
-void FindBar::OnCaptureLost(wxMouseCaptureLostEvent& WXUNUSED(event)) {}
+void FindBar::OnCaptureLost(wxMouseCaptureLostEvent& WXUNUSED(event)) { SetCursor(wxNullCursor); }
 
 void FindBar::ShowMoreMenu()
 {

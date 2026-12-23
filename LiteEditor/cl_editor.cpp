@@ -3819,7 +3819,8 @@ void clEditor::EndBreakpointDrag()
     m_pressedBreakpointLine = wxNOT_FOUND;
     m_draggingBreakpoint = false;
     ShowHoverBreakpoint(wxNOT_FOUND);
-    SetCursor(wxNullCursor);
+    // Scintilla remembers which cursor it has set, and does not set the same one again
+    SetCursor(m_cursorBeforeDrag);
     if (HasCapture()) {
         ReleaseMouse();
     }
@@ -3937,6 +3938,7 @@ void clEditor::OnLeftDown(wxMouseEvent& event)
             // A click removes the breakpoint, a drag moves it: we know it only later
             m_pressedBreakpointLine = line;
             m_pressedBreakpointPt = event.GetPosition();
+            m_cursorBeforeDrag = GetCursor();
             m_draggingBreakpoint = false;
             ShowHoverBreakpoint(wxNOT_FOUND);
             SetActive();

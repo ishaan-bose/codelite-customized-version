@@ -25,6 +25,8 @@
 
 #include "dockablepanemenumanager.h"
 
+#include "clDockingManager.h"
+
 #include <wx/app.h>
 #include <wx/aui/aui.h>
 #include <wx/control.h>
@@ -34,6 +36,7 @@
 void DockablePaneMenuManager::HackShowPane(wxAuiPaneInfo& pane_info, wxAuiManager* pAui)
 {
     if (pane_info.IsOk() && pAui && pane_info.best_size != wxDefaultSize) {
+        clDockingManager::PrepareToShow(pAui, pane_info, true);
         pane_info.MinSize(pane_info.best_size); // saved while hiding
         pane_info.Show();
         pAui->Update();
@@ -45,6 +48,7 @@ void DockablePaneMenuManager::HackShowPane(wxAuiPaneInfo& pane_info, wxAuiManage
 void DockablePaneMenuManager::HackHidePane(bool commit, wxAuiPaneInfo& pane_info, wxAuiManager* pAui)
 {
     if (pane_info.IsOk() && pAui) {
+        clDockingManager::PrepareToShow(pAui, pane_info, false);
         int width = 0;
         int height = 0;
         pane_info.window->GetSize(&width, &height);
