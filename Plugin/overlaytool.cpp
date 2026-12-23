@@ -26,6 +26,7 @@
 #include "overlaytool.h"
 
 #include "bitmap_loader.h"
+#include "clSystemSettings.h"
 #include "drawingutils.h"
 #include "globals.h"
 #include "imanager.h"
@@ -50,7 +51,7 @@ OverlayTool::OverlayTool()
 wxBitmap OverlayTool::DoAddBitmap(const wxBitmap& bmp, const wxColour& colour) const
 {
     wxMemoryDC dcMem;
-    wxColour col = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
+    wxColour col = clSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
     wxBitmap bitmap(16, 16, 32);
 
     dcMem.SelectObject(bitmap);

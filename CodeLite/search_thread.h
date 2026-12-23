@@ -29,6 +29,8 @@
 #include "codelite_exports.h"
 #include "worker_thread.h"
 
+#include <atomic>
+#include <memory>
 #include <vector>
 #include <wx/event.h>
 #include <wx/regex.h>
@@ -74,6 +76,7 @@ class WXDLLIMPEXP_CL SearchData : public ThreadRequest
     wxString m_encoding;
     wxArrayString m_excludePatterns;
     size_t m_file_scanner_flags = clFilesScanner::SF_DONT_FOLLOW_SYMLINKS | clFilesScanner::SF_EXCLUDE_HIDDEN_DIRS;
+    std::shared_ptr<std::atomic_bool> m_stopRequest;
     friend class SearchThread;
 
 private:
@@ -129,6 +132,10 @@ public:
     void SetDisplayScope(bool d) { SetOption(wxSD_PRINT_SCOPE, d); }
     void SetOwner(wxEvtHandler* owner) { this->m_owner = owner; }
     wxEvtHandler* GetOwner() const { return m_owner; }
+    /// Set the value to true to stop this search only, also when it did not start yet. SearchThread::StopSearch() stops
+    /// the search that runs now, and this can be another one
+    void SetStopRequest(std::shared_ptr<std::atomic_bool> request) { m_stopRequest = std::move(request); }
+    bool IsStopRequested() const { return m_stopRequest && *m_stopRequest; }
     bool HasCppOptions() const
     {
         return (m_flags & wxSD_SKIP_COMMENTS) || (m_flags & wxSD_SKIP_STRINGS) || (m_flags & wxSD_COLOUR_COMMENTS);
@@ -381,7 +388,7 @@ private:
     void GetFiles(const SearchData* data, wxArrayString& files);
 
     // Test to see if user asked to cancel the search
-    bool TestStopSearch();
+    bool TestStopSearch(const SearchData* data);
 
     /**
      * Do the actual search operation

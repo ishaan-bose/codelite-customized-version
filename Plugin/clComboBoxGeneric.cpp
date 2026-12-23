@@ -1,5 +1,6 @@
 #include "clComboBoxGeneric.hpp"
 
+#include "clSystemSettings.h"
 #include "clThemedTextCtrl.hpp"
 
 #include <wx/button.h>
@@ -125,7 +126,7 @@ void clComboBoxGeneric::DoCreate(const wxString& value)
     const wxString arrowSymbol = wxT(" \u25BC ");
     m_button = new wxButton(this, wxID_ANY, arrowSymbol, wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
 
-    wxColour text_colour = wxSystemSettings::GetColour(wxSYS_COLOUR_BTNTEXT);
+    wxColour text_colour = clSystemSettings::GetColour(wxSYS_COLOUR_BTNTEXT);
     m_button->SetForegroundColour(DrawingUtils::IsDark(text_colour) ? text_colour.ChangeLightness(120)
                                                                     : text_colour.ChangeLightness(80));
     m_button->Bind(wxEVT_BUTTON, &clComboBoxGeneric::OnButtonClicked, this);

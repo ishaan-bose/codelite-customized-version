@@ -91,15 +91,9 @@ void ContextBase::AutoIndent(const wxChar& ch)
 
 void ContextBase::DoApplySettings(LexerConf::Ptr_t lexPtr) { lexPtr->Apply(&GetCtrl(), true); }
 
-bool ContextBase::GetHyperlinkRange(int& start, int& end)
+bool ContextBase::GetHyperlinkRange(int mouse_pos, int& start, int& end)
 {
     clEditor& rCtrl = GetCtrl();
-    wxPoint pt = wxGetMousePosition();
-    if (pt == wxDefaultPosition) {
-        return false;
-    }
-    wxPoint clientPt = rCtrl.ScreenToClient(pt);
-    int mouse_pos = rCtrl.PositionFromPointClose(clientPt.x, clientPt.y);
     if (mouse_pos == wxSTC_INVALID_POSITION) {
         return false;
     }

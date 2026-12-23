@@ -3,6 +3,7 @@
 #include "ColoursAndFontsManager.h"
 #include "Diff/clLineDiff.hpp"
 #include "EditorView/clChangeMarkers.hpp"
+#include "clThemedSplitterWindow.h"
 #include "globals.h"
 #include "lexer_configuration.h"
 
@@ -11,7 +12,6 @@
 #include <wx/datetime.h>
 #include <wx/filename.h>
 #include <wx/sizer.h>
-#include <wx/splitter.h>
 #include <wx/stattext.h>
 
 namespace
@@ -42,8 +42,7 @@ clLocalHistoryDlg::clLocalHistoryDlg(wxWindow* parent,
         this, wxID_ANY, path, wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_START | wxST_NO_AUTORESIZE);
     sizer->Add(label, wxSizerFlags().Expand().Border(wxALL, FromDIP(5)));
 
-    auto* splitter =
-        new wxSplitterWindow(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxSP_LIVE_UPDATE | wxSP_3DSASH);
+    auto* splitter = new clThemedSplitterWindow(this);
     splitter->SetMinimumPaneSize(FromDIP(150));
     sizer->Add(splitter, wxSizerFlags(1).Expand().Border(wxLEFT | wxRIGHT, FromDIP(5)));
 
@@ -76,6 +75,7 @@ clLocalHistoryDlg::clLocalHistoryDlg(wxWindow* parent,
     m_preview->SetReadOnly(true);
 
     splitter->SplitVertically(m_list, m_preview, FromDIP(360));
+    splitter->SetSashRatio(0.4, "local-history");
 
     auto* buttons = new wxBoxSizer(wxHORIZONTAL);
     buttons->Add(new wxButton(this, wxID_REPLACE, _("Restore")), wxSizerFlags().Border(wxRIGHT, FromDIP(5)));

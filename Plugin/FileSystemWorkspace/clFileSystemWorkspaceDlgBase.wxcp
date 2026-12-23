@@ -11165,7 +11165,7 @@
         {
           "type": "string",
           "m_label": "Title:",
-          "m_value": "New Configurtion"
+          "m_value": "New Configuration"
         },
         {
           "type": "virtualFolderPicker",

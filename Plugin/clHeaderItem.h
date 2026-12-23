@@ -14,6 +14,8 @@ enum clHeaderFlags {
     kHeaderColWidthFitData = (1 << 1),
     kHeaderColWidthFitHeader = (1 << 2),
     kHeaderColWidthUser = (1 << 3),
+    /// The user chose this width, keep it
+    kHeaderColWidthDragged = (1 << 4),
     kHeaderColWidthMask = (kHeaderColWidthUser | kHeaderColWidthFitHeader | kHeaderColWidthFitData),
 };
 
@@ -56,6 +58,8 @@ public:
     void UpdateWidth(int width);
     size_t GetWidth() const { return m_rect.GetWidth(); }
     void SetX(size_t x) { m_rect.SetX(x); }
+    void SetWidthByUser(bool b) { EnableFlag(kHeaderColWidthDragged, b); }
+    bool IsWidthByUser() const { return m_flags & kHeaderColWidthDragged; }
     bool IsAutoResize() const { return m_flags & kHeaderColWidthFitData; }
 };
 

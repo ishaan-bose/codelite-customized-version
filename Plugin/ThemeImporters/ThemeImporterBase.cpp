@@ -24,8 +24,8 @@ void SetSelectionColour(bool is_dark_theme, ThemeImporterBase::Property& selecti
 {
     // set the selection colour
     if (is_dark_theme) {
-        selection.bg_colour = "#CC9900";
-        selection.fg_colour = "#404040";
+        selection.bg_colour = "#264F78";
+        selection.fg_colour = "#D4D4D4";
     } else {
         selection.bg_colour = "#BDD8F2";
         selection.fg_colour = "#484848";

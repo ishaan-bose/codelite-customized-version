@@ -25,12 +25,14 @@
 #include "drawingutils.h"
 
 #include "FontUtils.hpp"
+#include "Theme/clTheme.hpp"
 #include "clScrolledPanel.h"
 #include "clSystemSettings.h"
 #include "clTabRenderer.h"
 #include "editor_config.h"
 
 #include <algorithm>
+#include <array>
 #include <wx/dc.h>
 #include <wx/dcclient.h>
 #include <wx/dcmemory.h>
@@ -253,30 +255,12 @@ int DrawingUtils::GetTabHeight(wxDC& dc, wxWindow* win)
 
 void DrawingUtils::DrawTabBackgroundArea(wxDC& dc, wxWindow* wnd, const wxRect& rect)
 {
-    bool is_dark = clSystemSettings::GetAppearance().IsDark();
-    wxColour pen_colour;
-    if (is_dark) {
-        pen_colour = *wxBLACK;
-    } else {
-        pen_colour = clSystemSettings::GetColour(wxSYS_COLOUR_3DSHADOW);
-    }
+    wxUnusedVar(wnd);
+    dc.SetBrush(clTheme::Get(clThemeColour::kBarBg));
+    dc.SetPen(clTheme::Get(clThemeColour::kBarBg));
+    dc.DrawRectangle(rect);
 
-    wxColour bg_colour = clSystemSettings::GetDefaultPanelColour();
-
-    wxRect upper_rect = rect;
-    wxRect lower_rect = rect;
-
-    upper_rect.SetHeight(rect.GetHeight() * 11 / 12);
-    lower_rect.SetHeight(rect.GetHeight() - upper_rect.GetHeight());
-    lower_rect.SetY(upper_rect.GetY() + upper_rect.GetHeight());
-
-    bool is_bg_dark = IsDark(bg_colour);
-    wxColour second_bg_colour = bg_colour.ChangeLightness(is_bg_dark ? 105 : 95);
-    wxColour first_bg_colour = bg_colour.ChangeLightness(is_bg_dark ? 95 : 105);
-    dc.GradientFillLinear(upper_rect, first_bg_colour, second_bg_colour, is_bg_dark ? wxTOP : wxBOTTOM);
-    dc.GradientFillLinear(lower_rect, second_bg_colour, first_bg_colour, is_bg_dark ? wxBOTTOM : wxTOP);
-
-    dc.SetPen(pen_colour);
+    dc.SetPen(clTheme::Get(clThemeColour::kBorder));
     dc.DrawLine(rect.GetBottomLeft(), rect.GetBottomRight());
 }
 
@@ -397,14 +381,7 @@ wxColour DrawingUtils::GetThemeBorderColour() { return clSystemSettings::GetColo
 
 wxColour DrawingUtils::GetThemeTextColour() { return clSystemSettings::GetColour(wxSYS_COLOUR_WINDOWTEXT); }
 
-wxColour DrawingUtils::GetThemeTipBgColour()
-{
-    if (IsThemeDark()) {
-        return GetThemeBgColour();
-    } else {
-        return clSystemSettings::GetDefaultPanelColour();
-    }
-}
+wxColour DrawingUtils::GetThemeTipBgColour() { return clTheme::Get(clThemeColour::kPopupBg); }
 
 bool DrawingUtils::IsThemeDark() { return IsDark(GetThemeBgColour()); }
 
@@ -447,16 +424,7 @@ wxBrush DrawingUtils::GetStippleBrush()
     return wxBrush(bmpStipple);
 }
 
-wxColour DrawingUtils::GetThemeLinkColour()
-{
-    wxColour bgColour = GetThemeTipBgColour();
-    if (!IsDark(bgColour)) {
-        return "BLUE";
-
-    } else {
-        return "YELLOW";
-    }
-}
+wxColour DrawingUtils::GetThemeLinkColour() { return clTheme::Get(clThemeColour::kLink); }
 
 bool DrawingUtils::DrawStippleBackground(const wxRect& rect, wxDC& dc)
 {
@@ -646,41 +614,19 @@ void DrawingUtils::DrawButtonX(wxDC& dc,
                                eButtonState state,
                                const wxString& unicode_symbol)
 {
-    // Calculate the circle radius:
-    wxColour bg_colour = bgColouur;
-    bool is_dark = IsDark(bg_colour);
-    wxColour xColour = penColour;
-    bool drawBackground = false;
-    switch (state) {
-    case eButtonState::kNormal:
-        break;
-    case eButtonState::kDisabled:
-        drawBackground = false;
-        break;
-    case eButtonState::kHover:
-        drawBackground = true;
-        bg_colour = is_dark ? bg_colour.ChangeLightness(110) : bg_colour.ChangeLightness(90);
-        break;
-    case eButtonState::kPressed:
-        drawBackground = true;
-        bg_colour = is_dark ? bg_colour.ChangeLightness(110) : bg_colour.ChangeLightness(90);
-        break;
-    default:
-        break;
-    }
-
     wxRect xrect(rect);
     wxRect bgRect = rect;
-    if (drawBackground) {
-        bgRect.Inflate(3);
+    if (state == eButtonState::kHover || state == eButtonState::kPressed) {
+        const wxColour bg_colour = clTheme::Blend(bgColouur, penColour, state == eButtonState::kPressed ? 28 : 16);
+        bgRect.Inflate(clTheme::Scale(3));
         bgRect = bgRect.CenterIn(rect);
         dc.SetBrush(bg_colour);
         dc.SetPen(bg_colour);
-        dc.DrawRectangle(bgRect);
+        dc.DrawRoundedRectangle(bgRect, clTheme::Get(clThemeSize::kRadius));
     }
 
     wxDCFontChanger font_changer(dc, clTabRenderer::GetTabFont(true));
-    wxDCTextColourChanger font_colour_changer(dc, xColour);
+    wxDCTextColourChanger font_colour_changer(dc, penColour);
 
     xrect = dc.GetTextExtent(unicode_symbol);
     xrect = xrect.CenterIn(bgRect);
@@ -749,30 +695,19 @@ void DrawingUtils::DrawButtonMaximizeRestore(wxDC& dc,
 
 void DrawingUtils::DrawDropDownArrow(wxWindow* win, wxDC& dc, const wxRect& rect, int flags, const wxColour& colour)
 {
-    // make sure we exit this function with the font that we entered
-    wxDCFontChanger font_changer(dc);
-    wxDCTextColourChanger text_colour_changer(dc);
-
-    // Draw an arrow
-    const wxString arrowSymbol = wxT("\u25BC");
-    dc.SetFont(GetDefaultGuiFont());
-
-    wxRect arrowRect{{0, 0}, dc.GetTextExtent(arrowSymbol)};
-    arrowRect = arrowRect.CenterIn(rect);
-
-    wxColour buttonColour = colour;
-    if (!buttonColour.IsOk()) {
-        // No colour provided, provide one based on the system colours
-        buttonColour = clSystemSettings::GetColour(wxSYS_COLOUR_WINDOWTEXT);
-        buttonColour = IsDark(buttonColour) ? buttonColour.ChangeLightness(120) : buttonColour.ChangeLightness(80);
-    }
-
+    wxUnusedVar(win);
+    wxColour arrow_colour = colour.IsOk() ? colour : clTheme::Get(clThemeColour::kIcon);
     if (flags & wxCONTROL_DISABLED) {
-        buttonColour = buttonColour.ChangeLightness(clSystemSettings::IsDark() ? 50 : 150);
+        arrow_colour = clTheme::Get(clThemeColour::kDisabledText);
     }
 
-    dc.SetTextForeground(buttonColour);
-    dc.DrawText(arrowSymbol, arrowRect.GetTopLeft());
+    // Two lines: "v"
+    const int half = clTheme::Scale(4);
+    const wxPoint centre{rect.GetX() + rect.GetWidth() / 2, rect.GetY() + (rect.GetHeight() + half) / 2};
+    const std::array<wxPoint, 3> points = {
+        wxPoint{centre.x - half, centre.y - half}, centre, wxPoint{centre.x + half, centre.y - half}};
+    wxDCPenChanger pen_changer(dc, wxPen(arrow_colour, clTheme::Scale(1)));
+    dc.DrawLines(points.size(), points.data());
 }
 
 wxColour DrawingUtils::GetCaptionTextColour() { return clSystemSettings::GetColour(wxSYS_COLOUR_CAPTIONTEXT); }
@@ -811,7 +746,7 @@ void DrawingUtils::DrawCustomChoice(wxWindow* win,
     dropDownRect = dropDownRect.CenterIn(choiceRect, wxVERTICAL);
     dc.SetBrush(baseColour);
     dc.SetPen(borderColour);
-    dc.DrawRoundedRectangle(choiceRect, 3.0);
+    dc.DrawRoundedRectangle(choiceRect, clTheme::Get(clThemeSize::kRadius));
     DrawDropDownArrow(win, dc, dropDownRect, wxCONTROL_SELECTED | wxCONTROL_FOCUSED, arrowColour);
 
     // Common to all platforms: draw the text + bitmap
@@ -900,12 +835,9 @@ void DrawingUtils::DrawNativeChoice(
 
 clColours& DrawingUtils::GetColours()
 {
-    static bool once = true;
+    // Read them again each time: the user can choose another colour scheme
     static clColours g_normalColours;
-    if (once) {
-        g_normalColours.InitDefaults();
-        once = false;
-    }
+    g_normalColours.InitDefaults();
     return g_normalColours;
 }
 

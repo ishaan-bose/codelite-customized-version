@@ -7,7 +7,7 @@
 //-------------------
 #define CL_USE_NATIVEBOOK 0
 #define MAINBOOK_AUIBOOK 1
-#define USE_NATIVETOOLBAR 1
+#define USE_NATIVETOOLBAR 0
 
 #ifndef PLUGINS_DIR
 #define PLUGINS_DIR "/usr/lib/codelite"

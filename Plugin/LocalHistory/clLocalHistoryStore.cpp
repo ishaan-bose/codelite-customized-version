@@ -274,6 +274,22 @@ void clLocalHistoryStore::Rename(const std::string& from, const std::string& to)
     }
 }
 
+void clLocalHistoryStore::RenameFolder(const std::string& from, const std::string& to)
+{
+    const auto is_separator = [](char ch) {
+        return ch == '/' || ch == static_cast<char>(fs::path::preferred_separator);
+    };
+    if (from.empty() || from == to) {
+        return;
+    }
+    for (const auto& file : GetFiles()) {
+        if (file.path.length() > from.length() && file.path.compare(0, from.length(), from) == 0 &&
+            is_separator(file.path[from.length()])) {
+            Rename(file.path, to + file.path.substr(from.length()));
+        }
+    }
+}
+
 bool clLocalHistoryStore::RestoreFile(const Version& version, const std::string& path)
 {
     const fs::path target = ToPath(path);

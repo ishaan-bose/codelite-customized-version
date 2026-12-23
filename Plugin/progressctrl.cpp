@@ -24,6 +24,8 @@
 //////////////////////////////////////////////////////////////////////////////
 #include "progressctrl.h"
 
+#include "Theme/clTheme.hpp"
+#include "clSystemSettings.h"
 #include "drawingutils.h"
 
 #include <algorithm>
@@ -59,11 +61,11 @@ void ProgressCtrl::OnPaint(wxPaintEvent& e)
     wxAutoBufferedPaintDC dc(this);
     PrepareDC(dc);
 
-    wxColour brushCol = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
+    wxColour brushCol = clSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
     dc.SetPen(brushCol);
     dc.SetBrush(brushCol);
 
-    dc.SetPen(wxSystemSettings::GetColour(wxSYS_COLOUR_3DSHADOW));
+    dc.SetPen(clSystemSettings::GetColour(wxSYS_COLOUR_3DSHADOW));
     wxRect rect = GetClientSize();
     // wxRect client_rect = GetClientSize();
 
@@ -93,7 +95,7 @@ void ProgressCtrl::OnPaint(wxPaintEvent& e)
     wxCoord txtXCoord = (rect.GetWidth() - xx) / 2; // text in the middle
 
     // make sure the colour used here is the system default
-    dc.SetTextForeground(*wxBLACK);
+    dc.SetTextForeground(clTheme::Get(clThemeColour::kText));
     dc.SetFont(wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT));
     dc.DrawText(m_msg, txtXCoord, txtYCoord);
 }

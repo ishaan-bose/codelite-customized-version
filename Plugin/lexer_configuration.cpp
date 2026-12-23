@@ -329,9 +329,8 @@ void LexerConf::Apply(wxStyledTextCtrl* ctrl, bool applyKeywords)
     ctrl->IndicatorSetStyle(1, wxSTC_INDIC_FULLBOX);
     ctrl->IndicatorSetStyle(INDICATOR_WORD_HIGHLIGHT, wxSTC_INDIC_FULLBOX);
 
-    wxColour default_bg_colour = defaultStyle.GetBgColour();
-    bool is_dark = DrawingUtils::IsDark(defaultStyle.GetBgColour());
-    default_bg_colour = default_bg_colour.ChangeLightness(is_dark ? 105 : 95);
+    // Same colour as the other margins
+    const wxColour default_bg_colour = defaultStyle.GetBgColour();
 
     ctrl->SetFoldMarginColour(true, default_bg_colour);
     ctrl->SetFoldMarginHiColour(true, default_bg_colour);

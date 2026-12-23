@@ -30,6 +30,7 @@ RemotyWorkspaceView::RemotyWorkspaceView(wxWindow* parent, RemotyWorkspace* work
 {
     m_tree = new clRemoteDirCtrl(this);
     m_toolbar = new wxAuiToolBar(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxAUI_TB_DEFAULT_STYLE);
+    m_toolbar->SetArtProvider(new clAuiToolBarArt());
     auto icons = clGetManager()->GetStdIcons();
 
     clAuiToolBarArt::AddTool(

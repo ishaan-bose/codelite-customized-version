@@ -1,5 +1,6 @@
 #include "clControlWithItems.h"
 
+#include "Theme/clTheme.hpp"
 #include "clThemedTextCtrl.hpp"
 #include "clTreeCtrl.h"
 #include "file_logger.h"
@@ -173,7 +174,7 @@ void clControlWithItems::DoInitialize()
         }
     });
     wxSize textSize = GetTextSize("Tp");
-    SetLineHeight(clRowEntry::Y_SPACER + textSize.GetHeight() + clRowEntry::Y_SPACER);
+    SetLineHeight(textSize.GetHeight() + clTheme::Get(clThemeSize::kRow));
     SetIndent(0);
     SetBackgroundColour(GetColours().GetBgColour());
 }
@@ -622,7 +623,7 @@ void clControlWithItems::SetDefaultFont(const wxFont& font)
 
     // update the line height
     wxSize textSize = GetTextSize("Tp");
-    SetLineHeight(clRowEntry::Y_SPACER + textSize.GetHeight() + clRowEntry::Y_SPACER);
+    SetLineHeight(textSize.GetHeight() + clTheme::Get(clThemeSize::kRow));
 }
 
 wxFont clControlWithItems::GetDefaultFont() const

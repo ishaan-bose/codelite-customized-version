@@ -179,6 +179,12 @@ public:
     static bool IsBinaryExecutable(const wxFileName& filename) { return IsBinaryExecutable(filename.GetFullPath()); }
 
     /**
+     * @brief is it cheap and useful to open the file in the editor? No, if it is very large, or if it is not a text
+     * file
+     */
+    static bool IsSmallTextFile(const wxString& filename);
+
+    /**
      * @brief set permissions to filename
      */
     static bool SetFilePermissions(const wxFileName& filename, mode_t perm);

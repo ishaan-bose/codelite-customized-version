@@ -1,6 +1,7 @@
 #pragma once
 
 // clang-format off
+#include "aui/clDropHint.hpp"
 #include "cl_defs.h"
 #include "cl_command_event.h"
 #include "codelite_exports.h"
@@ -8,16 +9,20 @@
 #include <wx/aui/auibar.h>
 #include <wx/bitmap.h>
 #include <wx/control.h>
+#include <wx/eventfilter.h>
 #include <wx/panel.h>
 #include <wx/settings.h>
 #include <wx/simplebook.h>
 #include <wx/sizer.h>
 #include <wx/toolbar.h>
+#include <wx/weakref.h>
 // clang-format on
 
 #include <functional>
 #include <memory>
 #include <optional>
+#include <unordered_map>
+#include <vector>
 
 using ActionButtonCallbackPtr = std::shared_ptr<std::function<void()>>;
 
@@ -117,7 +122,7 @@ private:
     std::unordered_map<int, clSideBarToolData> m_toolsData;
 };
 
-class WXDLLIMPEXP_SDK clSideBarCtrl : public wxControl
+class WXDLLIMPEXP_SDK clSideBarCtrl : public wxControl, public wxEventFilter
 {
 public:
     clSideBarCtrl(wxWindow* parent,
@@ -148,6 +153,25 @@ public:
 
     /// Move page identified by `label` to a new position
     void MovePageToIndex(const wxString& label, int new_pos);
+
+    /// Put the pages in the order in which they were added
+    void ResetOrder();
+
+    /// Show a number on the icon of the page: 0 for nothing, -1 for a dot
+    void SetBadge(const wxString& label, int count);
+    /// The same, for the side bar that has the page now
+    static void SetPageBadge(const wxString& label, int count);
+
+    /// Show only the icons. Sends wxEVT_SIDEBAR_COLLAPSED: the owner changes the width
+    void SetCollapsed(bool collapsed);
+    bool IsCollapsed() const { return m_collapsed; }
+
+    /// The width of the icons
+    int GetStripWidth() const;
+
+    /// The other side bar. An icon can be dragged to it, or to `edge` of the window when it is hidden. The owner of
+    /// this one gets wxEVT_SIDEBAR_PAGE_DRAGGED_OUT and moves the page
+    void SetOtherSideBar(clSideBarCtrl* other, wxDirection edge);
 
     /// return the number of pages in the control
     size_t GetPageCount() const;
@@ -201,6 +225,7 @@ protected:
     void OnSize(wxSizeEvent& event);
     void AddTool(const wxString& label, const wxString& bmpname, size_t book_index);
     void OnDPIChangedEvent(wxDPIChangedEvent& event);
+    void OnBitmapsUpdated(clCommandEvent& event);
     void OnContextMenu(
 #if USE_NATIVETOOLBAR
         wxCommandEvent& event
@@ -216,6 +241,22 @@ protected:
     void ClearAllToolData();
     void MSWUpdateToolbarBitmaps(int new_selection, int old_selection);
     int GetToolIdForBookPos(int book_index) const;
+    void ApplyBadges();
+
+    // The mouse on the icons
+    void OnToolLeftDown(wxMouseEvent& event);
+    void OnToolLeftUp(wxMouseEvent& event);
+    void OnToolMotion(wxMouseEvent& event);
+    void OnToolCaptureLost(wxMouseCaptureLostEvent& event);
+    /// Esc cancels a drag
+    int FilterEvent(wxEvent& event) override;
+    void UpdateDrag();
+    void EndDrag(bool drop);
+    /// Where a page goes when it is dropped at `mouse`, and the rectangle that shows it. wxNOT_FOUND: not on the icons
+    int FindDropIndex(const wxPoint& mouse, wxRect* line) const;
+    wxRect GetToolRectOnScreen(size_t index) const;
+    /// Where the other side bar will be, when it is hidden now
+    wxRect GetHiddenBarRect() const;
 
 private:
     SideBarToolBarContainer* m_buttonsBar{nullptr};
@@ -224,7 +265,21 @@ private:
     wxBoxSizer* m_mainSizer{nullptr};
     std::unordered_map<long, clSideBarToolData> m_toolDataMap;
     int m_selectedToolId{wxNOT_FOUND};
+    std::vector<wxString> m_defaultOrder; // the labels, in the order of AddPage()
+    std::unordered_map<wxString, int> m_badges;
+    bool m_collapsed{false};
+
+    wxString m_pressedLabel;
+    wxPoint m_pressedAt;
+    bool m_dragging{false};
+    std::unique_ptr<clDropHint> m_hint;
+    wxWeakRef<clSideBarCtrl> m_other;
+    wxDirection m_otherEdge{wxRIGHT};
 };
 
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_SIDEBAR_SELECTION_CHANGED, clCommandEvent);
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_SIDEBAR_CONTEXT_MENU, clContextMenuEvent);
+/// Sent to the control. IsSelected(): is it collapsed?
+wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_SIDEBAR_COLLAPSED, clCommandEvent);
+/// Sent to the control. GetString(): the label of the page. GetInt(): the new index in the other side bar
+wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_SIDEBAR_PAGE_DRAGGED_OUT, clCommandEvent);

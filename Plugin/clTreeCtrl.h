@@ -58,6 +58,15 @@ private:
     void SetFirstItemOnScreen(clRowEntry* item) override;
     wxTreeItemId DoScrollLines(int numLines, bool up, wxTreeItemId from, bool selectIt);
     void UpdateButtonState(clRowEntry::Vec_t& lines);
+    /// Refresh the view if the mouse is on another row than the one which is painted as "hovered"
+    void UpdateHover(const wxPoint& pt);
+    void OnHoverMotion(wxMouseEvent& event);
+    void SelectRange(clRowEntry* item, bool keep_selection);
+
+    bool m_mouseInside = false;
+    clRowEntry* m_dropTarget = nullptr; // used for comparison only
+    clRowEntry* m_waitingItem = nullptr; // used for comparison only
+    int m_waitingTicks = 0;
 
     /**
      * @brief bitmap file was added, re-calculate the line heights
@@ -77,9 +86,15 @@ private:
     void ShowColourPicker(const wxTreeItemId& item, int column);
 
 protected:
+    wxTreeItemId GetNearestRow(const wxPoint& pt) const override;
+    void OnDropTargetChanged(const wxTreeItemId& item) override;
+    void OnDragging(const wxPoint& pt) override;
+    int GetBestColumnWidth(size_t col) override;
     void UpdateScrollBar() override;
     void DoAddHeader(const wxString& label, const wxBitmap& bmp, int width = wxCOL_WIDTH_AUTOSIZE);
     void UpdateLineHeight();
+    /// Space above and below the text of a row, together
+    int GetRowPadding() const;
 
 public:
     int GetFirstItemPosition() const override;
@@ -500,4 +515,3 @@ wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_TREE_ACTIONBUTTON_CLICKED, wxTre
 #if defined(__clang__) || defined(__GNUC__)
 #pragma GCC diagnostic pop
 #endif
-

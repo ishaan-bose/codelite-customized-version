@@ -1,7 +1,9 @@
 #include "wxCustomStatusBar.h"
 
+#include "Theme/clTheme.hpp"
 #include "drawingutils.h"
 
+#include <algorithm>
 #include <wx/dcbuffer.h>
 #include <wx/dcclient.h>
 #include <wx/dcgraph.h>
@@ -27,6 +29,11 @@ void wxCustomStatusBarArt::DrawText(wxDC& dc, wxCoord x, wxCoord y, const wxStri
 
 void wxCustomStatusBarArt::DrawFieldSeparator(wxDC& dc, const wxRect& fieldRect)
 {
+    if (GetPenColour() == GetBgColour()) {
+        // Not visible
+        return;
+    }
+
     // draw border line
     dc.SetPen(GetPenColour());
     wxPoint bottomPt, topPt;
@@ -39,14 +46,10 @@ void wxCustomStatusBarArt::DrawFieldSeparator(wxDC& dc, const wxRect& fieldRect)
     dc.DrawLine(topPt, bottomPt);
 }
 
-wxColour wxCustomStatusBarArt::GetBgColour() const
-{
-    wxColour c = clSystemSettings::GetDefaultPanelColour();
-    return c;
-}
+wxColour wxCustomStatusBarArt::GetBgColour() const { return clTheme::Get(clThemeColour::kBarBg); }
 
 wxColour wxCustomStatusBarArt::GetPenColour() const { return GetBgColour(); }
-wxColour wxCustomStatusBarArt::GetTextColour() const { return clSystemSettings::GetColour(wxSYS_COLOUR_BTNTEXT); }
+wxColour wxCustomStatusBarArt::GetTextColour() const { return clTheme::Get(clThemeColour::kText); }
 wxColour wxCustomStatusBarArt::GetSeparatorColour() const { return GetBgColour(); }
 
 //========================------------------------------------
@@ -85,6 +88,29 @@ void wxCustomStatusBarFieldText::Render(wxDC& dc, const wxRect& rect, wxCustomSt
     art->DrawText(dc, textX, textY + 1, m_text);
 }
 
+namespace
+{
+/// The space at the left and at the right of the content of a field
+int GetFieldPadding() { return clTheme::Get(clThemeSize::kPadding); }
+
+int GetTextWidth(const wxWindow* parent, const wxString& text)
+{
+    const wxFont font = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
+    int width = 0;
+    int height = 0;
+    parent->GetTextExtent(text, &width, &height, nullptr, nullptr, &font);
+    return width;
+}
+} // namespace
+
+size_t wxCustomStatusBarFieldText::GetWidth() const
+{
+    if (m_width > 0 || m_text.empty() || m_parent == nullptr) {
+        return m_width;
+    }
+    return GetTextWidth(m_parent, m_text) + 2 * GetFieldPadding();
+}
+
 void wxCustomStatusBarFieldText::SetText(const wxString& text)
 {
     m_text = text;
@@ -114,6 +140,9 @@ void wxCustomStatusBarControlField::Render(wxDC& dc, const wxRect& rect, wxCusto
     CHECK_PTR_RET(m_control);
     wxUnusedVar(dc);
     m_rect = rect;
+    if (!m_control->IsShown()) {
+        return;
+    }
 
     // Draw the left side border
     art->DrawFieldSeparator(dc, rect);
@@ -121,7 +150,9 @@ void wxCustomStatusBarControlField::Render(wxDC& dc, const wxRect& rect, wxCusto
     // Position the animation
     wxRect control_rect = m_control->GetRect();
     control_rect = control_rect.CenterIn(m_rect);
-    m_control->Move(control_rect.GetTopLeft());
+    // Do not cover the line at the top of the status bar
+    const int top = std::max(control_rect.GetTop(), 1);
+    m_control->SetSize(control_rect.GetLeft(), top, wxDefaultCoord, m_rect.GetHeight() - top);
 }
 
 //========================------------------------------------
@@ -173,6 +204,21 @@ void wxCustomStatusBarAnimationField::OnAnimationClicked(wxMouseEvent& event)
 //========================------------------------------------
 //========================------------------------------------
 
+size_t wxCustomStatusBarBitmapField::GetWidth() const
+{
+    if ((!m_bitmap.IsOk() && m_label.empty()) || m_parent == nullptr) {
+        return 0;
+    }
+    size_t width = 2 * GetFieldPadding();
+    if (m_bitmap.IsOk()) {
+        width += m_bitmap.GetLogicalWidth();
+    }
+    if (!m_label.empty()) {
+        width += GetTextWidth(m_parent, m_label) + clTheme::Get(clThemeSize::kGap);
+    }
+    return std::min(width, m_width);
+}
+
 void wxCustomStatusBarBitmapField::Render(wxDC& dc, const wxRect& rect, wxCustomStatusBarArt::Ptr_t art)
 {
     m_rect = rect;
@@ -180,29 +226,19 @@ void wxCustomStatusBarBitmapField::Render(wxDC& dc, const wxRect& rect, wxCustom
     // draw border line
     art->DrawFieldSeparator(dc, rect);
 
-    constexpr int X_SPACER = 5;
-
-    // Center bitmap
-    int remaining_width = m_width;
-    int xx = rect.GetTopLeft().x;
+    const int spacer = clTheme::Get(clThemeSize::kGap);
+    int xx = rect.GetLeft() + GetFieldPadding();
     if (m_bitmap.IsOk()) {
-        wxRect rr{wxPoint(xx, rect.GetTopLeft().y), m_bitmap.GetScaledSize()};
-        rr = rr.CenterIn(rect, wxVERTICAL);
-        // Draw the bitmap
-        dc.DrawBitmap(m_bitmap, rr.GetTopLeft());
-        xx += m_bitmap.GetScaledSize().GetWidth();
-        remaining_width -= m_bitmap.GetScaledSize().GetWidth();
+        const wxSize size = m_bitmap.GetLogicalSize();
+        dc.DrawBitmap(m_bitmap, xx, rect.GetTop() + (rect.GetHeight() - size.GetHeight()) / 2, true);
+        xx += size.GetWidth() + spacer;
     }
 
     if (!m_label.empty()) {
-        xx += X_SPACER;
-        remaining_width -= X_SPACER;
         wxString fixed_text;
-        DrawingUtils::TruncateText(m_label, remaining_width, dc, fixed_text);
-        wxRect text_rect = dc.GetTextExtent(fixed_text);
-        text_rect = text_rect.CenterIn(rect, wxVERTICAL);
-        text_rect.SetX(xx);
-        dc.DrawText(fixed_text, text_rect.GetTopLeft());
+        DrawingUtils::TruncateText(m_label, rect.GetRight() - GetFieldPadding() + spacer - xx, dc, fixed_text);
+        const int text_height = dc.GetTextExtent(fixed_text).GetHeight();
+        art->DrawText(dc, xx, rect.GetTop() + (rect.GetHeight() - text_height) / 2 + 1, fixed_text);
     }
 }
 
@@ -222,6 +258,9 @@ wxCustomStatusBar::wxCustomStatusBar(wxWindow* parent, wxWindowID id, long style
     Bind(wxEVT_PAINT, &wxCustomStatusBar::OnPaint, this);
     Bind(wxEVT_ERASE_BACKGROUND, &wxCustomStatusBar::OnEraseBackground, this);
     Bind(wxEVT_LEFT_DOWN, &wxCustomStatusBar::OnLeftDown, this);
+    Bind(wxEVT_LEFT_DCLICK, &wxCustomStatusBar::OnLeftDown, this);
+    Bind(wxEVT_LEFT_UP, &wxCustomStatusBar::OnLeftUp, this);
+    Bind(wxEVT_LEAVE_WINDOW, &wxCustomStatusBar::OnLeaveWindow, this);
     Bind(wxEVT_MOTION, &wxCustomStatusBar::OnMouseMotion, this);
     m_timer = new wxTimer(this);
     Bind(wxEVT_TIMER, &wxCustomStatusBar::OnTimer, this, m_timer->GetId());
@@ -242,6 +281,9 @@ wxCustomStatusBar::~wxCustomStatusBar()
     Unbind(wxEVT_PAINT, &wxCustomStatusBar::OnPaint, this);
     Unbind(wxEVT_ERASE_BACKGROUND, &wxCustomStatusBar::OnEraseBackground, this);
     Unbind(wxEVT_LEFT_DOWN, &wxCustomStatusBar::OnLeftDown, this);
+    Unbind(wxEVT_LEFT_DCLICK, &wxCustomStatusBar::OnLeftDown, this);
+    Unbind(wxEVT_LEFT_UP, &wxCustomStatusBar::OnLeftUp, this);
+    Unbind(wxEVT_LEAVE_WINDOW, &wxCustomStatusBar::OnLeaveWindow, this);
     Unbind(wxEVT_MOTION, &wxCustomStatusBar::OnMouseMotion, this);
 }
 
@@ -264,6 +306,10 @@ void wxCustomStatusBar::OnPaint(wxPaintEvent& event)
     dc.SetPen(bgColour);
     dc.DrawRectangle(rect);
 
+    // One thin line between the status bar and the rest of the window
+    dc.SetPen(clTheme::Get(clThemeColour::kBorder));
+    dc.DrawLine(0, 0, rect.GetWidth(), 0);
+
     // Update the fields width
     Finalize();
 
@@ -275,7 +321,17 @@ void wxCustomStatusBar::OnPaint(wxPaintEvent& event)
         // Prepare the rect
         size_t width = field->IsAutoWidth() ? field->GetAutoWidth() : field->GetWidth();
         wxRect fieldRect(offset_x, rect.y, width, rect.height);
+        if (width == 0) {
+            // An empty field
+            field->SetRect({});
+            continue;
+        }
         dc.SetClippingRegion(fieldRect);
+        if (field->IsHovered()) {
+            dc.SetPen(*wxTRANSPARENT_PEN);
+            dc.SetBrush(clTheme::Get(clThemeColour::kHoverBg));
+            dc.DrawRectangle(offset_x, 1, width, rect.height);
+        }
         field->Render(dc, fieldRect, m_art);
         dc.DestroyClippingRegion();
         offset_x += width;
@@ -308,20 +364,65 @@ void wxCustomStatusBar::RemoveField(size_t index)
     Refresh();
 }
 
+int wxCustomStatusBar::FindField(const wxPoint& point) const
+{
+    for (size_t i = 0; i < m_fields.size(); ++i) {
+        if (m_fields.at(i)->HitTest(point)) {
+            return static_cast<int>(i);
+        }
+    }
+    return wxNOT_FOUND;
+}
+
+void wxCustomStatusBar::SetHoveredField(int index)
+{
+    if (index != wxNOT_FOUND && !m_fields.at(index)->IsClickable()) {
+        index = wxNOT_FOUND;
+    }
+    if (index == m_hoveredField) {
+        return;
+    }
+    m_hoveredField = index;
+    for (size_t i = 0; i < m_fields.size(); ++i) {
+        m_fields.at(i)->SetHovered(static_cast<int>(i) == index);
+    }
+    SetCursor(index == wxNOT_FOUND ? wxNullCursor : wxCursor(wxCURSOR_HAND));
+    Refresh();
+}
+
 void wxCustomStatusBar::OnLeftDown(wxMouseEvent& event)
 {
     event.Skip();
-    wxPoint point = event.GetPosition();
-    for (size_t i = 0; i < m_fields.size(); ++i) {
-        if (m_fields.at(i)->HitTest(point)) {
-            // fire an event
-            clCommandEvent event(wxEVT_STATUSBAR_CLICKED);
-            event.SetEventObject(this);
-            event.SetInt(i);
-            GetEventHandler()->ProcessEvent(event);
-            break;
-        }
+    m_pressedField = FindField(event.GetPosition());
+
+    // The tooltip hides the menu that the click opens
+    m_hideTooltip = true;
+    UnsetToolTip();
+}
+
+void wxCustomStatusBar::OnLeftUp(wxMouseEvent& event)
+{
+    event.Skip();
+    const int pressed = m_pressedField;
+    m_pressedField = wxNOT_FOUND;
+    if (pressed == wxNOT_FOUND || FindField(event.GetPosition()) != pressed) {
+        // Press and release must be on the same field
+        return;
     }
+
+    // fire an event
+    clCommandEvent click_event(wxEVT_STATUSBAR_CLICKED);
+    click_event.SetEventObject(this);
+    click_event.SetInt(pressed);
+    GetEventHandler()->ProcessEvent(click_event);
+}
+
+void wxCustomStatusBar::OnLeaveWindow(wxMouseEvent& event)
+{
+    event.Skip();
+    m_hideTooltip = false;
+    SetHoveredField(wxNOT_FOUND);
+    UnsetToolTip();
 }
 
 void wxCustomStatusBar::ClearText()
@@ -357,7 +458,8 @@ void wxCustomStatusBar::Finalize()
     if (dyn_width_fields.empty())
         return; // nothing to be done here
 
-    size_t dyn_width = (GetClientRect().GetWidth() - fixed_field_width) / dyn_width_fields.size();
+    const int free_width = GetClientRect().GetWidth() - static_cast<int>(fixed_field_width);
+    size_t dyn_width = std::max(free_width, 0) / dyn_width_fields.size();
     for (auto field : dyn_width_fields) {
         field->SetAutoWidth(dyn_width);
     }
@@ -379,29 +481,26 @@ void wxCustomStatusBar::SetText(const wxString& message, int secondsToLive)
 
     m_text.push_back({message, time(nullptr) + secondsToLive});
 
-#ifndef __WXMAC__
-    // for some reason, macos tooltips are shown in the middle of the screen :)
-    SetToolTip(message);
-#endif
-
     UpdateMainTextField();
 }
 
 void wxCustomStatusBar::OnMouseMotion(wxMouseEvent& event)
 {
     event.Skip();
-    wxString current_tip = GetToolTipText();
-    wxString tip_text;
-    wxPoint point = event.GetPosition();
-    for (size_t i = 0; i < m_fields.size(); ++i) {
-        if (m_fields.at(i)->HitTest(point)) {
-            tip_text = m_fields.at(i)->GetTooltip();
-            break;
-        }
+    const int index = FindField(event.GetPosition());
+    const int old_hovered = m_hoveredField;
+    SetHoveredField(index);
+    if (old_hovered != m_hoveredField) {
+        m_hideTooltip = false;
     }
 
-    if (current_tip != tip_text) {
-        SetToolTip(tip_text);
+    const wxString tip_text = (index == wxNOT_FOUND || m_hideTooltip) ? wxString() : m_fields.at(index)->GetTooltip();
+    if (GetToolTipText() != tip_text) {
+        if (tip_text.empty()) {
+            UnsetToolTip();
+        } else {
+            SetToolTip(tip_text);
+        }
     }
 }
 

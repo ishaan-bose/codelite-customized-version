@@ -144,12 +144,6 @@ wxcrafter_target(
     "filechecklistbase.hpp")
 
 wxcrafter_target(
-    LiteEditorFindAndReplaceDialogFrameBase
-    "${CMAKE_CURRENT_SOURCE_DIR}/FindAndReplaceDialogFrameBase.wxcp"
-    "FindAndReplaceDialogFrameBase.cpp"
-    "FindAndReplaceDialogFrameBase.hpp")
-
-wxcrafter_target(
     LiteEditorFindInFilesDlg
     "${CMAKE_CURRENT_SOURCE_DIR}/findinfiles_dlg.wxcp"
     "findinfiles_dlg.cpp"
@@ -216,12 +210,6 @@ wxcrafter_target(
     "${CMAKE_CURRENT_SOURCE_DIR}/OpenWindowsPanelBase.wxcp"
     "openwindowspanelbase.cpp"
     "openwindowspanelbase.hpp")
-
-wxcrafter_target(
-    LiteEditorOptionsDialogBase2
-    "${CMAKE_CURRENT_SOURCE_DIR}/optionsdialogbase2.wxcp"
-    "options_base_dlg2.cpp"
-    "options_base_dlg2.hpp")
 
 wxcrafter_target(
     LiteEditorPluginDlgBase
@@ -317,7 +305,6 @@ add_executable(codelite ${SRCS} ${RES_FILES}
     ${WXCRAFTER_LiteEditorEditWorkspaceConfDlg_OUTPUTS}
     ${WXCRAFTER_LiteEditorFileCheckListBase_OUTPUTS}
     ${WXCRAFTER_LiteEditorFindInFilesDlg_OUTPUTS}
-    ${WXCRAFTER_LiteEditorFindAndReplaceDialogFrameBase_OUTPUTS}
     ${WXCRAFTER_LiteEditorFreeTextDialog_OUTPUTS}
     ${WXCRAFTER_LiteEditorImportFileDialog_OUTPUTS}
     ${WXCRAFTER_LiteEditorListCtrlPanelBase_OUTPUTS}
@@ -328,7 +315,6 @@ add_executable(codelite ${SRCS} ${RES_FILES}
     ${WXCRAFTER_LiteEditorNewWorkspaceDlg_OUTPUTS}
     ${WXCRAFTER_LiteEditorNewQuickWatch_OUTPUTS}
     ${WXCRAFTER_LiteEditorOpenWindowsPanelBase_OUTPUTS}
-    ${WXCRAFTER_LiteEditorOptionsDialogBase2_OUTPUTS}
     ${WXCRAFTER_LiteEditorPluginDlgBase_OUTPUTS}
     ${WXCRAFTER_LiteEditorQuickDebug_OUTPUTS}
     ${WXCRAFTER_LiteEditorProjectSettings_OUTPUTS}

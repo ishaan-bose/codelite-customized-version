@@ -27,53 +27,375 @@
 
 #include "EditorOptionsGeneralEdit.h"
 #include "EditorOptionsGeneralGuidesPanel.h"
-#include "clAuiBook.hpp"
-#include "clTabRendererMinimal.hpp"
+#include "Theme/clTheme.hpp"
+#include "codelite_events.h"
 #include "editoroptionsgeneralindentationpanel.h"
 #include "editoroptionsgeneralsavepanel.h"
+#include "editorsettingsappearance.h"
 #include "editorsettingsbookmarkspanel.h"
 #include "editorsettingscaret.h"
 #include "editorsettingscomments.h"
 #include "editorsettingsdockingwidows.h"
+#include "editorsettingsfiles.h"
 #include "editorsettingsfolding.h"
 #include "editorsettingsmiscpanel.h"
 #include "editorsettingspython.h"
 #include "editorsettingsterminal.h"
+#include "editorsettingswindow.h"
+#include "editorsettingswindows.h"
+#include "event_notifier.h"
 #include "frame.h"
 #include "globals.h"
-#include "manager.h"
-#include "plugin.h"
-#include "windowattrmanager.h"
 
-#include <wx/persist.h>
-#include <wx/persist/bookctrl.h>
-#include <wx/persist/toplevel.h>
+#include <algorithm>
+#include <wx/dc.h>
+#include <wx/msgdlg.h>
+#include <wx/stattext.h>
+#include <wx/tokenzr.h>
+#include <wx/vlbox.h>
 #include <wx/wupdlock.h>
 
+namespace
+{
+const wxString CONFIG_LAST_PAGE = "SettingsLastPage";
+}
+
+/// The names of the pages. During a search, also the number of settings that were found on each page
+class SettingsPageList : public wxVListBox
+{
+public:
+    explicit SettingsPageList(wxWindow* parent)
+        : wxVListBox(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE)
+    {
+        SetBackgroundColour(clTheme::Get(clThemeColour::kPanelBg));
+        Bind(wxEVT_MOTION, [this](wxMouseEvent& event) {
+            event.Skip();
+            SetHover(VirtualHitTest(event.GetY()));
+        });
+        Bind(wxEVT_LEAVE_WINDOW, [this](wxMouseEvent& event) {
+            event.Skip();
+            SetHover(wxNOT_FOUND);
+        });
+    }
+
+    void Add(const wxString& name)
+    {
+        m_names.Add(name);
+        m_counts.push_back(0);
+        SetItemCount(m_names.size());
+    }
+
+    void SetSearch(bool active, const std::vector<size_t>& counts)
+    {
+        m_searching = active;
+        m_counts = counts;
+        Refresh();
+    }
+
+private:
+    void SetHover(int item)
+    {
+        if (item != m_hover) {
+            m_hover = item;
+            Refresh();
+        }
+    }
+
+    wxCoord OnMeasureItem(size_t) const override
+    {
+        return GetCharHeight() + 2 * clTheme::Get(clThemeSize::kPadding) + clTheme::Get(clThemeSize::kRow) / 4;
+    }
+
+    void OnDrawBackground(wxDC& dc, const wxRect& rect, size_t n) const override
+    {
+        const bool selected = IsSelected(n);
+        if (!selected && static_cast<int>(n) != m_hover) {
+            return;
+        }
+        dc.SetPen(*wxTRANSPARENT_PEN);
+        dc.SetBrush(clTheme::Get(selected ? clThemeColour::kSelectionBg : clThemeColour::kHoverBg));
+        dc.DrawRoundedRectangle(wxRect(rect).Deflate(0, 1), clTheme::Get(clThemeSize::kRadius));
+    }
+
+    void OnDrawItem(wxDC& dc, const wxRect& rect, size_t n) const override
+    {
+        const int padding = clTheme::Get(clThemeSize::kPadding);
+        const bool empty = m_searching && m_counts[n] == 0;
+        dc.SetFont(GetFont());
+        dc.SetTextForeground(clTheme::Get(IsSelected(n) ? clThemeColour::kSelectionText
+                                          : empty       ? clThemeColour::kDisabledText
+                                                        : clThemeColour::kText));
+        const int y = rect.y + (rect.height - dc.GetCharHeight()) / 2;
+        dc.DrawText(m_names[n], rect.x + padding, y);
+        if (m_searching && !empty) {
+            const wxString count = wxString() << m_counts[n];
+            dc.DrawText(count, rect.GetRight() - padding - dc.GetTextExtent(count).x, y);
+        }
+    }
+
+    wxArrayString m_names;
+    std::vector<size_t> m_counts;
+    bool m_searching = false;
+    int m_hover = wxNOT_FOUND;
+};
+
 PreferencesDialog::PreferencesDialog(wxWindow* parent)
-    : OptionsBaseDlg2(parent)
+    : wxDialog(
+          parent, wxID_ANY, _("Settings"), wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER)
+    , m_options(EditorConfigST::Get()->GetOptions())
 {
     // Do not paint while the pages are added and the dialog is sized and themed (the dialog flickers white otherwise)
     wxWindowUpdateLocker locker{this};
+    SetName("SettingsWindow");
 
-    // With wxWidgets 3.3 and later this is the GlyphTabArt, which follows the theme
-    clAuiBook::ApplyTabArt(m_notebook);
-    Initialize();
+    const int padding = clTheme::Get(clThemeSize::kPadding);
+    m_search = new wxSearchCtrl(this, wxID_ANY);
+    m_search->SetDescriptiveText(_("Search settings"));
+    m_search->ShowCancelButton(true);
+
+    m_list = new SettingsPageList(this);
+    m_book = new wxSimplebook(this);
+    AddPages();
+    int width = 0;
+    for (const Page& page : m_pages) {
+        m_list->Add(page.name);
+        width = std::max(width, m_list->GetTextExtent(page.name).x);
+    }
+    // Room for the number of results
+    m_list->SetMinSize(wxSize(width + 4 * padding + m_list->GetTextExtent("000").x, -1));
+
+    auto nothing_found = new wxPanel(m_book);
+    nothing_found->SetSizer(new wxBoxSizer(wxVERTICAL));
+    nothing_found->GetSizer()->Add(
+        new wxStaticText(nothing_found, wxID_ANY, _("No setting has these words. Try a shorter word.")),
+        wxSizerFlags().Border(wxALL, 2 * padding));
+    m_book->AddPage(nothing_found, wxEmptyString);
+
+    auto content = new wxBoxSizer(wxHORIZONTAL);
+    content->Add(m_list, wxSizerFlags().Expand());
+    content->AddSpacer(padding);
+    content->Add(m_book, wxSizerFlags(1).Expand());
+
+    // clDialogStyle arranges the buttons
+    auto buttons = new wxBoxSizer(wxHORIZONTAL);
+    for (int id : {wxID_APPLY, wxID_CANCEL, wxID_OK}) {
+        buttons->Add(new wxButton(this, id));
+    }
+
+    auto sizer = new wxBoxSizer(wxVERTICAL);
+    sizer->Add(m_search, wxSizerFlags().Expand().Border(wxALL));
+    sizer->Add(content, wxSizerFlags(1).Expand().Border(wxLEFT | wxRIGHT));
+    sizer->Add(buttons, wxSizerFlags().Expand().Border(wxALL));
+    SetSizer(sizer);
+    clSetDialogBestSizeAndPosition(*this);
+
+    const wxString last_page = clConfig::Get().Read(CONFIG_LAST_PAGE, wxString());
+    const auto where = std::ranges::find(m_pages, last_page, &Page::name);
+    SelectPage(where == m_pages.end() ? 0 : where - m_pages.begin());
+
+    m_list->Bind(wxEVT_LISTBOX, &PreferencesDialog::OnPageSelected, this);
+    m_search->Bind(wxEVT_TEXT, &PreferencesDialog::OnSearch, this);
+    m_search->Bind(wxEVT_SEARCHCTRL_CANCEL_BTN, [this](wxCommandEvent&) { m_search->Clear(); });
+    Bind(wxEVT_CHAR_HOOK, &PreferencesDialog::OnCharHook, this);
+    Bind(wxEVT_CLOSE_WINDOW, &PreferencesDialog::OnClose, this);
+    Bind(wxEVT_BUTTON, &PreferencesDialog::OnButtonOK, this, wxID_OK);
+    Bind(wxEVT_BUTTON, &PreferencesDialog::OnButtonCancel, this, wxID_CANCEL);
+    Bind(wxEVT_BUTTON, &PreferencesDialog::OnButtonApply, this, wxID_APPLY);
+    Bind(wxEVT_UPDATE_UI, [this](wxUpdateUIEvent& event) { event.Enable(HasChanges()); }, wxID_APPLY);
+    Bind(wxEVT_SETTINGS_OPEN_WINDOW, &PreferencesDialog::OnOpenWindow, this);
+
     MSWSetWindowDarkTheme(this);
+    m_search->SetFocus();
 }
 
-void PreferencesDialog::OnButtonOK(wxCommandEvent&)
+PreferencesDialog::~PreferencesDialog()
 {
+    const int selection = m_list->GetSelection();
+    if (selection != wxNOT_FOUND) {
+        clConfig::Get().Write(CONFIG_LAST_PAGE, m_pages[selection].name);
+    }
+}
+
+void PreferencesDialog::AddPages()
+{
+    AddPage<EditorSettingsAppearance, EditorSettingsWindow>(_("Appearance"));
+    AddPage<EditorOptionsGeneralGuidesPanel,
+            EditorOptionsGeneralEdit,
+            EditorSettingsCaret,
+            EditorSettingsFolding,
+            EditorSettingsBookmarksPanel>(_("Editor"));
+    AddPage<EditorOptionsGeneralSavePanel, EditorSettingsFiles>(_("Files and Saving"));
+    AddPage<EditorSettingsComments, EditorOptionsGeneralIndentationPanel, EditorSettingsPython>(_("Code"));
+    AddPage<EditorSettingsDockingWindows>(_("Tabs and Search"));
+    AddPage<EditorSettingsTerminal>(_("Terminal"));
+    AddPage<EditorSettingsMiscPanel>(_("System"));
+    AddPage<EditorSettingsWindows>(_("More Settings"));
+}
+
+bool PreferencesDialog::IsRestartRequired() const
+{
+    return std::ranges::any_of(m_pages, [](const Page& page) {
+        return std::ranges::any_of(page.parts, [](const auto& part) { return part->IsRestartRequired(); });
+    });
+}
+
+bool PreferencesDialog::HasChanges() const
+{
+    return std::ranges::any_of(m_pages, [](const Page& page) { return page.window->IsModified(); });
+}
+
+void PreferencesDialog::SelectPage(size_t index)
+{
+    m_pages[m_list->GetSelection() == wxNOT_FOUND ? 0 : m_list->GetSelection()].window->EndEdit();
+    m_list->SetSelection(static_cast<int>(index));
+    m_book->ChangeSelection(index);
+}
+
+std::vector<std::pair<wxString, wxString>> PreferencesDialog::GetOptionNames() const
+{
+    std::vector<std::pair<wxString, wxString>> names;
+    for (const Page& page : m_pages) {
+        for (const wxString& name : page.window->GetPropertyNames()) {
+            names.emplace_back(page.name, name);
+        }
+    }
+    return names;
+}
+
+void PreferencesDialog::ShowOption(const wxString& page, const wxString& name)
+{
+    const auto where = std::ranges::find(m_pages, page, &Page::name);
+    if (where != m_pages.end()) {
+        SelectPage(where - m_pages.begin());
+        // The rows have a place only once the window is shown
+        CallAfter([window = where->window, name]() { window->ShowProperty(name); });
+    }
+}
+
+void PreferencesDialog::OnPageSelected(wxCommandEvent& event)
+{
+    if (event.GetInt() != wxNOT_FOUND) {
+        SelectPage(event.GetInt());
+    }
+}
+
+void PreferencesDialog::OnSearch(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    wxWindowUpdateLocker locker{m_book};
+    const long caret = m_search->GetInsertionPoint();
+    const wxString text = m_search->GetValue().Trim().Trim(false);
+    std::vector<size_t> counts;
+    for (const Page& page : m_pages) {
+        // The name of a page finds all of it
+        const bool is_name = text.length() > 2 && page.name.Lower().StartsWith(text.Lower());
+        counts.push_back(page.window->SetFilter(is_name ? wxString() : text));
+    }
+    m_list->SetSearch(!text.empty(), counts);
+
+    // Stay on the same page if it has a result
+    const int selection = m_list->GetSelection();
+    size_t index = selection == wxNOT_FOUND ? 0 : selection;
+    if (!text.empty() && counts[index] == 0) {
+        index = std::ranges::find_if(counts, [](size_t count) { return count > 0; }) - counts.begin();
+    }
+    if (index < m_pages.size()) {
+        SelectPage(index);
+    } else {
+        m_book->ChangeSelection(m_pages.size());
+    }
+    // A page that is shown takes the focus: the user must be able to go on typing
+    m_search->SetFocus();
+    m_search->SetInsertionPoint(caret);
+}
+
+void PreferencesDialog::OnCharHook(wxKeyEvent& event)
+{
+    const bool in_search = wxWindow::FindFocus() && m_search->IsDescendant(wxWindow::FindFocus());
+    if (event.GetKeyCode() == WXK_ESCAPE && event.GetModifiers() == wxMOD_NONE) {
+        if (in_search && !m_search->IsEmpty()) {
+            m_search->Clear();
+        } else {
+            Close();
+        }
+    } else if (event.GetModifiers() == wxMOD_CONTROL && event.GetKeyCode() == 'F') {
+        m_search->SetFocus();
+        m_search->SelectAll();
+    } else if (in_search && (event.GetKeyCode() == WXK_DOWN || event.GetKeyCode() == WXK_RETURN)) {
+        // From the search to the results
+        if (m_list->GetSelection() != wxNOT_FOUND) {
+            m_pages[m_list->GetSelection()].window->SetFocusOnFirstRow();
+        }
+    } else {
+        event.Skip();
+    }
+}
+
+bool PreferencesDialog::CanClose()
+{
+    for (const Page& page : m_pages) {
+        page.window->EndEdit();
+    }
+    if (!HasChanges()) {
+        return true;
+    }
+    const int answer = wxMessageBox(_("Save the changes that you made to the settings?"),
+                                    _("Settings"),
+                                    wxYES_NO | wxCANCEL | wxICON_QUESTION,
+                                    this);
+    if (answer == wxYES) {
+        DoSave();
+    }
+    return answer != wxCANCEL;
+}
+
+void PreferencesDialog::OnClose(wxCloseEvent& event)
+{
+    if (CanClose()) {
+        EndModal(wxID_CANCEL);
+    } else if (event.CanVeto()) {
+        event.Veto();
+    }
+}
+
+void PreferencesDialog::OnButtonOK(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
     DoSave();
     EndModal(wxID_OK);
 }
 
-void PreferencesDialog::OnButtonCancel(wxCommandEvent&) { EndModal(wxID_CANCEL); }
+void PreferencesDialog::OnButtonCancel(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    EndModal(wxID_CANCEL);
+}
 
-void PreferencesDialog::OnButtonApply(wxCommandEvent&) { DoSave(); }
+void PreferencesDialog::OnButtonApply(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    DoSave();
+}
+
+void PreferencesDialog::OnOpenWindow(wxCommandEvent& event)
+{
+    // The other window can change some of the same settings: close this one first
+    if (!CanClose()) {
+        return;
+    }
+    wxCommandEvent command{wxEVT_MENU, event.GetInt()};
+    command.SetEventObject(clMainFrame::Get());
+    clMainFrame::Get()->GetEventHandler()->QueueEvent(command.Clone());
+    EndModal(wxID_CANCEL);
+}
 
 void PreferencesDialog::DoSave()
 {
+    for (const Page& page : m_pages) {
+        page.window->ApplyChanges();
+        page.window->ClearModified();
+    }
+
     EditorConfigST::Get()->SetOptions(m_options);
 
     // save the modifications to the disk
@@ -86,38 +408,4 @@ void PreferencesDialog::DoSave()
     // The "settings changed" event applies the settings that need the main frame: the labels of the tabs (the number
     // of directory parts), the frame title, the captions and so on. It was replaced by the event above by mistake
     PostCmdEvent(wxEVT_EDITOR_SETTINGS_CHANGED);
-}
-
-void PreferencesDialog::Initialize()
-{
-    m_options = EditorConfigST::Get()->GetOptions();
-
-    AddPage(new EditorOptionsGeneralGuidesPanel(m_notebook, m_options), _("Guides"), true);
-    AddPage(new EditorOptionsGeneralEdit(m_notebook, m_options), _("Edit"), false);
-    AddPage(new EditorOptionsGeneralIndentationPanel(m_notebook, m_options), _("Indentation"));
-    AddPage(new EditorSettingsCaret(m_notebook, m_options), _("Caret / Scrolling"));
-    AddPage(new EditorOptionsGeneralSavePanel(m_notebook, m_options), _("Save Options"));
-    AddPage(new EditorSettingsComments(m_notebook, m_options), _("Code"));
-    AddPage(new EditorSettingsPython(m_notebook, m_options), _("Python"));
-    AddPage(new EditorSettingsFolding(m_notebook, m_options), _("Folding"));
-    AddPage(new EditorSettingsDockingWindows(m_notebook, m_options), _("Tabs"));
-    AddPage(new EditorSettingsBookmarksPanel(m_notebook, m_options), _("Bookmarks"));
-    AddPage(new EditorSettingsTerminal(m_notebook, m_options), _("Terminal"));
-    AddPage(new EditorSettingsMiscPanel(m_notebook, m_options), _("Misc"));
-
-    // Size the dialog before the pages fit their columns to their size, so they do not change after the dialog is shown
-    clSetDialogBestSizeAndPosition(*this);
-
-    // The base class restores the selected tab when it creates the notebook, but the pages do not exist yet at that
-    // point: restore it again now. The selection is saved by the persistence manager when the dialog is destroyed
-    if (wxPersistenceManager::Get().Find(m_notebook)) {
-        wxPersistenceManager::Get().Restore(m_notebook);
-    }
-
-    for (size_t i = 0; i < m_notebook->GetPageCount(); ++i) {
-        OptionsConfigPage* p = dynamic_cast<OptionsConfigPage*>(m_notebook->GetPage(i));
-        if (p) {
-            p->Finalize();
-        }
-    }
 }

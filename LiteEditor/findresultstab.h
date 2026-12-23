@@ -47,6 +47,7 @@ protected:
     SearchData m_searchData;
     wxString m_searchTitle;
     std::vector<int> m_indicators;
+    wxLongLong m_lastScroll;
     bool m_searchInProgress;
     bool m_searchEventsConnected = false;
     bool m_searchCancelled = false;
@@ -73,6 +74,7 @@ protected:
     void LoadSearch(const History& h);
     void InitSearch(wxCommandEvent& event);
     virtual void OnFindInFiles(wxCommandEvent& e);
+    void OnFindInFilesWindow(wxCommandEvent& e);
     virtual void OnRecentSearches(wxAuiToolBarEvent& e);
     virtual void OnSearchStart(wxCommandEvent& e);
     virtual void OnSearchMatch(wxCommandEvent& e);
@@ -179,4 +181,3 @@ protected:
     std::vector<int> m_changesAtLastSave;
     std::vector<int> m_changesForCurrentMatches;
 };
-

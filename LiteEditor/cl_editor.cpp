@@ -26,6 +26,7 @@
 #include "cl_editor.h"
 
 #include "BlockTimer.hpp"
+#include "Debugger/clBreakpointEvents.hpp"
 
 // Disable BlockTimer for this file
 #undef __PERF_IF_ENABLED
@@ -37,7 +38,8 @@
 #include "CompletionHelper.hpp"
 #include "Debugger/debuggersettings.h"
 #include "EditorView/InlayHintsView.hpp"
-#include "FindAndReplaceDialog.h"
+#include "EditorView/clChangeMarkers.hpp"
+#include "FindBar.h"
 #include "Keyboard/clKeyboardManager.h"
 #include "LSP/LSPManager.hpp"
 #include "RunDebugManager.h"
@@ -56,6 +58,7 @@
 #include "clSTCHelper.hpp"
 #include "clSTCLineKeeper.h"
 #include "clSnippetManager.hpp"
+#include "clSystemSettings.h"
 #include "clWorkspaceManager.h"
 #include "cl_command_event.h"
 #include "cl_editor_tip_window.h"
@@ -65,7 +68,6 @@
 #include "debuggerconfigtool.h"
 #include "debuggerpane.h"
 #include "drawingutils.h"
-#include "EditorView/clChangeMarkers.hpp"
 #include "editor_config.h"
 #include "event_notifier.h"
 #include "file_logger.h"
@@ -124,13 +126,6 @@
 
 // debugger line marker xpms
 extern const char* arrow_right_green_xpm[];
-extern const char* stop_xpm[]; // Breakpoint
-extern const char* BreakptDisabled[];
-extern const char* BreakptCommandList[];
-extern const char* BreakptCommandListDisabled[];
-extern const char* BreakptIgnore[];
-extern const char* ConditionalBreakpt[];
-extern const char* ConditionalBreakptDisabled[];
 
 wxDEFINE_EVENT(wxCMD_EVENT_REMOVE_MATCH_INDICATOR, wxCommandEvent);
 wxDEFINE_EVENT(wxCMD_EVENT_ENABLE_WORD_HIGHLIGHT, wxCommandEvent);
@@ -185,10 +180,18 @@ constexpr int FOLD_MARGIN_ID = 0;
 constexpr int NUMBER_MARGIN_ID = 1;
 constexpr int CHANGES_MARGIN_ID = 2; // added, modified and deleted lines (git)
 constexpr int SYMBOLS_MARGIN_ID = 3;
-constexpr int SYMBOLS_MARGIN_SEP_ID = 4;
-constexpr int LAST_MARGIN_ID = 4;
+constexpr int RUN_MARGIN_ID = 4; // the "run" icon next to main()
+constexpr int SYMBOLS_MARGIN_SEP_ID = 5;
+constexpr int LAST_MARGIN_ID = 5;
 constexpr int MARGIN_WIDTH = 16;
+constexpr int FOLD_MARGIN_WIDTH = 20;
 constexpr int CHANGES_MARGIN_WIDTH = 5;
+constexpr int CHANGES_MARGIN_WIDTH_HOVER = 9;
+constexpr int CHANGES_MARGIN_TOLERANCE = 3;
+// The strip grows into this margin: keep space for a full icon
+constexpr int SYMBOLS_MARGIN_WIDTH = MARGIN_WIDTH + CHANGES_MARGIN_WIDTH_HOVER - CHANGES_MARGIN_WIDTH;
+constexpr int CALLTIP_TIMER_INTERVAL_MS = 50;
+constexpr int CALLTIP_CLOSE_DELAY_TICKS = 6; // 300 ms
 
 /// A helper class that sets the cursor of the current control to
 /// left pointing arrow and restores it once its destroyed
@@ -263,7 +266,7 @@ public:
     }
 
     /**
-     * @brief open list of files in the editor
+     * @brief open files as tabs, and folders in the Explorer
      */
     bool DoTextDrop(const wxString& text, wxCoord x, wxCoord y, bool moving)
     {
@@ -315,24 +318,9 @@ public:
     }
 
     /**
-     * @brief open list of files in the editor
+     * @brief open files as tabs, and folders in the Explorer
      */
-    void DoFilesDrop(const wxArrayString& filenames)
-    {
-        // Split the list into 2: files and folders
-        wxArrayString files, folders;
-        for (const auto& filename : filenames) {
-            if (wxFileName::DirExists(filename)) {
-                folders.Add(filename);
-            } else {
-                files.Add(filename);
-            }
-        }
-
-        for (const auto& file : files) {
-            clMainFrame::Get()->GetMainBook()->OpenFile(file);
-        }
-    }
+    void DoFilesDrop(const wxArrayString& filenames) { clMainFrame::Get()->OpenPaths(filenames); }
 
     bool OnDrop(wxCoord x, wxCoord y) override { return true; }
     wxDragResult OnDragOver(wxCoord x, wxCoord y, wxDragResult defResult) override
@@ -544,6 +532,9 @@ clEditor::clEditor(wxWindow* parent)
     Bind(wxEVT_KEY_UP, &clEditor::OnKeyUp, this);
     Bind(wxEVT_LEFT_DOWN, &clEditor::OnLeftDown, this);
     Bind(wxEVT_MOTION, &clEditor::OnMotion, this);
+    Bind(wxEVT_MOUSE_CAPTURE_LOST, &clEditor::OnCaptureLost, this);
+    m_calltipTimer.SetOwner(this);
+    Bind(wxEVT_TIMER, &clEditor::OnCalltipTimer, this, m_calltipTimer.GetId());
     Bind(wxEVT_MOUSEWHEEL, &clEditor::OnMouseWheel, this);
     Bind(wxEVT_LEFT_UP, &clEditor::OnLeftUp, this);
     Bind(wxEVT_LEAVE_WINDOW, &clEditor::OnLeaveWindow, this);
@@ -767,8 +758,8 @@ void clEditor::SetProperties()
     int lineSpacing = clConfig::Get().Read("extra_line_spacing", 0);
     SetExtraAscent(lineSpacing);
     SetExtraDescent(lineSpacing);
-    CallTipSetBackground(wxSystemSettings::GetColour(wxSYS_COLOUR_INFOBK));
-    CallTipSetForeground(wxSystemSettings::GetColour(wxSYS_COLOUR_INFOTEXT));
+    CallTipSetBackground(clSystemSettings::GetColour(wxSYS_COLOUR_INFOBK));
+    CallTipSetForeground(clSystemSettings::GetColour(wxSYS_COLOUR_INFOTEXT));
     MarkerEnableHighlight(options->IsHighlightFoldWhenActive());
 
     m_hightlightMatchedBraces = options->GetHighlightMatchedBraces();
@@ -854,6 +845,8 @@ void clEditor::SetProperties()
     // Margin settings
     //------------------------------------------
 
+    SetMarginCount(LAST_MARGIN_ID + 1);
+
     // symbol margin
     SetMarginType(SYMBOLS_MARGIN_ID, wxSTC_MARGIN_SYMBOL);
     SetMarginCursor(SYMBOLS_MARGIN_ID, 8);
@@ -866,10 +859,9 @@ void clEditor::SetProperties()
     }
 
     // line number margin displays every thing but folding, bookmarks and breakpoint
-    SetMarginMask(
-        NUMBER_MARGIN_ID,
-        ~(mmt_folds | mmt_all_bookmarks | mmt_indicator | mmt_compiler | mmt_all_breakpoints | mmt_line_marker |
-          mmt_all_git));
+    SetMarginMask(NUMBER_MARGIN_ID,
+                  ~(mmt_folds | mmt_all_bookmarks | mmt_indicator | mmt_compiler | mmt_all_breakpoints |
+                    mmt_line_marker | mmt_all_git | mmt_hover_breakpoint));
 
     // The changes since the last commit. The git plugin adds the markers
     SetupChangesMargin();
@@ -890,10 +882,17 @@ void clEditor::SetProperties()
 
     // Set margins' width
     SetMarginWidth(SYMBOLS_MARGIN_ID,
-                   options->GetDisplayBookmarkMargin() ? FromDIP(MARGIN_WIDTH) : 0); // Symbol margin
+                   options->GetDisplayBookmarkMargin() ? FromDIP(SYMBOLS_MARGIN_WIDTH) : 0); // Symbol margin
 
-    // allow everything except for the folding symbols and the git changes: they have their own margins
-    SetMarginMask(SYMBOLS_MARGIN_ID, ~(mmt_folds | mmt_all_git));
+    // allow everything except for the folding symbols, the git changes and the run icon: they have their own margins
+    SetMarginMask(SYMBOLS_MARGIN_ID, ~(mmt_folds | mmt_all_git | mmt_run_main));
+
+    // the run icon
+    SetMarginType(RUN_MARGIN_ID, wxSTC_MARGIN_SYMBOL);
+    SetMarginMask(RUN_MARGIN_ID, mmt_run_main);
+    SetMarginSensitive(RUN_MARGIN_ID, true);
+    SetMarginCursor(RUN_MARGIN_ID, 8);
+    UpdateRunMargin();
 
     // Show number margin according to settings.
     UpdateLineNumberMarginWidth();
@@ -948,9 +947,10 @@ void clEditor::SetProperties()
     SetMarginMask(FOLD_MARGIN_ID, wxSTC_MASK_FOLDERS);
     SetMarginType(FOLD_MARGIN_ID, wxSTC_MARGIN_SYMBOL);
     SetMarginSensitive(FOLD_MARGIN_ID, true);
-    SetMarginWidth(FOLD_MARGIN_ID, options->GetDisplayFoldMargin() ? FromDIP(MARGIN_WIDTH) : 0);
+    SetMarginWidth(FOLD_MARGIN_ID, options->GetDisplayFoldMargin() ? FromDIP(FOLD_MARGIN_WIDTH) : 0);
     StyleSetBackground(FOLD_MARGIN_ID, StyleGetBackground(wxSTC_STYLE_DEFAULT));
 
+    bool fold_arrows = false;
     if (options->GetFoldStyle() == wxT("Flatten Tree Square Headers")) {
         DefineMarker(wxSTC_MARKNUM_FOLDEROPEN, wxSTC_MARK_BOXMINUS, foldFgColour, foldBgColour);
         DefineMarker(wxSTC_MARKNUM_FOLDER, wxSTC_MARK_BOXPLUS, foldFgColour, foldBgColour);
@@ -986,7 +986,13 @@ void clEditor::SetProperties()
         DefineMarker(wxSTC_MARKNUM_FOLDEREND, wxSTC_MARK_ARROW, foldFgColour, foldBgColour);
         DefineMarker(wxSTC_MARKNUM_FOLDEROPENMID, wxSTC_MARK_ARROWDOWN, foldFgColour, foldBgColour);
         DefineMarker(wxSTC_MARKNUM_FOLDERMIDTAIL, wxSTC_MARK_BACKGROUND, foldFgColour, foldBgColour);
+        fold_arrows = true;
     }
+
+    // The arrows of open blocks are visible only while the mouse is over the margins
+    m_foldArrowsOnHover = fold_arrows;
+    m_foldArrowsShown = true;
+    ShowFoldArrows(false);
 
     // Set the highlight colour for the folding
     const wxColour& foldHighlightColour =
@@ -1031,28 +1037,24 @@ void clEditor::SetProperties()
     this->MarkerSetBackground(smt_bp_disabled, disabledColour);
     this->MarkerSetForeground(smt_bp_disabled, disabledColour);
 
-    MarkerDefine(smt_bp_cmdlist, wxSTC_MARK_CHARACTER + 33); // !
-    this->MarkerSetBackground(smt_bp_cmdlist, breakpointColour);
-    this->MarkerSetForeground(smt_bp_cmdlist, breakpointColour);
-
-    MarkerDefine(smt_bp_cmdlist_disabled, wxSTC_MARK_CHARACTER + 33); // !
-    this->MarkerSetForeground(smt_bp_cmdlist, disabledColour);
-    this->MarkerSetBackground(smt_bp_cmdlist, defaultBgColour);
-
-    MarkerDefine(smt_bp_ignored, wxSTC_MARK_CHARACTER + 105); // i
-    this->MarkerSetForeground(smt_bp_ignored, breakpointColour);
-    this->MarkerSetBackground(smt_bp_ignored, defaultBgColour);
-
-    MarkerDefine(smt_cond_bp, wxSTC_MARK_CHARACTER + 63); // ?
-    this->MarkerSetForeground(smt_cond_bp, breakpointColour);
-    this->MarkerSetBackground(smt_cond_bp, defaultBgColour);
-
-    MarkerDefine(smt_cond_bp_disabled, wxSTC_MARK_CHARACTER + 63); // ?
-    this->MarkerSetForeground(smt_cond_bp_disabled, disabledColour);
-    this->MarkerSetBackground(smt_cond_bp_disabled, defaultBgColour);
+    // A breakpoint that does not always stop (condition, hit count) or that has commands: a circle with a plus. A
+    // letter from wxSTC_MARK_CHARACTER is drawn so small that nobody can see it
+    MarkerDefine(smt_bp_cmdlist, wxSTC_MARK_CIRCLEPLUS, breakpointColour, defaultBgColour);
+    MarkerDefine(smt_bp_cmdlist_disabled, wxSTC_MARK_CIRCLEPLUS, disabledColour, defaultBgColour);
+    MarkerDefine(smt_bp_ignored, wxSTC_MARK_CIRCLEPLUS, breakpointColour, defaultBgColour);
+    MarkerDefine(smt_cond_bp, wxSTC_MARK_CIRCLEPLUS, breakpointColour, defaultBgColour);
+    MarkerDefine(smt_cond_bp_disabled, wxSTC_MARK_CIRCLEPLUS, disabledColour, defaultBgColour);
 
     MarkerDefine(smt_logpoint, wxSTC_MARK_ROUNDRECT, breakpointColour, breakpointColour);
     MarkerDefine(smt_logpoint_disabled, wxSTC_MARK_ROUNDRECT, disabledColour, disabledColour);
+
+    // A faint breakpoint
+    MarkerDefine(smt_hover_breakpoint, wxSTC_MARK_CIRCLE);
+    const wxColour faintColour(wxColour::AlphaBlend(breakpointColour.Red(), defaultBgColour.Red(), 0.45),
+                               wxColour::AlphaBlend(breakpointColour.Green(), defaultBgColour.Green(), 0.45),
+                               wxColour::AlphaBlend(breakpointColour.Blue(), defaultBgColour.Blue(), 0.45));
+    MarkerSetBackground(smt_hover_breakpoint, faintColour);
+    MarkerSetForeground(smt_hover_breakpoint, faintColour);
 
     // The "run" icon next to main(). Without the symbols margin, the marker would colour the whole line
     const wxColour runColour("#2EA043");
@@ -1079,8 +1081,8 @@ void clEditor::SetProperties()
     MarkerSetForeground(smt_error, wxColor(128, 0, 0));
     MarkerSetBackground(smt_error, wxColor(255, 0, 0));
 
-    CallTipSetBackground(wxSystemSettings::GetColour(wxSYS_COLOUR_INFOBK));
-    CallTipSetForeground(wxSystemSettings::GetColour(wxSYS_COLOUR_INFOTEXT));
+    CallTipSetBackground(clSystemSettings::GetColour(wxSYS_COLOUR_INFOBK));
+    CallTipSetForeground(clSystemSettings::GetColour(wxSYS_COLOUR_INFOTEXT));
 
     SetTwoPhaseDraw(true);
 
@@ -1128,8 +1130,8 @@ void clEditor::SetProperties()
     }
 
     SetIndentationGuides(options->GetShowIndentationGuidelines() ? 3 : 0);
-    // Many themes draw the guides with the background colour, so they can not be seen. Use a colour that is close to it,
-    // and a stronger one for the guide of the matching braces (it is drawn with the "brace light" style)
+    // Many themes draw the guides with the background colour, so they can not be seen. Use a colour that is close to
+    // it, and a stronger one for the guide of the matching braces (it is drawn with the "brace light" style)
     {
         const wxColour text_bg_colour = StyleGetBackground(wxSTC_STYLE_DEFAULT);
         const bool is_dark = DrawingUtils::IsDark(text_bg_colour);
@@ -1204,11 +1206,12 @@ void clEditor::SetProperties()
     IndicatorSetStyle(INDICATOR_WORD_HIGHLIGHT, indicator_style);
     IndicatorSetAlpha(INDICATOR_WORD_HIGHLIGHT, ALPHA);
 
-    IndicatorSetUnder(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, !isDarkTheme);
-    IndicatorSetStyle(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, indicator_style);
-
-    IndicatorSetForeground(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, isDarkTheme ? "WHITE" : "BLACK");
-    IndicatorSetAlpha(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, ALPHA);
+    // The same orange as in other editors. It is behind the text, so the text stays easy to read
+    IndicatorSetUnder(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, true);
+    IndicatorSetStyle(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, wxSTC_INDIC_STRAIGHTBOX);
+    IndicatorSetForeground(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, wxColour(234, 92, 0));
+    IndicatorSetAlpha(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, 85);
+    IndicatorSetOutlineAlpha(INDICATOR_FIND_BAR_WORD_HIGHLIGHT, 130);
 
     IndicatorSetUnder(INDICATOR_CONTEXT_WORD_HIGHLIGHT, !isDarkTheme);
     IndicatorSetStyle(INDICATOR_CONTEXT_WORD_HIGHLIGHT, indicator_style);
@@ -1279,11 +1282,12 @@ void clEditor::OnSavePoint(wxStyledTextEvent& event)
         DoUpdateLineNumbers(GetOptions()->GetRelativeLineNumbers(), false);
     }
 
-    // This event is sent while the text is being inserted. A new title paints the window at once, and at this moment the
-    // positions of the bracket colours do not match the text yet: the paint could loop forever. So do it later
+    // This event is sent while the text is being inserted. A new title paints the window at once, and at this moment
+    // the positions of the bracket colours do not match the text yet: the paint could loop forever. So do it later
     CallAfter([this]() {
         clMainFrame::Get()->GetMainBook()->SetPageTitle(this, GetFileName(), GetModify());
-        // A tab in the background can change too, for example from the peek view. The window title is for the active one
+        // A tab in the background can change too, for example from the peek view. The window title is for the active
+        // one
         if (IsDetached() || clMainFrame::Get()->GetMainBook()->GetActiveEditor() == this) {
             DoUpdateTLWTitle(false);
         }
@@ -1648,7 +1652,7 @@ void clEditor::OnSciUpdateUI(wxStyledTextEvent& event)
             message << "Ln " << curLine + 1;
         }
         if (m_statusBarFields & kShowColumn) {
-            message << (!message.empty() ? ", " : "") << "Col " << GetColumn(curpos);
+            message << (!message.empty() ? ", " : "") << "Col " << GetColumn(curpos) + 1;
         }
         if (m_statusBarFields & kShowLineCount) {
             message << (!message.empty() ? ", " : "") << "Lns " << GetLineCount();
@@ -1697,6 +1701,12 @@ void clEditor::OnMarginClick(wxStyledTextEvent& event)
 {
     int nLine = LineFromPosition(event.GetPosition());
     switch (event.GetMargin()) {
+    case RUN_MARGIN_ID:
+        if (ClickRunIcon(nLine)) {
+            return;
+        }
+        // Not on the icon: same as the breakpoints margin next to it
+        [[fallthrough]];
     case SYMBOLS_MARGIN_ID:
         // symbols / breakpoints margin
         {
@@ -1713,58 +1723,8 @@ void clEditor::OnMarginClick(wxStyledTextEvent& event)
                 }
             }
 
-            const int line_markers = MarkerGet(nLine);
-            if (!event.GetShift() && (line_markers & mmt_run_main) && !(line_markers & mmt_all_breakpoints)) {
-                clEditorEvent event_run_clicked{wxEVT_EDITOR_RUN_ICON_CLICKED};
-                event_run_clicked.SetFileName(GetRemotePathOrLocal());
-                event_run_clicked.SetLineNumber(nLine + 1);
-                if (EventNotifier::Get()->ProcessEvent(event_run_clicked)) {
-                    return;
-                }
-            }
-
-            if (event.GetShift()) {
-                // Shift-LeftDown, let the user drag any breakpoint marker
-                int markers = (MarkerGet(nLine) & mmt_all_breakpoints);
-                if (!markers) {
-                    break;
-                }
-                // There doesn't seem to be an elegant way to get the defined bitmap for a marker
-                wxBitmap bm;
-                if (markers & mmt_bp_disabled) {
-                    bm = wxBitmap(wxImage(BreakptDisabled));
-
-                } else if (markers & mmt_bp_cmdlist) {
-                    bm = wxBitmap(wxImage(BreakptCommandList));
-
-                } else if (markers & mmt_bp_cmdlist_disabled) {
-                    bm = wxBitmap(wxImage(BreakptCommandListDisabled));
-
-                } else if (markers & mmt_bp_ignored) {
-                    bm = wxBitmap(wxImage(BreakptIgnore));
-
-                } else if (markers & mmt_cond_bp) {
-                    bm = wxBitmap(wxImage(ConditionalBreakpt));
-
-                } else if (markers & mmt_cond_bp_disabled) {
-                    bm = wxBitmap(wxImage(ConditionalBreakptDisabled));
-
-                } else {
-                    // Make the standard bp bitmap the default
-                    bm = wxBitmap(wxImage(stop_xpm));
-                }
-
-                // The breakpoint manager organises the actual drag/drop
-                BreakptMgr* bpm = ManagerST::Get()->GetBreakpointsMgr();
-                bpm->DragBreakpoint(this, nLine, bm);
-
-                Connect(wxEVT_MOTION, wxMouseEventHandler(myDragImage::OnMotion), nullptr, bpm->GetDragImage());
-                Connect(wxEVT_LEFT_UP, wxMouseEventHandler(myDragImage::OnEndDrag), nullptr, bpm->GetDragImage());
-
-            } else {
-                GotoPos(event.GetPosition());
-                ToggleBreakpoint();
-            }
+            GotoPos(event.GetPosition());
+            ToggleBreakpoint();
         }
         break;
     case CHANGES_MARGIN_ID: {
@@ -1776,6 +1736,10 @@ void clEditor::OnMarginClick(wxStyledTextEvent& event)
     case FOLD_MARGIN_ID:
         // fold margin
         {
+            if (m_foldArrowsOnHover && !(GetFoldLevel(nLine) & wxSTC_FOLDLEVELHEADERFLAG)) {
+                // There is no arrow on this line. Do not fold the block around it by surprise
+                break;
+            }
             DoToggleFold(nLine, "...");
 
             int caret_pos = GetCurrentPos();
@@ -2164,8 +2128,19 @@ void clEditor::OnDwellStart(wxStyledTextEvent& event)
         return;
     }
 
+    if (m_pressedBreakpointLine != wxNOT_FOUND) {
+        // No tips while a breakpoint is being dragged
+        return;
+    }
+
+    if (m_calltip && m_calltip->IsShown() && m_calltip->GetScreenRect().Contains(::wxGetMousePosition())) {
+        // The mouse is on the tip
+        return;
+    }
+
     // Always cancel the previous tooltip...
     DoCancelCodeCompletionBox();
+    m_dwellPt = ::wxGetMousePosition();
 
     for (int n = 0; n < LAST_MARGIN_ID; ++n) {
         margin += GetMarginWidth(n);
@@ -2215,9 +2190,41 @@ void clEditor::OnDwellStart(wxStyledTextEvent& event)
 
 void clEditor::OnDwellEnd(wxStyledTextEvent& event)
 {
-    DoCancelCalltip();
+    if (m_calltip && m_calltip->IsShown() && ::wxGetMousePosition() != m_dwellPt) {
+        // The mouse was moved (and not a key, or a scroll): let the user reach the tip
+        if (!m_calltipTimer.IsRunning()) {
+            m_calltipDistance = INT_MAX;
+            m_calltipTicks = 0;
+            m_calltipFirstLine = GetFirstVisibleLine();
+            m_calltipTimer.Start(CALLTIP_TIMER_INTERVAL_MS);
+        }
+    } else {
+        DoCancelCalltip();
+    }
     m_context->OnDwellEnd(event);
     m_context->OnDbgDwellEnd(event);
+}
+
+void clEditor::OnCalltipTimer(wxTimerEvent& event)
+{
+    wxUnusedVar(event);
+    if (!m_calltip || !m_calltip->IsShown() || GetFirstVisibleLine() != m_calltipFirstLine) {
+        DoCancelCalltip();
+        return;
+    }
+
+    const wxPoint pt = ::wxGetMousePosition();
+    const wxRect rect = m_calltip->GetScreenRect().Inflate(FromDIP(4));
+    const int dx = std::max({rect.GetLeft() - pt.x, 0, pt.x - rect.GetRight()});
+    const int dy = std::max({rect.GetTop() - pt.y, 0, pt.y - rect.GetBottom()});
+    const int distance = dx + dy;
+    const bool keep = distance == 0 || distance < m_calltipDistance;
+    m_calltipDistance = distance;
+    if (keep) {
+        m_calltipTicks = 0;
+    } else if (++m_calltipTicks >= CALLTIP_CLOSE_DELAY_TICKS) {
+        DoCancelCalltip();
+    }
 }
 
 void clEditor::OnCallTipClick(wxStyledTextEvent& event) { m_context->OnCallTipClick(event); }
@@ -3313,6 +3320,13 @@ void clEditor::CreateRemote(const wxString& local_path, const wxString& remote_p
     OpenFile();
 }
 
+void clEditor::FileMoved(const wxFileName& new_path)
+{
+    SetFileName(new_path);
+    m_watcher = std::make_unique<clWatchedFileLocker>(new_path.GetFullPath(), this);
+    SetSyntaxHighlight(false);
+}
+
 void clEditor::Create(const wxString& project, const wxFileName& fileName)
 {
     // set the file name
@@ -3485,6 +3499,15 @@ void clEditor::OnContextMenu(wxContextMenuEvent& event)
 void clEditor::OnKeyDown(wxKeyEvent& event)
 {
     __PERF_IF_ENABLED(BlockTimer timer{"clEditor::OnKeyDown"})
+    if (event.GetKeyCode() == WXK_ESCAPE && m_pressedBreakpointLine != wxNOT_FOUND) {
+        // Leave the breakpoint where it was
+        EndBreakpointDrag();
+        return;
+    }
+    if (m_calltipTimer.IsRunning()) {
+        // The tip is open only because the mouse may be on its way to it
+        DoCancelCalltip();
+    }
     if (event.GetKeyCode() == WXK_BACK) {
         bool is_pos_before_whitespace = wxIsspace(SafeGetChar(PositionBefore(GetCurrentPos())));
         bool backspace_triggers_cc = TagsManagerST::Get()->GetCtagsOptions().GetFlags() & CC_BACKSPACE_TRIGGER;
@@ -3613,6 +3636,21 @@ void clEditor::OnLeftUp(wxMouseEvent& event)
     __PERF_IF_ENABLED(BlockTimer timer{"OnLeftUp"})
     m_isDragging = false; // We can't still be in D'n'D, so stop disabling callticks
 
+    if (m_pressedBreakpointLine != wxNOT_FOUND) {
+        const int from_line = m_pressedBreakpointLine;
+        const bool dragged = m_draggingBreakpoint;
+        const int to_line = m_hoverBreakpointLine;
+        EndBreakpointDrag();
+        if (!dragged) {
+            // A click
+            GotoLine(from_line);
+            ToggleBreakpoint(from_line + 1);
+        } else if (to_line != wxNOT_FOUND) {
+            MoveBreakpoint(from_line, to_line);
+        }
+        return;
+    }
+
     PostCmdEvent(wxEVT_EDITOR_CLICKED);
     if (m_ignoreLeftUp) {
         // Scintilla did not get the button down event, so it does not get the button up event either
@@ -3634,7 +3672,180 @@ void clEditor::OnLeaveWindow(wxMouseEvent& event)
 
     SetIndicatorCurrent(INDICATOR_HYPERLINK);
     IndicatorClearRange(0, GetLength());
+    if (m_pressedBreakpointLine == wxNOT_FOUND) {
+        ClearMarginsHover();
+    }
     event.Skip();
+}
+
+int clEditor::GetMarginAt(const wxPoint& pt) const
+{
+    int right = 0;
+    for (int margin = 0; margin <= LAST_MARGIN_ID; ++margin) {
+        right += GetMarginWidth(margin);
+        if (pt.x >= 0 && pt.x < right) {
+            return margin;
+        }
+    }
+    return wxNOT_FOUND;
+}
+
+int clEditor::GetLineAtY(int y) const
+{
+    auto* self = const_cast<clEditor*>(this);
+    const int line = self->LineFromPosition(self->PositionFromPoint(wxPoint(0, y)));
+    const int top = self->PointFromPosition(self->PositionFromLine(line)).y;
+    const int height = self->TextHeight(line) * std::max(1, self->WrapCount(line));
+    return y < top + height ? line : wxNOT_FOUND;
+}
+
+bool clEditor::IsNearChangesStrip(const wxPoint& pt, int line) const
+{
+    if (line == wxNOT_FOUND || GetMarginWidth(CHANGES_MARGIN_ID) == 0 ||
+        !(const_cast<clEditor*>(this)->MarkerGet(line) & mmt_all_git)) {
+        return false;
+    }
+    const int left = GetMarginWidth(FOLD_MARGIN_ID) + GetMarginWidth(NUMBER_MARGIN_ID);
+    const int right = left + GetMarginWidth(CHANGES_MARGIN_ID);
+    const int tolerance = FromDIP(CHANGES_MARGIN_TOLERANCE);
+    return pt.x >= left - tolerance && pt.x < right + (m_changesMarginGrown ? 0 : tolerance);
+}
+
+void clEditor::SetChangesMarginGrown(bool grown)
+{
+    if (m_changesMarginGrown == grown) {
+        return;
+    }
+    // Take the space from the margin next to it, so the text does not move
+    const int delta = FromDIP(CHANGES_MARGIN_WIDTH_HOVER) - FromDIP(CHANGES_MARGIN_WIDTH);
+    const int symbols_width = GetMarginWidth(SYMBOLS_MARGIN_ID);
+    if (GetMarginWidth(CHANGES_MARGIN_ID) == 0 || symbols_width == 0) {
+        return;
+    }
+    m_changesMarginGrown = grown;
+    SetMarginWidth(CHANGES_MARGIN_ID, FromDIP(grown ? CHANGES_MARGIN_WIDTH_HOVER : CHANGES_MARGIN_WIDTH));
+    SetMarginWidth(SYMBOLS_MARGIN_ID, symbols_width + (grown ? -delta : delta));
+}
+
+void clEditor::ShowFoldArrows(bool show)
+{
+    if (!m_foldArrowsOnHover || m_foldArrowsShown == show) {
+        return;
+    }
+    m_foldArrowsShown = show;
+    const int symbol = show ? wxSTC_MARK_ARROWDOWN : wxSTC_MARK_EMPTY;
+    MarkerDefine(wxSTC_MARKNUM_FOLDEROPEN, symbol);
+    MarkerDefine(wxSTC_MARKNUM_FOLDEROPENMID, symbol);
+}
+
+void clEditor::ShowHoverBreakpoint(int line)
+{
+    if (line == m_hoverBreakpointLine) {
+        return;
+    }
+    if (m_hoverBreakpointHandle != wxNOT_FOUND) {
+        MarkerDeleteHandle(m_hoverBreakpointHandle);
+        m_hoverBreakpointHandle = wxNOT_FOUND;
+    }
+    m_hoverBreakpointLine = line;
+    // A marker without a visible margin colours the whole line
+    if (line != wxNOT_FOUND && GetMarginWidth(SYMBOLS_MARGIN_ID) > 0) {
+        m_hoverBreakpointHandle = MarkerAdd(line, smt_hover_breakpoint);
+    }
+}
+
+void clEditor::UpdateMarginsHover(const wxPoint& pt)
+{
+    const int margin = GetMarginAt(pt);
+    const int line = margin == wxNOT_FOUND ? wxNOT_FOUND : GetLineAtY(pt.y);
+    ShowFoldArrows(margin != wxNOT_FOUND);
+
+    const bool near_changes = IsNearChangesStrip(pt, line);
+    SetChangesMarginGrown(near_changes);
+
+    int breakpoint_line = wxNOT_FOUND;
+    if (line != wxNOT_FOUND && !near_changes && (margin == SYMBOLS_MARGIN_ID || margin == RUN_MARGIN_ID)) {
+        const int markers = MarkerGet(line);
+        const bool on_run_icon = margin == RUN_MARGIN_ID && (markers & mmt_run_main);
+        if (!on_run_icon && !(markers & (mmt_all_breakpoints | mmt_compiler))) {
+            breakpoint_line = line;
+        }
+    }
+    ShowHoverBreakpoint(breakpoint_line);
+}
+
+void clEditor::ClearMarginsHover()
+{
+    ShowFoldArrows(false);
+    SetChangesMarginGrown(false);
+    ShowHoverBreakpoint(wxNOT_FOUND);
+}
+
+void clEditor::UpdateRunMargin()
+{
+    const bool show = GetOptions()->GetDisplayBookmarkMargin() && MarkerNext(0, mmt_run_main) != wxNOT_FOUND;
+    SetMarginWidth(RUN_MARGIN_ID, show ? FromDIP(MARGIN_WIDTH) : 0);
+}
+
+bool clEditor::ClickRunIcon(int line)
+{
+    if (!(MarkerGet(line) & mmt_run_main)) {
+        return false;
+    }
+    clEditorEvent event_run_clicked{wxEVT_EDITOR_RUN_ICON_CLICKED};
+    event_run_clicked.SetFileName(GetRemotePathOrLocal());
+    event_run_clicked.SetLineNumber(line + 1);
+    EventNotifier::Get()->ProcessEvent(event_run_clicked);
+    return true;
+}
+
+void clEditor::MoveBreakpoint(int from_line, int to_line)
+{
+    if (from_line == to_line || (MarkerGet(to_line) & mmt_all_breakpoints)) {
+        return;
+    }
+    const wxString file_path = GetRemotePathOrLocal();
+    clDebugEvent move_event(wxEVT_DBG_UI_MOVE_BREAKPOINT);
+    move_event.SetFileName(file_path);
+    move_event.SetLineNumber(from_line + 1);
+    move_event.SetInt(to_line + 1);
+    if (!EventNotifier::Get()->ProcessEvent(move_event)) {
+        ManagerST::Get()->GetBreakpointsMgr()->MoveBreakpoint(file_path, from_line + 1, to_line + 1);
+    }
+}
+
+void clEditor::EndBreakpointDrag()
+{
+    m_pressedBreakpointLine = wxNOT_FOUND;
+    m_draggingBreakpoint = false;
+    ShowHoverBreakpoint(wxNOT_FOUND);
+    SetCursor(wxNullCursor);
+    if (HasCapture()) {
+        ReleaseMouse();
+    }
+}
+
+void clEditor::OnCaptureLost(wxMouseCaptureLostEvent& event)
+{
+    if (m_pressedBreakpointLine != wxNOT_FOUND) {
+        EndBreakpointDrag();
+    } else {
+        event.Skip();
+    }
+}
+
+int clEditor::FindLinkAt(const wxPoint& pt, int& start, int& end)
+{
+    const int offset = FromDIP(6);
+    for (int dx : {0, -offset, offset}) {
+        const int pos = PositionFromPointClose(pt.x + dx, pt.y);
+        if (pos != wxSTC_INVALID_POSITION && m_context->GetHyperlinkRange(pos, start, end)) {
+            // On the word itself, not after its last character
+            return std::max(start, std::min(pos, PositionBefore(end)));
+        }
+    }
+    start = end = wxNOT_FOUND;
+    return wxNOT_FOUND;
 }
 
 void clEditor::OnFocusLost(wxFocusEvent& event)
@@ -3657,6 +3868,29 @@ void clEditor::OnFocusLost(wxFocusEvent& event)
 
 void clEditor::OnMotion(wxMouseEvent& event)
 {
+    if (m_pressedBreakpointLine != wxNOT_FOUND) {
+        if (!event.LeftIsDown()) {
+            EndBreakpointDrag();
+            return;
+        }
+        // A small movement is still a click
+        const int threshold = std::max(FromDIP(5), TextHeight(0) / 2);
+        if (!m_draggingBreakpoint && std::abs(event.GetY() - m_pressedBreakpointPt.y) > threshold) {
+            m_draggingBreakpoint = true;
+        }
+        if (m_draggingBreakpoint) {
+            // Show where the breakpoint will be. Too far to the right: the drop is ignored
+            const bool is_valid = event.GetX() < m_pressedBreakpointPt.x + FromDIP(150);
+            const int line = is_valid ? GetLineAtY(event.GetY()) : wxNOT_FOUND;
+            ShowHoverBreakpoint(line);
+            SetCursor(wxCursor(line == wxNOT_FOUND ? wxCURSOR_NO_ENTRY : wxCURSOR_HAND));
+        }
+        return;
+    }
+    if (!event.LeftIsDown()) {
+        UpdateMarginsHover(event.GetPosition());
+    }
+
     int mod = GetCodeNavModifier();
     // While the left button is down, let Scintilla handle the drag (for example, a rectangular selection)
     if (event.GetModifiers() == mod && mod != wxMOD_NONE && !event.LeftIsDown()) {
@@ -3693,6 +3927,35 @@ void clEditor::OnLeftDown(wxMouseEvent& event)
     DoCancelCalltip();
     GetFunctionTip()->Deactivate();
 
+    if (!event.ControlDown() && !event.AltDown()) {
+        const int margin = GetMarginAt(event.GetPosition());
+        const int line = margin == wxNOT_FOUND ? wxNOT_FOUND : GetLineAtY(event.GetY());
+        const int markers = line == wxNOT_FOUND ? 0 : MarkerGet(line);
+        const bool on_run_icon = margin == RUN_MARGIN_ID && (markers & mmt_run_main);
+        if ((margin == SYMBOLS_MARGIN_ID || margin == RUN_MARGIN_ID) && !on_run_icon &&
+            (markers & mmt_all_breakpoints) && !(markers & mmt_compiler)) {
+            // A click removes the breakpoint, a drag moves it: we know it only later
+            m_pressedBreakpointLine = line;
+            m_pressedBreakpointPt = event.GetPosition();
+            m_draggingBreakpoint = false;
+            ShowHoverBreakpoint(wxNOT_FOUND);
+            SetActive();
+            if (!HasCapture()) {
+                CaptureMouse();
+            }
+            return;
+        }
+        if (margin != CHANGES_MARGIN_ID && IsNearChangesStrip(event.GetPosition(), line)) {
+            // Slightly beside the strip
+            clEditorEvent event_clicked{wxEVT_EDITOR_CHANGES_MARGIN_CLICKED};
+            event_clicked.SetFileName(GetRemotePathOrLocal());
+            event_clicked.SetLineNumber(line);
+            EventNotifier::Get()->QueueEvent(event_clicked.Clone());
+            m_ignoreLeftUp = true;
+            return;
+        }
+    }
+
     if (ManagerST::Get()->GetDebuggerTip()->IsShown()) {
         ManagerST::Get()->GetDebuggerTip()->HideDialog();
     }
@@ -3705,9 +3968,10 @@ void clEditor::OnLeftDown(wxMouseEvent& event)
     m_ignoreLeftUp = false;
     int click_pos = PositionFromPointClose(event.GetX(), event.GetY());
     if (event.GetModifiers() == mod && mod != wxMOD_NONE) {
-        bool on_link = click_pos != wxSTC_INVALID_POSITION && m_hyperLinkIndicatroStart != wxNOT_FOUND &&
-                       m_hyperLinkIndicatroEnd != wxNOT_FOUND && m_hyperLinkIndicatroStart <= click_pos &&
-                       click_pos <= m_hyperLinkIndicatroEnd;
+        // Look for the link now: the user can press the key and click without moving the mouse in between
+        int link_start = wxNOT_FOUND;
+        int link_end = wxNOT_FOUND;
+        const int link_pos = FindLinkAt(event.GetPosition(), link_start, link_end);
 
         // Clear the link
         m_hyperLinkIndicatroStart = wxNOT_FOUND;
@@ -3715,9 +3979,9 @@ void clEditor::OnLeftDown(wxMouseEvent& event)
         SetIndicatorCurrent(INDICATOR_HYPERLINK);
         IndicatorClearRange(0, GetLength());
 
-        if (on_link) {
+        if (link_pos != wxNOT_FOUND) {
             // A single caret at the clicked position: the request uses the caret position
-            SetSelection(click_pos, click_pos);
+            SetSelection(link_pos, link_pos);
             handled = true;
         }
 
@@ -3800,8 +4064,11 @@ void clEditor::DoBreakptContextMenu(wxPoint pt)
     menu.Append(XRCID("insert_logpoint"), _("Add or Edit Logpoint..."));
     menu.Append(XRCID("set_breakpoint_hit_count"), _("Stop on Hit Count..."));
 
-    clDebuggerBreakpoint& bp = ManagerST::Get()->GetBreakpointsMgr()->GetBreakpoint(
-        FileUtils::RealPath(GetFileName().GetFullPath()), GetCurrentLine() + 1);
+    clDebuggerBreakpoint bp;
+    if (!BreakptMgr::GetPluginBreakpoint(GetRemotePathOrLocal(), GetCurrentLine() + 1, bp)) {
+        bp = ManagerST::Get()->GetBreakpointsMgr()->GetBreakpoint(
+            FileUtils::RealPath(GetFileName().GetFullPath()), GetCurrentLine() + 1);
+    }
 
     // What we show depends on whether there's already a bp here (or several)
     if (!bp.IsNull()) {
@@ -3923,7 +4190,13 @@ void clEditor::DelBreakpoint(int lineno /*= -1*/)
     ManagerST::Get()->GetBreakpointsMgr()->SetExpectingControl(true);
 
     wxString file_path = GetRemotePathOrLocal();
-    int result = ManagerST::Get()->GetBreakpointsMgr()->DelBreakpointByLineno(file_path, lineno);
+    int result = false;
+    clDebuggerBreakpoint plugin_bp;
+    if (BreakptMgr::GetPluginBreakpoint(file_path, lineno, plugin_bp)) {
+        result = !plugin_bp.IsNull() && BreakptMgr::SetPluginBreakpoint(file_path, lineno, {});
+    } else {
+        result = ManagerST::Get()->GetBreakpointsMgr()->DelBreakpointByLineno(file_path, lineno);
+    }
     switch (result) {
     case true:
         clMainFrame::Get()->GetDebuggerPane()->GetBreakpointView()->Initialize();
@@ -4556,8 +4829,6 @@ void clEditor::DoMarkHyperlink(wxMouseEvent& event, bool isMiddle)
 {
     if (event.m_controlDown || isMiddle) {
         SetIndicatorCurrent(INDICATOR_HYPERLINK);
-        long pos = PositionFromPointClose(event.GetX(), event.GetY());
-
         wxColour bgCol = StyleGetBackground(0);
         if (DrawingUtils::IsDark(bgCol)) {
             IndicatorSetForeground(INDICATOR_HYPERLINK, *wxWHITE);
@@ -4565,14 +4836,9 @@ void clEditor::DoMarkHyperlink(wxMouseEvent& event, bool isMiddle)
             IndicatorSetForeground(INDICATOR_HYPERLINK, *wxBLUE);
         }
 
-        if (pos != wxSTC_INVALID_POSITION) {
-            if (m_context->GetHyperlinkRange(m_hyperLinkIndicatroStart, m_hyperLinkIndicatroEnd)) {
-                IndicatorFillRange(m_hyperLinkIndicatroStart, m_hyperLinkIndicatroEnd - m_hyperLinkIndicatroStart);
-                SetSTCCursor(8);
-            } else {
-                m_hyperLinkIndicatroStart = wxNOT_FOUND;
-                m_hyperLinkIndicatroEnd = wxNOT_FOUND;
-            }
+        if (FindLinkAt(event.GetPosition(), m_hyperLinkIndicatroStart, m_hyperLinkIndicatroEnd) != wxNOT_FOUND) {
+            IndicatorFillRange(m_hyperLinkIndicatroStart, m_hyperLinkIndicatroEnd - m_hyperLinkIndicatroStart);
+            SetSTCCursor(8);
         }
     }
 }
@@ -5367,6 +5633,15 @@ void clEditor::ToggleBreakpointEnablement()
 {
     int lineno = GetCurrentLine() + 1;
 
+    clDebuggerBreakpoint plugin_bp;
+    if (BreakptMgr::GetPluginBreakpoint(GetRemotePathOrLocal(), lineno, plugin_bp)) {
+        if (!plugin_bp.IsNull()) {
+            plugin_bp.is_enabled = !plugin_bp.is_enabled;
+            BreakptMgr::SetPluginBreakpoint(GetRemotePathOrLocal(), lineno, plugin_bp);
+        }
+        return;
+    }
+
     BreakptMgr* bm = ManagerST::Get()->GetBreakpointsMgr();
     clDebuggerBreakpoint bp = bm->GetBreakpoint(FileUtils::RealPath(GetFileName().GetFullPath()), lineno);
     if (bp.IsNull())
@@ -5693,6 +5968,7 @@ void clEditor::ConvertIndentToTabs()
 
 void clEditor::DoCancelCodeCompletionBox()
 {
+    m_calltipTimer.Stop();
     if (m_calltip) {
         m_calltip->Hide();
         m_calltip->Destroy();
@@ -6329,6 +6605,7 @@ void clEditor::OnZoom(wxStyledTextEvent& event)
 void clEditor::SetupChangesMargin()
 {
     const bool show = clConfig::Get().Read(kConfigGitChangeMarkers, true);
+    SetChangesMarginGrown(false);
     clChangeMarkers::SetupMargin(this, CHANGES_MARGIN_ID, show ? FromDIP(CHANGES_MARGIN_WIDTH) : 0);
 }
 

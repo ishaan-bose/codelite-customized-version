@@ -145,7 +145,7 @@ public:
     virtual int DoGetCalltipParameterIndex();
 
     // ctrl-click style navigation support
-    virtual bool GetHyperlinkRange(int& start, int& end);
+    virtual bool GetHyperlinkRange(int pos, int& start, int& end);
 
     // override this method if you wish to provide context based right click menu
     virtual wxMenu* GetMenu();

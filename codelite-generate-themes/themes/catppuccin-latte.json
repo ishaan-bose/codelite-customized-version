@@ -1,0 +1,61 @@
+{
+  "name": "Catppuccin Latte",
+  "colors": {
+    "editor.background": "#EFF1F5",
+    "editor.foreground": "#4C4F69",
+    "editorLineNumber.foreground": "#8C8FA1",
+    "editorCursor.background": "#EFF1F5",
+    "editorCursor.foreground": "#DC8A78",
+    "editor.lineHighlightBackground": "#E5E7ED"
+  },
+  "tokenColors": [
+    {
+      "scope": "comment",
+      "settings": {
+        "foreground": "#7C7F93"
+      }
+    },
+    {
+      "scope": "string",
+      "settings": {
+        "foreground": "#40A02B"
+      }
+    },
+    {
+      "scope": "constant.numeric",
+      "settings": {
+        "foreground": "#FE640B"
+      }
+    },
+    {
+      "scope": "keyword",
+      "settings": {
+        "foreground": "#8839EF"
+      }
+    },
+    {
+      "scope": "storage.type",
+      "settings": {
+        "foreground": "#DF8E1D"
+      }
+    },
+    {
+      "scope": "entity.name.function",
+      "settings": {
+        "foreground": "#1E66F5"
+      }
+    },
+    {
+      "scope": "variable",
+      "settings": {
+        "foreground": "#4C4F69"
+      }
+    },
+    {
+      "scope": "punctuation",
+      "settings": {
+        "foreground": "#7C7F93"
+      }
+    }
+  ]
+}

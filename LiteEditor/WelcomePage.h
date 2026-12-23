@@ -25,19 +25,20 @@
 
 #pragma once
 
-#include "clThemedButton.h"
 #include "wxcrafter.hpp"
 
 #include <map>
 #include <memory>
 #include <vector>
-#include <wx/commandlinkbutton.h>
 
 class DataViewTypeHelper;
+class clLinkButton;
+class wxChoice;
 
 enum class WorkspaceSource {
     BUILTIN,
     PLUGIN,
+    FOLDER,
 };
 
 struct WelcomePageItemData {
@@ -61,10 +62,13 @@ public:
 
 protected:
     void OnCloseButtonClicked(wxCommandEvent& event) override;
-    void OnNewWorkspace(wxCommandEvent& event);
-    void OnOpenWorkspace(wxCommandEvent& event);
-    void OnGitHub(wxCommandEvent& event);
-    void OnGitter(wxCommandEvent& event);
+    /// The left side: the first steps, the look and the keyboard. The right side: the list of the base class
+    void CreateContent();
+    void UpdateColours();
+    void UpdateChoices();
+    void OnShortcutsUpdated(clCommandEvent& event);
+    void OnColoursSelected(wxCommandEvent& event);
+    void OnKeyboardSelected(wxCommandEvent& event);
     void OnWorkspaceActivated(wxDataViewEvent& event) override;
     void UpdateRecentWorkspaces();
     /// Sort `m_items` by the current sort column and fill the list. Each row keeps the index of its data in `m_items`
@@ -77,10 +81,10 @@ protected:
     void OnSize(wxSizeEvent& event) override;
     void OnThemeChanged(clCommandEvent& e);
 
-    wxCommandLinkButton* m_buttonGithub{nullptr};
-    wxCommandLinkButton* m_buttonNewWorkspace{nullptr};
-    wxCommandLinkButton* m_buttonOpenWorkspace{nullptr};
-    wxCommandLinkButton* m_buttonGitter{nullptr};
+    wxPanel* m_content = nullptr;
+    clLinkButton* m_firstLink = nullptr;
+    wxChoice* m_coloursChoice = nullptr;
+    wxChoice* m_keyboardChoice = nullptr;
     std::vector<WelcomePageItemData> m_items;
     int m_sortColumn = wxNOT_FOUND; // wxNOT_FOUND: keep the original order
     bool m_sortAscending = true;

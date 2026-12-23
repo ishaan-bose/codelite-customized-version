@@ -30,7 +30,6 @@
 class EditorSettingsCaret : public OptionsConfigPage
 {
 public:
-    EditorSettingsCaret(wxWindow* parent, OptionsConfigPtr options);
+    EditorSettingsCaret(clPropertiesPage* page, OptionsConfigPtr options);
     ~EditorSettingsCaret() override = default;
 };
-

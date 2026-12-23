@@ -24,6 +24,7 @@
 //////////////////////////////////////////////////////////////////////////////
 #include "bitmap_loader.h"
 
+#include "Theme/clTheme.hpp"
 #include "Zip/clZipReader.h"
 #include "clFilesCollector.h"
 #include "clSystemSettings.h"
@@ -52,7 +53,53 @@ namespace
 {
 std::unordered_map<wxString, wxBitmapBundle> DARK_THEME_BMPBUNLES;
 std::unordered_map<wxString, wxBitmapBundle> LIGHT_THEME_BMPBUNLES;
+
+/// The line icons. They have no colour of their own: they get the colours of the program when they are loaded
+constexpr const char* LINE_ICONS = "line";
+
+wxFileName GetIconsFolder(const wxString& folder)
+{
+    wxFileName path{clStandardPaths::Get().GetDataDir(), wxEmptyString};
+    path.AppendDir("svgs");
+    path.AppendDir(folder);
+    return path;
+}
+
+wxBitmapBundle LoadSvg(const wxFileName& file, const wxSize& size)
+{
+    if (file.GetDirs().Last() != LINE_ICONS) {
+        return wxBitmapBundle::FromSVGFile(file.GetFullPath(), size);
+    }
+
+    wxString svg;
+    if (!FileUtils::ReadFileContent(file, svg)) {
+        return {};
+    }
+    const wxColour icon = clTheme::Get(clThemeColour::kIcon);
+    const auto replace = [&svg](const wxString& name, const wxColour& colour) {
+        svg.Replace("\"" + name + "\"", "\"" + colour.GetAsString(wxC2S_HTML_SYNTAX) + "\"");
+    };
+    replace("currentColor", icon);
+    replace("cl-error", clTheme::Get(clThemeColour::kError));
+    replace("cl-warning", clTheme::Get(clThemeColour::kWarning));
+    replace("cl-success", clTheme::Get(clThemeColour::kSuccess));
+    replace("cl-info", clTheme::Get(clThemeColour::kInfo));
+    replace("cl-folder", clTheme::Blend(icon, clTheme::Get(clThemeColour::kWarning), 45));
+    return wxBitmapBundle::FromSVG(svg.utf8_str().data(), size);
+}
 } // namespace
+
+wxBitmapBundle clLoadIcon(const wxString& name, const wxSize& size, bool dark)
+{
+    for (const wxString& folder : {wxString(LINE_ICONS), wxString(dark ? "dark-theme" : "light-theme")}) {
+        wxFileName file = GetIconsFolder(folder);
+        file.SetFullName(name + ".svg");
+        if (file.FileExists()) {
+            return LoadSvg(file, size);
+        }
+    }
+    return {};
+}
 
 BitmapLoader::BitmapLoader(wxWindow* win, bool darkTheme)
     : m_win(win)
@@ -97,32 +144,35 @@ void BitmapLoader::AddBitmapInternal(const wxBitmapBundle& bundle, const wxStrin
 {
     wxBitmap bmp = bundle.GetBitmapFor(wxTheApp->GetTopWindow());
     if (bmp.IsOk()) {
-        m_toolbarsBitmaps.insert({base_name, bmp});
+        // Replace only the content: others keep a pointer to the bitmap
+        m_toolbarsBitmaps[base_name] = bmp;
     }
 }
 
 void BitmapLoader::LoadSVGFiles(bool darkTheme)
 {
-    // Load the bitmaps based on the current theme background colour
-    wxFileName svg_path{clStandardPaths::Get().GetDataDir(), wxEmptyString};
-    svg_path.AppendDir("svgs");
-    svg_path.AppendDir(darkTheme ? "dark-theme" : "light-theme");
-
-    if (!svg_path.DirExists()) {
-        clWARNING() << "Unable to load SVG images. Broken installation" << endl;
+    auto bitmap_bundle_cache = GetBundles(darkTheme);
+    if (!bitmap_bundle_cache->empty()) {
         return;
     }
-    auto bitmap_bundle_cache = GetBundles(darkTheme);
 
-    // load the cache
-    if (bitmap_bundle_cache->empty()) {
+    const wxSize size = clGetSize(wxSize(16, 16), nullptr);
+    for (const wxString& folder : {wxString(LINE_ICONS), wxString(darkTheme ? "dark-theme" : "light-theme")}) {
+        const wxString path = GetIconsFolder(folder).GetPath();
+        if (!wxFileName::DirExists(path)) {
+            clWARNING() << "Unable to load SVG images. Broken installation" << endl;
+            continue;
+        }
         clFilesScanner scanner;
-        clDEBUG() << "Loading SVG files from:" << svg_path.GetPath() << endl;
-        scanner.ScanWithCallbacks(svg_path.GetPath(), nullptr, [&](const wxArrayString& files) -> bool {
+        scanner.ScanWithCallbacks(path, nullptr, [&](const wxArrayString& files) -> bool {
             for (const wxString& filepath : files) {
-                auto bmpbundle = wxBitmapBundle::FromSVGFile(filepath, clGetSize(wxSize(16, 16), nullptr));
-                if (bmpbundle.IsOk()) {
-                    bitmap_bundle_cache->insert({wxFileName(filepath).GetName(), bmpbundle});
+                const wxFileName file{filepath};
+                if (file.GetExt() != "svg" || bitmap_bundle_cache->count(file.GetName())) {
+                    continue;
+                }
+                auto bundle = LoadSvg(file, size);
+                if (bundle.IsOk()) {
+                    bitmap_bundle_cache->insert({file.GetName(), bundle});
                 }
             }
             return true;
@@ -135,7 +185,6 @@ void BitmapLoader::Initialize(bool darkTheme)
     LoadSVGFiles(darkTheme);
     auto bitmap_bundle_cache = GetBundles(darkTheme);
 
-    m_toolbarsBitmaps.clear();
     m_toolbarsBitmaps.reserve(bitmap_bundle_cache->size());
 
     for (const auto& vt : *bitmap_bundle_cache) {
@@ -143,7 +192,24 @@ void BitmapLoader::Initialize(bool darkTheme)
     }
 
     // Create the mime-list
+    m_mimeBitmaps.Clear();
     CreateMimeList();
+}
+
+wxString BitmapLoader::FindName(const wxBitmap& bitmap) const
+{
+    for (const auto& [name, own_bitmap] : m_toolbarsBitmaps) {
+        if (own_bitmap.IsSameAs(bitmap)) { // compares the pointer to the data
+            return name;
+        }
+    }
+    return wxEmptyString;
+}
+
+void BitmapLoader::Reload(bool darkTheme)
+{
+    GetBundles(darkTheme)->clear();
+    Initialize(darkTheme);
 }
 
 wxImageList* BitmapLoader::GetStandardMimeImageList()
@@ -397,6 +463,32 @@ void clBitmaps::InitialiseInternal(wxWindow* win)
     SysColoursChanged();
 }
 
+wxString clBitmaps::FindName(const wxBitmap& bitmap) const
+{
+    if (!bitmap.IsOk()) {
+        return wxEmptyString;
+    }
+    for (const BitmapLoader* loader : {m_darkBitmaps, m_lightBitmaps}) {
+        const wxString name = loader ? loader->FindName(bitmap) : wxString();
+        if (!name.empty()) {
+            return name;
+        }
+    }
+    return wxEmptyString;
+}
+
+void clBitmaps::Reload()
+{
+    if (!m_darkBitmaps || !m_lightBitmaps) {
+        return;
+    }
+    m_darkBitmaps->Reload(true);
+    m_lightBitmaps->Reload(false);
+    clClearSidebarBitmapCache();
+    m_activeBitmaps = nullptr; // so that the event is sent
+    SysColoursChanged();
+}
+
 void clBitmaps::SysColoursChanged()
 {
     auto old_ptr = m_activeBitmaps;
@@ -474,7 +566,8 @@ const wxBitmap& clBitmapList::Get(size_t index, bool disabledBmp)
     if (disabledBmp) {
         // create the disabled bitmap upon request
         if (!iter->second.bmp_disabled.IsOk()) {
-            iter->second.bmp_disabled = DrawingUtils::CreateDisabledBitmap(iter->second.bmp);
+            iter->second.bmp_disabled =
+                DrawingUtils::CreateDisabledBitmap(iter->second.bmp_ptr ? *iter->second.bmp_ptr : iter->second.bmp);
         }
         return iter->second.bmp_disabled;
     } else {
@@ -615,18 +708,8 @@ static wxBitmap LoadSidebarBitmapInternal(const wxString& name, wxWindow* win, b
         return cache.find(name)->second;
     }
 
-    wxFileName svg_path{clStandardPaths::Get().GetDataDir(), wxEmptyString};
-    svg_path.AppendDir("svgs");
-    svg_path.AppendDir(dark_theme ? "dark-theme" : "light-theme");
-    svg_path.SetFullName(name + ".svg");
-    if (!svg_path.DirExists()) {
-        clWARNING() << "Unable to locate:" << svg_path << ". broken installation?" << endl;
-        return wxNullBitmap;
-    }
-
     const wxSize button_size{24, 24};
-
-    auto bmpbundle = wxBitmapBundle::FromSVGFile(svg_path.GetFullPath(), clGetSize(button_size, win));
+    auto bmpbundle = ::clLoadIcon(name, clGetSize(button_size, win), dark_theme);
     if (!bmpbundle.IsOk()) {
         return wxNullBitmap;
     }

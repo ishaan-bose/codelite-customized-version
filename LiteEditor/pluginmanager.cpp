@@ -25,6 +25,7 @@
 #include "pluginmanager.h"
 
 #include "BuildTab.hpp"
+#include "SearchView.hpp"
 #include "SideBar.hpp"
 #include "app.h"
 #include "bitmap_loader.h"
@@ -321,52 +322,61 @@ void PluginManager::Load()
 
 void PluginManager::CreatePluginsMenu(wxMenu* pluginsMenu, wxMenuItem* manage_plugins)
 {
-    // The tools that are used most are first, the rest is sorted by name
-    static const std::vector<wxString> FIRST_PLUGINS = {
-        "Git", "ExternalTools", "CppCheck", "MemCheck", "DatabaseExplorer", "SFTP"};
+    // The tools that are used most are directly in the menu. The others are in its "Additional" sub-menu
+    static const std::vector<wxString> MAIN_PLUGINS = {
+        "Git", "Source Code Formatter", "LanguageServerPlugin", "Remoty"};
 
-    std::vector<IPlugin*> plugins;
-    for (const wxString& name : FIRST_PLUGINS) {
+    wxMenu* additional_menu = new wxMenu();
+    const auto create_menu = [](IPlugin* plugin, wxMenu* menu) {
+        plugin->SetPluginsMenu(menu);
+        plugin->CreatePluginMenu(menu);
+    };
+    for (const wxString& name : MAIN_PLUGINS) {
         if (m_plugins.count(name)) {
-            plugins.push_back(m_plugins[name]);
+            create_menu(m_plugins[name], pluginsMenu);
         }
     }
     for (const auto& [name, plugin] : m_plugins) {
-        if (std::find(FIRST_PLUGINS.begin(), FIRST_PLUGINS.end(), name) == FIRST_PLUGINS.end()) {
-            plugins.push_back(plugin);
+        if (std::find(MAIN_PLUGINS.begin(), MAIN_PLUGINS.end(), name) == MAIN_PLUGINS.end()) {
+            create_menu(plugin, additional_menu);
         }
-    }
-
-    for (IPlugin* plugin : plugins) {
-        plugin->SetPluginsMenu(pluginsMenu);
-        plugin->CreatePluginMenu(pluginsMenu);
     }
 
     // Many plugins only have a "Settings" entry. Collect these in one sub-menu
     wxMenu* settings_menu = new wxMenu();
-    const std::vector<wxMenuItem*> items{pluginsMenu->GetMenuItems().begin(), pluginsMenu->GetMenuItems().end()};
-    for (wxMenuItem* item : items) {
-        wxMenu* sub_menu = item->GetSubMenu();
-        if (!sub_menu || sub_menu->GetMenuItemCount() != 1) {
-            continue;
+    for (wxMenu* menu : {pluginsMenu, additional_menu}) {
+        const std::vector<wxMenuItem*> items{menu->GetMenuItems().begin(), menu->GetMenuItems().end()};
+        for (wxMenuItem* item : items) {
+            wxMenu* sub_menu = item->GetSubMenu();
+            if (!sub_menu || sub_menu->GetMenuItemCount() != 1) {
+                continue;
+            }
+            const wxMenuItem* settings_item = sub_menu->FindItemByPosition(0);
+            if (!settings_item->GetItemLabelText().StartsWith(_("Settings"))) {
+                continue;
+            }
+            settings_menu->Append(settings_item->GetId(), item->GetItemLabelText() + "...");
+            menu->Destroy(item);
         }
-        const wxMenuItem* settings_item = sub_menu->FindItemByPosition(0);
-        if (!settings_item->GetItemLabelText().StartsWith(_("Settings"))) {
-            continue;
-        }
-        settings_menu->Append(settings_item->GetId(), item->GetItemLabelText() + "...");
-        pluginsMenu->Destroy(item);
     }
-
-    // "Manage Plugins" is always the last one
-    pluginsMenu->Remove(manage_plugins);
-    pluginsMenu->AppendSeparator();
     if (settings_menu->GetMenuItemCount() > 0) {
-        pluginsMenu->Append(wxID_ANY, _("Plugin Settings"), settings_menu);
+        if (additional_menu->GetMenuItemCount() > 0) {
+            additional_menu->AppendSeparator();
+        }
+        additional_menu->Append(wxID_ANY, _("Plugin Settings"), settings_menu);
     } else {
         wxDELETE(settings_menu);
     }
+
+    // "Manage Plugins" and "Additional" are always the last ones
+    pluginsMenu->Remove(manage_plugins);
+    if (pluginsMenu->GetMenuItemCount() > 0) {
+        pluginsMenu->AppendSeparator();
+    }
     pluginsMenu->Append(manage_plugins);
+    pluginsMenu->AppendSeparator();
+    // Also when it is empty: a plugin can fill it later
+    pluginsMenu->Append(wxID_ANY, _("A&dditional"), additional_menu);
 }
 
 IEditor* PluginManager::GetActiveEditor()
@@ -430,7 +440,9 @@ IEditor* PluginManager::OpenRemoteFile(const wxString& local_path,
 IEditor* PluginManager::OpenFile(const wxString& fileName, const wxString& projectName, int lineno, OF_extra flags)
 {
     IEditor* editor = clMainFrame::Get()->GetMainBook()->OpenFile(fileName, projectName, lineno, wxNOT_FOUND, flags);
-    if (editor && !(flags & OF_Background)) {
+    // For a preview, the keyboard stays in the list of the files
+    const bool preview = (flags & OF_Preview) && EditorConfigST::Get()->GetOptions()->IsPreviewTabs();
+    if (editor && !(flags & OF_Background) && !preview) {
         editor->SetActive();
     }
     return editor;
@@ -813,7 +825,22 @@ void PluginManager::OpenFindInFileForPath(const wxString& path)
     OpenFindInFileForPaths(paths);
 }
 
-void PluginManager::OpenFindInFileForPaths(const wxArrayString& paths)
+void PluginManager::OpenFindInFileForPaths(const wxArrayString& paths) { ShowSearchView(paths, false); }
+
+void PluginManager::ShowSearchView(const wxArrayString& paths, bool show_replace)
+{
+    // A plugin can show its own window, for example when the files are on another computer
+    clFindInFilesEvent event_showing(wxEVT_FINDINFILES_DLG_SHOWING);
+    if (EventNotifier::Get()->ProcessEvent(event_showing)) {
+        return;
+    }
+
+    ShowManagementWindow(SearchView::GetViewName(), true);
+    clMainFrame::Get()->GetWorkspacePane()->GetSearchView()->Start(
+        event_showing.GetFindWhat(), event_showing.GetReplaceWith(), paths, show_replace);
+}
+
+void PluginManager::ShowFindInFilesWindow()
 {
     // Fire the wxEVT_CMD_FIND_IN_FILES_SHOWING showing event
     clFindInFilesEvent eventFifShowing(wxEVT_FINDINFILES_DLG_SHOWING);
@@ -822,9 +849,6 @@ void PluginManager::OpenFindInFileForPaths(const wxArrayString& paths)
 
     // Prepare the fif dialog
     FindInFilesDialog dlg(EventNotifier::Get()->TopFrame());
-    if (!paths.empty()) {
-        dlg.SetSearchPaths(wxJoin(paths, ';'), true);
-    }
 
     // Show it - use the values from the event. By default, these should be empty, unless they were set by the the
     // wxEVT_FINDINFILES_DLG_SHOWING event.
@@ -953,7 +977,12 @@ void PluginManager::ToggleSecondarySidebarPane(const wxString& selectedWindow)
 void PluginManager::ToggleOutputPane(const wxString& selectedWindow)
 {
     auto& mgr = ManagerST::Get()->GetPerspectiveManager();
-    if (mgr.IsPaneVisible(PANE_OUTPUT)) {
+    const Notebook* book = clMainFrame::Get()->GetOutputPane()->GetNotebook();
+    const int current = book->GetSelection();
+    // When another tab is visible, go to the wanted tab: do not hide the panel
+    const bool is_current =
+        selectedWindow.empty() || (current != wxNOT_FOUND && book->GetPageText(current) == selectedWindow);
+    if (mgr.IsPaneVisible(PANE_OUTPUT) && is_current) {
         mgr.ShowOutputPane(selectedWindow, false, false);
     } else {
         mgr.ShowOutputPane(selectedWindow, true, true);

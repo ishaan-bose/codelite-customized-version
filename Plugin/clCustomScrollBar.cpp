@@ -1,5 +1,6 @@
 #include "clCustomScrollBar.h"
 
+#include "Theme/clTheme.hpp"
 #include "drawingutils.h"
 
 #include <wx/dcbuffer.h>
@@ -9,13 +10,13 @@
 wxDEFINE_EVENT(wxEVT_CUSTOM_SCROLL, clScrollEvent);
 
 #ifdef __WXOSX__
-static int SB_WIDTH = 10;
+static int SB_WIDTH = 14;
 #define SB_RADIUS 0.0
 #elif defined(__WXGTK__)
 static int SB_WIDTH = 16;
 #define SB_RADIUS 0.0
 #else
-static int SB_WIDTH = 10;
+static int SB_WIDTH = 14;
 #define SB_RADIUS 0.0
 #endif
 
@@ -30,6 +31,9 @@ clCustomScrollBar::clCustomScrollBar(
     Bind(wxEVT_LEFT_DOWN, &clCustomScrollBar::OnMouseLeftDown, this);
     Bind(wxEVT_LEFT_UP, &clCustomScrollBar::OnMouseLeftUp, this);
     Bind(wxEVT_MOTION, &clCustomScrollBar::OnMotion, this);
+    Bind(wxEVT_ENTER_WINDOW, &clCustomScrollBar::OnEnterWindow, this);
+    Bind(wxEVT_LEAVE_WINDOW, &clCustomScrollBar::OnLeaveWindow, this);
+    Bind(wxEVT_MOUSE_CAPTURE_LOST, &clCustomScrollBar::OnCaptureLost, this);
 
     static bool once = true;
     if (once) {
@@ -81,11 +85,9 @@ void clCustomScrollBar::OnPaint(wxPaintEvent& e)
 
     wxRect rect = GetClientRect();
 
-    bool isDark = DrawingUtils::IsDark(m_colours.GetBgColour());
-
-    wxColour thumbColour = m_colours.GetBorderColour();
-    wxColour bgColour = thumbColour.ChangeLightness(isDark ? 40 : 160);
-    thumbColour = isDark ? thumbColour.ChangeLightness(110) : thumbColour.ChangeLightness(90);
+    // A flat bar: no separate colour behind the thumb
+    wxColour bgColour = clTheme::Get(clThemeColour::kPanelBg);
+    wxColour thumbColour = clTheme::Blend(bgColour, clTheme::Get(clThemeColour::kText), m_dragging ? 45 : 25);
     dc.SetBrush(bgColour);
     dc.SetPen(bgColour);
     dc.DrawRectangle(rect);
@@ -93,7 +95,13 @@ void clCustomScrollBar::OnPaint(wxPaintEvent& e)
     if (!m_thumbRect.IsEmpty()) {
         dc.SetPen(thumbColour);
         dc.SetBrush(thumbColour);
-        dc.DrawRoundedRectangle(m_thumbRect, SB_RADIUS);
+        wxRect thumb = m_thumbRect;
+        if (!m_hovered && !m_dragging) {
+            // Thin, it becomes wide when the mouse is near
+            const int inset = FromDIP(4);
+            thumb.Deflate(IsVertical() ? inset : 0, IsVertical() ? 0 : inset);
+        }
+        dc.DrawRoundedRectangle(thumb, SB_RADIUS);
     }
 }
 
@@ -110,35 +118,38 @@ void clCustomScrollBar::OnMouseLeftDown(wxMouseEvent& e)
         m_dragging = true;
     }
 }
+void clCustomScrollBar::OnEnterWindow(wxMouseEvent& event)
+{
+    event.Skip();
+    m_hovered = true;
+    Refresh();
+}
+
+void clCustomScrollBar::OnLeaveWindow(wxMouseEvent& event)
+{
+    event.Skip();
+    m_hovered = false;
+    Refresh();
+}
+
+void clCustomScrollBar::OnCaptureLost(wxMouseCaptureLostEvent& event)
+{
+    wxUnusedVar(event);
+    m_dragging = false;
+    Refresh();
+}
+
 void clCustomScrollBar::UpdateDrag(const wxPoint& pt)
 {
-    wxRect rect = GetClientRect();
+    // Always relative to the start of the drag, so the thumb stays under the mouse also after the mouse was moved too
+    // far, or sideways
+    const wxRect rect = GetClientRect();
     if (IsVertical()) {
-        int diff = pt.y - m_mouseCapturePoint.y;
-        // Update the new thumb Y coordinate
-        m_thumbCapturePoint.y += diff;
-
+        const int y = m_thumbCapturePoint.y + pt.y - m_mouseCapturePoint.y;
+        m_thumbRect.SetY(wxMax(0, wxMin(y, rect.GetHeight() - m_thumbRect.GetHeight())));
     } else {
-        int diff = pt.x - m_mouseCapturePoint.x;
-        // Update the new thumb Y coordinate
-        m_thumbCapturePoint.x += diff;
-    }
-    if (IsVertical()) {
-        int offset = pt.y - m_mouseCapturePoint.y;
-        m_thumbRect.Offset(0, offset);
-        if (m_thumbRect.GetBottom() >= rect.GetHeight()) {
-            m_thumbRect.SetY(rect.GetHeight() - m_thumbRect.GetHeight());
-        } else if (m_thumbRect.GetY() < 0) {
-            m_thumbRect.SetY(0);
-        }
-    } else {
-        int offset = pt.x - m_mouseCapturePoint.x;
-        m_thumbRect.Offset(offset, 0);
-        if (m_thumbRect.GetRight() >= rect.GetWidth()) {
-            m_thumbRect.SetX(rect.GetWidth() - m_thumbRect.GetWidth());
-        } else if (m_thumbRect.GetX() < 0) {
-            m_thumbRect.SetX(0);
-        }
+        const int x = m_thumbCapturePoint.x + pt.x - m_mouseCapturePoint.x;
+        m_thumbRect.SetX(wxMax(0, wxMin(x, rect.GetWidth() - m_thumbRect.GetWidth())));
     }
 #if defined(__WXGTK__) && !defined(__WXGTK3__)
     // GTK2
@@ -151,7 +162,6 @@ void clCustomScrollBar::UpdateDrag(const wxPoint& pt)
         m_thumbPosition = pos;
         m_notifyScroll = true;
     }
-    m_mouseCapturePoint = pt;
 }
 
 void clCustomScrollBar::OnMouseLeftUp(wxMouseEvent& e)
@@ -163,7 +173,9 @@ void clCustomScrollBar::OnMouseLeftUp(wxMouseEvent& e)
     }
 
     if (m_dragging) {
-        UpdateDrag(e.GetPosition());
+        if (e.GetPosition() != m_mouseCapturePoint) {
+            UpdateDrag(e.GetPosition());
+        }
 
     } else {
         int pos = GetPositionFromPoint(e.GetPosition());

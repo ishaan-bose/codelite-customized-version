@@ -25,6 +25,7 @@
 
 #include "simpletablebase.h"
 
+#include "Theme/clTheme.hpp"
 #include "debugger.h"
 #include "manager.h"
 
@@ -99,7 +100,7 @@ void DebuggerTreeListCtrlBase::OnEvaluateVariableObj(const DebuggerEventData& ev
         wxString newValue = value;
         wxString curValue = m_listTable->GetItemText(iter->second, 1);
         if (!(newValue == curValue || curValue.IsEmpty())) {
-            m_listTable->SetItemTextColour(iter->second, *wxRED, 1);
+            m_listTable->SetItemTextColour(iter->second, clTheme::Get(clThemeColour::kError), 1);
         }
         m_listTable->SetItemText(iter->second, value, 1);
 

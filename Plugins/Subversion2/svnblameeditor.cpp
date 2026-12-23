@@ -25,6 +25,7 @@
 
 #include "svnblameeditor.h"
 
+#include "clSystemSettings.h"
 #include "drawingutils.h"
 
 #include <map>
@@ -70,8 +71,8 @@ void SvnBlameEditor::Initialize()
     StyleSetBackground(MARGIN_STYLE_START + 8, DrawingUtils::LightColour(wxT("LIGHT GREY"), 7.0));
     StyleSetBackground(MARGIN_STYLE_START + 9, DrawingUtils::LightColour(wxT("SIENNA"), 7.0));
 
-    StyleSetBackground(MARGIN_STYLE_START + 10, wxSystemSettings::GetColour(wxSYS_COLOUR_HIGHLIGHT));
-    StyleSetForeground(MARGIN_STYLE_START + 10, wxSystemSettings::GetColour(wxSYS_COLOUR_HIGHLIGHTTEXT));
+    StyleSetBackground(MARGIN_STYLE_START + 10, clSystemSettings::GetColour(wxSYS_COLOUR_HIGHLIGHT));
+    StyleSetForeground(MARGIN_STYLE_START + 10, clSystemSettings::GetColour(wxSYS_COLOUR_HIGHLIGHTTEXT));
 }
 
 void SvnBlameEditor::SetText(const wxString& text)

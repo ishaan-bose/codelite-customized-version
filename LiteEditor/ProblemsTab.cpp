@@ -6,10 +6,12 @@
 #include "StringUtils.h"
 #include "aui/clAuiToolBarArt.h"
 #include "bitmap_loader.h"
+#include "clStatusBar.h"
 #include "clStrings.h"
 #include "clThemedListCtrl.h"
 #include "codelite_events.h"
 #include "event_notifier.h"
+#include "frame.h"
 #include "globals.h"
 #include "imanager.h"
 #include "manager.h"
@@ -300,6 +302,19 @@ void ProblemsTab::UpdateCounts(const std::vector<Problem>& problems)
     for (const Problem& problem : problems) {
         ++counts[GetKindInfo(problem.kind).bitmap];
     }
+    // The number of errors, on the tab
+    if (auto* book = dynamic_cast<Notebook*>(GetParent())) {
+        clTabState state = book->GetTabState(this);
+        if (state.count != counts[ERROR_BITMAP]) {
+            state.count = counts[ERROR_BITMAP];
+            book->SetTabState(this, state);
+        }
+    }
+    // The main window creates this tab before its status bar
+    if (auto* status_bar = clMainFrame::Get()->GetStatusBar()) {
+        status_bar->SetProblems(counts[ERROR_BITMAP], counts[WARNING_BITMAP]);
+    }
+
     const std::pair<const char*, wxString> labels[] = {
         {"problems_errors", _("Errors")}, {"problems_warnings", _("Warnings")}, {"problems_hints", _("Hints")}};
     bool changed = false;

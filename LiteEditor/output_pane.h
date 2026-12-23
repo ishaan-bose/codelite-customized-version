@@ -96,6 +96,15 @@ protected:
     void OnSettingsChanged(wxCommandEvent& event);
     void OnToggleTab(clCommandEvent& event);
     void OnPageChanged(wxBookCtrlEvent& event);
+    void OnPanelButton(wxBookCtrlEvent& event);
+    void OnTabBarDClick(wxBookCtrlEvent& event);
+    void OnActiveEditorChanged(wxCommandEvent& event);
+    void OnInitDone(wxCommandEvent& event);
+    /// The "..." menu: all the tabs, also the ones that are not visible
+    void ShowTabsMenu();
+    /// The tabs that are always visible. The others are visible after they were used
+    static wxArrayString GetMainTabs();
+    void SetMainTab(const wxString& name, bool main);
 
 public:
     /**
@@ -121,6 +130,9 @@ public:
     void ShowTab(const wxString& name, bool show);
 
     Notebook* GetNotebook() { return m_book; }
+
+    /// Give the panel the space of the editors too, or give it back
+    void SetMaximised(bool maximised);
     const wxString& GetCaption() const { return m_caption; }
 
     /**
@@ -135,4 +147,3 @@ public:
     FindUsageTab* GetShowUsageTab() { return m_showUsageTab; }
     clBuiltinTerminalPane* GetBuiltInTerminal() { return m_terminal; }
 };
-

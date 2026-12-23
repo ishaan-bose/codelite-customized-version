@@ -25,7 +25,7 @@
 #pragma once
 
 #include "CustomControls/clStyledTextCtrlMiniMap.hpp"
-#include "FindAndReplaceDialog.h"
+#include "FindBar.h"
 #include "LocalHistory/clLocalHistory.hpp"
 #include "Notebook.h"
 #include "clAuiBook.hpp"
@@ -40,6 +40,7 @@
 #include <vector>
 #include <wx/aui/auibook.h>
 #include <wx/panel.h>
+#include <wx/weakref.h>
 
 #if wxHAS_MINIMAP
 #include <wx/simplebook.h>
@@ -61,8 +62,8 @@ public:
 
     WelcomePage* GetWelcomePage(bool createIfMissing = true);
 
-    void SetFindBar(FindAndReplaceDialog* findBar);
-    FindAndReplaceDialog* GetFindBar() const { return m_findBar; }
+    void SetFindBar(FindBar* findBar);
+    FindBar* GetFindBar() const { return m_findBar; }
 
     /**
      * @brief create the welcome page
@@ -84,11 +85,19 @@ public:
     void ReopenClosedTab();
     bool HasClosedTabs() const { return !m_closedTabs.empty(); }
 
+    /// A preview tab shows a file that is only looked at. The next file that is looked at takes its place
+    bool IsPreview(wxWindow* win) const;
+    /// Make a normal tab of a preview tab
+    void KeepTab(wxWindow* win);
+
+    /// A pinned tab stays at the left, and commands that close several tabs skip it
+    bool IsPinned(wxWindow* win) const;
+    void PinTab(wxWindow* win, bool pin);
+
     /// Move the current tab to a new group on the right. Needs two tabs or more
     void SplitEditor();
     void ShowQuickBarForPlugins();
     void ShowQuickBar(bool s);
-    void ShowQuickBarToolBar(bool s);
     void ShowQuickBar(const wxString& findWhat, bool showReplace);
     void ShowTabBar(bool b);
     void ShowNavBar(bool s = true);
@@ -112,7 +121,8 @@ public:
 
     clEditor* GetActiveEditor();
     /**
-     * @brief return vector of all editors in the notebook. This function only returns instances of type clEditor
+     * @brief return vector of all editors in the notebook, in the order of their tabs on the screen. This function only
+     * returns instances of type clEditor
      */
     clEditor::Vec_t GetAllEditors();
     /**
@@ -273,7 +283,11 @@ private:
     void CreateGuiControls();
     void ConnectEvents();
     void DoUpdateNotebookTheme();
-    void DoOpenImageViewer(const wxFileName& filename);
+    void DoOpenImageViewer(const wxFileName& filename, bool preview = false);
+    /// A file or a folder has a new path: the open tabs follow it
+    void OnPathMoved(clFileSystemEvent& event);
+    /// `page` is the new preview tab. It takes the place of the old one
+    void MakePreview(wxWindow* page);
     /**
      * @brief Updates editors' themes, syntax highlighting, and minimap settings.
      *
@@ -320,7 +334,7 @@ private:
     /**
      * @brief return proper tab label for a given filename
      */
-    wxString CreateLabel(const wxFileName& fn, bool modified) const;
+    wxString CreateLabel(const wxFileName& fn) const;
     /**
      * @brief open file and set an alternate content
      */
@@ -493,6 +507,20 @@ private:
         int line = 0;
     };
 
+    void OnTabMoved(wxBookCtrlEvent& e);
+    void OnBitmapsUpdated(clCommandEvent& e);
+    /// The page of the preview tab, or nullptr
+    wxWindow* GetPreviewPage() const;
+    /// Give the focus back to the window that had it, after opening a preview
+    void RestoreFocus();
+    /// Tabs with the same name show the folder too. Done once, after the pending events
+    void ScheduleUpdateTabFolders();
+    void UpdateTabFolders();
+    /// The icon of the type of the file, or a lock when it is read only
+    void UpdateTabIcon(clEditor* editor);
+    /// Ask to save the files that are modified, and close the editors
+    bool CloseEditors(const std::vector<clEditor*>& editors);
+
     /// Remember the file of `editor`, for ReopenClosedTab()
     void RememberClosedTab(clEditor* editor);
 
@@ -504,11 +532,14 @@ private:
     bool m_isWorkspaceReloading{false};
     bool m_reloadingDoRaise{true};  // Prevents multiple Raises() during RestoreSession()
     bool m_restoringSession{false}; // True while DoRestoreSession() opens the files (no focus changes)
+    bool m_openingPreview{false};   // True until the tab of a preview is ready (no focus changes)
+    bool m_tabFoldersPending{false};
+    wxWeakRef<wxWindow> m_focusBeforePreview;
     FilesModifiedDlg* m_filesModifiedDlg{nullptr};
     std::unique_ptr<clLocalHistory> m_localHistory;
     std::unordered_map<wxString, TagEntryPtr> m_currentNavBarTags;
     WelcomePage* m_welcomePage{nullptr};
-    FindAndReplaceDialog* m_findBar{nullptr};
+    FindBar* m_findBar{nullptr};
     std::unordered_map<wxString, CallbackVec_t> m_callbacksTable;
     bool m_initDone{false};
 
@@ -518,4 +549,3 @@ private:
     bool m_showMiniMap{false};
 #endif
 };
-

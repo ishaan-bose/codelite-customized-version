@@ -77,6 +77,8 @@ protected:
     wxCustomStatusBar* m_parent;
     size_t m_flags = 0;
     size_t m_autoWidth = 0;
+    bool m_clickable = false;
+    bool m_hovered = false;
 
 public:
     using Ptr_t = std::shared_ptr<wxCustomStatusBarField>;
@@ -120,6 +122,14 @@ public:
 
     virtual void SetTooltip(const wxString& tooltip) { this->m_tooltip = tooltip; }
     const wxString& GetTooltip() const { return m_tooltip; }
+
+    /// Does a click on this field do something?
+    void SetClickable(bool b) { m_clickable = b; }
+    bool IsClickable() const { return m_clickable; }
+
+    /// Is the mouse on this field? (only for fields that can be clicked)
+    void SetHovered(bool b) { m_hovered = b; }
+    bool IsHovered() const { return m_hovered; }
     const wxRect& GetRect() const { return m_rect; }
     void SetRect(const wxRect& rect) { this->m_rect = rect; }
     template <typename T>
@@ -156,7 +166,8 @@ public:
     const wxString& GetText() const { return m_text; }
 
     void SetWidth(size_t width) { this->m_width = width; }
-    size_t GetWidth() const override { return m_width; }
+    /// Without a fixed width (0), the field is as wide as its text. An empty field takes no space
+    size_t GetWidth() const override;
 
     void SetTextAlignment(wxAlignment align) { m_textAlign = align; }
 };
@@ -212,8 +223,9 @@ public:
 
     void SetWidth(size_t width) { this->m_width = width; }
 
-    // Already overriding GetWidth in the base class
-    size_t GetWidth() const override { return m_width; }
+    /// The field is as wide as its bitmap and its label, but not wider than the width of the constructor. An empty
+    /// field takes no space
+    size_t GetWidth() const override;
 
     void SetBitmap(const wxBitmap& bitmap) { this->m_bitmap = bitmap; }
     const wxBitmap& GetBitmap() const { return m_bitmap; }
@@ -299,7 +311,7 @@ public:
 
     size_t GetWidth() const override
     {
-        if (m_control) {
+        if (m_control && m_control->IsShown()) {
             return m_control->GetSize().GetWidth();
         } else {
             return 0;
@@ -333,6 +345,9 @@ class WXDLLIMPEXP_SDK wxCustomStatusBar : public wxStatusBar
     wxString m_lastArtNameUsedForPaint;
     wxCustomStatusBarField::Ptr_t m_mainText;
     wxTimer* m_timer = nullptr;
+    int m_pressedField = wxNOT_FOUND;
+    int m_hoveredField = wxNOT_FOUND;
+    bool m_hideTooltip = false;
 
 protected:
     size_t DoGetFieldsWidth();
@@ -341,7 +356,11 @@ protected:
     void OnPaint(wxPaintEvent& event);
     void OnEraseBackground(wxEraseEvent& event);
     void OnLeftDown(wxMouseEvent& event);
+    void OnLeftUp(wxMouseEvent& event);
     void OnMouseMotion(wxMouseEvent& event);
+    void OnLeaveWindow(wxMouseEvent& event);
+    int FindField(const wxPoint& point) const;
+    void SetHoveredField(int index);
     void OnTimer(wxTimerEvent& event);
     wxRect DoGetMainFieldRect();
     void UpdateMainTextField();

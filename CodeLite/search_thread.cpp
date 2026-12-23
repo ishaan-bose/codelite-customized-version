@@ -83,6 +83,7 @@ SearchData& SearchData::Copy(const SearchData& other)
     m_files.clear();
     m_files.reserve(other.m_files.size());
     m_file_scanner_flags = other.m_file_scanner_flags;
+    m_stopRequest = other.m_stopRequest;
     for (const auto& file : other.m_files) {
         m_files.Add(file);
     }
@@ -214,7 +215,9 @@ void SearchThread::DoSearchFiles(ThreadRequest* req)
 
     StopSearch(false);
     wxArrayString fileList;
-    GetFiles(data, fileList);
+    if (!data->IsStopRequested()) {
+        GetFiles(data, fileList);
+    }
 
     wxStopWatch sw;
 
@@ -234,7 +237,7 @@ void SearchThread::DoSearchFiles(ThreadRequest* req)
         m_summary.SetNumFileScanned((int)i + 1);
 
         // give user chance to cancel the search ...
-        if (TestStopSearch()) {
+        if (TestStopSearch(data)) {
             // Send cancel event
             SendEvent(wxEVT_SEARCH_THREAD_SEARCHCANCELED, data->GetOwner());
             StopSearch(false);
@@ -244,8 +247,11 @@ void SearchThread::DoSearchFiles(ThreadRequest* req)
     }
 }
 
-bool SearchThread::TestStopSearch()
+bool SearchThread::TestStopSearch(const SearchData* data)
 {
+    if (data->IsStopRequested()) {
+        return true;
+    }
     bool stop = false;
     {
         wxCriticalSectionLocker locker(m_cs);
@@ -284,7 +290,9 @@ void SearchThread::DoSearchFile(const wxString& fileName, const SearchData* data
     // support for other encoding
     wxFontEncoding enc = wxFontMapper::GetEncodingFromName(data->GetEncoding().c_str());
     wxCSConv fontEncConv(enc);
-    if (!FileUtils::ReadFileContent(fileName, fileData, fontEncConv)) {
+    if (!FileUtils::ReadFileContent(fileName, fileData, fontEncConv) &&
+        // One wrong byte is enough to refuse a file in UTF-8. This encoding accepts every file
+        !(enc == wxFONTENCODING_UTF8 && FileUtils::ReadFileContent(fileName, fileData, wxConvISO8859_1))) {
         m_summary.GetFailedFiles().Add(fileName);
         return;
     }
@@ -356,6 +364,16 @@ void SearchThread::DoSearchLineRE(
         while (re.Matches(modLine)) {
             size_t start, len;
             re.GetMatch(&start, &len);
+            if (len == 0) {
+                // An empty match, for example "x*": there is nothing to show. Go on after the next character, or the
+                // same match is found again without end
+                if (start + 1 >= modLine.length()) {
+                    break;
+                }
+                col += start + 1;
+                modLine = modLine.Mid(start + 1);
+                continue;
+            }
             col += start;
 
             // Notify our match

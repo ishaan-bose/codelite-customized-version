@@ -30,7 +30,6 @@
 class EditorOptionsGeneralIndentationPanel : public OptionsConfigPage
 {
 public:
-    EditorOptionsGeneralIndentationPanel(wxWindow* parent, OptionsConfigPtr options);
+    EditorOptionsGeneralIndentationPanel(clPropertiesPage* page, OptionsConfigPtr options);
     ~EditorOptionsGeneralIndentationPanel() override = default;
 };
-

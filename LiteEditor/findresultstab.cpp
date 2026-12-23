@@ -116,6 +116,7 @@ FindResultsTab::FindResultsTab(wxWindow* parent, wxWindowID id, const wxString& 
                       wxCommandEventHandler(FindResultsTab::OnFindInFiles),
                       nullptr,
                       this);
+    wxTheApp->Bind(wxEVT_MENU, &FindResultsTab::OnFindInFilesWindow, this, XRCID("find_in_files_window"));
     auto images = clGetManager()->GetStdIcons();
     if (DrawingUtils::IsThemeDark()) {
         m_auiTb->SetWindowStyle(m_auiTb->GetWindowStyle() & ~wxAUI_TB_PLAIN_BACKGROUND);
@@ -162,6 +163,7 @@ FindResultsTab::~FindResultsTab()
                          wxCommandEventHandler(FindResultsTab::OnFindInFiles),
                          nullptr,
                          this);
+    wxTheApp->Unbind(wxEVT_MENU, &FindResultsTab::OnFindInFilesWindow, this, XRCID("find_in_files_window"));
     EventNotifier::Get()->Unbind(wxEVT_WORKSPACE_CLOSED, &FindResultsTab::OnWorkspaceClosed, this);
 }
 
@@ -188,13 +190,19 @@ void FindResultsTab::Clear()
 void FindResultsTab::OnFindInFiles(wxCommandEvent& e)
 {
     wxUnusedVar(e);
+    clGetManager()->OpenFindInFileForPaths({});
+}
+
+void FindResultsTab::OnFindInFilesWindow(wxCommandEvent& e)
+{
+    wxUnusedVar(e);
     if (m_searchInProgress) {
         ::wxMessageBox(_("Another search is currently running, try again later"),
                        wxT("CodeLite"),
                        wxICON_WARNING | wxOK | wxOK_DEFAULT);
         return;
     }
-    clGetManager()->OpenFindInFileForPaths({});
+    PluginManager::Get()->ShowFindInFilesWindow();
 }
 
 void FindResultsTab::InitSearch(wxCommandEvent& event)
@@ -238,6 +246,10 @@ void FindResultsTab::OnSearchMatch(wxCommandEvent& e)
     wxWindowUpdateLocker locker{m_sci};
     m_indicators.reserve(m_indicators.size() + res->size());
 
+    // Do not move to the end after every line: with thousands of results the program does not answer for minutes
+    const bool output_scrolls = m_outputScrolls;
+    m_outputScrolls = false;
+
     for (const auto& searchResult : *res) {
         if (m_matchInfo.empty() || m_matchInfo.rbegin()->second.GetFileName() != searchResult.GetFileName()) {
             if (!m_matchInfo.empty()) {
@@ -257,7 +269,15 @@ void FindResultsTab::OnSearchMatch(wxCommandEvent& e)
         m_indicators.emplace_back(indicatorStartPos);
         m_sci->IndicatorFillRange(indicatorStartPos, indicatorLen);
     }
-    ScrollToBottom();
+    m_outputScrolls = output_scrolls;
+
+    // OnSearchEnded() moves to the end at last, so here it is only to show the progress
+    constexpr int SCROLL_INTERVAL_MS = 100;
+    const wxLongLong now = wxGetLocalTimeMillis();
+    if (now - m_lastScroll >= SCROLL_INTERVAL_MS) {
+        m_lastScroll = now;
+        ScrollToBottom();
+    }
     wxDELETE(res);
 }
 

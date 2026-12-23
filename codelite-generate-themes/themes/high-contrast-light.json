@@ -1,0 +1,61 @@
+{
+  "name": "High Contrast Light",
+  "colors": {
+    "editor.background": "#FFFFFF",
+    "editor.foreground": "#292929",
+    "editorLineNumber.foreground": "#9F9F9F",
+    "editorCursor.background": "#FFFFFF",
+    "editorCursor.foreground": "#292929",
+    "editor.lineHighlightBackground": "#F2F2F2"
+  },
+  "tokenColors": [
+    {
+      "scope": "comment",
+      "settings": {
+        "foreground": "#515151"
+      }
+    },
+    {
+      "scope": "string",
+      "settings": {
+        "foreground": "#0F4A85"
+      }
+    },
+    {
+      "scope": "constant.numeric",
+      "settings": {
+        "foreground": "#096D48"
+      }
+    },
+    {
+      "scope": "keyword",
+      "settings": {
+        "foreground": "#0F4A85"
+      }
+    },
+    {
+      "scope": "storage.type",
+      "settings": {
+        "foreground": "#185E73"
+      }
+    },
+    {
+      "scope": "entity.name.function",
+      "settings": {
+        "foreground": "#5E2CBC"
+      }
+    },
+    {
+      "scope": "variable",
+      "settings": {
+        "foreground": "#001080"
+      }
+    },
+    {
+      "scope": "punctuation",
+      "settings": {
+        "foreground": "#292929"
+      }
+    }
+  ]
+}

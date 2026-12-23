@@ -74,6 +74,7 @@
 #include <wx/textdlg.h>
 #include <wx/tokenzr.h>
 #include <wx/treectrl.h>
+#include <wx/weakref.h>
 #include <wx/wupdlock.h>
 #include <wx/xrc/xmlres.h>
 
@@ -183,6 +184,7 @@ FileViewTree::FileViewTree(wxWindow* parent, const wxWindowID id, const wxPoint&
         return (a->GetData().GetDisplayName().CmpNoCase(b->GetData().GetDisplayName()) < 0);
     };
     SetSortFunction(SortFunc);
+    Bind(wxEVT_TREE_DRAG_OVER, &FileViewTree::OnItemDragOver, this);
     m_colourHelper = std::make_unique<clTreeCtrlColourHelper>(this);
 
     // Initialise images map
@@ -203,6 +205,8 @@ FileViewTree::FileViewTree(wxWindow* parent, const wxWindowID id, const wxPoint&
 
     Bind(wxEVT_TREE_ITEM_ACTIVATED, &FileViewTree::OnItemActivated, this);
     Bind(wxEVT_TREE_KEY_DOWN, &FileViewTree::OnTreeKeyDown, this);
+    Bind(wxEVT_LEFT_DOWN, &FileViewTree::OnLeftDown, this);
+    Bind(wxEVT_LEFT_UP, &FileViewTree::OnLeftUp, this);
     EventNotifier::Get()->Connect(
         wxEVT_REBUILD_WORKSPACE_TREE, wxCommandEventHandler(FileViewTree::OnBuildTree), nullptr, this);
     EventNotifier::Get()->Connect(
@@ -218,8 +222,12 @@ FileViewTree::FileViewTree(wxWindow* parent, const wxWindowID id, const wxPoint&
     SetDropTarget(new clFileOrFolderDropTarget(this));
 
     // Bind and respond to the bitmaps-updated event
-    EventNotifier::Get()->Bind(wxEVT_BITMAPS_UPDATED, [this](clCommandEvent& event) {
+    EventNotifier::Get()->Bind(wxEVT_BITMAPS_UPDATED, [this, self = wxWeakRef<wxWindow>(this)](clCommandEvent& event) {
         event.Skip();
+        if (!self) {
+            // This window was deleted
+            return;
+        }
         this->SetBitmaps(clBitmaps::Get().GetLoader()->GetStandardMimeBitmapListPtr());
         Refresh();
     });
@@ -400,15 +408,16 @@ void FileViewTree::ShowFileContextMenu()
 void FileViewTree::ShowVirtualFolderContextMenu(FilewViewTreeItemData* itemData)
 {
     wxMenu* menu = clXmlResource::Get().LoadMenu("cpp_tree_view_folder_menu");
-    int where = clFindMenuItemPosition(menu, XRCID("clear_virtual_folder_colour"));
-    if (where != wxNOT_FOUND) {
+    if (const wxMenuItem* clear_item = menu->FindItem(XRCID("clear_virtual_folder_colour"))) {
         // Insert the "Set Custom Background Colour" menu entry. We do it like this
         // instead of using the menu.xrc file cause there is a bug that a bitmap can
         // not be set to an already existing menu item
+        wxMenu* colour_menu = clear_item->GetMenu();
+        const int where = clFindMenuItemPosition(colour_menu, clear_item->GetId());
         wxMenuItem* menuItem =
-            new wxMenuItem(menu, XRCID("colour_virtual_folder"), _("Set Custom Background Colour..."));
+            new wxMenuItem(colour_menu, XRCID("colour_virtual_folder"), _("Set Custom Background Colour..."));
         menuItem->SetBitmap(clGetManager()->GetStdIcons()->LoadBitmap("colour-pallette"));
-        menu->Insert(where + 1, menuItem);
+        colour_menu->Insert(where, menuItem);
     }
 
     if (!ManagerST::Get()->IsBuildInProgress()) {
@@ -505,6 +514,71 @@ TreeItemInfo FileViewTree::GetSelectedItemInfo()
     return info;
 }
 
+std::pair<wxString, wxString> FileViewTree::GetFileOfItem(const wxTreeItemId& item) const
+{
+    auto* data = static_cast<FilewViewTreeItemData*>(GetItemData(item));
+    if (!data || data->GetData().GetKind() != ProjectItem::TypeFile) {
+        return {};
+    }
+    const wxString key = data->GetData().Key();
+    // All the entries I've tested have started with a : so exclude this one, otherwise the project is always ""
+    const wxString project = key.StartsWith(":") ? key.AfterFirst(':').BeforeFirst(':') : key.BeforeFirst(':');
+
+    // Convert the file name to be in absolute path
+    wxFileName fn(data->GetData().GetFile());
+    fn.MakeAbsolute(ManagerST::Get()->GetProjectCwd(project));
+    return {fn.GetFullPath(), project};
+}
+
+void FileViewTree::OnLeftDown(wxMouseEvent& event)
+{
+    event.Skip();
+    m_toggledItem = wxTreeItemId();
+    int flags = 0;
+    int column = 0;
+    m_pressedItem = event.HasAnyModifiers() ? wxTreeItemId() : HitTest(event.GetPosition(), flags, column);
+    if (flags & (wxTREE_HITTEST_ONITEMBUTTON | wxTREE_HITTEST_ONITEMSTATEICON)) {
+        m_pressedItem = wxTreeItemId();
+    }
+}
+
+void FileViewTree::OnLeftUp(wxMouseEvent& event)
+{
+    event.Skip();
+    const wxTreeItemId pressed = m_pressedItem;
+    m_pressedItem = wxTreeItemId();
+    int flags = 0;
+    int column = 0;
+    if (!pressed.IsOk() || HitTest(event.GetPosition(), flags, column) != pressed) {
+        // Not a click, for example the end of a drag
+        return;
+    }
+
+    if (ItemHasChildren(pressed)) {
+        // A click on the row of a folder opens and closes it. The workspace itself stays open
+        if (pressed != GetRootItem()) {
+            m_toggledItem = pressed;
+            if (IsExpanded(pressed)) {
+                Collapse(pressed);
+            } else {
+                Expand(pressed);
+            }
+        }
+        return;
+    }
+
+    const auto [path, project] = GetFileOfItem(pressed);
+    if (!path.empty() && EditorConfigST::Get()->GetOptions()->IsOpenFilesWithSingleClick()) {
+        const auto type = FileExtManager::GetType(path);
+        // These files have their own editor window
+        const bool has_designer = type == FileExtManager::TypeWxCrafter || type == FileExtManager::TypeFormbuilder ||
+                                  type == FileExtManager::TypeErd;
+        if (!has_designer && (type == FileExtManager::TypeBmp || FileUtils::IsSmallTextFile(path))) {
+            clMainFrame::Get()->GetMainBook()->OpenFile(path, project, wxNOT_FOUND, wxNOT_FOUND, OF_Preview);
+        }
+    }
+}
+
 void FileViewTree::DoItemActivated(wxTreeItemId& item, wxEvent& event)
 {
     //-----------------------------------------------------
@@ -524,29 +598,16 @@ void FileViewTree::DoItemActivated(wxTreeItemId& item, wxEvent& event)
     // if file item was hit, open it
     if (itemData->GetData().GetKind() == ProjectItem::TypeFile) {
 
-        wxString filename = itemData->GetData().GetFile();
-        wxString key = itemData->GetData().Key();
-        wxString project;
-        if (key.GetChar(0) == ':') {
-            // All the entries I've tested have started with a : so exclude this one, otherwise the project is always ""
-            project = key.AfterFirst(':').BeforeFirst(':');
-        } else {
-            project = key.BeforeFirst(':');
-        }
-
-        // Convert the file name to be in absolute path
-        wxFileName fn(filename);
-        fn.MakeAbsolute(ManagerST::Get()->GetProjectCwd(project));
+        const auto [file_path, project] = GetFileOfItem(item);
 
         // send event to the plugins to see if they want the file opening in another way
-        wxString file_path = fn.GetFullPath();
         clCommandEvent activateEvent(wxEVT_TREE_ITEM_FILE_ACTIVATED);
         activateEvent.SetFileName(file_path);
         if (EventNotifier::Get()->ProcessEvent(activateEvent)) {
             return;
         }
 
-        clMainFrame::Get()->GetMainBook()->OpenFile(fn.GetFullPath(), project, -1);
+        clMainFrame::Get()->GetMainBook()->OpenFile(file_path, project, -1);
 
     } else if (itemData->GetData().GetKind() == ProjectItem::TypeProject) {
         // make it active
@@ -1307,11 +1368,15 @@ void FileViewTree::OnStopBuild(wxCommandEvent& event)
 
 void FileViewTree::OnItemActivated(wxTreeEvent& event)
 {
-    event.Skip();
+    // The first click of a double click opened or closed the item already
+    event.Skip(!m_toggledItem.IsOk() || m_toggledItem != event.GetItem());
+    m_toggledItem = wxTreeItemId();
     wxArrayTreeItemIds items;
     if (GetSelections(items)) {
+        const bool skipped = event.GetSkipped();
         for (wxTreeItemId item : items) {
             DoItemActivated(item, event);
+            event.Skip(skipped);
         }
     }
 }
@@ -1360,6 +1425,56 @@ void FileViewTree::OnItemBeginDrag(wxTreeEvent& event)
     } else if (!m_draggedFiles.IsEmpty() && m_draggedProjects.IsEmpty()) {
         // only files are being dragged
         event.Allow();
+    } else {
+        event.Veto();
+        if (!m_draggedFiles.IsEmpty()) {
+            clMainFrame::Get()->GetStatusBar()->SetMessage(_("Move files or projects, not both"));
+        }
+    }
+}
+
+wxTreeItemId FileViewTree::FindDropTarget(const wxTreeItemId& item) const
+{
+    // Files are moved to a virtual folder, projects to a workspace folder (or to the workspace itself)
+    auto get_kind = [this](const wxTreeItemId& id) {
+        auto* data = static_cast<FilewViewTreeItemData*>(GetItemData(id));
+        return data ? data->GetData().GetKind() : ProjectItem::TypeInvalid;
+    };
+
+    const bool is_files = !m_draggedFiles.IsEmpty();
+    wxTreeItemId where = item;
+    while (where.IsOk()) {
+        const int kind = get_kind(where);
+        if (is_files) {
+            if (kind == ProjectItem::TypeVirtualDirectory) {
+                return where;
+            }
+            if (kind == ProjectItem::TypeProject) {
+                // The nearest folder is the first one of the project
+                wxTreeItemIdValue cookie;
+                for (wxTreeItemId child = GetFirstChild(where, cookie); child.IsOk();
+                     child = GetNextChild(where, cookie)) {
+                    if (get_kind(child) == ProjectItem::TypeVirtualDirectory) {
+                        return child;
+                    }
+                }
+                return wxTreeItemId();
+            }
+        } else if (kind == ProjectItem::TypeWorkspaceFolder || kind == ProjectItem::TypeWorkspace) {
+            return where;
+        }
+        where = GetItemParent(where);
+    }
+    return where;
+}
+
+void FileViewTree::OnItemDragOver(wxTreeEvent& event)
+{
+    const wxTreeItemId target = FindDropTarget(event.GetItem());
+    if (target.IsOk()) {
+        event.SetItem(target);
+    } else {
+        event.Veto();
     }
 }
 
@@ -2518,8 +2633,7 @@ void FileViewTree::CreateProjectContextMenu(wxMenu& menu, const wxString& projec
         menu.AppendSeparator();
     }
 
-    if (bldConf && bldConf->IsProjectEnabled() && (bldConf->IsCompilerRequired() || bldConf->IsLinkerRequired()))
-    {
+    if (bldConf && bldConf->IsProjectEnabled() && (bldConf->IsCompilerRequired() || bldConf->IsLinkerRequired())) {
         wxMenu* projectOnly = new wxMenu();
         projectOnly->Append(XRCID("build_project_only"), _("Build"));
         projectOnly->Append(XRCID("clean_project_only"), _("Clean"));
@@ -2566,15 +2680,17 @@ void FileViewTree::CreateProjectContextMenu(wxMenu& menu, const wxString& projec
 
     menu.AppendSeparator();
 
-    item = new wxMenuItem(&menu, XRCID("colour_virtual_folder"), _("Set Custom Background Colour..."));
-    item->SetBitmap(bmpColourPallette);
-    menu.Append(item);
-
-    menu.Append(XRCID("clear_virtual_folder_colour"), _("Clear Background Colour"));
-    menu.AppendSeparator();
     item = new wxMenuItem(&menu, XRCID("project_properties"), _("Settings..."), _("Settings..."));
     item->SetBitmap(bmpSettings);
     menu.Append(item);
+    menu.AppendSeparator();
+
+    wxMenu* additional_menu = new wxMenu();
+    item = new wxMenuItem(additional_menu, XRCID("colour_virtual_folder"), _("Set Custom Background Colour..."));
+    item->SetBitmap(bmpColourPallette);
+    additional_menu->Append(item);
+    additional_menu->Append(XRCID("clear_virtual_folder_colour"), _("Clear Background Colour"));
+    menu.Append(wxID_ANY, _("Additional"), additional_menu);
 
     // Add the plugins menu
     if (!ManagerST::Get()->IsBuildInProgress()) {
@@ -2792,6 +2908,7 @@ void FileViewTree::DoFilesEndDrag(wxTreeItemId& itemDst)
         return;
     }
 
+    std::vector<wxTreeItemId> moved_items;
     for (size_t n = 0; n < m_draggedFiles.GetCount(); ++n) {
         wxTreeItemId itemSrc = m_draggedFiles.Item(n);
         wxTreeItemId fromItem = GetItemParent(itemSrc);
@@ -2822,15 +2939,24 @@ void FileViewTree::DoFilesEndDrag(wxTreeItemId& itemDst)
         if (ManagerST::Get()->MoveFileToVD(filename, fromVD, targetVD)) {
             // remove the item from its current node, and place it under the
             // new parent node
-            AppendItem(target,                    // parent
-                       itemData.GetDisplayName(), // display name
-                       GetIconIndex(itemData),    // item image index
-                       GetIconIndex(itemData),    // selected item image
-                       new FilewViewTreeItemData(itemData));
+            moved_items.push_back(AppendItem(target,                    // parent
+                                             itemData.GetDisplayName(), // display name
+                                             GetIconIndex(itemData),    // item image index
+                                             GetIconIndex(itemData),    // selected item image
+                                             new FilewViewTreeItemData(itemData)));
             Delete(itemSrc);
             Expand(target);
             SendCmdEvent(wxEVT_FILE_VIEW_REFRESHED);
         }
+    }
+
+    // Keep the moved files selected in their new place
+    if (!moved_items.empty()) {
+        UnselectAll();
+        for (const wxTreeItemId& item : moved_items) {
+            GetModel().SelectItem(item, true, true, false);
+        }
+        Refresh();
     }
 }
 

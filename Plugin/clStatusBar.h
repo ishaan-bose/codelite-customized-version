@@ -42,6 +42,10 @@ class WXDLLIMPEXP_SDK clStatusBar : public wxCustomStatusBar
     wxBitmap m_bmpBuildWarnings;
     wxBitmap m_bmpSourceControl;
     wxString m_sourceControlTabName;
+    wxAuiToolBar* m_paneButtons = nullptr;
+    int m_errors = 0;
+    int m_warnings = 0;
+    bool m_debugging = false;
     wxStringMap_t m_gotoAnythingTableThemes;
     wxStringMap_t m_gotoAnythingTableSyntax;
 
@@ -57,13 +61,18 @@ protected:
     void OnGotoAnythingShowing(clGotoEvent& e);
     void OnActionSelected(clGotoEvent& e);
     void DoUpdateColour();
+    void DoUpdateHeight();
+    void OnDebugStarted(clDebugEvent& event);
+    void OnDebugEnded(clDebugEvent& event);
+    void OnBitmapsUpdated(clCommandEvent& event);
+    void LoadBitmaps();
+    void UpdateProblems();
     void DoSetLinePosColumn(const wxString& message);
 
     void SetBuildBitmap(const wxBitmap& bmp, const wxString& tooltip);
 
     void DoUpdateView();
     void DoFieldClicked(size_t fieldIndex);
-    int GetTextWidth(const wxString& text) const;
 
     wxAuiToolBar* CreatePaneButtonsToolbar();
     void OnSidebarUI(wxUpdateUIEvent& event);
@@ -113,6 +122,11 @@ public:
     void SetLinePosColumn(const wxString& lineCol);
 
     /**
+     * @brief update the number of errors and warnings. A click on it opens the Problems tab
+     */
+    void SetProblems(int errors, int warnings);
+
+    /**
      * @brief start the animation
      * @param refreshRate refresh rate in milliseconds
      * @param tooltip set the tooltip for this field
@@ -133,4 +147,3 @@ public:
                                 const wxString& outputTabName,
                                 const wxString& tooltip);
 };
-

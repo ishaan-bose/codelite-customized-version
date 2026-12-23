@@ -1,6 +1,7 @@
 #include "clTreeCtrlPanelDefaultPage.h"
 
 #include "clFileOrFolderDropTarget.h"
+#include "clStartPanel.hpp"
 #include "clSystemSettings.h"
 #include "cl_config.h"
 #include "codelite_events.h"
@@ -16,6 +17,12 @@ clTreeCtrlPanelDefaultPage::clTreeCtrlPanelDefaultPage(wxWindow* parent)
 {
     SetBackgroundStyle(wxBG_STYLE_PAINT);
     SetDropTarget(new clFileOrFolderDropTarget(parent));
+
+    // The page of the designer has only a text
+    GetPanel169()->Hide();
+    auto* start_panel = new clStartPanel(this);
+    start_panel->Bind(wxEVT_CONTEXT_MENU, &clTreeCtrlPanelDefaultPage::OnDefaultPageContextMenu, this);
+    GetSizer()->Add(start_panel, wxSizerFlags(1).Expand());
 
     clCommandEvent dummy;
     OnColoursChanged(dummy);

@@ -98,7 +98,7 @@
         {
           "type": "string",
           "m_label": "Title:",
-          "m_value": "Build Settings"
+          "m_value": "Compilers and Toolchains"
         },
         {
           "type": "virtualFolderPicker",

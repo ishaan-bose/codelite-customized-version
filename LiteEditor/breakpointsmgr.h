@@ -32,10 +32,7 @@
 #include <set>
 #include <vector>
 #include <wx/arrstr.h>
-#include <wx/dragimag.h>
 #include <wx/string.h>
-
-class myDragImage;
 
 #define FIRST_INTERNAL_ID 10000
 
@@ -47,7 +44,6 @@ class BreakptMgr : public wxEvtHandler
 
     int NextInternalID; // Used to give each bp a unique internal ID. Start at 10k to avoid confusion with gdb's IDs
 
-    myDragImage* m_dragImage;
     bool m_expectingControl;
 
 protected:
@@ -111,6 +107,13 @@ protected:
 
     void DoRemoveDuplicateBreakpoints();
     void OnWorkspaceClosed(wxCommandEvent& event);
+    void OnPathMoved(clFileSystemEvent& event);
+
+    /// Ask the user for the new ignore count. Return false when nothing was changed
+    bool AskIgnoreCount(clDebuggerBreakpoint& bp);
+
+    /// Let the user change the breakpoint in the "Properties" dialog. Return false when nothing was changed
+    bool ShowProperties(clDebuggerBreakpoint& bp);
 
 public:
     void SetExpectingControl(bool expectingControl) { this->m_expectingControl = expectingControl; }
@@ -260,6 +263,18 @@ public:
     const clDebuggerBreakpoint& GetBreakpoint(const wxString& fileName, const int lineno) const;
 
     /**
+     * During a debug session the breakpoints can belong to a plugin (see clBreakpointEvents.hpp). Return true when this
+     * is the case: `bp` is then the breakpoint of this line, and bp.IsNull() is true when there is none
+     */
+    static bool GetPluginBreakpoint(const wxString& file, int lineno, clDebuggerBreakpoint& bp);
+
+    /**
+     * Give the breakpoint of this line to the plugin. bp.IsNull(): delete it. Return false when the breakpoints do not
+     * belong to a plugin
+     */
+    static bool SetPluginBreakpoint(const wxString& file, int lineno, const clDebuggerBreakpoint& bp);
+
+    /**
      * Returns a string containing details of any breakpoints on this line
      */
     void GetTooltip(const wxString& fileName, int lineno, wxString& tip, wxString& title);
@@ -313,19 +328,9 @@ public:
     void BreakpointHit(double id);
 
     /**
-     * Starts 'drag'n'drop' for breakpoints
+     * Move a breakpoint to another line, and keep its properties (condition, hit count etc.)
      */
-    void DragBreakpoint(clEditor* editor, int line, wxBitmap bitmap);
-
-    /**
-     * The 'drop' bit of breakpoints 'drag'n'drop'
-     */
-    void DropBreakpoint(const clDebuggerBreakpoint& bp, int newline);
-
-    /**
-     * Getter for the myDragImage pointer
-     */
-    myDragImage* GetDragImage() { return m_dragImage; }
+    bool MoveBreakpoint(const wxString& file, int from_line, int to_line);
 
     /**
      * Get a unique id for a breakpoint, to use when the debugger isn't running
@@ -341,18 +346,4 @@ public:
      * Load session
      */
     void LoadSession(const SessionEntry& session);
-};
-
-class myDragImage : public wxDragImage, public wxEvtHandler
-{
-    clEditor* editor;
-    clDebuggerBreakpoint m_bp;
-    int m_startx; // The initial x position
-    wxCursor oldcursor;
-
-public:
-    myDragImage(clEditor* ed, const wxBitmap& bitmap, const clDebuggerBreakpoint& bp);
-    bool StartDrag();
-    void OnMotion(wxMouseEvent& event);
-    void OnEndDrag(wxMouseEvent& event);
 };

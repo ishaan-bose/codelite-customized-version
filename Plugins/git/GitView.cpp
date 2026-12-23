@@ -55,6 +55,7 @@
 #include <algorithm>
 #include <wx/settings.h>
 #include <wx/tokenzr.h>
+#include <wx/weakref.h>
 
 #define GIT_MESSAGE(...) AddText(wxString::Format(__VA_ARGS__));
 #define GIT_MESSAGE1(...)
@@ -174,41 +175,32 @@ GitView::GitView(wxWindow* parent, GitPlugin* git)
 
     // Toolbar
     auto images = clGetManager()->GetStdIcons();
+    // The toolbar is above the lists, like the header of the other views. Tools that are not used often are in the
+    // "..." menu
+    // The toolbar of the base class is vertical, and it can not be turned
+    m_toolbar->Destroy();
+    m_toolbar = new wxAuiToolBar(this);
     m_toolbar->SetArtProvider(new clAuiToolBarArt());
+    GetSizer()->Insert(0, m_toolbar, wxSizerFlags(0).Expand());
     clAuiToolBarArt::AddTool(
-        m_toolbar, XRCID("git_refresh"), _("Refresh"), images->LoadBitmap("file_reload"), _("Refresh"));
+        m_toolbar, XRCID("git_commit"), _("Commit"), images->LoadBitmap("git-commit"), _("Commit local changes"));
     clAuiToolBarArt::AddTool(
-        m_toolbar, XRCID("git_clear_log"), _("Clear Git Log"), images->LoadBitmap("clear"), _("Clear Git Log"));
-    clAuiToolBarArt::AddTool(m_toolbar,
-                             XRCID("git_stop_process"),
-                             _("Terminate Git Process"),
-                             images->LoadBitmap("execute_stop"),
-                             _("Terminate Git Process"));
+        m_toolbar, XRCID("git_push"), _("Push"), images->LoadBitmap("up"), _("Push local changes"));
+    clAuiToolBarArt::AddTool(
+        m_toolbar, XRCID("git_pull"), _("Pull"), images->LoadBitmap("pull"), _("Pull remote changes"));
+    m_toolbar->SetToolDropDown(XRCID("git_pull"), true);
     m_toolbar->AddSeparator();
     clAuiToolBarArt::AddTool(
         m_toolbar, XRCID("git_console_add_file"), _("Add File"), images->LoadBitmap("plus"), _("Add File"));
     clAuiToolBarArt::AddTool(
         m_toolbar, XRCID("git_console_reset_file"), _("Reset File"), images->LoadBitmap("undo"), _("Reset File"));
+    m_toolbar->AddStretchSpacer();
+    clAuiToolBarArt::AddTool(
+        m_toolbar, XRCID("git_refresh"), _("Refresh"), images->LoadBitmap("file_reload"), _("Refresh"));
+    clAuiToolBarArt::AddTool(
+        m_toolbar, XRCID("git_view_more"), _("More Actions..."), images->LoadBitmap("more"), _("More Actions..."));
+    m_toolbar->Bind(wxEVT_TOOL, [this](wxCommandEvent&) { CallAfter(&GitView::ShowMoreMenu); }, XRCID("git_view_more"));
 
-    m_toolbar->AddSeparator();
-    clAuiToolBarArt::AddTool(
-        m_toolbar, XRCID("git_commit"), _("Commit"), images->LoadBitmap("git-commit"), _("Commit local changes"));
-    clAuiToolBarArt::AddTool(
-        m_toolbar, XRCID("git_push"), _("Push"), images->LoadBitmap("up"), _("Push local changes"));
-
-    clAuiToolBarArt::AddTool(
-        m_toolbar, XRCID("git_pull"), _("Pull"), images->LoadBitmap("pull"), _("Pull remote changes"));
-    m_toolbar->SetToolDropDown(XRCID("git_pull"), true);
-    clAuiToolBarArt::AddTool(m_toolbar, XRCID("git_rebase"), _("Rebase"), images->LoadBitmap("merge"), _("Rebase"));
-    m_toolbar->SetToolDropDown(XRCID("git_rebase"), true);
-
-    m_toolbar->AddSeparator();
-    clAuiToolBarArt::AddTool(
-        m_toolbar, XRCID("git_browse_commit_list"), _("Log"), images->LoadBitmap("tasks"), _("Browse commit history"));
-    clAuiToolBarArt::AddTool(
-        m_toolbar, XRCID("git_reset_repository"), _("Reset repository"), images->LoadBitmap("clean"));
-
-    // Bind the events
     m_toolbar->Bind(wxEVT_MENU, &GitView::OnClearGitLog, this, XRCID("git_clear_log"));
     m_toolbar->Bind(wxEVT_UPDATE_UI, &GitView::OnClearGitLogUI, this, XRCID("git_clear_log"));
     m_toolbar->Bind(wxEVT_MENU, &GitView::OnResetFile, this, XRCID("git_console_reset_file"));
@@ -222,13 +214,16 @@ GitView::GitView(wxWindow* parent, GitPlugin* git)
 
     m_toolbar->Realize();
     m_toolbar->Bind(wxEVT_AUITOOLBAR_TOOL_DROPDOWN, &GitView::OnGitPullDropdown, this, XRCID("git_pull"));
-    m_toolbar->Bind(wxEVT_AUITOOLBAR_TOOL_DROPDOWN, &GitView::OnGitRebaseDropdown, this, XRCID("git_rebase"));
     m_statusBar = new IndicatorPanel(this, _("Ready"));
     GetSizer()->Add(m_statusBar, wxSizerFlags(0).Expand());
     GetSizer()->Fit(this);
 
-    EventNotifier::Get()->Bind(wxEVT_BITMAPS_UPDATED, [this](clCommandEvent& event) {
+    EventNotifier::Get()->Bind(wxEVT_BITMAPS_UPDATED, [this, self = wxWeakRef<wxWindow>(this)](clCommandEvent& event) {
         event.Skip();
+        if (!self) {
+            // This window was deleted
+            return;
+        }
         m_dvListCtrl->Refresh();
         m_dvListCtrlUnversioned->Refresh();
     });
@@ -262,7 +257,6 @@ GitView::~GitView()
         wxEVT_GIT_CONFIG_CHANGED, wxCommandEventHandler(GitView::OnConfigurationChanged), nullptr, this);
     EventNotifier::Get()->Unbind(wxEVT_WORKSPACE_CLOSED, &GitView::OnWorkspaceClosed, this);
     m_toolbar->Unbind(wxEVT_AUITOOLBAR_TOOL_DROPDOWN, &GitView::OnGitPullDropdown, this, XRCID("git_pull"));
-    m_toolbar->Unbind(wxEVT_AUITOOLBAR_TOOL_DROPDOWN, &GitView::OnGitRebaseDropdown, this, XRCID("git_rebase"));
     EventNotifier::Get()->Unbind(wxEVT_SYS_COLOURS_CHANGED, &GitView::OnSysColoursChanged, this);
     EventNotifier::Get()->Unbind(wxEVT_OUTPUT_VIEW_TAB_CHANGED, &GitView::OnOutputViewTabChanged, this);
 }
@@ -407,6 +401,7 @@ void GitView::UpdateTreeView(const wxString& output)
 
     m_dvListCtrlUnversioned->Refresh();
     m_dvListCtrl->Refresh();
+    clSideBarCtrl::SetPageBadge(_("Git"), m_dvListCtrl->GetItemCount() + m_dvListCtrlUnversioned->GetItemCount());
 }
 
 void GitView::OnContextMenu(wxDataViewEvent& event)
@@ -581,6 +576,52 @@ struct GitCommandData : public wxObject {
     wxString name;     // Holds the name of the command e.g. "git_pull"
     int id;            // Holds the id of the command e.g. XRCID("git_pull")
 };
+
+void GitView::AppendCommands(wxMenu& menu, const wxString& commandName, int id)
+{
+    GitEntry data;
+    {
+        clConfig conf("git.conf");
+        conf.ReadItem(data);
+        // Force conf out of scope, else its dtor clobbers the GitConsole::OnDropDownMenuEvent Save()
+    }
+
+    GitCommandsEntries& ce = data.GetGitCommandsEntries(commandName);
+    const vGitLabelCommands_t entries = ce.GetCommands();
+
+    wxArrayString arr;
+    for (size_t n = 0; n < entries.size(); ++n) {
+        menu.AppendRadioItem(n, entries.at(n).label)->Check(n == static_cast<size_t>(ce.GetLastUsedCommandIndex()));
+        arr.Add(entries.at(n).command);
+    }
+    menu.Bind(wxEVT_MENU,
+              wxCommandEventHandler(GitView::OnDropDownMenuEvent),
+              this,
+              0,
+              arr.GetCount(),
+              new GitCommandData(arr, commandName, id));
+}
+
+void GitView::ShowMoreMenu()
+{
+    wxMenu menu;
+    auto* rebase_menu = new wxMenu;
+    AppendCommands(*rebase_menu, "git_rebase", XRCID("git_rebase"));
+    menu.Append(XRCID("git_rebase"), _("Rebase"));
+    menu.AppendSubMenu(rebase_menu, _("Rebase With"));
+    menu.Append(XRCID("git_browse_commit_list"), _("Commit History"));
+    menu.AppendSeparator();
+    menu.Append(XRCID("git_clear_log"), _("Clear Git Log"));
+    menu.Append(XRCID("git_stop_process"), _("Terminate Git Process"));
+    menu.AppendSeparator();
+    menu.Append(XRCID("git_reset_repository"), _("Reset Repository"));
+
+    const int id = XRCID("git_view_more");
+    m_toolbar->SetToolSticky(id, true);
+    // The commands are handled by the toolbar and by its parents
+    m_toolbar->PopupMenu(&menu, m_toolbar->GetToolRect(id).GetBottomLeft());
+    m_toolbar->SetToolSticky(id, false);
+}
 
 void GitView::DoOnDropdown(const wxString& commandName, int id, const wxAuiToolBarEvent& event)
 {

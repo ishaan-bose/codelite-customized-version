@@ -6,6 +6,8 @@
 #include "frame.h"
 #include "manager.h"
 
+#include <wx/weakref.h>
+
 clConfigurationSelectionCtrl::clConfigurationSelectionCtrl(
     wxWindow* parent, wxWindowID winid, const wxPoint& pos, const wxSize& size, long style)
     : wxPanel(parent, winid, pos, size, style)
@@ -24,8 +26,12 @@ clConfigurationSelectionCtrl::clConfigurationSelectionCtrl(
         wxEVT_MENU, &clConfigurationSelectionCtrl::OnConfigurationManager, this, XRCID("configuration_manager"));
     EventNotifier::Get()->Bind(
         wxEVT_ACTIVE_PROJECT_CHANGED, &clConfigurationSelectionCtrl::OnActiveProjectChanged, this);
-    EventNotifier::Get()->Bind(wxEVT_SYS_COLOURS_CHANGED, [this](clCommandEvent& e) {
+    EventNotifier::Get()->Bind(wxEVT_SYS_COLOURS_CHANGED, [this, self = wxWeakRef<wxWindow>(this)](clCommandEvent& e) {
         e.Skip();
+        if (!self) {
+            // This window was deleted
+            return;
+        }
         SetBackgroundColour(clSystemSettings::GetDefaultPanelColour());
         Refresh();
     });

@@ -98,7 +98,7 @@
         {
           "type": "string",
           "m_label": "Title:",
-          "m_value": "Debugger Settings"
+          "m_value": "GDB Debugger"
         },
         {
           "type": "virtualFolderPicker",

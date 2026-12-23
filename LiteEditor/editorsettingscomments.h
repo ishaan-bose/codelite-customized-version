@@ -33,7 +33,6 @@ class EditorSettingsComments : public OptionsConfigPage
     CommentConfigData m_data;
 
 public:
-    EditorSettingsComments(wxWindow* parent, OptionsConfigPtr options);
+    EditorSettingsComments(clPropertiesPage* page, OptionsConfigPtr options);
     ~EditorSettingsComments() override = default;
 };
-

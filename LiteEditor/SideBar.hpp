@@ -43,6 +43,7 @@
 class FileViewTree;
 class OpenWindowsPanel;
 class FileExplorer;
+class SearchView;
 class WorkspaceTab;
 class wxGauge;
 
@@ -58,6 +59,7 @@ private:
     OpenWindowsPanel* m_openWindowsPane = nullptr;
     FileExplorer* m_explorer = nullptr;
     WorkspaceTab* m_workspaceTab = nullptr;
+    SearchView* m_searchView = nullptr;
     SecondarySideBar* m_secondarySideBar = nullptr;
 
 protected:
@@ -84,6 +86,8 @@ protected:
     void OnInitDone(wxCommandEvent& event);
     void OnSettingsChanged(wxCommandEvent& event);
     void OnContextMenu(clContextMenuEvent& event);
+    void OnCollapsed(clCommandEvent& event);
+    void OnPageDraggedOut(clCommandEvent& event);
 
     /// After load, move all tabs to the secondary sidebar
     void MoveToSecondarySideBar();
@@ -92,6 +96,9 @@ protected:
     void MoveToSecondarySideBar(int pos);
 
 public:
+    /// The width of the side bar in a new CodeLite window, before the zoom
+    static constexpr int kDefaultWidth = 280;
+
     SideBar(wxWindow* parent, const wxString& caption, wxAuiManager* mgr, long style);
     virtual ~SideBar();
 
@@ -109,6 +116,7 @@ public:
     clSideBarCtrl* GetNotebook() { return m_book; }
     WorkspaceTab* GetWorkspaceTab() { return m_workspaceTab; }
     FileExplorer* GetFileExplorer() { return m_explorer; }
+    SearchView* GetSearchView() { return m_searchView; }
     SideBarToolBar* GetToolBar() { return GetNotebook()->GetToolBar(); }
 
     /**
@@ -124,7 +132,9 @@ public:
 
     void SetSecondarySideBar(SecondarySideBar* ssb);
 
+    /// The width of the pane, after a layout was loaded
+    void RestoreWidth();
+
     /// Add new page to the side bar
     void AddPage(wxWindow* win, const wxString& bmpname, const wxString& label, bool selected = false);
 };
-

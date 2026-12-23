@@ -104,6 +104,8 @@ enum OF_extra {
     OF_PlaceNextToCurrent = 0x00000004,
     /// Do not select the tab of the file
     OF_Background = 0x00000008,
+    /// The file is only looked at: use the preview tab, and leave the keyboard focus where it is
+    OF_Preview = 0x00000010,
 };
 
 enum class PaneId {

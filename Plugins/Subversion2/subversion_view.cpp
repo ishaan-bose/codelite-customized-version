@@ -62,6 +62,7 @@
 #include <wx/menu.h>
 #include <wx/msgdlg.h>
 #include <wx/textdlg.h>
+#include <wx/weakref.h>
 #include <wx/xrc/xmlres.h>
 
 BEGIN_EVENT_TABLE(SubversionView, SubversionPageBase)
@@ -142,8 +143,12 @@ SubversionView::SubversionView(wxWindow* parent, Subversion2* plugin)
     m_dvListCtrl->SetBitmaps(clGetManager()->GetStdIcons()->GetStandardMimeBitmapListPtr());
     m_dvListCtrlUnversioned->SetBitmaps(clGetManager()->GetStdIcons()->GetStandardMimeBitmapListPtr());
 
-    EventNotifier::Get()->Bind(wxEVT_BITMAPS_UPDATED, [this](clCommandEvent& event) {
+    EventNotifier::Get()->Bind(wxEVT_BITMAPS_UPDATED, [this, self = wxWeakRef<wxWindow>(this)](clCommandEvent& event) {
         event.Skip();
+        if (!self) {
+            // This window was deleted
+            return;
+        }
         m_dvListCtrl->SetBitmaps(clGetManager()->GetStdIcons()->GetStandardMimeBitmapListPtr());
         m_dvListCtrlUnversioned->SetBitmaps(clGetManager()->GetStdIcons()->GetStandardMimeBitmapListPtr());
         m_dvListCtrl->Refresh();
@@ -1088,7 +1093,8 @@ void SubversionView::DisconnectEvents()
     EventNotifier::Get()->Unbind(wxEVT_WORKSPACE_LOADED, &SubversionView::OnWorkspaceLoaded, this);
     EventNotifier::Get()->Unbind(wxEVT_WORKSPACE_CLOSED, &SubversionView::OnWorkspaceClosed, this);
 
-    EventNotifier::Get()->Disconnect(wxEVT_FILE_SAVED, clCommandEventHandler(SubversionView::OnFileSaved), nullptr, this);
+    EventNotifier::Get()->Disconnect(
+        wxEVT_FILE_SAVED, clCommandEventHandler(SubversionView::OnFileSaved), nullptr, this);
     EventNotifier::Get()->Disconnect(
         wxEVT_PROJ_FILE_ADDED, clCommandEventHandler(SubversionView::OnFileAdded), nullptr, this);
     EventNotifier::Get()->Unbind(wxEVT_FILE_RENAMED, &SubversionView::OnFileRenamed, this);

@@ -30,6 +30,6 @@
 class EditorOptionsGeneralEdit : public OptionsConfigPage
 {
 public:
-    EditorOptionsGeneralEdit(wxWindow* parent, OptionsConfigPtr options);
+    EditorOptionsGeneralEdit(clPropertiesPage* page, OptionsConfigPtr options);
     ~EditorOptionsGeneralEdit() override = default;
 };

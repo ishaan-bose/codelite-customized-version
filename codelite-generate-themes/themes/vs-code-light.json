@@ -1,0 +1,61 @@
+{
+  "name": "VS Code Light",
+  "colors": {
+    "editor.background": "#FFFFFF",
+    "editor.foreground": "#3B3B3B",
+    "editorLineNumber.foreground": "#6E7681",
+    "editorCursor.background": "#FFFFFF",
+    "editorCursor.foreground": "#3B3B3B",
+    "editor.lineHighlightBackground": "#F3F3F3"
+  },
+  "tokenColors": [
+    {
+      "scope": "comment",
+      "settings": {
+        "foreground": "#008000"
+      }
+    },
+    {
+      "scope": "string",
+      "settings": {
+        "foreground": "#A31515"
+      }
+    },
+    {
+      "scope": "constant.numeric",
+      "settings": {
+        "foreground": "#098658"
+      }
+    },
+    {
+      "scope": "keyword",
+      "settings": {
+        "foreground": "#0000FF"
+      }
+    },
+    {
+      "scope": "storage.type",
+      "settings": {
+        "foreground": "#267F99"
+      }
+    },
+    {
+      "scope": "entity.name.function",
+      "settings": {
+        "foreground": "#795E26"
+      }
+    },
+    {
+      "scope": "variable",
+      "settings": {
+        "foreground": "#001080"
+      }
+    },
+    {
+      "scope": "punctuation",
+      "settings": {
+        "foreground": "#3B3B3B"
+      }
+    }
+  ]
+}

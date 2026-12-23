@@ -1,10 +1,14 @@
 #include "BreakpointsHelper.hpp"
 
 #include "DapLogger.hpp"
+#include "Debugger/clBreakpointEvents.hpp"
+#include "LinesChanged.hpp"
+#include "MovedPath.hpp"
 #include "RunDebug/Logpoint.hpp"
 #include "clWorkspaceManager.h"
 #include "codelite_events.h"
 #include "event_notifier.h"
+#include "fileutils.h"
 
 #include <algorithm>
 
@@ -17,7 +21,8 @@ bool is_source_breakpoint(const clDebuggerBreakpoint& bp)
         return false;
     }
     return bp.bp_type == BreakpointType::BP_type_break || bp.bp_type == BreakpointType::BP_type_condbreak ||
-           bp.bp_type == BreakpointType::BP_type_tempbreak || bp.IsLogpoint();
+           bp.bp_type == BreakpointType::BP_type_tempbreak || bp.bp_type == BreakpointType::BP_type_ignoredbreak ||
+           bp.IsLogpoint();
 }
 
 dap::SourceBreakpoint to_dap_source_bp(const clDebuggerBreakpoint& bp, bool is_debugpy)
@@ -29,7 +34,7 @@ dap::SourceBreakpoint to_dap_source_bp(const clDebuggerBreakpoint& bp, bool is_d
         // Our DAP library can send only a condition, so the hit count and the message are a part of it
         const wxString key = wxString() << bp.file << ":" << bp.lineno;
         const std::string condition = Logpoint::ToPythonCondition(bp.conditions.ToStdString(wxConvUTF8),
-                                                                  bp.hit_count,
+                                                                  bp.GetIgnoreCount() + 1,
                                                                   bp.log_message.ToStdString(wxConvUTF8),
                                                                   key.ToStdString(wxConvUTF8));
         d.condition = wxString::FromUTF8(condition);
@@ -56,8 +61,10 @@ BreakpointsHelper::BreakpointsHelper(dap::Client& client, const DebugSession& se
     clGetManager()->GetAllBreakpoints(all_bps);
 
     for (const auto& bp : all_bps) {
-        if (bp.file.empty() || bp.lineno <= 0)
+        if (bp.file.empty() || bp.lineno <= 0) {
+            m_other_breakpoints.push_back(bp);
             continue;
+        }
 
         if (m_ui_breakpoints.count(bp.file) == 0) {
             m_ui_breakpoints.insert({bp.file, {}});
@@ -65,22 +72,22 @@ BreakpointsHelper::BreakpointsHelper(dap::Client& client, const DebugSession& se
         m_ui_breakpoints[bp.file].push_back(bp);
     }
 
-    const bool has_special_breakpoints = std::any_of(all_bps.begin(), all_bps.end(), [](const auto& bp) {
-        return bp.is_enabled && (bp.IsLogpoint() || bp.hit_count > 1);
-    });
-    if (has_special_breakpoints && !m_session.IsDebugpy()) {
-        clGetManager()->SetStatusMessage(
-            _("This debugger ignores logpoints and hit counts. Use the GNU gdb debugger for them"), 10);
-    }
-
+    CheckSupported(all_bps);
     clGetManager()->DeleteAllBreakpoints();
     EventNotifier::Get()->Bind(wxEVT_DBG_UI_TOGGLE_BREAKPOINT, &BreakpointsHelper::OnToggleBreakpoint, this);
+    EventNotifier::Get()->Bind(wxEVT_DBG_UI_MOVE_BREAKPOINT, &BreakpointsHelper::OnMoveBreakpoint, this);
+    EventNotifier::Get()->Bind(wxEVT_DBG_UI_GET_BREAKPOINT, &BreakpointsHelper::OnGetBreakpoint, this);
+    EventNotifier::Get()->Bind(wxEVT_DBG_UI_SET_BREAKPOINT, &BreakpointsHelper::OnSetBreakpoint, this);
+    EventNotifier::Get()->Bind(wxEVT_DBG_UI_DELETE_ALL_BREAKPOINTS, &BreakpointsHelper::OnDeleteAllBreakpoints, this);
+    EventNotifier::Get()->Bind(wxEVT_PATH_MOVED, &BreakpointsHelper::OnPathMoved, this);
 }
 
 BreakpointsHelper::~BreakpointsHelper()
 {
     // restore the breakpoints
     clDebuggerBreakpoint::Vec_t all_bps;
+    clGetManager()->GetAllBreakpoints(all_bps); // normally empty
+    all_bps.insert(all_bps.end(), m_other_breakpoints.begin(), m_other_breakpoints.end());
     for (const auto& [path, breakpoints] : m_ui_breakpoints) {
         DAP_DEBUG() << "Restoring breakpoints for file:" << path << " -" << breakpoints.size() << "breakpoints" << endl;
         for (const auto& bp : breakpoints) {
@@ -93,25 +100,154 @@ BreakpointsHelper::~BreakpointsHelper()
 
     // refresh markers
     EventNotifier::Get()->Unbind(wxEVT_DBG_UI_TOGGLE_BREAKPOINT, &BreakpointsHelper::OnToggleBreakpoint, this);
+    EventNotifier::Get()->Unbind(wxEVT_DBG_UI_MOVE_BREAKPOINT, &BreakpointsHelper::OnMoveBreakpoint, this);
+    EventNotifier::Get()->Unbind(wxEVT_DBG_UI_GET_BREAKPOINT, &BreakpointsHelper::OnGetBreakpoint, this);
+    EventNotifier::Get()->Unbind(wxEVT_DBG_UI_SET_BREAKPOINT, &BreakpointsHelper::OnSetBreakpoint, this);
+    EventNotifier::Get()->Unbind(wxEVT_DBG_UI_DELETE_ALL_BREAKPOINTS, &BreakpointsHelper::OnDeleteAllBreakpoints, this);
+    EventNotifier::Get()->Unbind(wxEVT_PATH_MOVED, &BreakpointsHelper::OnPathMoved, this);
+}
+
+void BreakpointsHelper::CheckSupported(const clDebuggerBreakpoint::Vec_t& breakpoints) const
+{
+    const bool has_special_breakpoints = std::any_of(breakpoints.begin(), breakpoints.end(), [](const auto& bp) {
+        return bp.is_enabled && (bp.IsLogpoint() || bp.GetIgnoreCount() > 0);
+    });
+    if (has_special_breakpoints && !m_session.IsDebugpy()) {
+        clGetManager()->SetStatusMessage(
+            _("This debugger ignores logpoints and hit counts. Use the GNU gdb debugger for them"), 10);
+    }
+}
+
+clDebuggerBreakpoint::Vec_t& BreakpointsHelper::GetFileBreakpoints(wxString& path)
+{
+    if (m_ui_breakpoints.count(path) == 0) {
+        // Some commands give the real path of a symbolic link
+        const wxString real_path = FileUtils::RealPath(path);
+        for (const auto& [file, _] : m_ui_breakpoints) {
+            if (FileUtils::RealPath(file) == real_path) {
+                path = file;
+                break;
+            }
+        }
+    }
+    return m_ui_breakpoints[path];
+}
+
+void BreakpointsHelper::OnGetBreakpoint(clDebugEvent& event)
+{
+    // Not skipped: this is the answer, also when there is no breakpoint
+    wxString path = event.GetFileName();
+    for (const auto& bp : GetFileBreakpoints(path)) {
+        if (bp.lineno == event.GetLineNumber()) {
+            event.GetBreakpoints().push_back(bp);
+            break;
+        }
+    }
+}
+
+void BreakpointsHelper::OnSetBreakpoint(clDebugEvent& event)
+{
+    wxString path = event.GetFileName();
+    if (!path.empty()) {
+        std::erase_if(GetFileBreakpoints(path),
+                      [&](const clDebuggerBreakpoint& bp) { return bp.lineno == event.GetLineNumber(); });
+    }
+
+    CheckSupported(event.GetBreakpoints());
+    for (const clDebuggerBreakpoint& bp : event.GetBreakpoints()) {
+        if (bp.file.empty() || bp.lineno <= 0) {
+            m_other_breakpoints.push_back(bp);
+            continue;
+        }
+        // The user can change the file and the line too
+        wxString new_path = bp.file;
+        auto workspace = clWorkspaceManager::Get().GetWorkspace();
+        if (wxFileName fn(new_path); fn.IsRelative() && !(workspace && workspace->IsRemote())) {
+            fn.MakeAbsolute(m_session.working_directory);
+            new_path = fn.GetFullPath();
+        }
+        auto& file_breakpoints = GetFileBreakpoints(new_path);
+        std::erase_if(file_breakpoints, [&](const clDebuggerBreakpoint& other) { return other.lineno == bp.lineno; });
+        file_breakpoints.push_back(bp);
+        file_breakpoints.back().file = new_path;
+        if (new_path != path) {
+            ApplyBreakpoints(new_path);
+        }
+    }
+    if (!path.empty()) {
+        ApplyBreakpoints(path);
+    }
+}
+
+void BreakpointsHelper::OnDeleteAllBreakpoints(clDebugEvent& event)
+{
+    event.Skip();
+    for (auto& [_, breakpoints] : m_ui_breakpoints) {
+        breakpoints.clear();
+    }
+    ApplyBreakpoints(wxEmptyString);
+}
+
+void BreakpointsHelper::OnPathMoved(clFileSystemEvent& event)
+{
+    event.Skip();
+    // The debugger still knows the old path, so do not send anything
+    std::unordered_map<wxString, clDebuggerBreakpoint::Vec_t> breakpoints;
+    for (auto& [path, file_breakpoints] : m_ui_breakpoints) {
+        const wxString new_path = GetMovedPath(path, event.GetPath(), event.GetNewpath()).value_or(path);
+        for (auto& bp : file_breakpoints) {
+            bp.file = new_path;
+        }
+        breakpoints[new_path] = std::move(file_breakpoints);
+    }
+    m_ui_breakpoints.swap(breakpoints);
+}
+
+void BreakpointsHelper::OnLinesChanged(const wxString& path, int line, bool is_line_start, int lines_added)
+{
+    auto iter = m_ui_breakpoints.find(path);
+    if (iter == m_ui_breakpoints.end()) {
+        return;
+    }
+    clDebuggerBreakpoint::Vec_t breakpoints;
+    for (clDebuggerBreakpoint& bp : iter->second) {
+        bp.lineno = GetNewLine(bp.lineno - 1, line, is_line_start, lines_added) + 1;
+        // 2 lines can become one line
+        if (std::none_of(breakpoints.begin(), breakpoints.end(), [&](const clDebuggerBreakpoint& other) {
+                return other.lineno == bp.lineno;
+            })) {
+            breakpoints.push_back(bp);
+        }
+    }
+    iter->second.swap(breakpoints);
+}
+
+clDebuggerBreakpoint::Vec_t BreakpointsHelper::GetDisabledBreakpoints() const
+{
+    clDebuggerBreakpoint::Vec_t result;
+    for (const auto& [_, breakpoints] : m_ui_breakpoints) {
+        std::copy_if(
+            breakpoints.begin(), breakpoints.end(), std::back_inserter(result), [](const clDebuggerBreakpoint& bp) {
+                return !bp.is_enabled;
+            });
+    }
+    return result;
 }
 
 void BreakpointsHelper::OnToggleBreakpoint(clDebugEvent& event)
 {
     // this instance only exists while an active debug session is running
-    // during such a session, we capture all the UI breakpoints adding/deleting
-    event.Skip();
+    // during such a session, we capture all the UI breakpoints adding/deleting. The event is not skipped: the
+    // breakpoints manager must not add it as well
     DAP_DEBUG() << "Toggle breakpoint called for:" << event.GetFileName() << ":" << event.GetLineNumber() << endl;
-    if (m_ui_breakpoints.count(event.GetFileName()) == 0) {
-        m_ui_breakpoints.insert({event.GetFileName(), {}});
-    }
-
-    auto& file_breakpoints = m_ui_breakpoints[event.GetFileName()];
+    wxString path = event.GetFileName();
+    auto& file_breakpoints = GetFileBreakpoints(path);
     auto iter = std::find_if(file_breakpoints.begin(), file_breakpoints.end(), [&](const clDebuggerBreakpoint& bp) {
-        return bp.file == event.GetFileName() && bp.lineno == event.GetLineNumber();
+        return bp.lineno == event.GetLineNumber();
     });
 
     if (iter == file_breakpoints.end()) {
-        auto bp = clGetManager()->CreateBreakpoint(event.GetFileName(), event.GetLineNumber());
+        auto bp = clGetManager()->CreateBreakpoint(path, event.GetLineNumber());
         file_breakpoints.push_back(bp);
         DAP_DEBUG() << "Breakpoint does not exist - adding it" << endl;
     } else {
@@ -120,7 +256,23 @@ void BreakpointsHelper::OnToggleBreakpoint(clDebugEvent& event)
     }
 
     // need to apply the breakpoints for this file
-    ApplyBreakpoints(event.GetFileName());
+    ApplyBreakpoints(path);
+}
+
+void BreakpointsHelper::OnMoveBreakpoint(clDebugEvent& event)
+{
+    auto file_breakpoints = m_ui_breakpoints.find(event.GetFileName());
+    if (file_breakpoints == m_ui_breakpoints.end()) {
+        return;
+    }
+    // Only the line is changed: the condition, the hit count etc. are kept
+    for (auto& bp : file_breakpoints->second) {
+        if (bp.lineno == event.GetLineNumber()) {
+            bp.lineno = event.GetInt();
+            ApplyBreakpoints(event.GetFileName());
+            break;
+        }
+    }
 }
 
 void BreakpointsHelper::ApplyBreakpoints(const wxString& path)
@@ -139,29 +291,21 @@ void BreakpointsHelper::ApplyBreakpoints(const wxString& path)
     dap_source_breakpoints.reserve(m_ui_breakpoints.size());
     dap_function_breakpoints.reserve(m_ui_breakpoints.size());
 
-    for (const auto& vt : m_ui_breakpoints) {
-        if (vt.second.empty()) {
-            // no breakpoints for this source file, we need to pass an empty array to dap
-            dap_source_breakpoints.insert({vt.first, {}});
-
-        } else {
-            for (const auto& bp : vt.second) {
-                if (!is_source_breakpoint(bp) || (bp.IsLogpoint() && !m_session.IsDebugpy())) {
-                    continue;
-                }
-                if (path.empty() || path == bp.file) {
-                    // all breakpoints
-                    if (dap_source_breakpoints.count(bp.file) == 0) {
-                        dap_source_breakpoints.insert({bp.file, {}});
-                    }
-                    dap_source_breakpoints[bp.file].push_back(to_dap_source_bp(bp, m_session.IsDebugpy()));
-                }
+    for (const auto& [file, breakpoints] : m_ui_breakpoints) {
+        if (!path.empty() && path != file) {
+            continue;
+        }
+        // Always make a list for the file. Without breakpoints (all of them were deleted or disabled) it is empty, and
+        // this tells the debugger to delete the ones that it has
+        auto& source_breakpoints = dap_source_breakpoints[file];
+        for (const auto& bp : breakpoints) {
+            if (is_source_breakpoint(bp) && (!bp.IsLogpoint() || m_session.IsDebugpy())) {
+                source_breakpoints.push_back(to_dap_source_bp(bp, m_session.IsDebugpy()));
             }
         }
     }
 
     auto workspace = clWorkspaceManager::Get().GetWorkspace();
-    // don't pass empty array, it will tell dap to clear all breakpoints
     for (const auto& [file_path, breakpoints_arr] : dap_source_breakpoints) {
         wxString source_path = (workspace && workspace->IsRemote()) ? file_path : wxFileName{file_path}.GetFullPath();
         DAP_DEBUG() << "Applying breakpoints for file:" << source_path << endl;

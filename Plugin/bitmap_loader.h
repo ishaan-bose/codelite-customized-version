@@ -215,8 +215,12 @@ private:
     BitmapLoader(wxWindow* win, bool darkTheme);
     ~BitmapLoader() override = default;
 
+    /// The name of an icon of this loader, or an empty string
+    wxString FindName(const wxBitmap& bitmap) const;
     void AddBitmapInternal(const wxBitmapBundle& bundle, const wxString& base_name);
     void Initialize(bool darkTheme);
+    /// Load all the icons again: the colours or the zoom changed
+    void Reload(bool darkTheme);
     void LoadSVGFiles(bool darkTheme);
 
     wxFileName m_zipPath;
@@ -249,7 +253,14 @@ public:
 
     BitmapLoader* GetLoader();
     void SysColoursChanged();
+    /// The colours or the zoom changed: load all the icons again. Sends wxEVT_BITMAPS_UPDATED
+    void Reload();
+    /// The name of an icon that GetLoader() returned, or an empty string if it did not come from there
+    wxString FindName(const wxBitmap& bitmap) const;
 };
+
+/// Load the icon `name` in any size. The icons in svgs/line get the colours of the program
+WXDLLIMPEXP_SDK wxBitmapBundle clLoadIcon(const wxString& name, const wxSize& size, bool dark);
 
 /// Helper load function
 WXDLLIMPEXP_SDK void

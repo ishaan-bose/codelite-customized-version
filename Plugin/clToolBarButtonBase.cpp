@@ -1,5 +1,6 @@
 #include "clToolBarButtonBase.h"
 
+#include "Theme/clTheme.hpp"
 #include "clToolBar.h"
 #include "drawingutils.h"
 #include "file_logger.h"
@@ -33,39 +34,13 @@ void clToolBarButtonBase::Render(wxDC& dc, const wxRect& rect)
 {
     m_dropDownArrowRect = wxRect();
     m_buttonRect = rect;
-    const clColours& colours = DrawingUtils::GetColours();
-    wxColour textColour = colours.GetItemTextColour();
-    wxColour penColour;
-
-    const wxColour bgColour = DrawingUtils::GetMenuBarBgColour(m_toolbar->HasFlag(clToolBarGeneric::kMiniToolBar));
-    bool isdark = DrawingUtils::IsDark(bgColour);
-    if (IsEnabled() && (IsPressed() || IsChecked())) {
-        wxColour pressBgColour = isdark ? bgColour.ChangeLightness(110) : bgColour.ChangeLightness(80);
-        wxRect highlightRect = m_buttonRect;
-        highlightRect.Inflate(1);
-
-        penColour = isdark ? pressBgColour.ChangeLightness(120) : pressBgColour.ChangeLightness(80);
-        dc.SetBrush(pressBgColour);
-        dc.SetPen(penColour);
-        dc.DrawRectangle(highlightRect);
-        textColour = colours.GetSelItemTextColour();
-
-    } else if (IsEnabled() && IsHover()) {
-        wxColour hoverColour = bgColour;
-        penColour = bgColour;
-        wxRect highlightRect = m_buttonRect;
-        dc.SetBrush(hoverColour);
-        dc.SetPen(penColour);
-        dc.DrawRoundedRectangle(highlightRect, 0);
-        textColour = colours.GetSelItemTextColour();
-
-    } else if (!IsEnabled()) {
-        // A disabled button
-        textColour = wxSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT);
-
-    } else {
-        // Default
-        textColour = colours.GetItemTextColour();
+    const wxColour textColour = clTheme::Get(IsEnabled() ? clThemeColour::kText : clThemeColour::kDisabledText);
+    if (IsEnabled() && (IsPressed() || IsChecked() || IsHover())) {
+        const wxColour bgColour =
+            clTheme::Get(IsPressed() || IsChecked() ? clThemeColour::kPressedBg : clThemeColour::kHoverBg);
+        dc.SetBrush(bgColour);
+        dc.SetPen(bgColour);
+        dc.DrawRoundedRectangle(m_buttonRect, clTheme::Get(clThemeSize::kRadius));
     }
     wxCoord xx = m_buttonRect.GetX();
     wxCoord yy = 0;
@@ -99,6 +74,7 @@ void clToolBarButtonBase::Render(wxDC& dc, const wxRect& rect)
         m_dropDownArrowRect = wxRect(xx, m_buttonRect.GetY(), drop_down_button_width, drop_down_button_width);
         m_dropDownArrowRect = m_dropDownArrowRect.CenterIn(m_buttonRect, wxVERTICAL);
         if (IsPressed() && IsEnabled()) {
+            dc.SetPen(clTheme::Get(clThemeColour::kBorder));
             dc.DrawLine(
                 wxPoint(xx, m_buttonRect.GetY() + 2), wxPoint(xx, m_buttonRect.GetY() + m_buttonRect.GetHeight() - 2));
         }
@@ -119,3 +95,15 @@ void clToolBarButtonBase::SetMenu(wxMenu* menu)
 }
 
 const wxBitmap& clToolBarButtonBase::GetBitmap() const { return m_toolbar->GetBitmap(m_bmpId); }
+
+bool clToolBarButtonBase::Contains(const wxPoint& pt) const
+{
+    if (m_buttonRect.IsEmpty() || !m_toolbar) {
+        return false;
+    }
+    // The button is painted 1 pixel smaller on each side
+    return pt.x >= m_buttonRect.GetLeft() - 1 && pt.x <= m_buttonRect.GetRight() + 1 &&
+           m_toolbar->GetClientRect().Contains(pt);
+}
+
+int clToolBarButtonBase::GetMinTargetSize() const { return m_toolbar->FromDIP(24); }

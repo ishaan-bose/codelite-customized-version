@@ -39,6 +39,8 @@
 #include <filesystem>
 #include <memory>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 #include <wx/timer.h>
 
 #if defined(__clang__) || defined(__GNUC__)
@@ -183,6 +185,12 @@ protected:
     void DoContextMenu(const wxDataViewItem& item);
     void OnItemActivated(wxDataViewEvent& event) override;
     void OnItemExpanding(wxDataViewEvent& event) override;
+    void OnFileClicked(wxDataViewEvent& event);
+    void OnItemsDropped(wxDataViewEvent& event);
+    void OnItemRenamed(wxDataViewEvent& event);
+    void OnTreeKeyDown(wxKeyEvent& event);
+    void OnUndoMove(wxCommandEvent& event);
+    void AddUndoMoveItem(wxMenu* menu);
     virtual void OnCloseFolder(wxCommandEvent& event);
     virtual void OnNewFolder(wxCommandEvent& event);
     virtual void OnNewFile(wxCommandEvent& event);
@@ -206,7 +214,6 @@ protected:
     // same node and corrupts its internal open/closed bookkeeping (the node ends up reporting as
     // expanded while still rendered collapsed, or vice versa).
     void DoExpandItem(const wxDataViewItem& parent, bool expand, bool isNativeExpandEvent = false);
-    void DoRenameItem(const wxDataViewItem& item, const wxString& oldname, const wxString& newname);
 
     bool IsTopLevelFolder(const wxDataViewItem& item);
 
@@ -215,6 +222,14 @@ protected:
     wxDataViewItem DoAddFile(const wxDataViewItem& parent, const wxString& path);
     void DoCloseFolder(const wxDataViewItem& item);
 
+    /// Rename the file or the folder on the disk and in the tree. Tells the user when it is not possible
+    bool RenameItem(const wxDataViewItem& item, const wxString& new_name);
+    /// Move a file or a folder on the disk, and tell the others. Returns an error, or an empty string
+    wxString MovePath(const wxString& from, const wxString& to);
+    /// Read the folder again, if it is visible in the tree
+    void SyncPath(const wxString& folder);
+
+    std::vector<std::pair<wxString, wxString>> m_lastMoves; // from -> to
     clConfig* m_config = nullptr;
     wxString m_viewName;
     clTreeCtrlPanelDefaultPage* m_defaultView = nullptr;

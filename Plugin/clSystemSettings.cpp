@@ -1,5 +1,6 @@
 #include "clSystemSettings.h"
 
+#include "Theme/clTheme.hpp"
 #include "cl_config.h"
 #include "codelite_events.h"
 #include "drawingutils.h"
@@ -60,8 +61,54 @@ clSystemSettings::clSystemSettings()
     startupBackgroundColour = wxSystemSettings::GetColour(wxSYS_COLOUR_3DFACE);
 }
 
+namespace
+{
+/// The colour of the colour scheme for a system colour
+wxColour GetSchemeColour(int index)
+{
+    switch (index) {
+    case wxSYS_COLOUR_WINDOW:
+    case wxSYS_COLOUR_3DFACE: // the same as wxSYS_COLOUR_BTNFACE
+    case wxSYS_COLOUR_LISTBOX:
+    case wxSYS_COLOUR_APPWORKSPACE:
+    case wxSYS_COLOUR_BACKGROUND:
+    case wxSYS_COLOUR_TOOLBAR:
+    case wxSYS_COLOUR_SCROLLBAR:
+        return clTheme::Get(clThemeColour::kPanelBg);
+    case wxSYS_COLOUR_MENUBAR:
+        return clTheme::Get(clThemeColour::kBarBg);
+    case wxSYS_COLOUR_MENU:
+    case wxSYS_COLOUR_INFOBK:
+        return clTheme::Get(clThemeColour::kPopupBg);
+    case wxSYS_COLOUR_HIGHLIGHT:
+    case wxSYS_COLOUR_MENUHILIGHT:
+        return clTheme::Get(clThemeColour::kSelectionBg);
+    case wxSYS_COLOUR_HIGHLIGHTTEXT:
+    case wxSYS_COLOUR_LISTBOXHIGHLIGHTTEXT:
+        return clTheme::Get(clThemeColour::kSelectionText);
+    case wxSYS_COLOUR_HOTLIGHT:
+        return clTheme::Get(clThemeColour::kLink);
+    case wxSYS_COLOUR_GRAYTEXT:
+        return clTheme::Get(clThemeColour::kDimText);
+    case wxSYS_COLOUR_3DSHADOW:
+    case wxSYS_COLOUR_3DDKSHADOW:
+    case wxSYS_COLOUR_3DLIGHT:
+    case wxSYS_COLOUR_3DHIGHLIGHT:
+    case wxSYS_COLOUR_ACTIVEBORDER:
+    case wxSYS_COLOUR_INACTIVEBORDER:
+    case wxSYS_COLOUR_WINDOWFRAME:
+        return clTheme::Get(clThemeColour::kBorder);
+    default:
+        return clTheme::Get(clThemeColour::kText);
+    }
+}
+} // namespace
+
 wxColour clSystemSettings::GetColour(int index)
 {
+    if (clTheme::IsSchemeActive()) {
+        return GetSchemeColour(index);
+    }
 #ifdef __WXOSX__
     return wxSystemSettings::GetColour(static_cast<wxSystemColour>(index));
 #else
@@ -170,6 +217,9 @@ void clSystemSettings::OnAppActivated(wxActivateEvent& event)
 
 bool clSystemSettings::IsDark()
 {
+    if (clTheme::IsSchemeActive()) {
+        return clTheme::IsDark();
+    }
 #if wxCHECK_VERSION(3, 3, 0)
     return GetAppearance().IsDark();
 #else

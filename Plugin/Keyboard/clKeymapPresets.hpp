@@ -101,6 +101,8 @@ inline const std::vector<Preset>& GetAll()
              {"reopen_closed_tab", "Ctrl-Shift-T"},
              {"next_tab", "Ctrl-PGDN"},
              {"prev_tab", "Ctrl-PGUP"},
+             {"keep_tab_open", "Ctrl-K ENTER"},
+             {"pin_tab", "Ctrl-K Shift-ENTER"},
              {"split_editor", "Ctrl-\\"},
              {"wxID_EXIT", "Ctrl-Q"},
              // Views
@@ -286,6 +288,8 @@ inline const std::vector<Preset>& GetAll()
              {"comment_selection", "Ctrl-Shift-/"},
              {"git_revert_change", "Ctrl-Alt-Z"},
              {"match_brace", "Ctrl-Shift-M"},
+             {"app_zoom_in", "Ctrl-Alt-="},
+             {"app_zoom_out", "Ctrl-Alt--"},
              {"fold_current", "Ctrl--"},
              {"unfold_current", "Ctrl-="},
              {"fold_all", "Ctrl-Shift--"},

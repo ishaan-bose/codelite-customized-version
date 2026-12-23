@@ -1,6 +1,7 @@
 #include "MarkdownStyler.hpp"
 
 #include "ColoursAndFontsManager.h"
+#include "clSystemSettings.h"
 
 #include <unordered_map>
 #include <unordered_set>
@@ -595,7 +596,7 @@ void MarkdownStyler::InitStyles()
     m_ctrl->StyleSetForeground(MarkdownStyles::kListItem, header_1.GetFgColour());
 
     // URL
-    m_ctrl->StyleSetForeground(MarkdownStyles::kUrl, wxSystemSettings::GetColour(wxSYS_COLOUR_HOTLIGHT));
+    m_ctrl->StyleSetForeground(MarkdownStyles::kUrl, clSystemSettings::GetColour(wxSYS_COLOUR_HOTLIGHT));
     m_ctrl->StyleSetUnderline(MarkdownStyles::kUrl, true);
     m_ctrl->StyleSetHotSpot(MarkdownStyles::kUrl, true);
 

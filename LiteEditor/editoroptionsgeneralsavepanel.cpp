@@ -27,10 +27,10 @@
 
 #include "cl_config.h"
 
-EditorOptionsGeneralSavePanel::EditorOptionsGeneralSavePanel(wxWindow* parent, OptionsConfigPtr options)
-    : OptionsConfigPage(parent, options)
+EditorOptionsGeneralSavePanel::EditorOptionsGeneralSavePanel(clPropertiesPage* page, OptionsConfigPtr options)
+    : OptionsConfigPage(page, options)
 {
-    AddHeader(_(R"(Trim "on save" options)"));
+    AddHeader(_("When a file is saved"));
     bool trim_empty_lines = EditorConfigST::Get()->GetInteger(wxT("EditorTrimEmptyLines"), 0) ? true : false;
     AddProperty(_("Enable trim on save"), trim_empty_lines, [&](const wxString& label, const wxAny& value) {
         wxUnusedVar(label);
@@ -39,6 +39,7 @@ EditorOptionsGeneralSavePanel::EditorOptionsGeneralSavePanel(wxWindow* parent, O
             EditorConfigST::Get()->SetInteger("EditorTrimEmptyLines", value_bool ? 1 : 0);
         }
     });
+    Describe(_("Remove spaces at the end of the lines."), _("trailing whitespace"));
 
     bool do_not_trim_caret_line = EditorConfigST::Get()->GetInteger(wxT("DontTrimCaretLine"), 0) ? true : false;
     AddProperty(
@@ -49,10 +50,11 @@ EditorOptionsGeneralSavePanel::EditorOptionsGeneralSavePanel(wxWindow* parent, O
                 EditorConfigST::Get()->SetInteger("DontTrimCaretLine", value_bool ? 1 : 0);
             }
         });
+    Describe(_("Leave the line that you are typing in as it is."), _("trailing whitespace"));
 
     AddProperty(
         _("Trim modified lines only"), m_options->GetTrimOnlyModifiedLines(), UPDATE_BOOL_CB(SetTrimOnlyModifiedLines));
-    AddHeader(_("Misc"));
+    Describe(_("Leave the lines that you did not change as they are."), _("trailing whitespace"));
     bool append_eol_if_missing = EditorConfigST::Get()->GetInteger(wxT("EditorAppendLf"), 0) ? true : false;
     AddProperty(_("If missing, append EOL at the end of file"),
                 append_eol_if_missing,
@@ -63,7 +65,9 @@ EditorOptionsGeneralSavePanel::EditorOptionsGeneralSavePanel(wxWindow* parent, O
                         EditorConfigST::Get()->SetInteger("EditorAppendLf", value_bool ? 1 : 0);
                     }
                 });
+    Describe(_("The file always ends with an empty line."), _("newline"));
     AddProperty(_("Keep a local history of the files that I save"),
                 clConfig::Get().Read(kConfigLocalHistory, true),
                 UPDATE_CLCONFIG_BOOL_CB(kConfigLocalHistory));
+    Describe(_("You can compare with older versions, or bring them back: File > Local History."), _("backup undo"));
 }

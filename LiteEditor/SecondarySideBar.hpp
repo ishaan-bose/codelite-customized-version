@@ -10,6 +10,8 @@ class SecondarySideBar : public wxPanel
 {
 protected:
     void OnContextMenu(clContextMenuEvent& event);
+    void OnCollapsed(clCommandEvent& event);
+    void OnPageDraggedOut(clCommandEvent& event);
     void MoveToPrimarySideBar(int pos);
     void OnSettingsChanged(wxCommandEvent& event);
 
@@ -20,6 +22,8 @@ public:
     void SetSideBar(SideBar* sb);
     void AddPage(wxWindow* win, const wxString& bmpname, const wxString& label);
     void SetSelection(int selection);
+    /// The width of the pane, after a layout was loaded
+    void RestoreWidth();
     clSideBarCtrl* GetNotebook() { return m_book; }
     SideBar* GetSidebar() { return m_sidebar; }
 

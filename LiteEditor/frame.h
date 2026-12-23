@@ -30,6 +30,7 @@
 #include "NotebookNavigationDlg.h"
 #include "SecondarySideBar.hpp"
 #include "UIHangDetector.hpp"
+#include "WindowLayoutGuard.hpp"
 #include "clCaptionBar.hpp"
 #include "clDockingManager.h"
 #include "clInfoBar.h"
@@ -67,6 +68,7 @@
 class OnSysColoursChanged;
 class DebuggerToolBar;
 class RunDebugManager;
+class PaletteSettings;
 class WebUpdateJob;
 class CodeLiteApp;
 class clSingleInstanceThread;
@@ -94,6 +96,9 @@ struct StartPageData {
     wxString action;
 };
 
+/// The title of the main window, when the user did not choose another one
+inline const char* const kFrameTitleDefaultPattern = "$filename - $project - CodeLite";
+
 class clMainFrame : public wxFrame
 {
 public:
@@ -113,6 +118,9 @@ public:
      * @return
      */
     wxMenuBar* GetMainMenuBar() const { return m_mainMenuBar; }
+
+    /// Open the "Settings" window. If `option` is not empty: at this option of this page
+    void ShowSettings(const wxString& page = wxEmptyString, const wxString& option = wxEmptyString);
 
     /**
      * @brief goto anything..
@@ -227,7 +235,10 @@ public:
     /**
      * @return return AUI docking manager
      */
-    wxAuiManager& GetDockingManager() { return m_mgr; }
+    clDockingManager& GetDockingManager() { return m_mgr; }
+
+    /// Open files as tabs and folders in the Explorer. Used for everything that is dropped on the window
+    void OpenPaths(const wxArrayString& paths);
 
     wxAuiManager* GetDockingManagerPtr() { return &m_mgr; }
 
@@ -340,6 +351,7 @@ protected:
     void InitializeLogo();
     void DoShowMenuBar(bool show);
     void OnSysColoursChanged(clCommandEvent& event);
+    void OnBitmapsUpdated(clCommandEvent& event);
     void RestoreFrameSizeAndPosition();
     void UpdateMainToolbarOrientation(int newOrientation);
     void ShowNavDialog();
@@ -375,6 +387,7 @@ protected:
     void OnRunSetupWizard(wxCommandEvent& e);
     void OnFileNew(wxCommandEvent& event);
     void OnFileOpen(wxCommandEvent& event);
+    void OnPathsDropped(clCommandEvent& event);
     void OnFileOpenFolder(wxCommandEvent& event);
     void OnFileClose(wxCommandEvent& event);
     void OnFileCloseUI(wxUpdateUIEvent& event);
@@ -562,10 +575,15 @@ protected:
     void OnReplaceInFiles(wxCommandEvent& e);
     void OnReopenClosedTab(wxCommandEvent& e);
     void OnReopenClosedTabUI(wxUpdateUIEvent& e);
+    void OnPinTab(wxCommandEvent& e);
+    void OnPinTabUI(wxUpdateUIEvent& e);
+    void OnKeepTabOpen(wxCommandEvent& e);
+    void OnKeepTabOpenUI(wxUpdateUIEvent& e);
     void OnSplitEditor(wxCommandEvent& e);
     void OnSplitEditorUI(wxUpdateUIEvent& e);
     void OnOpenRecent(wxCommandEvent& e);
     void OnShowExplorerView(wxCommandEvent& e);
+    void OnShowSearchView(wxCommandEvent& e);
     /// Show the "Refactor" or the "Generate" sub-menu of the "Code" menu near the caret
     void OnShowCodeMenu(wxCommandEvent& e);
     void OnKeyboardShortcutsUpdated(clCommandEvent& e);
@@ -711,6 +729,7 @@ private:
     wxString m_mainFrameTitleTemplate;
     wxWindowID m_lastFocusedWindowID{wxNOT_FOUND};
     std::unique_ptr<UIHangDetector> m_uiHangDetector;
+    WindowLayoutGuard m_layoutGuard;
     std::unique_ptr<RunDebugManager> m_runDebugManager;
+    std::unique_ptr<PaletteSettings> m_paletteSettings;
 };
-

@@ -31,6 +31,7 @@
 #include "clPropertiesPage.hpp"
 #include "clStrings.h"
 #include "clTabTogglerHelper.h"
+#include "cl_config.h"
 #include "detachedpanesinfo.h"
 #include "dockablepanemenumanager.h"
 #include "editor_config.h"
@@ -38,6 +39,7 @@
 #include "findresultstab.h"
 #include "findusagetab.h"
 #include "frame.h"
+#include "manager.h"
 #include "pluginmanager.h"
 #include "replaceinfilespanel.h"
 #include "shelltab.h"
@@ -69,7 +71,12 @@ OutputPane::OutputPane(wxWindow* parent, const wxString& caption, long style)
     EventNotifier::Get()->Connect(wxEVT_BUILD_ENDED, clBuildEventHandler(OutputPane::OnBuildEnded), nullptr, this);
     EventNotifier::Get()->Bind(wxEVT_EDITOR_CONFIG_CHANGED, &OutputPane::OnSettingsChanged, this);
     EventNotifier::Get()->Bind(wxEVT_SHOW_OUTPUT_TAB, &OutputPane::OnToggleTab, this);
+    EventNotifier::Get()->Bind(wxEVT_ACTIVE_EDITOR_CHANGED, &OutputPane::OnActiveEditorChanged, this);
+    EventNotifier::Get()->Bind(wxEVT_INIT_DONE, &OutputPane::OnInitDone, this);
     m_book->Bind(wxEVT_BOOK_PAGE_CHANGED, &OutputPane::OnPageChanged, this);
+    m_book->Bind(wxEVT_BOOK_PANEL_BUTTON, &OutputPane::OnPanelButton, this);
+    m_book->Bind(wxEVT_BOOK_TAB_DCLICKED, &OutputPane::OnTabBarDClick, this);
+    m_book->Bind(wxEVT_BOOK_NEW_PAGE, &OutputPane::OnTabBarDClick, this);
     SetSize(-1, 250);
 }
 
@@ -83,6 +90,8 @@ OutputPane::~OutputPane()
     EventNotifier::Get()->Disconnect(wxEVT_BUILD_ENDED, clBuildEventHandler(OutputPane::OnBuildEnded), nullptr, this);
     EventNotifier::Get()->Unbind(wxEVT_EDITOR_CONFIG_CHANGED, &OutputPane::OnSettingsChanged, this);
     EventNotifier::Get()->Unbind(wxEVT_SHOW_OUTPUT_TAB, &OutputPane::OnToggleTab, this);
+    EventNotifier::Get()->Unbind(wxEVT_ACTIVE_EDITOR_CHANGED, &OutputPane::OnActiveEditorChanged, this);
+    EventNotifier::Get()->Unbind(wxEVT_INIT_DONE, &OutputPane::OnInitDone, this);
 }
 
 void OutputPane::CreateGUIControls()
@@ -93,43 +102,39 @@ void OutputPane::CreateGUIControls()
     // No "file list" (drop down) button, but keep the scroll buttons for when the tabs do not fit
     long style =
         ((kNotebook_Default & ~kNotebook_ShowFileListButton) | kNotebook_ShowScrollButtons | kNotebook_AllowDnD);
-    if (EditorConfigST::Get()->GetOptions()->GetOutputTabsDirection() == wxBOTTOM) {
-        style |= kNotebook_BottomTabs;
-    } else if (EditorConfigST::Get()->GetOptions()->GetOutputTabsDirection() == wxLEFT) {
-#ifdef __WXOSX__
-        style &= ~(kNotebook_BottomTabs | kNotebook_LeftTabs | kNotebook_RightTabs);
-#else
-        style |= kNotebook_LeftTabs;
-#endif
-    } else if (EditorConfigST::Get()->GetOptions()->GetOutputTabsDirection() == wxRIGHT) {
-#ifdef __WXOSX__
-        style |= kNotebook_BottomTabs;
-#else
-        style |= kNotebook_RightTabs;
-#endif
-    }
-    style |= kNotebook_UnderlineActiveTab | kNotebook_FixedWidth;
-    if (EditorConfigST::Get()->GetOptions()->IsMouseScrollSwitchTabs()) {
-        style |= kNotebook_MouseScrollSwitchTabs;
-    }
-
+    style |= kNotebook_UnderlineActiveTab;
     m_book = new Notebook(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, style);
 
-    // Calculate the widest tab (the one with the 'Workspace' label) TODO: What happens with translations?
+    m_book->SetTabDirection(EditorConfigST::Get()->GetOptions()->GetOutputTabsDirection());
+    m_book->SetPanelButtons({clTabArt::BUTTON_MORE, clTabArt::BUTTON_MAXIMISE, clTabArt::BUTTON_CLOSE_PANEL});
     mainSizer->Add(m_book, 1, wxEXPAND | wxALL | wxGROW, 0);
 
     // the IManager instance
     IManager* mgr = PluginManager::Get();
     m_build_tab = new BuildTab(m_book);
-    m_book->AddPage(m_build_tab, BUILD_WIN, true);
-    m_tabs.insert(std::make_pair(BUILD_WIN, Tab(BUILD_WIN, m_build_tab, wxNOT_FOUND)));
-    mgr->AddOutputTab(BUILD_WIN);
 
     // The errors and warnings
     m_problems_tab = new ProblemsTab(m_book, m_build_tab);
-    m_book->AddPage(m_problems_tab, PROBLEMS_TAB, false);
+    m_book->AddPage(m_problems_tab, PROBLEMS_TAB, true);
     m_tabs.insert({PROBLEMS_TAB, Tab(PROBLEMS_TAB, m_problems_tab)});
     mgr->AddOutputTab(PROBLEMS_TAB);
+
+    // Output tab
+    m_outputWind = new OutputTab(m_book, wxID_ANY, OUTPUT_WIN);
+    m_book->AddPage(m_outputWind, OUTPUT_WIN, false);
+    m_tabs.insert(std::make_pair(OUTPUT_WIN, Tab(OUTPUT_WIN, m_outputWind)));
+    mgr->AddOutputTab(OUTPUT_WIN);
+
+    // Terminal
+    m_terminal = new clBuiltinTerminalPane(m_book, wxID_ANY);
+    m_book->AddPage(m_terminal, TERMINAL_TAB, false);
+    m_tabs.insert(std::make_pair(TERMINAL_TAB, Tab(TERMINAL_TAB, m_terminal)));
+    mgr->AddOutputTab(TERMINAL_TAB);
+
+    // Build
+    m_book->AddPage(m_build_tab, BUILD_WIN, true);
+    m_tabs.insert(std::make_pair(BUILD_WIN, Tab(BUILD_WIN, m_build_tab, wxNOT_FOUND)));
+    mgr->AddOutputTab(BUILD_WIN);
 
     // Find in files
     m_findResultsTab = new FindResultsTab(m_book, wxID_ANY, FIND_IN_FILES_WIN);
@@ -148,18 +153,6 @@ void OutputPane::CreateGUIControls()
     m_book->AddPage(m_showUsageTab, SHOW_USAGE, false);
     m_tabs.insert({SHOW_USAGE, Tab(SHOW_USAGE, m_showUsageTab)});
     mgr->AddOutputTab(SHOW_USAGE);
-
-    // Output tab
-    m_outputWind = new OutputTab(m_book, wxID_ANY, OUTPUT_WIN);
-    m_book->AddPage(m_outputWind, OUTPUT_WIN, false);
-    m_tabs.insert(std::make_pair(OUTPUT_WIN, Tab(OUTPUT_WIN, m_outputWind)));
-    mgr->AddOutputTab(OUTPUT_WIN);
-
-    // Output tab
-    m_terminal = new clBuiltinTerminalPane(m_book, wxID_ANY);
-    m_book->AddPage(m_terminal, TERMINAL_TAB, false);
-    m_tabs.insert(std::make_pair(TERMINAL_TAB, Tab(TERMINAL_TAB, m_terminal)));
-    mgr->AddOutputTab(TERMINAL_TAB);
 
     SetMinSize(wxSize(200, 100));
     mainSizer->Layout();
@@ -341,4 +334,111 @@ void OutputPane::OnPageChanged(wxBookCtrlEvent& event)
     event_changed.SetString(tab_name);
     event_changed.SetEventObject(GetNotebook());
     EventNotifier::Get()->AddPendingEvent(event_changed);
+}
+
+wxArrayString OutputPane::GetMainTabs()
+{
+    wxArrayString tabs;
+    for (const wxString& tab : {wxString(PROBLEMS_TAB),
+                                wxString(OUTPUT_WIN),
+                                wxString(TERMINAL_TAB),
+                                wxString(BUILD_WIN),
+                                wxString(FIND_IN_FILES_WIN)}) {
+        tabs.Add(tab);
+    }
+    return clConfig::Get().Read("panel/main_tabs", tabs);
+}
+
+void OutputPane::SetMainTab(const wxString& name, bool main)
+{
+    wxArrayString tabs = GetMainTabs();
+    if (main && tabs.Index(name) == wxNOT_FOUND) {
+        tabs.Add(name);
+    } else if (!main && tabs.Index(name) != wxNOT_FOUND) {
+        tabs.Remove(name);
+    }
+    clConfig::Get().Write("panel/main_tabs", tabs);
+
+    const int index = m_book->GetPageIndex(name);
+    if (index != wxNOT_FOUND && index != m_book->GetSelection()) {
+        m_book->HideTab(m_book->GetPage(index), !main);
+    }
+}
+
+void OutputPane::OnInitDone(wxCommandEvent& event)
+{
+    event.Skip();
+    // The plugins added their tabs
+    const wxArrayString main_tabs = GetMainTabs();
+    for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
+        if (main_tabs.Index(m_book->GetPageText(i)) == wxNOT_FOUND && static_cast<int>(i) != m_book->GetSelection()) {
+            m_book->HideTab(m_book->GetPage(i), true);
+        }
+    }
+}
+
+void OutputPane::OnActiveEditorChanged(wxCommandEvent& event)
+{
+    event.Skip();
+    // For example after a click on an error: the user wants to see the file
+    SetMaximised(false);
+}
+
+void OutputPane::SetMaximised(bool maximised)
+{
+    clDockingManager& docking = clMainFrame::Get()->GetDockingManager();
+    docking.MaximisePane(this, maximised);
+    m_book->SetMaximised(docking.IsPaneMaximised(this));
+}
+
+void OutputPane::OnTabBarDClick(wxBookCtrlEvent& event)
+{
+    wxUnusedVar(event);
+    SetMaximised(!m_book->IsMaximised());
+}
+
+void OutputPane::OnPanelButton(wxBookCtrlEvent& event)
+{
+    switch (event.GetInt()) {
+    case clTabArt::BUTTON_MORE:
+        // Let the button be released first
+        CallAfter(&OutputPane::ShowTabsMenu);
+        break;
+    case clTabArt::BUTTON_MAXIMISE:
+        SetMaximised(!m_book->IsMaximised());
+        break;
+    case clTabArt::BUTTON_CLOSE_PANEL:
+        SetMaximised(false);
+        ManagerST::Get()->GetPerspectiveManager().ShowOutputPane(wxEmptyString, false, false);
+        break;
+    default:
+        event.Skip();
+        break;
+    }
+}
+
+void OutputPane::ShowTabsMenu()
+{
+    const wxArrayString main_tabs = GetMainTabs();
+    wxMenu menu;
+    auto* always_menu = new wxMenu;
+    for (wxWindow* page : m_book->GetPagesInDisplayOrder()) {
+        const wxString name = m_book->GetPageText(m_book->FindPage(page));
+        const int id = wxWindow::NewControlId();
+        menu.AppendCheckItem(id, name)->Check(page == m_book->GetCurrentPage());
+        menu.Bind(
+            wxEVT_MENU,
+            [this, name](wxCommandEvent&) {
+                ManagerST::Get()->GetPerspectiveManager().ShowOutputPane(name, true, true);
+            },
+            id);
+
+        const int always_id = wxWindow::NewControlId();
+        const bool is_main = main_tabs.Index(name) != wxNOT_FOUND;
+        always_menu->AppendCheckItem(always_id, name)->Check(is_main);
+        menu.Bind(wxEVT_MENU, [this, name, is_main](wxCommandEvent&) { SetMainTab(name, !is_main); }, always_id);
+    }
+    menu.AppendSeparator();
+    menu.AppendSubMenu(always_menu, _("Always Show"));
+    m_book->PopupMenu(&menu);
 }

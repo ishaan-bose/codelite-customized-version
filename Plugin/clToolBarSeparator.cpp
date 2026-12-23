@@ -1,5 +1,7 @@
 #include "clToolBarSeparator.h"
 
+#include "Theme/clTheme.hpp"
+
 clToolBarSeparator::clToolBarSeparator(clToolBarGeneric* parent)
     : clToolBarButtonBase(parent, wxID_SEPARATOR, INVALID_BITMAP_ID, "", kDisabled | kSeparator)
 {
@@ -16,7 +18,6 @@ void clToolBarSeparator::Render(wxDC& dc, const wxRect& rect)
     wxCoord xx = rect.GetX();
     xx += m_toolbar->GetXSpacer();
 
-    wxColour c = wxSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT);
-    dc.SetPen(c.ChangeLightness(150));
+    dc.SetPen(clTheme::Get(clThemeColour::kBorder));
     dc.DrawLine(xx, rect.GetY() + 2, xx, rect.GetY() + rect.GetHeight() - 2);
 }

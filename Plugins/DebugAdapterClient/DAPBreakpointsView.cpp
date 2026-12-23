@@ -2,6 +2,8 @@
 
 #include "DapLogger.hpp"
 #include "DebugAdapterClient.hpp"
+#include "Debugger/clBreakpointEvents.hpp"
+#include "codelite_events.h"
 #include "dap/dap.hpp"
 
 #include <unordered_map>
@@ -161,19 +163,19 @@ void DAPBreakpointsView::OnNewSourceBreakpoint(wxCommandEvent& event)
         return;
     }
 
-    // get all breakpoints for the requested source file
-    std::vector<dap::SourceBreakpoint> source_breakpoints;
-    for (size_t i = 0; i < m_dvListCtrl->GetItemCount(); ++i) {
-        auto cd = GetItemData(m_dvListCtrl->RowToItem(i));
-        if (!cd) {
-            continue;
-        }
-        if (cd->m_breakpoint.source.path == source) {
-            source_breakpoints.push_back({cd->m_breakpoint.line, ""});
-        }
+    // BreakpointsHelper owns the breakpoints of the session: it sends them to the debugger, and keeps them later
+    clDebugEvent get_event(wxEVT_DBG_UI_GET_BREAKPOINT);
+    get_event.SetFileName(source);
+    get_event.SetLineNumber(line_numner);
+    if (EventNotifier::Get()->ProcessEvent(get_event) && !get_event.GetBreakpoints().empty()) {
+        // There is one already
+        return;
     }
-    source_breakpoints.push_back({static_cast<int>(line_numner), ""});
-    m_plugin->GetClient().SetBreakpointsFile(source, source_breakpoints);
+    clDebugEvent set_event(wxEVT_DBG_UI_SET_BREAKPOINT);
+    set_event.SetFileName(source);
+    set_event.SetLineNumber(line_numner);
+    set_event.GetBreakpoints().push_back(clGetManager()->CreateBreakpoint(source, line_numner));
+    EventNotifier::Get()->ProcessEvent(set_event);
 }
 
 void DAPBreakpointsView::OnDeleteAllBreakpoints(wxCommandEvent& event)
@@ -199,6 +201,10 @@ void DAPBreakpointsView::OnDeleteAllBreakpoints(wxCommandEvent& event)
         DAP_DEBUG() << "Deleting breakpoints with path:" << path << endl;
         m_plugin->GetClient().SetBreakpointsFile(path, {});
     }
+
+    // If not, they come back with the next change, and after the session
+    clDebugEvent delete_event(wxEVT_DBG_UI_DELETE_ALL_BREAKPOINTS);
+    EventNotifier::Get()->ProcessEvent(delete_event);
 }
 
 void DAPBreakpointsView::Clear()

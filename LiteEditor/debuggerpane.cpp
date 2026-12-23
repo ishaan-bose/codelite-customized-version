@@ -31,6 +31,7 @@
 #include "DebuggerDisassemblyTab.h"
 #include "RunDebug/DebugConsolePanel.hpp"
 #include "RunDebug/InlineValuesView.hpp"
+#include "clStrings.h"
 #include "codelite_events.h"
 #include "debugger.h"
 #include "debuggerasciiviewer.h"
@@ -97,20 +98,14 @@ void DebuggerPane::CreateGUIControls()
     wxBoxSizer* mainSizer = new wxBoxSizer(wxVERTICAL);
     SetSizer(mainSizer);
 
-    long style = (kNotebook_Default | kNotebook_AllowDnD);
-    if (!EditorConfigST::Get()->GetOptions()->GetOutputTabsDirection()) {
-        style |= kNotebook_BottomTabs;
-    }
-    if (EditorConfigST::Get()->GetOptions()->IsMouseScrollSwitchTabs()) {
-        style |= kNotebook_MouseScrollSwitchTabs;
-    }
-    style |= kNotebook_UnderlineActiveTab;
-
+    // No button with the list of the tabs, but keep the scroll buttons for when the tabs do not fit
+    const long style = (kNotebook_Default & ~kNotebook_ShowFileListButton) | kNotebook_ShowScrollButtons |
+                       kNotebook_AllowDnD | kNotebook_UnderlineActiveTab;
     m_book = new Notebook(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, style);
-
-#if !MAINBOOK_AUIBOOK
     m_book->SetTabDirection(EditorConfigST::Get()->GetOptions()->GetOutputTabsDirection());
-#endif
+    m_book->SetPanelButtons({clTabArt::BUTTON_CLOSE_PANEL});
+    m_book->Bind(wxEVT_BOOK_PANEL_BUTTON,
+                 [](wxBookCtrlEvent&) { ManagerST::Get()->GetPerspectiveManager().ShowPane(PANE_DEBUGGER, false); });
 
     mainSizer->Add(m_book, 1, wxEXPAND | wxALL, 0);
 
@@ -302,10 +297,7 @@ void DebuggerPane::OnConsoleReply(clCommandEvent& event)
 void DebuggerPane::OnSettingsChanged(wxCommandEvent& event)
 {
     event.Skip();
-#if !MAINBOOK_AUIBOOK
-    m_book->EnableStyle(
-        kNotebook_BottomTabs, EditorConfigST::Get()->GetOptions()->GetOutputTabsDirection() == wxBOTTOM);
-#endif
+    m_book->SetTabDirection(EditorConfigST::Get()->GetOptions()->GetOutputTabsDirection());
 }
 
 //----------------------------------------------------------------

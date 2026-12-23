@@ -10,6 +10,7 @@
 #include <wx/dcmemory.h>
 #include <wx/panel.h>
 #include <wx/scrolbar.h>
+#include <wx/timer.h>
 #include <wx/treebase.h>
 
 #if wxUSE_NATIVE_SCROLLBAR
@@ -17,6 +18,10 @@ using ScrollBar_t = clScrollBar;
 #else
 using ScrollBar_t = clCustomScrollBar;
 #endif
+
+/// Rows are dragged over GetItem(). The handler can replace the item with the nearest valid target (SetItem()), or veto
+/// the event if there is none.
+wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_TREE_DRAG_OVER, wxTreeEvent);
 
 class WXDLLIMPEXP_SDK clScrolledPanel : public wxWindow
 {
@@ -33,6 +38,8 @@ private:
     wxDateTime m_dragStartTime;
     wxPoint m_dragStartPos;
     bool m_dragging = false;
+    bool m_dragDenied = false;
+    wxTimer m_dragTimer;
     bool m_neverShowHScrollbar = false;
     bool m_neverShowVScrollbar = false;
 
@@ -52,8 +59,11 @@ protected:
     void OnLeftDown(wxMouseEvent& event);
     void OnLeftUp(wxMouseEvent& event);
     void OnMotion(wxMouseEvent& event);
-    void OnLeaveWindow(wxMouseEvent& event);
+    void OnDragTimer(wxTimerEvent& event);
+    void OnDragCaptureLost(wxMouseCaptureLostEvent& event);
     void DoBeginDrag();
+    wxTreeItemId FindDropTarget(const wxPoint& pt);
+    void UpdateDropTarget(const wxPoint& pt);
     void DoCancelDrag();
     virtual void DoPositionVScrollbar();
     virtual void DoPositionHScrollbar();
@@ -66,6 +76,26 @@ protected:
      * @brief return true row from a position
      */
     virtual wxTreeItemId GetRow(const wxPoint& WXUNUSED(pt)) const { return wxTreeItemId(); }
+
+    /**
+     * @brief return the row which is the nearest to `pt`, or an invalid item if `pt` is too far from the control
+     */
+    virtual wxTreeItemId GetNearestRow(const wxPoint& pt) const { return GetRow(pt); }
+
+    /**
+     * @brief called when the row that will receive the dragged items is changed. `item` is invalid if there is none
+     */
+    virtual void OnDropTargetChanged(const wxTreeItemId& item) { wxUnusedVar(item); }
+
+    /**
+     * @brief called every few milliseconds during a drag, the control can scroll its content here
+     */
+    virtual void OnDragging(const wxPoint& pt) { wxUnusedVar(pt); }
+
+    /**
+     * @brief is the user dragging rows?
+     */
+    bool IsDraggingRows() const { return m_dragging; }
 
 public:
     clScrolledPanel(wxWindow* parent,

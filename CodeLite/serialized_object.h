@@ -55,6 +55,7 @@ class WXDLLIMPEXP_CL TabInfo : public SerializedObject
     wxArrayString m_bookmarks;
     std::vector<int> m_folds;
     bool m_readOnly = false;
+    bool m_pinned = false;
 
 public:
     // setters
@@ -64,6 +65,7 @@ public:
     void SetBookmarks(const wxArrayString& _bookmarks) { this->m_bookmarks = _bookmarks; }
     void SetCollapsedFolds(const std::vector<int>& folds) { m_folds = folds; }
     void SetReadOnly(bool readOnly) { m_readOnly = readOnly; }
+    void SetPinned(bool pinned) { m_pinned = pinned; }
     // getters
     const wxString& GetFileName() const { return this->m_fileName; }
     int GetFirstVisibleLine() const { return this->m_firstVisibleLine; }
@@ -71,6 +73,7 @@ public:
     const wxArrayString& GetBookmarks() const { return this->m_bookmarks; }
     const std::vector<int>& GetCollapsedFolds() const { return m_folds; }
     bool IsReadOnly() const { return m_readOnly; }
+    bool IsPinned() const { return m_pinned; }
 
     TabInfo();
     ~TabInfo() override = default;

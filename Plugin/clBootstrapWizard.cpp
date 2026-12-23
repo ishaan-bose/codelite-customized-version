@@ -2,6 +2,7 @@
 
 #include "ColoursAndFontsManager.h"
 #include "CompilersDetectorManager.h"
+#include "Theme/clTheme.hpp"
 #include "drawingutils.h"
 #include "globals.h"
 #include "plugindata.h"
@@ -110,30 +111,26 @@ public:
 )";
 } // namespace
 
-#define DARK_THEME "Atom One-Dark"
-#define NO_SO_LIGHT_THEME "Roboticket"
-#define LIGHT_THEME "Atom One Light"
-
 clBootstrapWizard::clBootstrapWizard(wxWindow* parent, bool firstTime)
     : clBoostrapWizardBase(parent)
     , m_firstTime(firstTime)
     , m_developmentProfile(0)
 {
-    m_selectedTheme = LIGHT_THEME;
-    if (DrawingUtils::IsDark(wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW))) {
-        m_selectedTheme = DARK_THEME;
-    }
-
+    // The first two entries are not the name of a colour scheme
     m_themePicker->Clear();
-    wxArrayString options;
-    options.Add(_("System Default"));
-    options.Add(_("Dark"));
-    options.Add(_("Grey"));
-    options.Add(_("Light"));
-    m_themePicker->Append(options);
-    m_themePicker->SetSelection(0);
+    m_themePicker->Append(_("Follow the system (dark or light)"));
+    m_themePicker->Append(_("Colours of the desktop"));
+    m_themePicker->Append(clThemeManager::Get().GetSchemes());
 
-    SetSelectedTheme(m_selectedTheme);
+    const wxString& current = clThemeManager::Get().GetSettings().app_scheme;
+    if (current == clThemeSettings::FOLLOW_SYSTEM) {
+        m_themePicker->SetSelection(0);
+    } else if (current == clThemeSettings::DESKTOP) {
+        m_themePicker->SetSelection(1);
+    } else {
+        m_themePicker->SetStringSelection(current);
+    }
+    SetSelectedTheme(current);
 
     m_developmentProfile = clConfig::Get().Read("DevelopmentProfile", m_developmentProfile);
     m_radioBoxProfile->SetSelection(m_developmentProfile);
@@ -150,28 +147,15 @@ void clBootstrapWizard::SetSelectedTheme(const wxString& themeName)
 void clBootstrapWizard::OnThemeSelected(wxCommandEvent& event)
 {
     m_globalThemeChanged = true;
-    int themeID = m_themePicker->GetSelection();
-    switch (themeID) {
-    case 0: { // System Default
-        auto lexer = ColoursAndFontsManager::Get().GetLexer("c++", m_selectedTheme);
-        m_selectedTheme = LIGHT_THEME;
-        if (DrawingUtils::IsDark(wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW))) {
-            m_selectedTheme = DARK_THEME;
-        }
-        SetSelectedTheme(m_selectedTheme);
-        if (lexer) {
-            lexer->Apply(m_stc24, true);
-        }
-    }; break;
-    case 1: // Dark
-        SetSelectedTheme(DARK_THEME);
+    switch (m_themePicker->GetSelection()) {
+    case 0:
+        SetSelectedTheme(clThemeSettings::FOLLOW_SYSTEM);
         break;
-    case 2: // Grey
-        SetSelectedTheme(NO_SO_LIGHT_THEME);
+    case 1:
+        SetSelectedTheme(clThemeSettings::DESKTOP);
         break;
     default:
-    case 3: // Light
-        SetSelectedTheme(LIGHT_THEME);
+        SetSelectedTheme(m_themePicker->GetStringSelection());
         break;
     }
 }
@@ -211,11 +195,6 @@ clBootstrapData clBootstrapWizard::GetData()
     clBootstrapData data;
     data.compilers = m_compilers;
     data.selectedTheme = m_selectedTheme;
-    auto lexer = ColoursAndFontsManager::Get().GetLexer("text", m_selectedTheme);
-    if (lexer) {
-        data.forceDarkAppearance = lexer->IsDark();
-    }
-
     data.useTabs = (m_radioBoxSpacesVsTabs->GetSelection() == 1);
     data.whitespaceVisibility = m_radioBoxWhitespaceVisibility->GetSelection();
     return data;
@@ -282,7 +261,9 @@ void clBootstrapWizard::OnCancelWizard(wxCommandEvent& event)
 void clBootstrapWizard::DoUpdatePreview(const wxString& themeName)
 {
     // Populate the preview
-    LexerConf::Ptr_t previewLexer = ColoursAndFontsManager::Get().GetLexer("c++", themeName);
+    const bool is_scheme = themeName != clThemeSettings::FOLLOW_SYSTEM && themeName != clThemeSettings::DESKTOP;
+    LexerConf::Ptr_t previewLexer =
+        ColoursAndFontsManager::Get().GetLexer("c++", is_scheme ? themeName : clThemeManager::Get().GetEditorScheme());
     if (previewLexer) {
         previewLexer->Apply(m_stc24, true);
         previewLexer->ApplyWordSet(m_stc24, LexerConf::WS_CLASS, "Demo std string");

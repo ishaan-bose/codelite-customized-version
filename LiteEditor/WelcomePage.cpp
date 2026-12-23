@@ -26,8 +26,11 @@
 #include "WelcomePage.h"
 
 #include "DataViewTypeHelper.h"
+#include "Keyboard/clKeyboardManager.h"
+#include "Theme/clTheme.hpp"
 #include "UnicodeSymbols.hpp"
 #include "bitmap_loader.h"
+#include "clStartPanel.hpp"
 #include "clSystemSettings.h"
 #include "drawingutils.h"
 #include "event_notifier.h"
@@ -39,6 +42,9 @@
 
 #include <algorithm>
 #include <wx/arrstr.h>
+#include <wx/choice.h>
+#include <wx/sizer.h>
+#include <wx/stattext.h>
 
 wxDEFINE_EVENT(wxEVT_WELCOMEPAGE_CLOSE_BUTTON_CLICKED, clCommandEvent);
 
@@ -86,9 +92,10 @@ wxString GetSortKey(const WelcomePageItemData& cd, unsigned column)
 WelcomePage::WelcomePage(wxWindow* parent)
     : WelcomePageBase(parent)
 {
+    CreateContent();
     ::AdjustDataViewAlternateColour(m_dvTreeCtrlWorkspaces);
-    GetSizer()->Fit(this);
     EventNotifier::Get()->Bind(wxEVT_BITMAPS_UPDATED, &WelcomePage::OnThemeChanged, this);
+    EventNotifier::Get()->Bind(wxEVT_KEYBOARD_SHORTCUTS_UPDATED, &WelcomePage::OnShortcutsUpdated, this);
 
     m_closeButton->SetBitmap(clGetManager()->GetStdIcons()->LoadBitmap("file_close", 24));
 
@@ -112,47 +119,162 @@ WelcomePage::WelcomePage(wxWindow* parent)
     m_dvTreeCtrlWorkspaces->Bind(wxEVT_DATAVIEW_COLUMN_HEADER_CLICK, &WelcomePage::OnColumnHeaderClick, this);
     m_typeHelper = std::make_unique<DataViewTypeHelper>(m_dvTreeCtrlWorkspaces);
 
-    // create the buttons
-    m_buttonOpenWorkspace = new wxCommandLinkButton(m_buttonsPage,
-                                                    wxID_ANY,
-                                                    _("Open"),
-                                                    _("Open an existing workspace"),
-                                                    wxDefaultPosition,
-                                                    wxDefaultSize,
-                                                    wxBU_LEFT);
-    m_buttonNewWorkspace = new wxCommandLinkButton(
-        m_buttonsPage, wxID_ANY, _("New"), _("Create a new workspace"), wxDefaultPosition, wxDefaultSize, wxBU_LEFT);
-    m_buttonGithub = new wxCommandLinkButton(m_buttonsPage,
-                                             wxID_ANY,
-                                             _("GitHub"),
-                                             _("Visit our GitHub project page"),
-                                             wxDefaultPosition,
-                                             wxDefaultSize,
-                                             wxBU_LEFT);
-    m_buttonGitter = new wxCommandLinkButton(
-        m_buttonsPage, wxID_ANY, _("Gitter"), _("Join the chat!"), wxDefaultPosition, wxDefaultSize, wxBU_LEFT);
-
-    // events
-    m_buttonOpenWorkspace->Bind(wxEVT_BUTTON, &WelcomePage::OnOpenWorkspace, this);
-    m_buttonNewWorkspace->Bind(wxEVT_BUTTON, &WelcomePage::OnNewWorkspace, this);
-    m_buttonGithub->Bind(wxEVT_BUTTON, &WelcomePage::OnGitHub, this);
-    m_buttonGitter->Bind(wxEVT_BUTTON, &WelcomePage::OnGitter, this);
-
-    buttons_sizer->Add(m_buttonOpenWorkspace, wxSizerFlags(0).Expand().Border(wxALL, 5));
-    buttons_sizer->Add(m_buttonNewWorkspace, wxSizerFlags(0).Expand().Border(wxALL, 5));
-    buttons_sizer->Add(m_buttonGithub, wxSizerFlags(0).Expand().Border(wxALL, 5));
-    buttons_sizer->Add(m_buttonGitter, wxSizerFlags(0).Expand().Border(wxALL, 5));
-
+    UpdateColours();
     UpdateRecentWorkspaces();
 #if CL_USE_NATIVEBOOK
     Show();
 #endif
     GetSizer()->Layout();
-    // set the focus to the tree
-    m_dvTreeCtrlWorkspaces->CallAfter(&wxWindow::SetFocus);
+    SelectSomething();
 }
 
-WelcomePage::~WelcomePage() { EventNotifier::Get()->Unbind(wxEVT_BITMAPS_UPDATED, &WelcomePage::OnThemeChanged, this); }
+void WelcomePage::CreateContent()
+{
+    // The panels of the base class are replaced by two columns
+    m_mainPanel->Hide();
+    GetSizer()->Detach(m_mainPanel);
+    m_content = new wxPanel(this);
+    m_dvTreeCtrlWorkspaces->GetContainingSizer()->Detach(m_dvTreeCtrlWorkspaces);
+    m_dvTreeCtrlWorkspaces->Reparent(m_content);
+    m_closeButton->GetContainingSizer()->Detach(m_closeButton);
+    m_closeButton->Reparent(m_content);
+    m_closeButton->SetWindowStyleFlag(wxBORDER_NONE | wxBU_EXACTFIT);
+    m_closeButton->SetMinSize(wxSize(clTheme::Scale(28), clTheme::Scale(28)));
+    m_closeButton->SetToolTip(_("Close"));
+
+    const int padding = clTheme::Get(clThemeSize::kPadding);
+    const auto add_title = [this, padding](wxSizer* sizer, const wxString& text) {
+        auto* title = new wxStaticText(m_content, wxID_ANY, text);
+        title->SetFont(title->GetFont().Larger().Bold());
+        sizer->Add(title, wxSizerFlags().Border(wxTOP | wxBOTTOM, padding));
+    };
+
+    auto* left = new wxBoxSizer(wxVERTICAL);
+    const auto add_link = [this, left](const wxString& bitmap, const wxString& text) {
+        auto* link = new clLinkButton(m_content, wxID_ANY, bitmap, text);
+        left->Add(link, wxSizerFlags().Expand());
+        return link;
+    };
+    const auto add_command = [&](const wxString& bitmap, const wxString& text, const wxString& command) {
+        auto* link = add_link(bitmap, text);
+        link->Bind(wxEVT_BUTTON, [command](wxCommandEvent&) { clStartPanel::RunCommand(command); });
+        return link;
+    };
+    const auto add_web_page = [&](const wxString& bitmap, const wxString& text, const wxString& url) {
+        add_link(bitmap, text)->Bind(wxEVT_BUTTON, [url](wxCommandEvent&) { wxLaunchDefaultBrowser(url); });
+    };
+
+    add_title(left, _("Start"));
+    m_firstLink = add_command("file_new", _("New File"), "wxID_NEW");
+    add_command("plus", _("New Workspace..."), "new_workspace");
+    add_command("file_open", _("Open File..."), "wxID_OPEN");
+    add_command("folder-yellow-opened", _("Open Folder..."), "open_folder");
+    add_command("workspace-button", _("Open Workspace..."), "switch_to_workspace");
+
+    add_title(left, _("Look and keyboard"));
+    auto* grid = new wxFlexGridSizer(2, padding, padding);
+    grid->AddGrowableCol(1);
+    m_coloursChoice = new wxChoice(m_content, wxID_ANY);
+    m_keyboardChoice = new wxChoice(m_content, wxID_ANY);
+    grid->Add(new wxStaticText(m_content, wxID_ANY, _("Colours")), wxSizerFlags().CenterVertical());
+    grid->Add(m_coloursChoice, wxSizerFlags().Expand());
+    grid->Add(new wxStaticText(m_content, wxID_ANY, _("Keyboard shortcuts")), wxSizerFlags().CenterVertical());
+    grid->Add(m_keyboardChoice, wxSizerFlags().Expand());
+    left->Add(grid, wxSizerFlags().Expand().Border(wxLEFT, padding));
+    m_coloursChoice->Bind(wxEVT_CHOICE, &WelcomePage::OnColoursSelected, this);
+    m_keyboardChoice->Bind(wxEVT_CHOICE, &WelcomePage::OnKeyboardSelected, this);
+
+    add_title(left, _("Help"));
+    add_web_page("git", _("CodeLite on GitHub"), "https://github.com/eranif/codelite");
+    add_web_page("user", _("Chat on Gitter"), "https://gitter.im/eranif/codelite");
+
+    auto* right = new wxBoxSizer(wxVERTICAL);
+    add_title(right, _("Recent"));
+    right->Add(m_dvTreeCtrlWorkspaces, wxSizerFlags(1).Expand());
+
+    auto* columns = new wxBoxSizer(wxHORIZONTAL);
+    columns->Add(left, wxSizerFlags(2).Expand().Border(wxALL, 3 * padding));
+    columns->Add(right, wxSizerFlags(5).Expand().Border(wxALL, 3 * padding));
+
+    auto* sizer = new wxBoxSizer(wxVERTICAL);
+    sizer->Add(m_closeButton, wxSizerFlags().Right().Border(wxTOP | wxRIGHT, padding));
+    sizer->Add(columns, wxSizerFlags(1).Expand());
+    m_content->SetSizer(sizer);
+    GetSizer()->Add(m_content, wxSizerFlags(1).Expand());
+    // The base class asks for a size that is too large for a small window
+    SetMinClientSize(wxDefaultSize);
+}
+
+void WelcomePage::UpdateColours()
+{
+#ifndef __WXMAC__
+    const wxColour background = clSystemSettings::GetDefaultPanelColour();
+    SetBackgroundColour(background);
+    m_content->SetBackgroundColour(background);
+    m_closeButton->SetBackgroundColour(background);
+#endif
+}
+
+void WelcomePage::UpdateChoices()
+{
+    m_coloursChoice->Clear();
+    m_coloursChoice->Append(_("Follow the system"));
+    m_coloursChoice->Append(clThemeManager::Get().GetSchemes());
+    m_coloursChoice->Append(_("Colours of the desktop"));
+    const wxString& scheme = clThemeManager::Get().GetSettings().app_scheme;
+    if (scheme == clThemeSettings::FOLLOW_SYSTEM) {
+        m_coloursChoice->SetSelection(0);
+    } else if (scheme == clThemeSettings::DESKTOP) {
+        m_coloursChoice->SetSelection(m_coloursChoice->GetCount() - 1);
+    } else {
+        m_coloursChoice->SetStringSelection(scheme);
+    }
+
+    m_keyboardChoice->Clear();
+    for (const wxString& preset : clKeyboardManager::GetKeymapPresets()) {
+        m_keyboardChoice->Append(preset);
+    }
+    if (!m_keyboardChoice->SetStringSelection(clKeyboardManager::Get()->GetActiveKeymap())) {
+        // The shortcuts are not loaded yet. The first preset is the default
+        m_keyboardChoice->SetSelection(0);
+    }
+}
+
+void WelcomePage::OnColoursSelected(wxCommandEvent& event)
+{
+    const int selection = event.GetSelection();
+    clThemeSettings settings = clThemeManager::Get().GetSettings();
+    if (selection == 0) {
+        settings.app_scheme = clThemeSettings::FOLLOW_SYSTEM;
+    } else if (selection == static_cast<int>(m_coloursChoice->GetCount()) - 1) {
+        settings.app_scheme = clThemeSettings::DESKTOP;
+    } else {
+        settings.app_scheme = m_coloursChoice->GetString(selection);
+    }
+    // The change updates this page too: wait until the choice closed its list
+    CallAfter([settings]() { clThemeManager::Get().SetSettings(settings); });
+}
+
+void WelcomePage::OnKeyboardSelected(wxCommandEvent& event)
+{
+    const wxString preset = m_keyboardChoice->GetString(event.GetSelection());
+    auto* keyboard = clKeyboardManager::Get();
+    MenuItemDataMap_t accels;
+    keyboard->GetAllAccelerators(accels);
+    keyboard->SetAccelerators(keyboard->GetKeymapPresetAccelerators(preset, accels), preset);
+}
+
+WelcomePage::~WelcomePage()
+{
+    EventNotifier::Get()->Unbind(wxEVT_BITMAPS_UPDATED, &WelcomePage::OnThemeChanged, this);
+    EventNotifier::Get()->Unbind(wxEVT_KEYBOARD_SHORTCUTS_UPDATED, &WelcomePage::OnShortcutsUpdated, this);
+}
+
+void WelcomePage::OnShortcutsUpdated(clCommandEvent& event)
+{
+    event.Skip();
+    UpdateChoices();
+}
 
 void WelcomePage::OnSize(wxSizeEvent& event) { event.Skip(); }
 
@@ -160,35 +282,16 @@ void WelcomePage::OnThemeChanged(clCommandEvent& e)
 {
     e.Skip();
 
-#ifndef __WXMAC__
-    SetBackgroundColour(clSystemSettings::GetDefaultPanelColour());
-    GetMainPanel()->SetBackgroundColour(clSystemSettings::GetDefaultPanelColour());
+    UpdateColours();
     // The icons are part of the rows, reload them
     UpdateRecentWorkspaces();
     Refresh();
-#endif
 }
-
-void WelcomePage::OnNewWorkspace(wxCommandEvent& event)
-{
-    wxCommandEvent e(wxEVT_MENU, XRCID("new_workspace"));
-    e.SetEventObject(clMainFrame::Get());
-    clMainFrame::Get()->GetEventHandler()->AddPendingEvent(e);
-}
-
-void WelcomePage::OnOpenWorkspace(wxCommandEvent& event)
-{
-    wxUnusedVar(event);
-    wxCommandEvent e(wxEVT_MENU, XRCID("switch_to_workspace"));
-    e.SetEventObject(clMainFrame::Get());
-    clMainFrame::Get()->GetEventHandler()->AddPendingEvent(e);
-}
-
-// void WelcomePage::DoOpenFile(const wxString& filename) { clMainFrame::Get()->GetMainBook()->OpenFile(filename); }
 
 void WelcomePage::UpdateRecentWorkspaces()
 {
     m_items.clear();
+    UpdateChoices();
 
     // get the recently opened workspaces (local)
     wxArrayString files;
@@ -251,6 +354,18 @@ void WelcomePage::UpdateRecentWorkspaces()
         cd.name = cd.name.BeforeLast('.');
         cd.workspace_type = w.m_category;
         cd.image_index = plugin_image_index;
+        m_items.push_back(cd);
+    }
+
+    for (const wxString& folder : clStartPanel::GetRecentFolders()) {
+        WelcomePageItemData cd;
+        cd.type = WorkspaceSource::FOLDER;
+        cd.path = folder;
+        cd.name = wxFileName(folder, wxEmptyString).GetDirs().empty()
+                      ? folder
+                      : wxFileName(folder, wxEmptyString).GetDirs().Last();
+        cd.workspace_type = _("Folder");
+        cd.image_index = clGetManager()->GetStdIcons()->GetMimeImageId(FileExtManager::TypeFolder);
         m_items.push_back(cd);
     }
     PopulateList();
@@ -333,6 +448,9 @@ void WelcomePage::OnWorkspaceActivated(wxDataViewEvent& event)
     case WorkspaceSource::PLUGIN:
         OpenPluginWorkspace(cd);
         break;
+    case WorkspaceSource::FOLDER:
+        clStartPanel::OpenFolder(cd->path);
+        break;
     }
 }
 
@@ -364,18 +482,6 @@ void WelcomePage::OpenPluginWorkspace(const WelcomePageItemData* cd)
     EventNotifier::Get()->AddPendingEvent(open_event);
 }
 
-void WelcomePage::OnGitHub(wxCommandEvent& event)
-{
-    wxUnusedVar(event);
-    wxLaunchDefaultBrowser("https://github.com/eranif/codelite");
-}
-
-void WelcomePage::OnGitter(wxCommandEvent& event)
-{
-    wxUnusedVar(event);
-    wxLaunchDefaultBrowser("https://gitter.im/eranif/codelite");
-}
-
 bool WelcomePage::Show(bool show)
 {
     UpdateRecentWorkspaces();
@@ -384,11 +490,7 @@ bool WelcomePage::Show(bool show)
 
 void WelcomePage::SelectSomething() { CallAfter(&WelcomePage::DoSomethingSomething); }
 
-void WelcomePage::DoSomethingSomething()
-{
-    // for now, select the "Open workspace" button
-    m_buttonOpenWorkspace->SetFocus();
-}
+void WelcomePage::DoSomethingSomething() { m_firstLink->SetFocus(); }
 
 void WelcomePage::GrabFocus() { CallAfter(&WelcomePage::SetFocus); }
 

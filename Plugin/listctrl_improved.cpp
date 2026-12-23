@@ -25,6 +25,8 @@
 
 #include "listctrl_improved.h"
 
+#include "clSystemSettings.h"
+
 #include <wx/imaglist.h>
 #include <wx/settings.h>
 
@@ -158,7 +160,7 @@ long ListCtrlImproved::AppendRow()
     info.SetId(item);
 
     if (GetItemCount() % 2 && HasFlag(wxLC_COLOUR_BACKGROUND))
-        info.SetBackgroundColour(wxSystemSettings::GetColour(wxSYS_COLOUR_BTNFACE));
+        info.SetBackgroundColour(clSystemSettings::GetColour(wxSYS_COLOUR_BTNFACE));
 
     item = InsertItem(info);
     return item;

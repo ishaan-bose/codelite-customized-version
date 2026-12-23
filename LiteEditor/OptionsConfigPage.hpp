@@ -29,6 +29,9 @@
 #include "cl_config.h"
 #include "editor_config.h"
 
+#include <utility>
+#include <wx/event.h>
+
 #define UPDATE_BOOL_CB(SetterMethod)                    \
     [this](const wxString& label, const wxAny& value) { \
         wxUnusedVar(label);                             \
@@ -101,19 +104,42 @@
         }                                               \
     }
 
-class OptionsConfigPage : public clPropertiesPage
+/// A part of a page of the Settings window: it adds its rows to `page`. A page can have several parts
+class OptionsConfigPage : public wxEvtHandler
 {
-protected:
-    OptionsConfigPtr m_options;
-    bool m_isRestartRequired = false;
-
 public:
-    OptionsConfigPage(wxWindow* parent, OptionsConfigPtr options)
-        : clPropertiesPage(parent)
-        , m_options(options)
+    OptionsConfigPage(clPropertiesPage* page, OptionsConfigPtr options)
+        : m_options(options)
+        , m_page(page)
     {
     }
     ~OptionsConfigPage() override = default;
     bool IsRestartRequired() const { return m_isRestartRequired; }
-};
 
+protected:
+    clPropertiesPage* GetPage() const { return m_page; }
+
+    void AddHeader(const wxString& label) { m_page->AddHeader(label); }
+    template <typename... Args>
+    void AddProperty(const wxString& label, Args&&... args)
+    {
+        m_page->AddProperty(label, std::forward<Args>(args)...);
+    }
+    void AddPropertyButton(const wxString& label, const wxString& button_label, clPropertiesPage::Callback_t update_cb)
+    {
+        m_page->AddPropertyButton(label, button_label, std::move(update_cb));
+    }
+    /// See clPropertiesPage::Describe()
+    void Describe(const wxString& description, const wxString& keywords = wxEmptyString)
+    {
+        m_page->Describe(description, keywords);
+    }
+    /// The row that was added last is rarely used
+    void MoveToAdditional() { m_page->MoveToAdditional(); }
+
+    OptionsConfigPtr m_options;
+    bool m_isRestartRequired = false;
+
+private:
+    clPropertiesPage* m_page = nullptr;
+};

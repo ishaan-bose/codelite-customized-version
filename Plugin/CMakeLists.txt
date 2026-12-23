@@ -93,12 +93,6 @@ wxcrafter_target(
     "EnvironmentVariablesDlgBase.hpp")
 
 wxcrafter_target(
-    PluginGotoAnythingBaseUI
-    "${CMAKE_CURRENT_SOURCE_DIR}/GotoAnythingBaseUI.wxcp"
-    "GotoAnythingBaseUI.cpp"
-    "GotoAnythingBaseUI.hpp")
-
-wxcrafter_target(
     PluginMacrosBaseDlg
     "${CMAKE_CURRENT_SOURCE_DIR}/MacrosBaseDlg.wxcp"
     "macrosbasedlg.cpp"
@@ -227,7 +221,6 @@ add_library(plugin SHARED ${SRCS}
     ${WXCRAFTER_PluginResizableTooltip_OUTPUTS}
     ${WXCRAFTER_PluginSelectSymbolDialog_OUTPUTS}
     ${WXCRAFTER_PluginEnvVarTableDlg_OUTPUTS}
-    ${WXCRAFTER_PluginGotoAnythingBaseUI_OUTPUTS}
     ${WXCRAFTER_PluginMacrosBaseDlg_OUTPUTS}
     ${WXCRAFTER_PluginNameAndDescDlg_OUTPUTS}
     ${WXCRAFTER_PluginNewProjectDialog_OUTPUTS}

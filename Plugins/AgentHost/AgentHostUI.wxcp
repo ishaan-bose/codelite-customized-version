@@ -103,7 +103,7 @@
         {
           "type": "string",
           "m_label": "Title:",
-          "m_value": "Settings"
+          "m_value": "Agent Host Settings"
         },
         {
           "type": "virtualFolderPicker",

@@ -34,7 +34,9 @@ class DefaultWorkspacePage : public DefaultWorkspacePageBase
     clColours m_colours;
 
 protected:
-    void OnFolderDropped(clCommandEvent& event);
+    void OnContextMenu(wxContextMenuEvent& event);
+    /// Ask for a folder and for the view that opens it
+    void OpenFolderInView();
     void DoDropFolders(const wxArrayString& folders);
     void OnColoursChanged(clCommandEvent& event);
 

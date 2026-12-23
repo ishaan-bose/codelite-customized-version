@@ -1,0 +1,2179 @@
+code-entry	/qmake	Plugins/QmakePlugin/qmakesettingstab.cpp
+code-entry	:	Plugins/MacBundler/macbundler.cpp
+code-entry	Abbreviation	Plugins/abbreviation/abbreviation.cpp
+code-entry	Add	Plugins/SpellChecker/spellcheck.cpp
+code-entry	Add	Plugins/Subversion2/subversion_view.cpp
+code-entry	Add Breakpoint	LiteEditor/cl_editor.cpp
+code-entry	Add Exclude Pattern	LiteEditor/findinfilesdlg.cpp
+code-entry	Add File	Plugins/git/GitView.cpp
+code-entry	Add Folder...	LiteEditor/findinfilesdlg.cpp
+code-entry	Add Watch	LiteEditor/new_quick_watch_dlg.cpp
+code-entry	Add a Conditional Breakpoint..	LiteEditor/cl_editor.cpp
+code-entry	Add a Disabled Breakpoint	LiteEditor/cl_editor.cpp
+code-entry	Add a Temporary Breakpoint	LiteEditor/cl_editor.cpp
+code-entry	Add an Existing Project...	LiteEditor/fileview.cpp
+code-entry	Add an existing compiler	LiteEditor/CompilerMainPage.cpp
+code-entry	Add an existing compiler	LiteEditor/advanced_settings.cpp
+code-entry	Add or Edit Logpoint...	LiteEditor/cl_editor.cpp
+code-entry	Add path to code completion	Plugin/FileSystemWorkspace/clFileSystemWorkspaceView.cpp
+code-entry	Add suppression file(s)...	Plugins/MemCheck/memchecksettingsdialog.cpp
+code-entry	Add table	Plugins/DatabaseExplorer/DbViewerPanel.cpp
+code-entry	Add unstaged file	Plugins/git/GitView.cpp
+code-entry	Agent Host	Plugins/AgentHost/AgentHost.cpp
+code-entry	Apply Patch - Dry Run...	Plugins/Subversion2/subversion_view.cpp
+code-entry	Apply Patch...	Plugins/Subversion2/subversion_view.cpp
+code-entry	Attach Terminal	Plugins/Docker/DockerOutputPane.cpp
+code-entry	Auto Save	Plugins/AutoSave/autosave.cpp
+code-entry	Batch Insert of Copyright Block	Plugins/Copyright/copyright.cpp
+code-entry	Blame...	Plugins/Subversion2/subversion_view.cpp
+code-entry	Build	LiteEditor/fileview.cpp
+code-entry	Build	LiteEditor/frame.cpp
+code-entry	Build	Plugins/Remoty/RemotyWorkspaceView.cpp
+code-entry	Build active project	Plugin/FileSystemWorkspace/clFileSystemWorkspaceView.cpp
+code-entry	Build...	Plugins/Docker/clDockerWorkspaceView.cpp
+code-entry	CScope	Plugins/cscope/cscope.cpp
+code-entry	Call Graph	Plugins/CallGraph/callgraph.cpp
+code-entry	Case Sensitive	LiteEditor/FindAndReplaceDialog.cpp
+code-entry	Case Sensitive	Plugin/clPluginsFindBar.cpp
+code-entry	Change Log...	Plugins/Subversion2/subversion_view.cpp
+code-entry	Change value...	LiteEditor/localstable.cpp
+code-entry	Check continuous	Plugins/SpellChecker/spellcheck.cpp
+code-entry	Check spelling...	Plugins/SpellChecker/spellcheck.cpp
+code-entry	Check...	Plugins/SpellChecker/spellcheck.cpp
+code-entry	Clean	LiteEditor/fileview.cpp
+code-entry	Clear	LiteEditor/BuildTabView.cpp
+code-entry	Clear	Plugin/addincludefiledlg.cpp
+code-entry	Clear	Plugins/Docker/DockerOutputPane.cpp
+code-entry	Clear	Plugins/Tail/TailPanel.cpp
+code-entry	Clear All	LiteEditor/outputtabwindow.cpp
+code-entry	Clear All	LiteEditor/shelltab.cpp
+code-entry	Clear Background Colour	LiteEditor/fileview.cpp
+code-entry	Clear Git Log	Plugins/git/GitView.cpp
+code-entry	Clear History	LiteEditor/findresultstab.cpp
+code-entry	Clear History	Plugins/Subversion2/SvnCommitDialog.cpp
+code-entry	Clear Svn Output Tab	Plugins/Subversion2/subversion_view.cpp
+code-entry	Clone a compiler	LiteEditor/advanced_settings.cpp
+code-entry	Close	Plugin/Diff/DiffFoldersFrame.cpp
+code-entry	Close	Plugin/clPluginsFindBar.cpp
+code-entry	Close Connection	Plugins/DatabaseExplorer/DbViewerPanel.cpp
+code-entry	Close Review Buddy	Plugins/AgentHost/AgentHostPage.cpp
+code-entry	Close View	Plugins/Subversion2/subversion_view.cpp
+code-entry	Close file	Plugins/Tail/TailPanel.cpp
+code-entry	Close selected connection	Plugins/DatabaseExplorer/DbViewerPanel.cpp
+code-entry	Close workspace	Plugins/Remoty/RemotyWorkspaceView.cpp
+code-entry	Close wxCrafter project	Plugins/wxCrafter/wxcrafter_plugin.cpp
+code-entry	Collapse All	LiteEditor/workspacetab.cpp
+code-entry	Colour Themes	Plugin/clStatusBar.cpp
+code-entry	Commit	Plugins/Subversion2/subversion_view.cpp
+code-entry	Commit	Plugins/git/GitView.cpp
+code-entry	Commit History	Plugins/Subversion2/SvnCommitDialog.cpp
+code-entry	Configure external tools...	Plugins/ExternalTools/externaltools.cpp
+code-entry	Contents	Plugin/MarkdownEditor.cpp
+code-entry	Continue	Plugin/Debugger/DebuggerToolBar.cpp
+code-entry	Convert Indentations to Spaces	Plugin/clStatusBar.cpp
+code-entry	Convert Indentations to Tabs	Plugin/clStatusBar.cpp
+code-entry	Convert to Linux Format	Plugin/clStatusBar.cpp
+code-entry	Convert to Windows Format	Plugin/clStatusBar.cpp
+code-entry	Copy	LiteEditor/BuildTabView.cpp
+code-entry	Copy	LiteEditor/ProblemsTab.cpp
+code-entry	Copy	Plugins/AgentHost/AgentHostPage.cpp
+code-entry	Copy	Plugins/DebugAdapterClient/DAPMainView.cpp
+code-entry	Copy	Plugins/DebugAdapterClient/DAPVariableListCtrl.cpp
+code-entry	Copy All	LiteEditor/ProblemsTab.cpp
+code-entry	Copy All	Plugin/Diff/DiffSideBySidePanel.cpp
+code-entry	Copy Backtrace to Clipboard	LiteEditor/DebuggerCallstackView.cpp
+code-entry	Copy Column Name	Plugins/DatabaseExplorer/DbViewerPanel.cpp
+code-entry	Copy Left	Plugin/Diff/DiffSideBySidePanel.cpp
+code-entry	Copy Right	Plugin/Diff/DiffSideBySidePanel.cpp
+code-entry	Copy Value	Plugins/codelitephp/php-plugin/localsview.cpp
+code-entry	Copy Value to Clipboard	LiteEditor/new_quick_watch_dlg.cpp
+code-entry	Copy all	Plugins/DebugAdapterClient/DAPMainView.cpp
+code-entry	Copy all: left -> right	Plugin/Diff/DiffSideBySidePanel.cpp
+code-entry	Copy all: left <- right	Plugin/Diff/DiffSideBySidePanel.cpp
+code-entry	Copy author email	Plugins/git/GitBlamePage.cpp
+code-entry	Copy author name	Plugins/git/GitBlamePage.cpp
+code-entry	Copy commit date	Plugins/git/GitBlamePage.cpp
+code-entry	Copy commit hash	Plugins/git/GitBlamePage.cpp
+code-entry	Copy commit hash to clipboard	Plugins/git/gitCommitListDlg.cpp
+code-entry	Copy compiler	LiteEditor/CompilerMainPage.cpp
+code-entry	Copy error as string to clipboard	Plugins/MemCheck/memcheckoutputview.cpp
+code-entry	Copy from Left to Right	Plugin/Diff/DiffFoldersFrame.cpp
+code-entry	Copy from Right to Left	Plugin/Diff/DiffFoldersFrame.cpp
+code-entry	Copy line as string to clipboard	Plugins/MemCheck/memcheckoutputview.cpp
+code-entry	Copy lldb/gdb 'set breakpoint' command to clipboard	LiteEditor/cl_editor.cpp
+code-entry	Copy macro name	Plugin/macrosdlg.cpp
+code-entry	Copy marked errors to clipboard	Plugins/MemCheck/memcheckoutputview.cpp
+code-entry	Copy path	Plugin/clRemoteDirCtrl.cpp
+code-entry	Copy this thread backtrace	Plugins/DebugAdapterClient/DAPMainView.cpp
+code-entry	Copy with Terminal Colours	Plugin/wxTerminalCtrl/wxTerminalOutputCtrl.cpp
+code-entry	Copyrights	Plugins/Copyright/copyright.cpp
+code-entry	CppCheck	Plugins/cppchecker/cppchecker.cpp
+code-entry	Create Branch	Plugins/Subversion2/subversion_view.cpp
+code-entry	Create Diff...	Plugins/Subversion2/subversion_view.cpp
+code-entry	Create Tag	Plugins/Subversion2/subversion_view.cpp
+code-entry	Create a new directory...	Plugin/clRemoteDirCtrl.cpp
+code-entry	Create a new file...	Plugin/clRemoteDirCtrl.cpp
+code-entry	Create classes from DB	Plugins/DatabaseExplorer/DbViewerPanel.cpp
+code-entry	Create classes from Table	Plugins/DatabaseExplorer/DbViewerPanel.cpp
+code-entry	Create new folder	Plugin/SFTPBrowserDlg.cpp
+code-entry	Create new qmake based project	Plugins/QmakePlugin/qmakeplugin.cpp
+code-entry	Customise...	Plugin/clToolBar.cpp
+code-entry	Database Explorer	Plugins/DatabaseExplorer/databaseexplorer.cpp
+code-entry	Debug	LiteEditor/RunDebugManager.cpp
+code-entry	Debug Adapter Client...	Plugins/DebugAdapterClient/DebugAdapterClient.cpp
+code-entry	Define custom control...	Plugins/wxCrafter/wxcrafter_plugin.cpp
+code-entry	Delete	LiteEditor/fileview.cpp
+code-entry	Delete	LiteEditor/simpletablebase.cpp
+code-entry	Delete	Plugin/clRemoteDirCtrl.cpp
+code-entry	Delete	Plugins/DebugAdapterClient/DAPWatchesView.cpp
+code-entry	Delete	Plugins/DebugAdapterClient/DapDebuggerSettingsDlg.cpp
+code-entry	Delete	Plugins/QmakePlugin/qmakesettingsdlg.cpp
+code-entry	Delete	Plugins/Subversion2/subversion_view.cpp
+code-entry	Delete	Plugins/codelitephp/php-plugin/PHPDebugPane.cpp
+code-entry	Delete All	Plugins/DebugAdapterClient/DAPBreakpointsView.cpp
+code-entry	Delete All	Plugins/DebugAdapterClient/DAPWatchesView.cpp
+code-entry	Delete Breakpoint	LiteEditor/BreakpointsView.cpp
+code-entry	Delete Container	Plugins/Docker/DockerOutputPane.cpp
+code-entry	Delete File	Plugins/git/GitView.cpp
+code-entry	Delete all breakpoints	Plugins/codelitephp/php-plugin/PHPDebugPane.cpp
+code-entry	Delete custom control...	Plugins/wxCrafter/wxcrafter_plugin.cpp
+code-entry	Detach window	Plugins/Tail/TailPanel.cpp
+code-entry	Diff	Plugin/Diff/DiffFoldersFrame.cpp
+code-entry	Diff Tool	Plugins/CodeLiteDiff/codelitediff.cpp
+code-entry	Disable Breakpoint	LiteEditor/cl_editor.cpp
+code-entry	Disconnected. Click to connect	Plugins/SFTP/SFTPTreeView.cpp
+code-entry	Display EOL	Plugin/clStatusBar.cpp
+code-entry	Docker	Plugins/Docker/docker.cpp
+code-entry	Download and Open Containing Folder...	Plugin/clRemoteDirCtrl.cpp
+code-entry	Drop database	Plugins/DatabaseExplorer/DbViewerPanel.cpp
+code-entry	Drop table	Plugins/DatabaseExplorer/DbViewerPanel.cpp
+code-entry	Drop view	Plugins/DatabaseExplorer/DbViewerPanel.cpp
+code-entry	Dump data to file	Plugins/DatabaseExplorer/DbViewerPanel.cpp
+code-entry	EOS Wiki	Plugins/EOSWiki/eoswiki.cpp
+code-entry	Edit	Plugin/MarkdownEditor.cpp
+code-entry	Edit Breakpoint	LiteEditor/cl_editor.cpp
+code-entry	Edit Breakpoint...	LiteEditor/BreakpointsView.cpp
+code-entry	Edit codelite-remote.json...	Plugins/Remoty/RemotyWorkspaceView.cpp
+code-entry	Edit custom controls...	Plugins/wxCrafter/wxcrafter_plugin.cpp
+code-entry	Edit...	LiteEditor/new_quick_watch_dlg.cpp
+code-entry	Editor codelite-remote.json	Plugins/Remoty/RemotyWorkspaceView.cpp
+code-entry	EditorConfig	Plugins/EditorConfigPlugin/editorconfigplugin.cpp
+code-entry	Exclude this folder	Plugin/FileSystemWorkspace/clFileSystemWorkspaceView.cpp
+code-entry	Execute SQL	Plugins/DatabaseExplorer/SqlCommandPanel.cpp
+code-entry	Export All	LiteEditor/syntaxhighlightdlg.cpp
+code-entry	Export CMakeLists.txt	Plugins/CMakePlugin/CMakePlugin.cpp
+code-entry	Export database to file	Plugins/DatabaseExplorer/DbViewerPanel.cpp
+code-entry	Export..	LiteEditor/syntaxhighlightdlg.cpp
+code-entry	External Tools	Plugins/ExternalTools/externaltools.cpp
+code-entry	Find	Plugin/Diff/DiffSideBySidePanel.cpp
+code-entry	Find In Files	Plugins/AgentHost/AgentHostPage.cpp
+code-entry	Find functions called by this function	Plugins/cscope/cscope.cpp
+code-entry	Find functions calling this function	Plugins/cscope/cscope.cpp
+code-entry	Find this C symbol	Plugins/cscope/cscope.cpp
+code-entry	Fold All Results	LiteEditor/outputtabwindow.cpp
+code-entry	Fold Tree	Plugin/clTreeCtrlPanel.cpp
+code-entry	Format Options	Plugins/CodeFormatter/codeformatter.cpp
+code-entry	Format Source	Plugins/CodeFormatter/codeformatter.cpp
+code-entry	Generate compile_flags.txt file...	Plugin/FileSystemWorkspace/clFileSystemWorkspaceView.cpp
+code-entry	Gizmos	Plugins/MacBundler/macbundler.cpp
+code-entry	Go to Call	Plugin/LSP/CallHierarchyPane.cpp
+code-entry	Go to Code	LiteEditor/ProblemsTab.cpp
+code-entry	Go to Function	Plugin/LSP/CallHierarchyPane.cpp
+code-entry	Go to next change in the file	Plugins/git/git.cpp
+code-entry	Go to previous change in the file	Plugins/git/git.cpp
+code-entry	Goto Active Project	LiteEditor/workspacetab.cpp
+code-entry	Goto Folder	Plugins/SFTP/SFTPTreeView.cpp
+code-entry	Help	Plugins/DebugAdapterClient/DapDebuggerSettingsDlg.cpp
+code-entry	Help Plugin	Plugins/HelpPlugin/helpplugin.cpp
+code-entry	Hide Results From Build Folders	LiteEditor/findusagetab.cpp
+code-entry	Highlight matches	LiteEditor/FindAndReplaceDialog.cpp
+code-entry	Highlight matches	Plugin/clPluginsFindBar.cpp
+code-entry	Highlight this revision	Plugins/Subversion2/svnblameeditor.cpp
+code-entry	Horizontal Split	Plugin/Diff/DiffSideBySidePanel.cpp
+code-entry	Ignore	Plugins/SpellChecker/spellcheck.cpp
+code-entry	Ignore	Plugins/Subversion2/subversion_view.cpp
+code-entry	Ignore Breakpoint	LiteEditor/cl_editor.cpp
+code-entry	Ignore Whitespace	Plugin/Diff/DiffSideBySidePanel.cpp
+code-entry	Ignore this file	Plugins/Subversion2/subversion_view.cpp
+code-entry	Ignore this file pattern	Plugins/Subversion2/subversion_view.cpp
+code-entry	Import	LiteEditor/syntaxhighlightdlg.cpp
+code-entry	Import Files From Directory...	LiteEditor/fileview.cpp
+code-entry	Import a wxFormBuilder project	Plugins/wxCrafter/wxcrafter_plugin.cpp
+code-entry	Import a wxSmith file	Plugins/wxCrafter/wxcrafter_plugin.cpp
+code-entry	Import database from file	Plugins/DatabaseExplorer/DbViewerPanel.cpp
+code-entry	Import from XRC	Plugins/wxCrafter/wxcrafter_plugin.cpp
+code-entry	Import from ZIP file	LiteEditor/syntaxhighlightdlg.cpp
+code-entry	Import with wxCrafter...	Plugins/wxCrafter/wxcrafter_plugin.cpp
+code-entry	In Selection	LiteEditor/FindAndReplaceDialog.cpp
+code-entry	Insert Copyright Block	Plugins/Copyright/copyright.cpp
+code-entry	Insert Copyrights Block	Plugins/Copyright/copyright.cpp
+code-entry	Insert DELETE SQL template	Plugins/DatabaseExplorer/SqlCommandPanel.cpp
+code-entry	Insert INSERT SQL template	Plugins/DatabaseExplorer/SqlCommandPanel.cpp
+code-entry	Insert Last Message	Plugins/Subversion2/SvnCommitDialog.cpp
+code-entry	Insert SELECT SQL template	Plugins/DatabaseExplorer/SqlCommandPanel.cpp
+code-entry	Insert UPDATE SQL template	Plugins/DatabaseExplorer/SqlCommandPanel.cpp
+code-entry	Jump to Caret Line	LiteEditor/cl_editor.cpp
+code-entry	Jump to location	Plugins/MemCheck/memcheckoutputview.cpp
+code-entry	Keep open	LiteEditor/outputtabwindow.cpp
+code-entry	Keep open	LiteEditor/shelltab.cpp
+code-entry	Language	Plugin/clStatusBar.cpp
+code-entry	Language Server	Plugins/LanguageServer/languageserver.cpp
+code-entry	Link Editor	LiteEditor/workspacetab.cpp
+code-entry	Link Editor	Plugin/clTreeCtrlPanel.cpp
+code-entry	Link Editor	Plugins/Subversion2/subversion_view.cpp
+code-entry	Load SQL Script	Plugins/DatabaseExplorer/SqlCommandPanel.cpp
+code-entry	Local history...	Plugin/LocalHistory/clLocalHistory.cpp
+code-entry	Lock	Plugins/Subversion2/subversion_view.cpp
+code-entry	Log	Plugins/git/GitView.cpp
+code-entry	MacBundler	Plugins/MacBundler/macbundler.cpp
+code-entry	Make Active (double click)	LiteEditor/fileview.cpp
+code-entry	Make this project output a bundle	Plugins/MacBundler/macbundler.cpp
+code-entry	Mark all	Plugins/MemCheck/memcheckoutputview.cpp
+code-entry	More Watches	LiteEditor/cl_editor.cpp
+code-entry	Move Up	Plugin/addincludefiledlg.cpp
+code-entry	Move to primary sidebar	LiteEditor/SecondarySideBar.cpp
+code-entry	Move to secondary sidebar	LiteEditor/SideBar.cpp
+code-entry	New	LiteEditor/simpletablebase.cpp
+code-entry	New	Plugin/wxTerminalCtrl/clBuiltinTerminalPane.cpp
+code-entry	New	Plugins/DebugAdapterClient/DAPWatchesView.cpp
+code-entry	New	Plugins/DebugAdapterClient/DapDebuggerSettingsDlg.cpp
+code-entry	New C++ Class	Plugins/Gizmos/gizmos.cpp
+code-entry	New File Comparison	Plugins/CodeLiteDiff/codelitediff.cpp
+code-entry	New Folder Comparison	Plugins/CodeLiteDiff/codelitediff.cpp
+code-entry	New Project...	LiteEditor/fileview.cpp
+code-entry	New Project...	Plugins/EOSWiki/eoswiki.cpp
+code-entry	New Virtual Folder	LiteEditor/fileview.cpp
+code-entry	New Workspace Folder	LiteEditor/fileview.cpp
+code-entry	New class from template	Plugins/SnipWiz/snipwiz.cpp
+code-entry	New comparison	Plugin/Diff/DiffFoldersFrame.cpp
+code-entry	New function breakpoint	Plugins/DebugAdapterClient/DAPBreakpointsView.cpp
+code-entry	New source breakpoint	Plugins/DebugAdapterClient/DAPBreakpointsView.cpp
+code-entry	New..	LiteEditor/syntaxhighlightdlg.cpp
+code-entry	Next	Plugin/Debugger/DebuggerToolBar.cpp
+code-entry	Next Bookmark	Plugin/bookmark_manager.cpp
+code-entry	Next Diff	Plugin/Diff/DiffSideBySidePanel.cpp
+code-entry	Open	Plugin/clRemoteDirCtrl.cpp
+code-entry	Open '%s'	Plugins/LanguageServer/languageserver.cpp
+code-entry	Open File	Plugins/Subversion2/subversion_view.cpp
+code-entry	Open File	Plugins/git/GitView.cpp
+code-entry	Open Folder...	Plugin/clTreeCtrlPanel.cpp
+code-entry	Open Folder...	Plugin/clTreeCtrlPanelDefaultPage.cpp
+code-entry	Open Resource	Plugins/AgentHost/AgentHostPage.cpp
+code-entry	Open SQL panel	Plugins/DatabaseExplorer/DbViewerPanel.cpp
+code-entry	Open SSH account manager	Plugin/SFTPBrowserDlg.cpp
+code-entry	Open Terminal	Plugins/SFTP/SFTPTreeView.cpp
+code-entry	Open account manager...	Plugins/SFTP/SFTPTreeView.cpp
+code-entry	Open connection	Plugins/DatabaseExplorer/DbViewerPanel.cpp
+code-entry	Open file	Plugins/Tail/TailPanel.cpp
+code-entry	Open folder	LiteEditor/fileexplorer.cpp
+code-entry	Open the Latest Review	Plugins/AgentHost/AgentHostPage.cpp
+code-entry	Open with wxCrafter...	Plugins/wxCrafter/wxcrafter_plugin.cpp
+code-entry	Open with wxFormBuilder...	Plugins/wxformbuilder/wxformbuilder.cpp
+code-entry	Open wxCrafter project...	Plugins/wxCrafter/wxcrafter_plugin.cpp
+code-entry	PHP	Plugins/codelitephp/php-plugin/php.cpp
+code-entry	PHP Settings...	Plugins/codelitephp/php-plugin/php.cpp
+code-entry	Parent folder	Plugin/Diff/DiffFoldersFrame.cpp
+code-entry	Parent folder	Plugin/SFTPBrowserDlg.cpp
+code-entry	Paste	Plugins/AgentHost/AgentHostPage.cpp
+code-entry	Pause	Plugins/Docker/DockerOutputPane.cpp
+code-entry	Pause	Plugins/Tail/TailPanel.cpp
+code-entry	Pause debugger	Plugin/Debugger/DebuggerToolBar.cpp
+code-entry	Play	Plugins/Tail/TailPanel.cpp
+code-entry	Plugin Settings	LiteEditor/pluginmanager.cpp
+code-entry	Plugins...	LiteEditor/fileview.cpp
+code-entry	Preferences	Plugin/Diff/DiffSideBySidePanel.cpp
+code-entry	Previous Bookmark	Plugin/bookmark_manager.cpp
+code-entry	Previous Diff	Plugin/Diff/DiffSideBySidePanel.cpp
+code-entry	Project Editor Preferences...	LiteEditor/fileview.cpp
+code-entry	Project Only	LiteEditor/fileview.cpp
+code-entry	Project Only	LiteEditor/frame.cpp
+code-entry	Project Settings	LiteEditor/workspacetab.cpp
+code-entry	Properties...	Plugins/Subversion2/subversion_view.cpp
+code-entry	Pull	Plugins/git/GitView.cpp
+code-entry	Push	Plugins/git/GitView.cpp
+code-entry	QMake	Plugins/QmakePlugin/qmakeplugin.cpp
+code-entry	Re-generate code for project	Plugins/wxCrafter/wxcrafter_plugin.cpp
+code-entry	Rebase	Plugins/git/GitView.cpp
+code-entry	Rebuild	LiteEditor/fileview.cpp
+code-entry	Reconcile Project...	LiteEditor/fileview.cpp
+code-entry	Refresh	LiteEditor/simpletablebase.cpp
+code-entry	Refresh	Plugin/Diff/DiffFoldersFrame.cpp
+code-entry	Refresh	Plugin/Diff/DiffSideBySidePanel.cpp
+code-entry	Refresh	Plugin/LSP/CallHierarchyPane.cpp
+code-entry	Refresh	Plugin/clRemoteDirCtrl.cpp
+code-entry	Refresh	Plugins/Docker/DockerOutputPane.cpp
+code-entry	Refresh	Plugins/git/GitView.cpp
+code-entry	Refresh Connection	Plugins/DatabaseExplorer/DbViewerPanel.cpp
+code-entry	Refresh View	Plugin/FileSystemWorkspace/clFileSystemWorkspaceView.cpp
+code-entry	Refresh View	Plugins/DatabaseExplorer/DbViewerPanel.cpp
+code-entry	Refresh View	Plugins/Subversion2/subversion_view.cpp
+code-entry	Regex	LiteEditor/FindAndReplaceDialog.cpp
+code-entry	Regex	Plugin/clPluginsFindBar.cpp
+code-entry	Reload workspace	Plugins/Remoty/RemotyWorkspaceView.cpp
+code-entry	Remove All Bookmarks	LiteEditor/cl_editor.cpp
+code-entry	Remove All Currently-Active Bookmarks	Plugin/bookmark_manager.cpp
+code-entry	Remove Bookmark	LiteEditor/cl_editor.cpp
+code-entry	Remove Breakpoint	LiteEditor/cl_editor.cpp
+code-entry	Remove Project	LiteEditor/fileview.cpp
+code-entry	Remove all containers	Plugins/Docker/DockerOutputPane.cpp
+code-entry	Remove all unused images, not just dangling ones	Plugins/Docker/DockerOutputPane.cpp
+code-entry	Remove path	Plugins/Subversion2/svn_select_local_repo_dlg.cpp
+code-entry	Remove paths	Plugins/Subversion2/svn_select_local_repo_dlg.cpp
+code-entry	Remove suppression file(s)	Plugins/MemCheck/memchecksettingsdialog.cpp
+code-entry	Remove unused images	Plugins/Docker/DockerOutputPane.cpp
+code-entry	Rename	Plugin/clRemoteDirCtrl.cpp
+code-entry	Rename	Plugins/Subversion2/subversion_view.cpp
+code-entry	Rename Project	LiteEditor/fileview.cpp
+code-entry	Rename Symbol...	LiteEditor/frame.cpp
+code-entry	Rename...	LiteEditor/CompilerMainPage.cpp
+code-entry	Rename...	Plugins/QmakePlugin/qmakesettingsdlg.cpp
+code-entry	Repeat	LiteEditor/outputtabwindow.cpp
+code-entry	Replace In Selection	Plugin/clPluginsFindBar.cpp
+code-entry	Reset File	Plugins/git/GitView.cpp
+code-entry	Reset file	Plugins/git/GitView.cpp
+code-entry	Reset repository	Plugins/git/GitView.cpp
+code-entry	Resolve	Plugins/Subversion2/subversion_view.cpp
+code-entry	Restart	Plugins/AgentHost/AgentHostPage.cpp
+code-entry	Restart	Plugins/Docker/DockerOutputPane.cpp
+code-entry	Restart Language Servers	Plugins/LanguageServer/languageserver.cpp
+code-entry	Restart debugger	Plugin/Debugger/DebuggerToolBar.cpp
+code-entry	Restore	LiteEditor/syntaxhighlightdlg.cpp
+code-entry	Restore a deleted file...	Plugin/LocalHistory/clLocalHistory.cpp
+code-entry	Revert	Plugins/Subversion2/subversion_view.cpp
+code-entry	Revert the change at the caret	Plugins/git/git.cpp
+code-entry	Revert this commit	Plugins/git/gitCommitListDlg.cpp
+code-entry	Review Buddy	Plugins/AgentHost/AgentHostPage.cpp
+code-entry	Review Buddy is not available	Plugins/AgentHost/AgentHostPage.cpp
+code-entry	Review Buddy:	Plugins/AgentHost/AgentHostPage.cpp
+code-entry	Review with Claude Code	Plugins/AgentHost/AgentHostPage.cpp
+code-entry	Review with Codex	Plugins/AgentHost/AgentHostPage.cpp
+code-entry	Review with Kiro CLI	Plugins/AgentHost/AgentHostPage.cpp
+code-entry	Run	LiteEditor/RunDebugManager.cpp
+code-entry	Run CMake	Plugins/CMakePlugin/CMakePlugin.cpp
+code-entry	Run Configurations...	LiteEditor/RunDebugManager.cpp
+code-entry	Run Unit tests...	Plugins/UnitTestCPP/unittestpp.cpp
+code-entry	Run XDebug Setup Wizard...	Plugins/codelitephp/php-plugin/php.cpp
+code-entry	Run cppcheck...	Plugins/cppchecker/cppchecker.cpp
+code-entry	Run qmake...	Plugins/QmakePlugin/qmakeplugin.cpp
+code-entry	Run to Caret Line	LiteEditor/cl_editor.cpp
+code-entry	Run to here	LiteEditor/cl_editor.cpp
+code-entry	Run...	Plugins/Docker/clDockerWorkspaceView.cpp
+code-entry	SFTP	Plugins/SFTP/sftp.cpp
+code-entry	Save	Plugin/Diff/DiffSideBySidePanel.cpp
+code-entry	Save As Template...	LiteEditor/fileview.cpp
+code-entry	Save project	Plugins/wxCrafter/wxcrafter_plugin.cpp
+code-entry	Scan	Plugins/DebugAdapterClient/DapDebuggerSettingsDlg.cpp
+code-entry	Scan computer for installed compilers	LiteEditor/advanced_settings.cpp
+code-entry	Scan for compilers	LiteEditor/CompilerMainPage.cpp
+code-entry	Scroll on Output	LiteEditor/outputtabwindow.cpp
+code-entry	Search 'nonworkspace'	Plugins/MemCheck/memcheckoutputview.cpp
+code-entry	Search string	Plugins/MemCheck/memcheckoutputview.cpp
+code-entry	Select All	LiteEditor/BuildTabView.cpp
+code-entry	Select a Directory to View...	Plugins/Subversion2/subversion_view.cpp
+code-entry	Send the Request Again	Plugins/AgentHost/AgentHostPage.cpp
+code-entry	Settings	Plugin/FileSystemWorkspace/clFileSystemWorkspaceView.cpp
+code-entry	Settings	Plugin/wxTerminalCtrl/clBuiltinTerminalPane.cpp
+code-entry	Settings	Plugins/Docker/docker.cpp
+code-entry	Settings	Plugins/LanguageServer/languageserver.cpp
+code-entry	Settings	Plugins/WordCompletion/wordcompletion.cpp
+code-entry	Settings	Plugins/ZoomNavigator/zoomnavigator.cpp
+code-entry	Settings...	Plugin/FileSystemWorkspace/clFileSystemWorkspaceView.cpp
+code-entry	Settings...	Plugins/AutoSave/autosave.cpp
+code-entry	Settings...	Plugins/CMakePlugin/CMakePlugin.cpp
+code-entry	Settings...	Plugins/Copyright/copyright.cpp
+code-entry	Settings...	Plugins/Docker/clDockerWorkspaceView.cpp
+code-entry	Settings...	Plugins/EditorConfigPlugin/editorconfigplugin.cpp
+code-entry	Settings...	Plugins/HelpPlugin/helpplugin.cpp
+code-entry	Settings...	Plugins/SpellChecker/spellcheck.cpp
+code-entry	Settings...	Plugins/codelite_vim/codelite_vim.cpp
+code-entry	Settings...	Plugins/wxCrafter/wxcrafter_plugin.cpp
+code-entry	Show Current Line	Plugin/Debugger/DebuggerToolBar.cpp
+code-entry	Show Line Numbers	Plugin/Diff/DiffSideBySidePanel.cpp
+code-entry	Show Overview Bar	Plugin/Diff/DiffSideBySidePanel.cpp
+code-entry	Show Recent Searches	LiteEditor/findresultstab.cpp
+code-entry	Show Running Tools...	Plugins/ExternalTools/externaltools.cpp
+code-entry	Show commit history	Plugins/git/gitCommitDlg.cpp
+code-entry	Show output pane	Plugin/clStatusBar.cpp
+code-entry	Show secondary sidebar	Plugin/clStatusBar.cpp
+code-entry	Show sidebar	Plugin/clStatusBar.cpp
+code-entry	Show similar files only	Plugin/Diff/DiffFoldersFrame.cpp
+code-entry	Show the designer	Plugins/wxCrafter/wxcrafter_plugin.cpp
+code-entry	Show the old text of the change	Plugins/git/git.cpp
+code-entry	Single View	Plugin/Diff/DiffSideBySidePanel.cpp
+code-entry	SmartCompletions	Plugins/SmartCompletion/smartcompletion.cpp
+code-entry	SnipWiz	Plugins/SnipWiz/snipwiz.cpp
+code-entry	Snippets	Plugins/SnipWiz/snipwiz.cpp
+code-entry	Sort	LiteEditor/openwindowspanel.cpp
+code-entry	Sort	LiteEditor/simpletablebase.cpp
+code-entry	Source Code Formatter	Plugins/CodeFormatter/codeformatter.cpp
+code-entry	SpellCheck	Plugins/SpellChecker/spellcheck.cpp
+code-entry	Start Reverse Debug Recording	Plugin/Debugger/DebuggerToolBar.cpp
+code-entry	Step Into	Plugin/Debugger/DebuggerToolBar.cpp
+code-entry	Step Out	Plugin/Debugger/DebuggerToolBar.cpp
+code-entry	Stop	Plugins/Docker/DockerOutputPane.cpp
+code-entry	Stop current build	Plugin/FileSystemWorkspace/clFileSystemWorkspaceView.cpp
+code-entry	Stop current search	LiteEditor/findresultstab.cpp
+code-entry	Stop current svn process	Plugins/Subversion2/subversion_view.cpp
+code-entry	Stop debugger	Plugin/Debugger/DebuggerToolBar.cpp
+code-entry	Stop on Hit Count...	LiteEditor/cl_editor.cpp
+code-entry	Stop the Review	Plugins/AgentHost/AgentHostPage.cpp
+code-entry	Subversion2	Plugins/Subversion2/subversion2.cpp
+code-entry	Suppress all marked errors	Plugins/MemCheck/memcheckoutputview.cpp
+code-entry	Suppress this error	Plugins/MemCheck/memcheckoutputview.cpp
+code-entry	Svn Checkout	Plugins/Subversion2/subversion_view.cpp
+code-entry	Svn Cleanup	Plugins/Subversion2/subversion_view.cpp
+code-entry	Svn Info	Plugins/Subversion2/subversion_view.cpp
+code-entry	Svn Settings...	Plugins/Subversion2/subversion_view.cpp
+code-entry	Svn commit all changes	Plugins/Subversion2/subversion_view.cpp
+code-entry	Svn revert all changes	Plugins/Subversion2/subversion_view.cpp
+code-entry	Svn update	Plugins/Subversion2/subversion_view.cpp
+code-entry	Switch URL...	Plugins/Subversion2/subversion_view.cpp
+code-entry	Terminate Git Process	Plugins/git/GitView.cpp
+code-entry	Toggle All	Plugins/git/GitResetDlg.cpp
+code-entry	Toggle Breakpoint	LiteEditor/RunDebugManager.cpp
+code-entry	Toggle Rewind Commands	Plugin/Debugger/DebuggerToolBar.cpp
+code-entry	Toggle files	Plugins/git/gitCommitDlg.cpp
+code-entry	Undo/Redo to a previously labelled state	Plugin/unredobase.cpp
+code-entry	UnitTest++	Plugins/UnitTestCPP/unittestpp.cpp
+code-entry	Unlock	Plugins/Subversion2/subversion_view.cpp
+code-entry	Unmark all	Plugins/MemCheck/memcheckoutputview.cpp
+code-entry	Unpin Project	LiteEditor/workspacetab.cpp
+code-entry	Update	Plugins/Subversion2/subversion_view.cpp
+code-entry	Use Linux Format (LF)	Plugin/clStatusBar.cpp
+code-entry	Use Spaces	Plugin/clStatusBar.cpp
+code-entry	Use Tabs	Plugin/clStatusBar.cpp
+code-entry	Use Windows Format (CRLF)	Plugin/clStatusBar.cpp
+code-entry	Vertical Split	Plugin/Diff/DiffSideBySidePanel.cpp
+code-entry	View	Plugin/MarkdownEditor.cpp
+code-entry	View Type	Plugin/Diff/DiffSideBySidePanel.cpp
+code-entry	Wait for XDebug to Connect	Plugins/codelitephp/php-plugin/php.cpp
+code-entry	Whole word	LiteEditor/FindAndReplaceDialog.cpp
+code-entry	Whole word	Plugin/clPluginsFindBar.cpp
+code-entry	Wizards	Plugins/Gizmos/gizmos.cpp
+code-entry	Word Completion	Plugins/WordCompletion/wordcompletion.cpp
+code-entry	Word Wrap	LiteEditor/outputtabwindow.cpp
+code-entry	Word Wrap	LiteEditor/shelltab.cpp
+code-entry	Workspace Mirroring	Plugins/SFTP/sftp.cpp
+code-entry	Workspace Settings	Plugins/Remoty/RemotyWorkspaceView.cpp
+code-entry	Workspace settings...	Plugins/Remoty/RemotyWorkspaceView.cpp
+code-entry	XDebug Settings...	Plugins/codelitephp/php-plugin/php.cpp
+code-entry	Zoom Navigator	Plugins/ZoomNavigator/zoomnavigator.cpp
+code-entry	[	LiteEditor/addoptioncheckdlg.cpp
+code-entry	\n	Plugins/DatabaseExplorer/LogDialog.cpp
+code-entry	\n	Plugins/Debugger/dbgcmd.h
+code-entry	\n## rule to copy the Info.plist file into the bundle\n	Plugins/MacBundler/macbundler.cpp
+code-entry	_	Plugins/UnitTestCPP/testclassdlg.cpp
+code-entry	wxCrafter	Plugins/wxCrafter/wxcrafter_plugin.cpp
+code-entry	wxFormBuilder	Plugins/wxformbuilder/wxformbuilder.cpp
+code-setting	Allow caret to be placed beyond the end of line	LiteEditor/editorsettingscaret.cpp
+code-setting	Allow caret to scroll beyond end of file	LiteEditor/editorsettingscaret.cpp
+code-setting	Allow only single instance	LiteEditor/editorsettingsmiscpanel.cpp
+code-setting	Appearance	LiteEditor/editorsettingsfolding.cpp
+code-setting	Auto complete closing bracket and parentheses	LiteEditor/EditorOptionsGeneralEdit.cpp
+code-setting	Auto generate on ENTER	LiteEditor/editorsettingscomments.cpp
+code-setting	Auto-adjust horizontal scrollbar width	LiteEditor/editorsettingscaret.cpp
+code-setting	Background colour	LiteEditor/EditorOptionsGeneralGuidesPanel.cpp
+code-setting	Bracket pairs, a colour for each level	LiteEditor/EditorOptionsGeneralGuidesPanel.cpp
+code-setting	C++: missing includes	LiteEditor/editorsettingscomments.cpp
+code-setting	C++: modern C++ style	LiteEditor/editorsettingscomments.cpp
+code-setting	C++: more possible bugs	LiteEditor/editorsettingscomments.cpp
+code-setting	C++: slow code	LiteEditor/editorsettingscomments.cpp
+code-setting	Caret blink period	LiteEditor/editorsettingscaret.cpp
+code-setting	Caret jumps between word segments	LiteEditor/editorsettingscaret.cpp
+code-setting	Caret width	LiteEditor/editorsettingscaret.cpp
+code-setting	Check for new version on startup	LiteEditor/editorsettingsmiscpanel.cpp
+code-setting	Check types	LiteEditor/editorsettingspython.cpp
+code-setting	Choose your terminal	LiteEditor/editorsettingsterminal.cpp
+code-setting	Class template	LiteEditor/editorsettingscomments.cpp
+code-setting	Clear output before launch	LiteEditor/editorsettingsmiscpanel.cpp
+code-setting	Colour	LiteEditor/editorsettingsbookmarkspanel.cpp
+code-setting	Columns per indentation level	LiteEditor/editoroptionsgeneralindentationpanel.cpp
+code-setting	Command	Plugins/CodeFormatter/FormatterPage.cpp
+code-setting	Command	Plugins/DebugAdapterClient/DapSettingsPage.cpp
+code-setting	Connection string	Plugins/DebugAdapterClient/DapSettingsPage.cpp
+code-setting	Copying empty selection copies caret line	LiteEditor/EditorOptionsGeneralEdit.cpp
+code-setting	Dir parts in tab label	LiteEditor/editorsettingsdockingwidows.cpp
+code-setting	Disable Smart Indentation	LiteEditor/editoroptionsgeneralindentationpanel.cpp
+code-setting	Disable semicolon shift	LiteEditor/EditorOptionsGeneralEdit.cpp
+code-setting	Display line numbers	LiteEditor/EditorOptionsGeneralGuidesPanel.cpp
+code-setting	Display the symbol margin	LiteEditor/editorsettingsbookmarkspanel.cpp
+code-setting	Do not trim the caret line	LiteEditor/editoroptionsgeneralsavepanel.cpp
+code-setting	Don't automatically fold search results	LiteEditor/editorsettingsdockingwidows.cpp
+code-setting	EOL Style	LiteEditor/EditorOptionsGeneralGuidesPanel.cpp
+code-setting	Enable localization	LiteEditor/editorsettingsmiscpanel.cpp
+code-setting	Enable trim on save	LiteEditor/editoroptionsgeneralsavepanel.cpp
+code-setting	Enable zoom with mouse scroll	LiteEditor/EditorOptionsGeneralEdit.cpp
+code-setting	Enabled	Plugins/CodeFormatter/FormatterPage.cpp
+code-setting	Environment format	Plugins/DebugAdapterClient/DapSettingsPage.cpp
+code-setting	File text encoding	LiteEditor/editorsettingsmiscpanel.cpp
+code-setting	Find/Find Next clears highlighted matching words	LiteEditor/editorsettingsbookmarkspanel.cpp
+code-setting	Fold `else` blocks	LiteEditor/editorsettingsfolding.cpp
+code-setting	Fold compact	LiteEditor/editorsettingsfolding.cpp
+code-setting	Fold pre-processor blocks	LiteEditor/editorsettingsfolding.cpp
+code-setting	Forget recent workspaces and files	LiteEditor/editorsettingsmiscpanel.cpp
+code-setting	Format Python files with ruff	LiteEditor/editorsettingspython.cpp
+code-setting	Format on save?	Plugins/CodeFormatter/FormatterPage.cpp
+code-setting	Format when a file is saved	LiteEditor/editorsettingspython.cpp
+code-setting	Frame title	LiteEditor/editorsettingsmiscpanel.cpp
+code-setting	Function template	LiteEditor/editorsettingscomments.cpp
+code-setting	Git changes in the margin	LiteEditor/EditorOptionsGeneralGuidesPanel.cpp
+code-setting	Go to definition with	LiteEditor/editorsettingscomments.cpp
+code-setting	Height	LiteEditor/editorsettingsdockingwidows.cpp
+code-setting	Hide main tab bar	LiteEditor/editorsettingsdockingwidows.cpp
+code-setting	Highlight active fold block	LiteEditor/editorsettingsfolding.cpp
+code-setting	Highlight caret line	LiteEditor/EditorOptionsGeneralGuidesPanel.cpp
+code-setting	Highlight colour (dark theme)	LiteEditor/editorsettingsfolding.cpp
+code-setting	Highlight colour (light theme)	LiteEditor/editorsettingsfolding.cpp
+code-setting	Highlight current line number	LiteEditor/EditorOptionsGeneralGuidesPanel.cpp
+code-setting	Highlight debugger line	LiteEditor/EditorOptionsGeneralGuidesPanel.cpp
+code-setting	Highlight with colour	LiteEditor/EditorOptionsGeneralGuidesPanel.cpp
+code-setting	Hitting ENTER in C comment, adds `*`	LiteEditor/editorsettingscomments.cpp
+code-setting	Hitting ENTER in C++ comment, adds `//`	LiteEditor/editorsettingscomments.cpp
+code-setting	If missing, append EOL at the end of file	LiteEditor/editoroptionsgeneralsavepanel.cpp
+code-setting	Indent line comments	LiteEditor/EditorOptionsGeneralEdit.cpp
+code-setting	Indentation lines	LiteEditor/EditorOptionsGeneralGuidesPanel.cpp
+code-setting	Indentation visibility	LiteEditor/EditorOptionsGeneralGuidesPanel.cpp
+code-setting	Indicator column	LiteEditor/EditorOptionsGeneralGuidesPanel.cpp
+code-setting	Inplace edit	Plugins/CodeFormatter/FormatterPage.cpp
+code-setting	Keep a local history of the files that I save	LiteEditor/editoroptionsgeneralsavepanel.cpp
+code-setting	Keep the current function and blocks at the top	LiteEditor/EditorOptionsGeneralGuidesPanel.cpp
+code-setting	Launch type	Plugins/DebugAdapterClient/DapSettingsPage.cpp
+code-setting	Line spacing	LiteEditor/EditorOptionsGeneralGuidesPanel.cpp
+code-setting	Load last session on startup	LiteEditor/editorsettingsmiscpanel.cpp
+code-setting	Locale to use	LiteEditor/editorsettingsmiscpanel.cpp
+code-setting	Log file verbosity	LiteEditor/editorsettingsmiscpanel.cpp
+code-setting	Longest line	LiteEditor/editorsettingspython.cpp
+code-setting	Matching braces	LiteEditor/EditorOptionsGeneralGuidesPanel.cpp
+code-setting	Modified lines	LiteEditor/EditorOptionsGeneralGuidesPanel.cpp
+code-setting	Mouse scroll switch bewtween tabs	LiteEditor/editorsettingsdockingwidows.cpp
+code-setting	Only prompt for stable releases	LiteEditor/editorsettingsmiscpanel.cpp
+code-setting	Output tabs orientation	LiteEditor/editorsettingsdockingwidows.cpp
+code-setting	Parameter names and types	LiteEditor/EditorOptionsGeneralGuidesPanel.cpp
+code-setting	Python program (empty: find it, also in .venv folders)	LiteEditor/editorsettingspython.cpp
+code-setting	Redirect stdout/stderr to file	LiteEditor/editorsettingsmiscpanel.cpp
+code-setting	Reset annoying dialogs answers	LiteEditor/editorsettingsmiscpanel.cpp
+code-setting	Resolve symlinks in file paths	LiteEditor/editorsettingsmiscpanel.cpp
+code-setting	Server environment	Plugins/DebugAdapterClient/DapSettingsPage.cpp
+code-setting	Shape	LiteEditor/editorsettingsbookmarkspanel.cpp
+code-setting	Show close button on tabs	LiteEditor/editorsettingsdockingwidows.cpp
+code-setting	Show code style warnings	LiteEditor/editorsettingspython.cpp
+code-setting	Show current column	LiteEditor/editorsettingsmiscpanel.cpp
+code-setting	Show current line number	LiteEditor/editorsettingsmiscpanel.cpp
+code-setting	Show current position	LiteEditor/editorsettingsmiscpanel.cpp
+code-setting	Show file length	LiteEditor/editorsettingsmiscpanel.cpp
+code-setting	Show folding margin	LiteEditor/editorsettingsfolding.cpp
+code-setting	Show number of lines	LiteEditor/editorsettingsmiscpanel.cpp
+code-setting	Show number of selected chars	LiteEditor/editorsettingsmiscpanel.cpp
+code-setting	Show number of selected lines	LiteEditor/editorsettingsmiscpanel.cpp
+code-setting	Show right margin indicator	LiteEditor/EditorOptionsGeneralGuidesPanel.cpp
+code-setting	Show splashscreen	LiteEditor/editorsettingsmiscpanel.cpp
+code-setting	Show unused code in grey	LiteEditor/editorsettingscomments.cpp
+code-setting	Sidebar buttons position	LiteEditor/editorsettingsdockingwidows.cpp
+code-setting	Smart curly brackets	LiteEditor/EditorOptionsGeneralEdit.cpp
+code-setting	Smart quotes	LiteEditor/EditorOptionsGeneralEdit.cpp
+code-setting	Smart square brackets and parentheses	LiteEditor/EditorOptionsGeneralEdit.cpp
+code-setting	Sort tab file list	LiteEditor/editorsettingsdockingwidows.cpp
+code-setting	Space between button groups	LiteEditor/editorsettingsmiscpanel.cpp
+code-setting	Supported languages	Plugins/CodeFormatter/FormatterPage.cpp
+code-setting	Switch to output on launch	LiteEditor/editorsettingsmiscpanel.cpp
+code-setting	Tab width	LiteEditor/editoroptionsgeneralindentationpanel.cpp
+code-setting	Trim modified lines only	LiteEditor/editoroptionsgeneralsavepanel.cpp
+code-setting	Underline folded line	LiteEditor/editorsettingsfolding.cpp
+code-setting	Update...	LiteEditor/editorsettingspython.cpp
+code-setting	Use Ctrl+TAB to switch tabs	LiteEditor/editorsettingsdockingwidows.cpp
+code-setting	Use Direct2D editor drawings	LiteEditor/editorsettingsmiscpanel.cpp
+code-setting	Use Qt style docs	LiteEditor/editorsettingscomments.cpp
+code-setting	Use block caret	LiteEditor/editorsettingscaret.cpp
+code-setting	Use forward slash	Plugins/DebugAdapterClient/DapSettingsPage.cpp
+code-setting	Use relative line numbers	LiteEditor/EditorOptionsGeneralGuidesPanel.cpp
+code-setting	Use relative paths	Plugins/DebugAdapterClient/DapSettingsPage.cpp
+code-setting	Use tabs	LiteEditor/editoroptionsgeneralindentationpanel.cpp
+code-setting	Use the .clang-format file	LiteEditor/editoroptionsgeneralindentationpanel.cpp
+code-setting	Use these tools for Python	LiteEditor/editorsettingspython.cpp
+code-setting	Use volume	Plugins/DebugAdapterClient/DapSettingsPage.cpp
+code-setting	Web search URL	LiteEditor/editorsettingsmiscpanel.cpp
+code-setting	When searching, don't override search string with current selection	LiteEditor/editorsettingsdockingwidows.cpp
+code-setting	Working directory	Plugins/CodeFormatter/FormatterPage.cpp
+code-setting	Wrap with brackets	LiteEditor/EditorOptionsGeneralEdit.cpp
+code-setting	Wrap with quotes	LiteEditor/EditorOptionsGeneralEdit.cpp
+code-setting	colour	LiteEditor/editorsettingsbookmarkspanel.cpp
+code-setting	item	Plugins/DatabaseExplorer/PropertyIO.cpp
+code-setting	label	LiteEditor/editorsettingsbookmarkspanel.cpp
+code-setting	property	Plugins/DatabaseExplorer/wx/wxxmlserializer/PropertyIO.h
+code-setting	some_property_field_name	Plugins/DatabaseExplorer/wx/wxxmlserializer/XmlSerializer.h
+command	About...	wxID_ABOUT
+command	Add Cursor Above	caret_add_above
+command	Add Cursor Below	caret_add_below
+command	Add Function Implementation...	add_impl
+command	Add Next Occurrence	ID_QUICK_ADD_NEXT
+command	Add an Existing Project	add_project
+command	Add or Edit Logpoint...	insert_logpoint
+command	Apply Patch	git_apply_patch
+command	Attach to process...	attach_debugger
+command	Batch Build...	batch_build
+command	Batch Insert of Copyright Block	CR_batch_insert_copyrights
+command	Build Project	build_active_project
+command	Build Workspace	build_workspace
+command	Build and Run Project	build_n_run_active_project
+command	Center Line in Editor	center_line_roll
+command	Clean Project	clean_active_project
+command	Clean Workspace	clean_workspace
+command	Clean git database (garbage collection)	git_garbage_collection
+command	Clone a git repository	git_clone
+command	Close	close_file
+command	Close All	wxID_CLOSE_ALL
+command	Close Workspace	close_workspace
+command	Code Complete	complete_word
+command	Code Intelligence...	tags_options
+command	Command Palette	ID_GOTO_ANYTHING
+command	Commit changes	git_commit
+command	Compile Current File	compile_active_file
+command	Compile Current File's Project	compile_active_file_project
+command	Compilers and Toolchains...	advance_settings
+command	Complete Word	simple_word_completion
+command	Configuration Manager...	configuration_manager
+command	Convert Indentation to Spaces	convert_indent_to_spaces
+command	Convert Indentation to Tabs	convert_indent_to_tabs
+command	Convert to Unix Format	convert_eol_unix
+command	Convert to Windows Format	convert_eol_win
+command	Copy	wxID_COPY
+command	Copy File Name to Clipboard	copy_file_name_only
+command	Copy Full Path to Clipboard	copy_file_path
+command	Copy Line	copy_line
+command	Copy Path Relative to Workspace	copy_file_relative_path_to_workspace
+command	Copy Path to Clipboard	copy_full_path_file_name
+command	Create CScope database	cscope_create_db
+command	Create New Project	new_project
+command	Create local branch	git_create_branch
+command	Create new test...	unittestpp_new_simple_test
+command	Create tests for class...	unittestpp_new_class_test
+command	Cut	wxID_CUT
+command	Cut Line	cut_line
+command	Debug Current File	debug_current_file
+command	Delete All Breakpoints	delete_all_breakpoints
+command	Delete Line	delete_line
+command	Delete to Line End	delete_line_end
+command	Delete to Line Start	delete_line_start
+command	Disable All Breakpoints	disable_all_breakpoints
+command	Display EOL	display_eol
+command	Display Function Calltip	function_call_tip
+command	Duplicate Selection / Line	wxID_DUPLICATE
+command	Duplicate Tab	duplicate_tab
+command	Enable All Breakpoints	enable_all_breakpoints
+command	Environment Variables...	add_envvar
+command	Execute SQL	wxEVT_EXECUTE_SQL
+command	Exit	wxID_EXIT
+command	Expand Selection	expand_selection
+command	Explorer	show_explorer_view
+command	External Tool 0	external_tool_0
+command	External Tool 1	external_tool_1
+command	External Tool 10	external_tool_10
+command	External Tool 11	external_tool_11
+command	External Tool 12	external_tool_12
+command	External Tool 13	external_tool_13
+command	External Tool 14	external_tool_14
+command	External Tool 15	external_tool_15
+command	External Tool 16	external_tool_16
+command	External Tool 17	external_tool_17
+command	External Tool 18	external_tool_18
+command	External Tool 19	external_tool_19
+command	External Tool 2	external_tool_2
+command	External Tool 3	external_tool_3
+command	External Tool 4	external_tool_4
+command	External Tool 5	external_tool_5
+command	External Tool 6	external_tool_6
+command	External Tool 7	external_tool_7
+command	External Tool 8	external_tool_8
+command	External Tool 9	external_tool_9
+command	Find	cscope_find_user_symbol
+command	Find In Files...	find_in_files
+command	Find Next	find_next
+command	Find Previous	find_previous
+command	Find References	lsp_find_references
+command	Find Word At Caret	find_next_at_caret
+command	Find Word At Caret Backward	find_previous_at_caret
+command	Find functions called by this function	cscope_functions_calling_this_function
+command	Find functions calling this function	cscope_functions_called_by_this_function
+command	Find selected text	cscope_find_symbol
+command	Find this global definition	cscope_find_global_definition
+command	Find...	id_find
+command	Fold	fold_current
+command	Format Document	format_source
+command	Format Selection	format_selection
+command	Full Screen...	full_screen
+command	GDB Debugger...	debugger_settings
+command	GIT plugin settings	git_settings
+command	Generate Setters/Getters...	setters_getters
+command	Go To Forward Location	id_forward
+command	Go To Line...	goto_linenumber
+command	Go To Previous Location	id_backward
+command	Go to Bracket	match_brace
+command	Go to Declaration	find_decl
+command	Go to Definition	goto_definition
+command	Go to File...	find_resource
+command	Go to Implementation	find_impl
+command	Go to Symbol in File...	find_symbol
+command	Go to Symbol in Workspace...	find_workspace_symbol
+command	Go to next change in the file	git_next_change
+command	Go to previous change in the file	git_previous_change
+command	Grep Selection in the Current File	grep_current_file
+command	Grep Selection in the Workspace	grep_current_workspace
+command	Implement all Un-implemented Functions...	add_multi_impl
+command	Import other IDEs solution/workspace files...	import_from_msvs
+command	Indent Line	indent_line
+command	Indentation Only	whitespace_indent_only
+command	Insert Comment Block	insert_doxy_comment
+command	Insert Copyright Block	CR_insert_copyrights
+command	Insert Line Above	insert_line_above
+command	Insert Line Below	insert_line_below
+command	Invisible	whitespace_invisible
+command	Jump to Caret Line	dbg_jump_cursor
+command	Keyboard shortcuts...	configure_accelerators
+command	Label the Current State...	label_current_state
+command	Launch Claude Code	launch_claude_code
+command	Launch Codex	launch_codex
+command	Launch Kiro Cli	launch_kiro_cli
+command	Launch OpenCode	launch_open_code
+command	Launch an AI Agent...	launch_agent
+command	List commits	git_browse_commit_list
+command	List modified files	git_list_modified
+command	Local history of the file	local_history
+command	Make Lowercase	to_lower
+command	Make Uppercase	to_upper
+command	Manage Plugins...	manage_plugins
+command	Mark this project as UnitTest++ project	mark_project_as_ut
+command	Move Function Implementation to...	move_impl
+command	Move Line Down	move_line_down
+command	Move Line Up	move_line_up
+command	Move Tab Left	wxEVT_BOOK_MOVE_TAB_LEFT
+command	Move Tab Right	wxEVT_BOOK_MOVE_TAB_RIGHT
+command	Navigation Bar	show_nav_toolbar
+command	New File	new_file
+command	New File Comparison	diff_new_comparison
+command	New Folder Comparison	diff_new_folder
+command	New Workspace...	new_workspace
+command	Next	dbg_next
+command	Next Bookmark	next_bookmark
+command	Next Instruction	dbg_nexti
+command	Next Problem	next_build_error
+command	Next Search Result	next_fif_match
+command	Next tab	next_tab
+command	Open Active Project Settings...	project_properties
+command	Open Containing Folder	open_file_explorer
+command	Open Core Dump...	debug_core_dump
+command	Open File...	open_file
+command	Open Folder...	open_folder
+command	Open Include File	open_include_file
+command	Open Recent...	open_recent
+command	Open Terminal	open_shell_from_filepath
+command	Open Workspace...	switch_to_workspace
+command	Options...	agent_host_settings
+command	Options...	formatter_options
+command	Options...	svn_options
+command	Outdent Line	outdent_line
+command	Output	output_pane
+command	Page Setup...	wxID_PAGE_SETUP
+command	Paste	wxID_PASTE
+command	Pause debugger	pause_debugger
+command	Peek Definition	peek_definition
+command	Peek References	peek_references
+command	Previous Bookmark	previous_bookmark
+command	Previous Problem	previous_build_error
+command	Previous Search Result	previous_fif_match
+command	Previous tab	prev_tab
+command	Print...	wxID_PRINT
+command	Problems	problems_pane
+command	Pull remote changes	git_pull
+command	Push changes	git_push
+command	Quick Debug...	quick_debug
+command	Quick Fix...	lsp_code_actions
+command	Rebuild Project	rebuild_active_project
+command	Rebuild Workspace	rebuild_workspace
+command	Redo	wxID_REDO
+command	Refresh	fsw_refresh_current_folder
+command	Refresh git file list	git_refresh
+command	Reload File	refresh_file
+command	Reload Workspace	reload_workspace
+command	Remove All Bookmarks	removeall_bookmarks
+command	Remove All Currently-Active Bookmarks	removeall_current_bookmarks
+command	Rename Symbol	lsp_rename_symbol
+command	Reopen Closed Tab	reopen_closed_tab
+command	Replace in Files...	replace_in_files
+command	Replace...	id_replace
+command	Reset Layout	restore_layout
+command	Reset Zoom	wxID_ZOOM_FIT
+command	Reset current repository	git_reset_repository
+command	Restart Debugger	restart_debugger
+command	Restore a deleted file from the local history	local_history_deleted
+command	Revert the change at the caret	git_revert_change
+command	Run Configurations...	run_configurations
+command	Run Current File	run_current_file
+command	Run Project as UnitTest++ and report	run_unit_tests
+command	Run Without Debugging	execute_no_debug
+command	Run and Debug	debugger_pane
+command	Run cppcheck...	run_cppcheck
+command	Run to Caret Line	dbg_run_to_cursor
+command	Save As...	save_file_as
+command	Save File	save_file
+command	Save all files	save_all
+command	Search for Selection with default browser	web_search_selection
+command	Select All	wxID_SELECTALL
+command	Select All Occurrences	ID_QUICK_FIND_ALL
+command	Select Line	select_line
+command	Select to Bracket	select_to_brace
+command	Set Breakpoint Hit Count...	set_breakpoint_hit_count
+command	Settings...	CR_copyrights_options
+command	Settings...	wxID_PREFERENCES
+command	Show Always	whitespace_always
+command	Show Call Hierarchy	call_hierarchy
+command	Show Cursor	show_cursor
+command	Show Menu Bar	show_menu_bar
+command	Show MiniMap View	show_minimap
+command	Show Recent Tabs Dialog	wxEVT_BOOK_NAV_PREV
+command	Show Status Bar	hide_status_bar
+command	Show Tool Bar	hide_tool_bar
+command	Show abbreviations completion box	abbrev_insert
+command	Show current diffs	git_commit_diff
+command	Show git blame	git_blame
+command	Show the Generate Menu	generate_menu
+command	Show the Refactor Menu	refactor_menu
+command	Show the designer	ID_SHOW_DESIGNER
+command	Show the old text of the change	git_show_change
+command	Shrink Selection	shrink_selection
+command	Side Bar	workspace_pane
+command	Source Control	show_source_control_view
+command	Split Editor	split_editor
+command	Split selection into lines	selection_to_multi_caret
+command	Start / Continue Debugging	start_debugger
+command	Start gitk	git_start_gitk
+command	Step Into	dbg_stepin
+command	Step Into Instruction	dbg_stepi
+command	Step Out	dbg_stepout
+command	Stop	stop_executed_program
+command	Stop Build	stop_active_project_build
+command	Stop debugger	stop_debugger
+command	Switch Header/Source	swap_files
+command	Switch local branch	git_switch_branch
+command	Switch remote branch	git_switch_to_remote_branch
+command	Terminal	show_terminal_pane
+command	Theme and Fonts...	syntax_highlight
+command	Toggle All Folds	fold_all
+command	Toggle All Topmost Folds in Selection	fold_topmost_in_selection
+command	Toggle Block Comment	comment_selection
+command	Toggle Bookmark	toggle_bookmark
+command	Toggle Breakpoint	insert_breakpoint
+command	Toggle Current Fold	toggle_fold
+command	Toggle Every Fold in Selection	fold_all_in_selection
+command	Toggle Inlay Hints	toggle_inlay_hints
+command	Toggle Inline Variable Values	toggle_inline_values
+command	Toggle Line Comment	comment_line
+command	Toggle Step Into My Code Only	toggle_step_my_code_only
+command	Transpose Lines	transpose_lines
+command	Trim Trailing Spaces	trim_trailing
+command	Undo	wxID_UNDO
+command	Unfold	unfold_current
+command	Visible After First Indent	whitespace_visible_after_indent
+command	Word Wrap	word_wrap
+command	Workspace Editor Preferences...	local_workspace_prefs
+command	Workspace Settings...	local_workspace_settings
+command	Zen Mode	distraction_free_mode
+command	Zoom In	wxID_ZOOM_IN
+command	Zoom Out	wxID_ZOOM_OUT
+dialog	%CLASS%	Plugins/SnipWiz/templateclassbasedlg.wxcp:m_buttonInsertClassMacro
+dialog	-->	LiteEditor/depend_dlg_page.wxcp:m_button22
+dialog	...	LiteEditor/findinfiles_dlg.wxcp:m_btnAddPath
+dialog	...	LiteEditor/importfilesdialog.wxcp:m_buttonBrowse
+dialog	...	LiteEditor/new_workspace_dlg.wxcp:m_buttonWorkspaceDirPicker
+dialog	...	LiteEditor/project_settings.wxcp:m_button39
+dialog	...	LiteEditor/project_settings.wxcp:m_buttonBrowseCustomBuildWD
+dialog	...	LiteEditor/quickdebug.wxcp:m_button66
+dialog	...	LiteEditor/quickdebug.wxcp:m_button76
+dialog	...	LiteEditor/quickdebug.wxcp:m_button82
+dialog	...	LiteEditor/quickdebug.wxcp:m_buttonBrowseDebugger
+dialog	...	LiteEditor/quickdebug.wxcp:m_buttonBrowseExe
+dialog	...	LiteEditor/quickdebug.wxcp:m_buttonBrowseWD
+dialog	...	Plugin/Diff/DiffUI.wxcp:m_buttonLeft
+dialog	...	Plugin/Diff/DiffUI.wxcp:m_buttonRight
+dialog	...	Plugin/LSP/lsp_UI.wxcp:m_button115
+dialog	...	Plugin/LSP/lsp_UI.wxcp:m_button1153
+dialog	...	Plugins/CodeLiteDiff/CodeLiteDiff_UI.wxcp:m_button22
+dialog	...	Plugins/Copyright/copyrights_options_base_dlg.wxcp:m_buttonBrowse
+dialog	...	Plugins/DatabaseExplorer/GUI.wxcp:m_btnBrowseVirtualDir
+dialog	...	Plugins/ExternalTools/NewToolBase.wxcp:m_buttonBrowsePath
+dialog	...	Plugins/ExternalTools/NewToolBase.wxcp:m_buttonBrowseWd
+dialog	...	Plugins/Gizmos/newclasswizard.wxcp:m_buttonBrowseFolder
+dialog	...	Plugins/Gizmos/newclasswizard.wxcp:m_buttonSelectVD
+dialog	...	Plugins/SnipWiz/SnippetSettings.wxcp:m_buttonShortcut
+dialog	...	Plugins/SnipWiz/templateclassbasedlg.wxcp:m_buttonBrowsePath
+dialog	...	Plugins/SnipWiz/templateclassbasedlg.wxcp:m_buttonBrowseVD
+dialog	...	Plugins/Subversion2/subversion2.wxcp:m_button12
+dialog	...	Plugins/Subversion2/subversion2.wxcp:m_buttonBrowse
+dialog	...	Plugins/Subversion2/subversion2.wxcp:m_buttonBrowseExtDiff
+dialog	...	Plugins/UnitTestCPP/NewClassTestBase.wxcp:m_buttonClass5
+dialog	...	Plugins/wxformbuilder/NewWxItem.wxcp:m_buttonBrowseVD
+dialog	...	Plugins/wxformbuilder/formbuildsettingsbasedlg.wxcp:m_buttonBrowse
+dialog	.supp	Plugins/MemCheck/memcheckui.wxcp:m_panelSupp
+dialog	<--	LiteEditor/depend_dlg_page.wxcp:m_button24
+dialog	ATTN	LiteEditor/findinfiles_dlg.wxcp:m_checkBoxATTN
+dialog	About	Plugin/clAboutDialogBase.wxcp:m_panelAbout
+dialog	About	Plugins/SnipWiz/SnippetSettings.wxcp:m_panel3
+dialog	Account	Plugins/SFTP/UI.wxcp:m_panelConnectAccount
+dialog	Add	LiteEditor/breakpointdlg.wxcp:m_buttonAdd
+dialog	Add	LiteEditor/compiler_page.wxcp:m_btnAddErrPattern
+dialog	Add	LiteEditor/compiler_page.wxcp:m_btnAddWarnPattern
+dialog	Add	LiteEditor/reconcileproject.wxcp:m_button11921
+dialog	Add	LiteEditor/reconcileproject.wxcp:m_button119216
+dialog	Add	LiteEditor/reconcileproject.wxcp:m_button11921620
+dialog	Add	Plugin/sftp_ui.wxcp:m_buttonNew
+dialog	Add	Plugins/SnipWiz/SnippetSettings.wxcp:m_buttonAdd
+dialog	Add	Plugins/SnipWiz/templateclassbasedlg.wxcp:m_buttonAddTemplate
+dialog	Add	Plugins/SpellChecker/wxcrafter.wxcp:m_button4
+dialog	Add -mwindows flag to avoid a terminal console in MSWin GUI apps	Plugins/Gizmos/newwxprojectbasedlg.wxcp:m_checkBoxMWindows
+dialog	Add a Signed-off-by trailer	Plugins/git/gitui.wxcp:m_checkBoxSignedOff
+dialog	Add revision number as preprocessor definition in the compilation line	Plugins/Subversion2/subversion2.wxcp:m_checkBoxExposeRevisionMacro
+dialog	Add..	LiteEditor/project_settings.wxcp:m_button88
+dialog	Add...	LiteEditor/findinfiles_dlg.wxcp:m_buttonAdd
+dialog	Add...	Plugin/LSP/lsp_UI.wxcp:m_buttonNew
+dialog	Additional Include Paths	LiteEditor/project_settings.wxcp:m_pgPropIncludePaths
+dialog	Additional Search Path	LiteEditor/project_settings.wxcp:m_pgPropResCmpSearchPath
+dialog	Advanced	LiteEditor/compiler_page.wxcp:m_panelAdvanced
+dialog	Alt	Plugin/Keyboard/NewKeyShortcutBaseDlg.wxcp:m_checkBoxAlt
+dialog	Amend the previous commit	Plugins/git/gitui.wxcp:m_checkBoxAmend
+dialog	Apply	LiteEditor/depend_dlg_page.wxcp:m_buttonApply
+dialog	Apply	LiteEditor/optionsdialogbase2.wxcp:m_applyButton
+dialog	Apply	LiteEditor/reconcileproject.wxcp:m_button274
+dialog	Apply	Plugins/codelitephp/php-plugin/php_ui.wxcp:m_button1456
+dialog	Apply All	LiteEditor/reconcileproject.wxcp:m_button280
+dialog	Apply breakpoints after main function is hit	LiteEditor/DebuggerSettings.wxcp:m_checkBoxSetBreakpointsAfterMain
+dialog	Archive	LiteEditor/compiler_page.wxcp:m_pgPropAR
+dialog	Arguments	LiteEditor/project_settings.wxcp:m_pgPropMakeGeneratorArgs
+dialog	Ask which shell to launch	Plugin/wxTerminalCtrl/wxTerminalCtrlUI.wxcp:m_checkBoxAskForShell
+dialog	Assembler Name	LiteEditor/compiler_page.wxcp:m_pgPropAS
+dialog	Assembler Options	LiteEditor/project_settings.wxcp:m_pgPropAssembler
+dialog	Attach	LiteEditor/AttachDbgProcBaseDlg.wxcp:m_buttonOk
+dialog	Auto Revision:	Plugins/Subversion2/subversion2.wxcp:sbSizer5
+dialog	Auto cast 'char[]' into 'char*'	LiteEditor/DebuggerSettings.wxcp:m_checkBoxCharArrAsPtr
+dialog	Auto expand items under the cursor	LiteEditor/DebuggerSettings.wxcp:m_checkBoxAutoExpand
+dialog	Auto insert single match	LiteEditor/tags_options_base_dlg.wxcp:m_checkAutoInsertSingleChoice
+dialog	Automatically set breakpoint at main	LiteEditor/DebuggerSettings.wxcp:m_checkBreakAtWinMain
+dialog	Available sets:	LiteEditor/DebuggerSettings.wxcp:sbSizer5
+dialog	BACKSPACE triggers code completion	LiteEditor/tags_options_base_dlg.wxcp:m_checkBoxBackspaceTriggers
+dialog	BUG	LiteEditor/findinfiles_dlg.wxcp:m_checkBoxBUG
+dialog	Backup modified files	Plugins/Copyright/copyrights_options_base_dlg.wxcp:m_checkBoxBackup
+dialog	Basics	Plugins/Gizmos/newwxprojectbasedlg.wxcp:m_panelBasicInfo
+dialog	Bold	LiteEditor/SyntaxHighlightBaseDlg.wxcp:m_checkBoxBoldFont
+dialog	Branch	Plugins/git/gitui.wxcp:m_radioBranch1
+dialog	Branch	Plugins/git/gitui.wxcp:m_radioBranch2
+dialog	Break at assertion failure (MinGW only)	LiteEditor/DebuggerSettings.wxcp:m_checkBoxDebugAssert
+dialog	Break when a C++ exception is thrown	LiteEditor/DebuggerSettings.wxcp:m_catchThrow
+dialog	Breakpoint	LiteEditor/breakpointdlg.wxcp:m_panel1
+dialog	Breakpoints	Plugins/codelitephp/php-plugin/php_ui.wxcp:m_panel142
+dialog	Browse	LiteEditor/DebuggerSettings.wxcp:m_buttonBrowse
+dialog	Browse	LiteEditor/breakpointdlg.wxcp:m_buttonBrowse
+dialog	Browse	LiteEditor/debugcoredump.wxcp:m_buttonBrowseCore
+dialog	Browse	LiteEditor/debugcoredump.wxcp:m_buttonBrowseExe
+dialog	Browse	LiteEditor/debugcoredump.wxcp:m_buttonBrowseWD
+dialog	Browse	LiteEditor/new_item_dlg.wxcp:m_browseBtn
+dialog	Browse	Plugin/FileSystemWorkspace/clFileSystemWorkspaceDlgBase.wxcp:m_button169
+dialog	Browse	Plugin/FileSystemWorkspace/clFileSystemWorkspaceDlgBase.wxcp:m_button241
+dialog	Browse	Plugin/FileSystemWorkspace/clFileSystemWorkspaceDlgBase.wxcp:m_button243
+dialog	Browse	Plugin/FileSystemWorkspace/clFileSystemWorkspaceDlgBase.wxcp:m_button262
+dialog	Browse	Plugins/SFTP/UI.wxcp:m_buttonBrowse
+dialog	Browse	Plugins/Subversion2/subversion2.wxcp:m_buttonBrowseDir
+dialog	Browse	Plugins/codelitephp/php-plugin/php_ui.wxcp:m_button1733
+dialog	Browse	Plugins/codelitephp/php-plugin/php_ui.wxcp:m_buttonBrowseIncludePath
+dialog	Browse...	Plugin/SwitchToWorkspaceBase.wxcp:m_button24
+dialog	Browse...	Plugin/sftp_ui.wxcp:m_buttonRefresh
+dialog	Browse...	Plugins/ExternalTools/NewToolBase.wxcp:m_buttonBrowseIcon16
+dialog	Browse...	Plugins/ExternalTools/NewToolBase.wxcp:m_buttonBrowseIcon24
+dialog	Browse...	Plugins/Remoty/RemotyUI.wxcp:m_button29
+dialog	Browse...	Plugins/Remoty/RemotyUI.wxcp:m_button49
+dialog	Build	LiteEditor/BatchBuildBaseDlg.wxcp:m_buttonBuild
+dialog	Build	LiteEditor/project_settings.wxcp:CATEGORY_BUILD
+dialog	Build	Plugin/FileSystemWorkspace/clFileSystemWorkspaceDlgBase.wxcp:m_panelBuild
+dialog	Build	Plugins/Docker/UI.wxcp:m_panel98
+dialog	C Compiler	LiteEditor/compiler_page.wxcp:m_pgPropCC
+dialog	C Compiler Options	LiteEditor/project_settings.wxcp:m_pgPropCCmpOpts
+dialog	C Compiler Options	LiteEditor/project_settings.wxcp:m_pgPropCOpts
+dialog	C++ Compiler	LiteEditor/compiler_page.wxcp:m_pgPropCXX
+dialog	C++ Compiler Options	LiteEditor/project_settings.wxcp:m_pgPropCppCmpOpts
+dialog	C++ Compiler Options	LiteEditor/project_settings.wxcp:m_pgPropCppOpts
+dialog	C++ Workspace	LiteEditor/wxcrafter.wxcp:m_panelCxx
+dialog	C/C++	Plugins/HelpPlugin/HelpPluginUI.wxcp:m_pgPropCxx
+dialog	CMake	Plugins/HelpPlugin/HelpPluginUI.wxcp:m_pgPropCMake
+dialog	CSS	Plugins/HelpPlugin/HelpPluginUI.wxcp:m_pgPropCSS
+dialog	Call Stack	Plugins/codelitephp/php-plugin/php_ui.wxcp:m_panel140
+dialog	Cancel	LiteEditor/AttachDbgProcBaseDlg.wxcp:m_button2
+dialog	Cancel	LiteEditor/DbgCommandBaseDlg.wxcp:m_buttonCancel
+dialog	Cancel	LiteEditor/DebuggerSettings.wxcp:m_button10
+dialog	Cancel	LiteEditor/breakpointdlg.wxcp:m_button7
+dialog	Cancel	LiteEditor/compiler_page.wxcp:m_buttonCancel
+dialog	Cancel	LiteEditor/debugcoredump.wxcp:m_buttonCancel
+dialog	Cancel	LiteEditor/free_text_dialog.wxcp:m_buttonCancel
+dialog	Cancel	LiteEditor/new_configuration_dlg.wxcp:m_buttonCancel
+dialog	Cancel	LiteEditor/new_virtual_folder.wxcp:m_button6
+dialog	Cancel	LiteEditor/newquickwatch.wxcp:m_button30
+dialog	Cancel	LiteEditor/optionsdialogbase2.wxcp:m_cancelButton
+dialog	Cancel	LiteEditor/tags_options_base_dlg.wxcp:m_button106
+dialog	Cancel	LiteEditor/workspacesettingsbase.wxcp:m_buttonCancel
+dialog	Cancel	LiteEditor/wxcrafter.wxcp:m_button123
+dialog	Cancel	Plugin/VirtualDirectorySelectorBase.wxcp:m_buttonCancel
+dialog	Cancel	Plugin/envvar_table_dlg.wxcp:m_button16
+dialog	Cancel	Plugin/renamefilebasedlg.wxcp:m_buttonCancel
+dialog	Cancel	Plugin/sftp_ui.wxcp:m_button25
+dialog	Cancel	Plugin/sftp_ui.wxcp:m_button61
+dialog	Cancel	Plugin/sftp_ui.wxcp:m_button8
+dialog	Cancel	Plugin/sftp_ui.wxcp:m_buttonCancel
+dialog	Cancel	Plugin/wxcrafter.wxcp:m_button8
+dialog	Cancel	Plugins/CallGraph/uisettings.wxcp:m_buttonCancel
+dialog	Cancel	Plugins/CodeFormatter/codeformatterdlg.wxcp:m_button_cancel
+dialog	Cancel	Plugins/Copyright/copyrights_options_base_dlg.wxcp:m_buttonCancel
+dialog	Cancel	Plugins/Copyright/copyrights_proj_sel_base_dlg.wxcp:m_button5
+dialog	Cancel	Plugins/DatabaseExplorer/GUI.wxcp:m_button26
+dialog	Cancel	Plugins/DatabaseExplorer/GUI.wxcp:m_button36
+dialog	Cancel	Plugins/ExternalTools/external_tools.wxcp:m_button33
+dialog	Cancel	Plugins/Gizmos/newwxprojectbasedlg.wxcp:m_button2
+dialog	Cancel	Plugins/QmakePlugin/NewQtProj.wxcp:m_buttonCancel
+dialog	Cancel	Plugins/QmakePlugin/qmakesettingsbasedlg.wxcp:m_buttonCancel
+dialog	Cancel	Plugins/SpellChecker/wxcrafter.wxcp:m_button3
+dialog	Cancel	Plugins/Subversion2/subversion2.wxcp:m_button15
+dialog	Cancel	Plugins/Subversion2/subversion2.wxcp:m_button18
+dialog	Cancel	Plugins/Subversion2/subversion2.wxcp:m_button19
+dialog	Cancel	Plugins/Subversion2/subversion2.wxcp:m_button5
+dialog	Cancel	Plugins/Subversion2/subversion2.wxcp:m_button7
+dialog	Cancel	Plugins/Subversion2/subversion2.wxcp:m_button9
+dialog	Cancel	Plugins/Subversion2/wxcrafter.wxcp:m_button29
+dialog	Cancel	Plugins/Subversion2/wxcrafter.wxcp:m_button90
+dialog	Cancel	Plugins/UnitTestCPP/newunittestbasedlg.wxcp:m_button23
+dialog	Cancel	Plugins/codelitephp/php-plugin/php_ui.wxcp:m_button10
+dialog	Cancel	Plugins/codelitephp/php-plugin/php_ui.wxcp:m_button1355
+dialog	Cancel	Plugins/cppchecker/cppchecksettingsdlg.wxcp:m_buttonCancel
+dialog	Cancel	Plugins/git/gitui.wxcp:m_buttonCancel
+dialog	Cancel	Plugins/wxformbuilder/NewWxItem.wxcp:m_buttonCancel
+dialog	Cancel	Plugins/wxformbuilder/formbuildsettingsbasedlg.wxcp:m_buttonCancel
+dialog	Capture process output	Plugins/ExternalTools/NewToolBase.wxcp:m_checkBoxCaptureOutput
+dialog	Case	LiteEditor/findinfiles_dlg.wxcp:m_matchCase
+dialog	Case	Plugins/MemCheck/memcheckui.wxcp:m_checkBoxCase
+dialog	Case sensitive	Plugin/sftp_ui.wxcp:m_checkBoxCase
+dialog	Change	Plugins/SnipWiz/SnippetSettings.wxcp:m_buttonChange
+dialog	Change	Plugins/SnipWiz/templateclassbasedlg.wxcp:m_buttonChangeTemplate
+dialog	Change	Plugins/SpellChecker/wxcrafter.wxcp:m_button1
+dialog	Change patch line endings (EOL):	Plugins/Subversion2/subversion2.wxcp:m_radioBoxEOLPolicy
+dialog	Changes	Plugins/Subversion2/subversion2.wxcp:m_panel82
+dialog	Changes	Plugins/git/gitui.wxcp:m_panel674
+dialog	Check All	LiteEditor/BatchBuildBaseDlg.wxcp:m_button3
+dialog	Check All	LiteEditor/filechecklistbase.wxcp:m_checkAllButton
+dialog	Check All	LiteEditor/plugindlgbase.wxcp:m_button20
+dialog	Check All	LiteEditor/setters_getters.wxcp:m_buttonCheckAll
+dialog	Check All	Plugins/Copyright/copyrights_proj_sel_base_dlg.wxcp:m_buttonCheckAll
+dialog	Check All	Plugins/UnitTestCPP/NewClassTestBase.wxcp:m_buttonCheckAll21
+dialog	Check all	LiteEditor/wxcrafter.wxcp:m_button133
+dialog	Choose Account:	Plugins/SFTP/UI.wxcp:staticBoxSizer206
+dialog	Choose an agent:	Plugins/AgentHost/AgentHostUI.wxcp:staticBoxSizer165
+dialog	Choose commits	Plugins/git/gitui.wxcp:m_buttonDiffDlg
+dialog	Choose.	LiteEditor/filechecklistbase.wxcp:m_cmdLnkBtn28
+dialog	Class	Plugins/SnipWiz/templateclassbasedlg.wxcp:staticBoxSizer8
+dialog	Clean	LiteEditor/BatchBuildBaseDlg.wxcp:m_buttonClean
+dialog	Clear	LiteEditor/debuggerasciiviewerbase.wxcp:m_buttonClear
+dialog	Clear	LiteEditor/setters_getters.wxcp:m_buttonUncheckAll
+dialog	Clear	Plugin/Keyboard/NewKeyShortcutBaseDlg.wxcp:m_buttonClear
+dialog	Clear	Plugins/SmartCompletion/SmartCompletionsUI.wxcp:m_buttonClear
+dialog	Clear	Plugins/SnipWiz/templateclassbasedlg.wxcp:m_buttonClear
+dialog	Clear	Plugins/UnitTestCPP/NewClassTestBase.wxcp:m_buttonUnCheckAll22
+dialog	Clear	Plugins/UnitTestCPP/unittestreport.wxcp:m_button4
+dialog	Clear	Plugins/cscope/CscopeTabBase.wxcp:m_buttonClear
+dialog	Clear All	LiteEditor/filechecklistbase.wxcp:m_clearAll
+dialog	Clear All	Plugins/ContinuousBuild/continuousbuildbasepane.wxcp:m_buttonCancel
+dialog	Clear ignore list	Plugins/SpellChecker/wxcrafter.wxcp:m_buttonClearIgnoreList
+dialog	Clear output	Plugins/MemCheck/memcheckui.wxcp:m_toolbarItemClear
+dialog	Close	LiteEditor/BatchBuildBaseDlg.wxcp:m_buttonClose
+dialog	Close	LiteEditor/edit_configuration.wxcp:m_buttonClose
+dialog	Close	LiteEditor/edit_workspace_conf_dlg.wxcp:m_buttonClose
+dialog	Close	LiteEditor/findinfiles_dlg.wxcp:m_cancel
+dialog	Close	LiteEditor/reconcileproject.wxcp:m_button258
+dialog	Close	Plugins/DatabaseExplorer/GUI.wxcp:m_button18
+dialog	Close	Plugins/SnipWiz/SnippetSettings.wxcp:m_buttonClose
+dialog	Close	Plugins/git/gitui.wxcp:m_button773
+dialog	Close	Plugins/git/gitui.wxcp:m_buttonClose
+dialog	Close call graph	Plugins/CallGraph/uicallgraph.wxcp:m_menuItem2
+dialog	Cmd	Plugin/Keyboard/NewKeyShortcutBaseDlg.wxcp:m_checkBoxCmd
+dialog	CodeLite IDE	Plugin/clAboutDialogBase.wxcp:m_hyperLink44
+dialog	CodeLite appearance:	LiteEditor/SyntaxHighlightBaseDlg.wxcp:staticBoxSizer190
+dialog	Command	Plugin/LSP/lsp_UI.wxcp:m_panel202
+dialog	Command Line	Plugins/MemCheck/memcheckui.wxcp:m_panel669
+dialog	Command line	LiteEditor/AddOptionCheckDlg.wxcp:cmdlnSizer
+dialog	Command line options	Plugins/MemCheck/memcheckui.wxcp:staticBoxSizer329
+dialog	Commit	Plugins/git/gitui.wxcp:m_radioCommit1
+dialog	Commit	Plugins/git/gitui.wxcp:m_radioCommit2
+dialog	Comparison Method	Plugins/WordCompletion/UI.wxcp:m_pgPropComparisonMethod
+dialog	Compiler	LiteEditor/project_settings.wxcp:CATEGORY_COMPILER
+dialog	Compiler	LiteEditor/project_settings.wxcp:m_pgPropCompiler
+dialog	Compiler Options	LiteEditor/compiler_page.wxcp:m_panelCompilerOptions
+dialog	Compiler is not required for this project	LiteEditor/project_settings.wxcp:m_checkCompilerNeeded
+dialog	Compilers	LiteEditor/CompilersFoundDlg.wxcp:m_pgPropHeader
+dialog	Configuration	Plugins/git/gitui.wxcp:m_panel234
+dialog	Containers	Plugins/Docker/UI.wxcp:m_containersPage
+dialog	Continue	Plugin/WSImporterDlgs.wxcp:m_btnContinue
+dialog	Copy	LiteEditor/project_settings.wxcp:m_buttonSyncCompilerOptions
+dialog	Create .hpp instead of .h	Plugins/Gizmos/newclasswizard.wxcp:m_checkBoxHpp
+dialog	Create compact log	Plugins/Subversion2/subversion2.wxcp:m_compact
+dialog	Create in a separate directory	Plugins/EOSWiki/eosUI.wxcp:m_checkBoxSeparateDir
+dialog	Create reverted Index	Plugins/cscope/CscopeTabBase.wxcp:m_checkBoxRevertedIndex
+dialog	Create the folder on the file system as well	LiteEditor/new_virtual_folder.wxcp:m_checkBoxCreateOnDisk
+dialog	Create the project in its own folder	Plugin/NewProjectDialogBase.wxcp:m_checkBoxSepFolder
+dialog	Create the project under a separate directory	Plugins/Gizmos/newwxprojectbasedlg.wxcp:m_checkBoxCreateSeparateDir
+dialog	Create the project under a separate directory	Plugins/QmakePlugin/NewQtProj.wxcp:m_checkBoxUseSepDirectory
+dialog	Create the workspace under a separate directory	LiteEditor/new_workspace_dlg.wxcp:m_checkBoxCreateSeparateDir
+dialog	Credits	Plugin/clAboutDialogBase.wxcp:m_panelCredits
+dialog	Ctrl	Plugin/Keyboard/NewKeyShortcutBaseDlg.wxcp:m_checkBoxCtrl
+dialog	Customised	LiteEditor/SyntaxHighlightBaseDlg.wxcp:m_panelAdvanced
+dialog	Debug	LiteEditor/debugcoredump.wxcp:m_buttonDebug
+dialog	Debug	Plugin/FileSystemWorkspace/clFileSystemWorkspaceDlgBase.wxcp:Debugger
+dialog	Debug	Plugins/codelitephp/php-plugin/php_ui.wxcp:m_panel4540
+dialog	Debug Program Arguments	LiteEditor/project_settings.wxcp:m_pgPropDebugArgs
+dialog	Debuggee:	LiteEditor/quickdebug.wxcp:staticBoxSizer22
+dialog	Debuggee:	LiteEditor/quickdebug.wxcp:staticBoxSizer68
+dialog	Debugger	LiteEditor/project_settings.wxcp:m_pgPropDebugger
+dialog	Debugger Search Paths	LiteEditor/project_settings.wxcp:m_panel80
+dialog	Debugger:	LiteEditor/quickdebug.wxcp:staticBoxSizer18
+dialog	Debugger:	LiteEditor/quickdebug.wxcp:staticBoxSizer57
+dialog	Debugging	LiteEditor/project_settings.wxcp:CATEGORY_DEBUGGER
+dialog	Debugging a remote target	LiteEditor/project_settings.wxcp:m_checkBoxDbgRemote
+dialog	Declare this class non-copyable	Plugins/Gizmos/newclasswizard.wxcp:m_checkBoxNonCopyable
+dialog	Declare this class non-movable	Plugins/Gizmos/newclasswizard.wxcp:m_checkBoxNonMovable
+dialog	Default	Plugin/envvar_table_dlg.wxcp:m_panel1
+dialog	Defaults	LiteEditor/AccelTableBaseDlg.wxcp:m_buttonDefault
+dialog	Defaults	Plugins/CodeFormatter/codeformatterdlg.wxcp:m_button_revert
+dialog	Delete	LiteEditor/DebuggerSettings.wxcp:m_buttonDelete
+dialog	Delete	LiteEditor/DebuggerSettings.wxcp:m_buttonDeleteSet
+dialog	Delete	LiteEditor/breakpointdlg.wxcp:m_buttonDelete
+dialog	Delete	LiteEditor/compiler_page.wxcp:m_btnDelErrPattern
+dialog	Delete	LiteEditor/compiler_page.wxcp:m_btnDelWarnPattern
+dialog	Delete	LiteEditor/compiler_page.wxcp:m_buttonDeleteCompilerOption
+dialog	Delete	LiteEditor/compiler_page.wxcp:m_buttonDeleteFileType
+dialog	Delete	LiteEditor/compiler_page.wxcp:m_buttonDeleteLinkerOption
+dialog	Delete	LiteEditor/edit_configuration.wxcp:m_buttonDelete
+dialog	Delete	LiteEditor/edit_workspace_conf_dlg.wxcp:m_buttonDelete
+dialog	Delete	LiteEditor/project_settings.wxcp:m_buttonDeleteCustomTarget
+dialog	Delete	LiteEditor/reconcileproject.wxcp:m_button266
+dialog	Delete	Plugin/FileSystemWorkspace/clFileSystemWorkspaceDlgBase.wxcp:m_buttonDelete
+dialog	Delete	Plugin/LSP/lsp_UI.wxcp:m_buttonDelete
+dialog	Delete	Plugin/sftp_ui.wxcp:m_buttonDelete
+dialog	Delete	Plugins/CodeFormatter/codeformatterdlg.wxcp:m_button_delete
+dialog	Delete	Plugins/SFTP/UI.wxcp:m_button70
+dialog	Delete	Plugins/abbreviation/abbreviationssettingsbase.wxcp:m_toolbarItemDelete
+dialog	Delete All	LiteEditor/breakpointdlg.wxcp:m_buttonDeleteAll
+dialog	Delete All	LiteEditor/reconcileproject.wxcp:m_button282
+dialog	Delete Set	Plugin/envvar_table_dlg.wxcp:m_buttonDeleteSet
+dialog	Delete...	LiteEditor/project_settings.wxcp:m_button90
+dialog	Delete...	Plugins/ExternalTools/external_tools.wxcp:m_buttonDelete
+dialog	Disable	LiteEditor/breakpointdlg.wxcp:m_checkDisable
+dialog	Display	LiteEditor/DebuggerSettings.wxcp:m_panelDisplay
+dialog	Display Breakpoints / Bookmarks margin	LiteEditor/editorsettingslocalbase.wxcp:m_displayBookmarkMargin
+dialog	Display Folding margin	LiteEditor/editorsettingslocalbase.wxcp:m_checkBoxDisplayFoldMargin
+dialog	Display diagnostics	Plugin/LSP/lsp_UI.wxcp:m_checkBoxDiagnostics
+dialog	Display function calltip	LiteEditor/tags_options_base_dlg.wxcp:m_checkDisplayFunctionTip
+dialog	Display line numbers	LiteEditor/editorsettingslocalbase.wxcp:m_displayLineNumbers
+dialog	Display type info tooltips	LiteEditor/tags_options_base_dlg.wxcp:m_checkDisplayTypeInfo
+dialog	Docsets	Plugins/HelpPlugin/HelpPluginUI.wxcp:m_pgProp36
+dialog	Down	LiteEditor/depend_dlg_page.wxcp:m_buttonDown
+dialog	Download Zeal	Plugins/HelpPlugin/HelpPluginUI.wxcp:m_hyperLink
+dialog	EOL Mode:	LiteEditor/editorsettingslocalbase.wxcp:m_EOLstatic
+dialog	Edit	LiteEditor/breakpointdlg.wxcp:m_buttonEdit
+dialog	Edit	Plugin/FileSystemWorkspace/clFileSystemWorkspaceDlgBase.wxcp:m_button213
+dialog	Edit	Plugin/FileSystemWorkspace/clFileSystemWorkspaceDlgBase.wxcp:m_buttonEdit
+dialog	Edit	Plugin/sftp_ui.wxcp:m_buttonEdit
+dialog	Edit...	LiteEditor/AccelTableBaseDlg.wxcp:m_buttonEdit
+dialog	Edit...	LiteEditor/DebuggerSettings.wxcp:m_buttonEdit
+dialog	Edit...	LiteEditor/compiler_page.wxcp:m_btnUpdateErrPattern
+dialog	Edit...	LiteEditor/compiler_page.wxcp:m_btnUpdateWarnPattern
+dialog	Edit...	LiteEditor/compiler_page.wxcp:m_button67
+dialog	Edit...	LiteEditor/compiler_page.wxcp:m_button69
+dialog	Edit...	LiteEditor/project_settings.wxcp:m_buttonEditCustomTarget
+dialog	Edit...	Plugins/ExternalTools/external_tools.wxcp:m_buttonEdit
+dialog	Enable .editorconfig support	Plugins/EditorConfigPlugin/EditorConfigUI.wxcp:m_checkBoxEnable
+dialog	Enable Auto Save	Plugins/AutoSave/AutoSaveUI.wxcp:m_checkBoxEnabled
+dialog	Enable GDB Pretty Printing	LiteEditor/DebuggerSettings.wxcp:m_checkBoxUsePrettyPrinting
+dialog	Enable Language Server Completion	Plugin/LSP/lsp_UI.wxcp:m_checkBoxEnable
+dialog	Enable ZoomNavigator	Plugins/ZoomNavigator/zoom_navigator.wxcp:m_checkBoxEnableZN
+dialog	Enable continuous build	Plugins/ContinuousBuild/continuousbuildbasepane.wxcp:m_checkBox1
+dialog	Enable custom build	LiteEditor/project_settings.wxcp:m_checkEnableCustomBuild
+dialog	Enable full debugger logging	LiteEditor/DebuggerSettings.wxcp:m_checkBoxEnableLog
+dialog	Enable pending breakpoints	LiteEditor/DebuggerSettings.wxcp:m_checkBoxEnablePendingBreakpoints
+dialog	Enable remote development	Plugin/FileSystemWorkspace/clFileSystemWorkspaceDlgBase.wxcp:m_checkBoxEnableRemote
+dialog	Enable vim mode	Plugins/codelite_vim/VIM.wxcp:m_checkBoxEnabled
+dialog	Enabled	Plugin/LSP/lsp_UI.wxcp:m_checkBoxEnabled
+dialog	Enabled	Plugins/WordCompletion/UI.wxcp:m_pgPropEnabled
+dialog	Enter commit-ish	Plugins/git/gitui.wxcp:m_radioUserEntered1
+dialog	Enter commit-ish	Plugins/git/gitui.wxcp:m_radioUserEntered2
+dialog	Environment	LiteEditor/workspacesettingsbase.wxcp:m_panelEnv
+dialog	Environment	Plugin/FileSystemWorkspace/clFileSystemWorkspaceDlgBase.wxcp:m_panelEnv
+dialog	Errors	Plugins/MemCheck/memcheckui.wxcp:m_panelErrors
+dialog	Eval	Plugins/codelitephp/php-plugin/php_ui.wxcp:m_panel259
+dialog	Evaluate	Plugin/Debugger/memoryviewbase.wxcp:m_buttonEvaluate
+dialog	Exclude binary (application/octet-stream) files	Plugins/Subversion2/wxcrafter.wxcp:m_checkBoxBin
+dialog	Executable to Run / Debug	LiteEditor/project_settings.wxcp:m_pgPropProgram
+dialog	Execution	LiteEditor/project_settings.wxcp:CATEGORY_EXECUTION
+dialog	Expand all	Plugins/MemCheck/memcheckui.wxcp:m_toolbarItem363
+dialog	Explicitly Include PCH	LiteEditor/project_settings.wxcp:m_pgPropIncludePCH
+dialog	Export	Plugin/envvar_table_dlg.wxcp:m_button5
+dialog	Export	Plugins/abbreviation/abbreviationssettingsbase.wxcp:m_toolbarItemExport
+dialog	Extended Protocol	LiteEditor/project_settings.wxcp:m_checkBoxDbgRemoteExt
+dialog	Extended protocol	Plugin/FileSystemWorkspace/clFileSystemWorkspaceDlgBase.wxcp:m_checkRemoteExtended
+dialog	External Diff	Plugins/Subversion2/subversion2.wxcp:m_panel4
+dialog	FIXME	LiteEditor/findinfiles_dlg.wxcp:m_checkBoxFIXME
+dialog	File System:	LiteEditor/findinfiles_dlg.wxcp:staticBoxSizer175
+dialog	Files	Plugins/SnipWiz/templateclassbasedlg.wxcp:sbSizer02
+dialog	Find	LiteEditor/FindAndReplaceDialogFrameBase.wxcp:m_buttonFind
+dialog	Find	LiteEditor/findinfiles_dlg.wxcp:m_find
+dialog	Find	Plugin/quickfindbarbase.wxcp:m_buttonFind
+dialog	Find	Plugin/sftp_ui.wxcp:m_buttonFind
+dialog	Find All	LiteEditor/FindAndReplaceDialogFrameBase.wxcp:m_buttonFindAll
+dialog	Find All	Plugin/quickfindbarbase.wxcp:m_buttonFindAll
+dialog	Find Prev	LiteEditor/FindAndReplaceDialogFrameBase.wxcp:m_buttonFindPrev
+dialog	Find Prev	Plugin/quickfindbarbase.wxcp:m_buttonFindPrev
+dialog	Find dictionaries on the web..	Plugins/SpellChecker/wxcrafter.wxcp:m_pHyperlink
+dialog	First	Plugins/git/gitui.wxcp:staticBoxSizer635
+dialog	Format the file when done	LiteEditor/setters_getters.wxcp:m_checkBoxFormatFileWhenDone
+dialog	Function name	LiteEditor/breakpointdlg.wxcp:m_checkBreakFunction
+dialog	Function name starts with an upper case letter	LiteEditor/setters_getters.wxcp:m_checkStartWithUppercase
+dialog	Gdb	LiteEditor/compiler_page.wxcp:m_pgPropDebugger
+dialog	General	LiteEditor/DebuggerSettings.wxcp:m_panelGeneral
+dialog	General	LiteEditor/SyntaxHighlightBaseDlg.wxcp:m_panelGeneral
+dialog	General	LiteEditor/project_settings.wxcp:CATEGORY_GENERAL
+dialog	General	Plugin/FileSystemWorkspace/clFileSystemWorkspaceDlgBase.wxcp:m_panelGeneral
+dialog	General	Plugins/MemCheck/memcheckui.wxcp:m_panel259
+dialog	General	Plugins/Subversion2/subversion2.wxcp:m_panel3
+dialog	General	Plugins/codelitephp/php-plugin/php_ui.wxcp:m_panel11
+dialog	General	Plugins/codelitephp/php-plugin/php_ui.wxcp:m_panel433
+dialog	General:	Plugin/wxTerminalCtrl/wxTerminalCtrlUI.wxcp:staticBoxSizer146
+dialog	General:	Plugins/ExternalTools/NewToolBase.wxcp:sbSizer2
+dialog	Generate	Plugins/DatabaseExplorer/GUI.wxcp:m_button25
+dialog	Generate	Plugins/SnipWiz/templateclassbasedlg.wxcp:ID_PANEL
+dialog	Generate	Plugins/wxformbuilder/NewWxItem.wxcp:m_buttonGenerate
+dialog	Generate compile_commands.json file	LiteEditor/tags_options_base_dlg.wxcp:m_checkBoxGenCompileCommandsJSON
+dialog	Generate dependencies files (*.o.d)	LiteEditor/compiler_page.wxcp:m_checkBoxGenerateDependenciesFiles
+dialog	Generated File:	LiteEditor/new_workspace_dlg.wxcp:sbSizer1
+dialog	Global Settings	LiteEditor/SyntaxHighlightBaseDlg.wxcp:m_panelGlobalSettings
+dialog	Global overrides:	LiteEditor/SyntaxHighlightBaseDlg.wxcp:staticBoxSizer188
+dialog	HTML	Plugins/HelpPlugin/HelpPluginUI.wxcp:m_pgPropHtml
+dialog	Header File	LiteEditor/project_settings.wxcp:m_pgPropPreCmpHeaderFile
+dialog	Header File	Plugins/SnipWiz/templateclassbasedlg.wxcp:m_panel3
+dialog	Hidden folders	LiteEditor/findinfiles_dlg.wxcp:m_checkBoxIncludeHiddenFolders
+dialog	Hide namespaces	Plugins/CallGraph/uicallgraph.wxcp:m_checkBoxHN
+dialog	Hide namespaces	Plugins/CallGraph/uisettings.wxcp:m_checkBox_Namespaces
+dialog	Hide parameters	Plugins/CallGraph/uicallgraph.wxcp:m_checkBoxHP
+dialog	Hide parameters	Plugins/CallGraph/uisettings.wxcp:m_checkBox_Names
+dialog	Highlight caret line	LiteEditor/editorsettingslocalbase.wxcp:m_highlightCaretLine
+dialog	Host:	Plugins/SFTP/UI.wxcp:staticBoxSizer205
+dialog	If missing, append EOL at end of file	LiteEditor/editorsettingslocalbase.wxcp:m_checkBoxAppendLF
+dialog	Ignore	Plugins/SpellChecker/wxcrafter.wxcp:m_button2
+dialog	Ignore case	Plugins/SFTP/UI.wxcp:m_checkBoxIgnoreCase
+dialog	Ignore case	Plugins/git/gitui.wxcp:m_checkBoxIgnoreCase
+dialog	Ignore if whitespace-only	Plugins/git/gitui.wxcp:m_checkIgnoreSpace
+dialog	Ignore whitespaces	Plugins/Subversion2/subversion2.wxcp:m_checkBoxIgnoreWhitespace
+dialog	Ignore.	LiteEditor/filechecklistbase.wxcp:m_cmdLnkBtnNone
+dialog	Images	Plugins/Docker/UI.wxcp:m_imagesPage
+dialog	Implementation File	Plugins/SnipWiz/templateclassbasedlg.wxcp:m_panel4
+dialog	Import	Plugin/WSImporterDlgs.wxcp:m_btnImport
+dialog	Import	Plugins/abbreviation/abbreviationssettingsbase.wxcp:m_toolbarItemImport
+dialog	Import files without extensions	LiteEditor/importfilesdialog.wxcp:m_checkBoxFilesWOExt
+dialog	Include Paths	LiteEditor/project_settings.wxcp:m_pgPropIncludePaths
+dialog	Include path	Plugins/codelitephp/php-plugin/php_ui.wxcp:m_panel5928
+dialog	Indentation	LiteEditor/editorsettingslocalbase.wxcp:m_panel2
+dialog	Indentation	Plugin/clBoostrapWizardBase.wxcp:m_radioBoxSpacesVsTabs
+dialog	Inline class	Plugins/Gizmos/newclasswizard.wxcp:m_checkBoxInline
+dialog	Insert	Plugins/Copyright/copyrights_proj_sel_base_dlg.wxcp:m_buttonInsert
+dialog	Install	Plugin/clBoostrapWizardBase.wxcp:m_cmdLnkBtnDownloadCompiler
+dialog	Integration	Plugins/Subversion2/subversion2.wxcp:m_panel6
+dialog	Intermediate Directory	LiteEditor/project_settings.wxcp:m_pgPropIntermediateFolder
+dialog	Invert	Plugins/MemCheck/memcheckui.wxcp:m_checkBoxInvert
+dialog	Italic	LiteEditor/SyntaxHighlightBaseDlg.wxcp:m_checkBoxItalicFont
+dialog	Item4	Plugins/CallGraph/uicallgraph.wxcp:m_separator1
+dialog	Java	Plugins/HelpPlugin/HelpPluginUI.wxcp:m_pgPropJava
+dialog	JavaScript	Plugins/HelpPlugin/HelpPluginUI.wxcp:m_pgPropJS
+dialog	Jump to next error	Plugins/MemCheck/memcheckui.wxcp:m_toolbarItem231
+dialog	Jump to previous error	Plugins/MemCheck/memcheckui.wxcp:m_toolbarItem233
+dialog	Libraries	LiteEditor/project_settings.wxcp:m_pgPropLIbs
+dialog	Libraries	LiteEditor/project_settings.wxcp:m_pgPropLibraries
+dialog	Libraries Search Path	LiteEditor/project_settings.wxcp:m_pgPropLibraryPaths
+dialog	Library Path	LiteEditor/project_settings.wxcp:m_pgPropLibPath
+dialog	License	Plugin/clAboutDialogBase.wxcp:m_paneLicense
+dialog	Line number	LiteEditor/breakpointdlg.wxcp:m_checkLineno
+dialog	Linker	LiteEditor/compiler_page.wxcp:m_pgPropLD
+dialog	Linker	LiteEditor/project_settings.wxcp:CATEGORY_LINKER
+dialog	Linker Options	LiteEditor/compiler_page.wxcp:m_panelLinkerOptions
+dialog	Linker Options	LiteEditor/project_settings.wxcp:m_pgPropOptions
+dialog	Linker is not required for this project	LiteEditor/project_settings.wxcp:m_checkLinkerNeeded
+dialog	Load MemCheck log from file.	Plugins/MemCheck/memcheckui.wxcp:m_toolbarItem367
+dialog	Local	LiteEditor/quickdebug.wxcp:m_panelLocal
+dialog	Log	Plugin/LSP/lsp_UI.wxcp:m_panelLog
+dialog	Log	Plugins/DatabaseExplorer/GUI.wxcp:sbSizer9
+dialog	Log	Plugins/SFTP/UI.wxcp:m_panelLog
+dialog	Login	Plugins/Subversion2/subversion2.wxcp:m_button6
+dialog	Login method: password	Plugin/sftp_ui.wxcp:m_panelPassword
+dialog	Login method: public key	Plugin/sftp_ui.wxcp:m_panelPublicKey
+dialog	Make	LiteEditor/compiler_page.wxcp:m_pgPropMAKE
+dialog	Make temporary	LiteEditor/breakpointdlg.wxcp:m_checkTemp
+dialog	Make this 'PreDefined Types' set active	LiteEditor/DebuggerSettings.wxcp:m_checkBoxMakeActive
+dialog	Makefile Generator	LiteEditor/project_settings.wxcp:m_pgPropMakeGenerator
+dialog	Manual	Plugins/SFTP/UI.wxcp:m_panelQuickConnect
+dialog	Margins	LiteEditor/editorsettingslocalbase.wxcp:m_panel3
+dialog	Memory address:	LiteEditor/breakpointdlg.wxcp:m_checkBreakMemory
+dialog	MinGW / Cygwin:	LiteEditor/DebuggerSettings.wxcp:sbSizer6
+dialog	Misc	LiteEditor/editorsettingslocalbase.wxcp:m_panel4
+dialog	Misc	Plugins/git/gitui.wxcp:m_panel236
+dialog	Move Down	LiteEditor/BatchBuildBaseDlg.wxcp:m_buttonUp
+dialog	Move Up	LiteEditor/BatchBuildBaseDlg.wxcp:m_buttonDown
+dialog	MyMenu	Plugins/CallGraph/uicallgraph.wxcp:m_menu1
+dialog	MySql	Plugins/DatabaseExplorer/GUI.wxcp:m_MySqlPanel
+dialog	New	LiteEditor/DebuggerSettings.wxcp:m_buttonNewSet
+dialog	New	Plugin/FileSystemWorkspace/clFileSystemWorkspaceDlgBase.wxcp:m_buttonNew
+dialog	New	Plugins/CodeFormatter/codeformatterdlg.wxcp:m_button_new
+dialog	New Files	LiteEditor/reconcileproject.wxcp:m_panel220
+dialog	New Set...	Plugin/envvar_table_dlg.wxcp:m_buttonNewSet
+dialog	New...	LiteEditor/DebuggerSettings.wxcp:m_buttonNewType
+dialog	New...	LiteEditor/compiler_page.wxcp:m_buttonCompilerOption
+dialog	New...	LiteEditor/compiler_page.wxcp:m_buttonLinkerOption
+dialog	New...	LiteEditor/compiler_page.wxcp:m_buttonNewFileType
+dialog	New...	LiteEditor/project_settings.wxcp:m_buttonNewCustomTarget
+dialog	New...	Plugin/VirtualDirectorySelectorBase.wxcp:m_button1
+dialog	New...	Plugins/ExternalTools/external_tools.wxcp:m_buttonNewTool
+dialog	New...	Plugins/QmakePlugin/NewQtProj.wxcp:m_buttonSelectConfig
+dialog	New...	Plugins/QmakePlugin/qmakesettingsbasedlg.wxcp:m_buttonNew
+dialog	New...	Plugins/abbreviation/abbreviationssettingsbase.wxcp:m_toolbarItemAdd
+dialog	Next	Plugins/git/gitui.wxcp:m_buttonNext
+dialog	Not this time!	Plugin/clBoostrapWizardBase.wxcp:m_cmdLnkBtn107
+dialog	Notify When Done	Plugin/wxTerminalCtrl/wxTerminalCtrlUI.wxcp:m_checkBoxNotifyWhenDone
+dialog	OK	LiteEditor/DbgCommandBaseDlg.wxcp:m_buttonOk
+dialog	OK	LiteEditor/DebuggerSettings.wxcp:m_button9
+dialog	OK	LiteEditor/breakpointdlg.wxcp:m_button6
+dialog	OK	LiteEditor/compiler_page.wxcp:m_buttonOK
+dialog	OK	LiteEditor/free_text_dialog.wxcp:m_buttonOK
+dialog	OK	LiteEditor/new_configuration_dlg.wxcp:m_buttonOK
+dialog	OK	LiteEditor/new_virtual_folder.wxcp:m_button8
+dialog	OK	LiteEditor/newquickwatch.wxcp:m_button28
+dialog	OK	LiteEditor/optionsdialogbase2.wxcp:m_okButton
+dialog	OK	LiteEditor/tags_options_base_dlg.wxcp:m_button104
+dialog	OK	LiteEditor/wxcrafter.wxcp:m_button121
+dialog	OK	Plugin/VirtualDirectorySelectorBase.wxcp:m_buttonOk
+dialog	OK	Plugin/envvar_table_dlg.wxcp:m_button14
+dialog	OK	Plugin/sftp_ui.wxcp:m_button27
+dialog	OK	Plugin/sftp_ui.wxcp:m_button59
+dialog	OK	Plugin/sftp_ui.wxcp:m_button6
+dialog	OK	Plugin/wxcrafter.wxcp:m_button6
+dialog	OK	Plugins/CodeFormatter/codeformatterdlg.wxcp:m_button_ok
+dialog	OK	Plugins/DatabaseExplorer/GUI.wxcp:m_button35
+dialog	OK	Plugins/Gizmos/newwxprojectbasedlg.wxcp:m_buttonOK
+dialog	OK	Plugins/QmakePlugin/NewQtProj.wxcp:m_buttonOk
+dialog	OK	Plugins/QmakePlugin/qmakesettingsbasedlg.wxcp:m_buttonOk
+dialog	OK	Plugins/Subversion2/subversion2.wxcp:m_button14
+dialog	OK	Plugins/Subversion2/subversion2.wxcp:m_button17
+dialog	OK	Plugins/Subversion2/subversion2.wxcp:m_button20
+dialog	OK	Plugins/Subversion2/subversion2.wxcp:m_button4
+dialog	OK	Plugins/Subversion2/subversion2.wxcp:m_button8
+dialog	OK	Plugins/Subversion2/wxcrafter.wxcp:m_button28
+dialog	OK	Plugins/Subversion2/wxcrafter.wxcp:m_button88
+dialog	OK	Plugins/UnitTestCPP/newunittestbasedlg.wxcp:m_button24
+dialog	OK	Plugins/codelitephp/php-plugin/php_ui.wxcp:m_button1254
+dialog	OK	Plugins/codelitephp/php-plugin/php_ui.wxcp:m_button9
+dialog	OK	Plugins/cppchecker/cppchecksettingsdlg.wxcp:m_buttonOK
+dialog	OK	Plugins/git/gitui.wxcp:m_buttonOK
+dialog	OK	Plugins/wxformbuilder/formbuildsettingsbasedlg.wxcp:m_buttonOk
+dialog	Object name is same as the file name	LiteEditor/compiler_page.wxcp:m_checkBoxObjectNameSameAsFileName
+dialog	Ok	LiteEditor/workspacesettingsbase.wxcp:m_buttonOk
+dialog	Ok	Plugin/renamefilebasedlg.wxcp:m_buttonOk
+dialog	Ok	Plugins/CallGraph/uisettings.wxcp:m_buttonOk
+dialog	On platforms that support it, run gdb as superuser	LiteEditor/DebuggerSettings.wxcp:m_checkBoxRunAsSuperuser
+dialog	Open	Plugins/MemCheck/memcheckui.wxcp:m_buttonSuppOpen
+dialog	Open plain output in editor window.	Plugins/MemCheck/memcheckui.wxcp:m_toolbarItem381
+dialog	Optimized Drawings	Plugin/wxTerminalCtrl/wxTerminalCtrlUI.wxcp:m_checkBoxOptimizedDrawings
+dialog	Options	LiteEditor/project_settings.wxcp:CATEGORY_OPTIONS
+dialog	Options	LiteEditor/project_settings.wxcp:CATEGORY_OPTIONS4
+dialog	Options	LiteEditor/project_settings.wxcp:m_pgPropOptions
+dialog	Options	LiteEditor/tags_options_base_dlg.wxcp:staticBoxSizer133
+dialog	Options:	LiteEditor/findinfiles_dlg.wxcp:staticBoxSizer170
+dialog	Options:	Plugin/wxTerminalCtrl/wxTerminalCtrlUI.wxcp:staticBoxSizer143
+dialog	Options:	Plugins/git/gitui.wxcp:staticBoxSizer827
+dialog	Other settings:	Plugins/QmakePlugin/NewQtProj.wxcp:sbSizer1
+dialog	Output	Plugins/Docker/UI.wxcp:m_outputPage
+dialog	Output	Plugins/Subversion2/subversion2.wxcp:m_panel94
+dialog	Output	Plugins/git/gitui.wxcp:m_panel_log
+dialog	Output File	LiteEditor/project_settings.wxcp:m_pgPropOutputFile
+dialog	PCH Compile Flags	LiteEditor/project_settings.wxcp:m_pgPropPCHCompileLine
+dialog	PCH Compile Flags Policy	LiteEditor/project_settings.wxcp:m_pgPropPCHPolicy
+dialog	PHP	Plugins/HelpPlugin/HelpPluginUI.wxcp:m_pgPropPHP
+dialog	Page	Plugins/codelitephp/php-plugin/php_ui.wxcp:m_panelCommandLine
+dialog	Page	Plugins/codelitephp/php-plugin/php_ui.wxcp:m_panelDebugURL
+dialog	Pass object list to the linker via file	LiteEditor/compiler_page.wxcp:m_checkBoxReadObjectsFromFile
+dialog	Patterns	LiteEditor/compiler_page.wxcp:m_panelPatterns
+dialog	Pause when execution ends	LiteEditor/project_settings.wxcp:m_pgPropPause
+dialog	Pause when execution ends	Plugins/codelitephp/php-plugin/php_ui.wxcp:m_checkBoxPauseWhenExecutionEnds21
+dialog	Pipe filter	LiteEditor/findinfiles_dlg.wxcp:m_checkBoxPipeForGrep
+dialog	PostgreSQL	Plugins/DatabaseExplorer/GUI.wxcp:m_PostgrePanel
+dialog	Pre Compiled Header	LiteEditor/project_settings.wxcp:CATEGORY_PCH
+dialog	Preprocessors	LiteEditor/project_settings.wxcp:m_pgPropPreProcessors
+dialog	Presets:	LiteEditor/findinfiles_dlg.wxcp:staticBoxSizer171
+dialog	Preview:	LiteEditor/SyntaxHighlightBaseDlg.wxcp:staticBoxSizer202
+dialog	Previous	Plugins/git/gitui.wxcp:m_buttonPrevious
+dialog	Print object ON	LiteEditor/DebuggerSettings.wxcp:m_checkBoxPrintObjectOn
+dialog	Program Arguments	LiteEditor/project_settings.wxcp:m_pgPropArgs
+dialog	Progress	Plugin/LSP/lsp_UI.wxcp:m_panelProgress
+dialog	Prohibit further inheritance	Plugins/Gizmos/newclasswizard.wxcp:m_checkBoxNonInheritable
+dialog	Project Type	LiteEditor/project_settings.wxcp:m_pgPropProjectType
+dialog	Project enabled	LiteEditor/project_settings.wxcp:m_checkBoxEnabled
+dialog	Raise CodeLite when a breakpoint is hit	LiteEditor/DebuggerSettings.wxcp:m_raiseOnBpHit
+dialog	Refresh	LiteEditor/AttachDbgProcBaseDlg.wxcp:m_buttonRefresh
+dialog	Refresh	Plugins/CallGraph/uicallgraph.wxcp:m_buttonRefresh
+dialog	Refresh	Plugins/ExternalTools/external_tools.wxcp:m_buttonRefresh
+dialog	RegExp	Plugins/MemCheck/memcheckui.wxcp:m_checkBoxRegexp
+dialog	Regex	LiteEditor/findinfiles_dlg.wxcp:m_regualrExpression
+dialog	Reload	Plugins/CMakePlugin/CMakePlugin.wxcp:m_buttonReload
+dialog	Reload.	LiteEditor/filechecklistbase.wxcp:m_cmdLnkBtn30
+dialog	Remember my answer	LiteEditor/filechecklistbase.wxcp:m_checkBoxRemember
+dialog	Remember my choice and don't ask me again	Plugin/wxTerminalCtrl/wxTerminalCtrlUI.wxcp:m_checkBoxRemember
+dialog	Remote	Plugin/FileSystemWorkspace/clFileSystemWorkspaceDlgBase.wxcp:m_panelRemote
+dialog	Remote Attach Commands	LiteEditor/project_settings.wxcp:m_panel74
+dialog	Remote target	Plugin/FileSystemWorkspace/clFileSystemWorkspaceDlgBase.wxcp:m_checkRemoteEnabled
+dialog	Remove	LiteEditor/findinfiles_dlg.wxcp:m_buttonDelete
+dialog	Remove	LiteEditor/reconcileproject.wxcp:m_button125
+dialog	Remove	LiteEditor/reconcileproject.wxcp:m_button1257
+dialog	Remove	LiteEditor/reconcileproject.wxcp:m_button125721
+dialog	Remove	Plugins/SnipWiz/SnippetSettings.wxcp:m_buttonRemove
+dialog	Remove	Plugins/SnipWiz/templateclassbasedlg.wxcp:m_buttonRemoveTemplate
+dialog	Remove duplicate records.	Plugins/MemCheck/memcheckui.wxcp:m_checkBoxOmitDuplications
+dialog	Remove errors only if suppression rule was added without any change.	Plugins/MemCheck/memcheckui.wxcp:m_checkBoxOmitSuppressionsUnchanged
+dialog	Remove suppressed errors.	Plugins/MemCheck/memcheckui.wxcp:m_checkBoxOmitSuppressed
+dialog	Rename	LiteEditor/edit_configuration.wxcp:m_buttonRename
+dialog	Rename	LiteEditor/edit_workspace_conf_dlg.wxcp:m_buttonRename
+dialog	Replace	LiteEditor/FindAndReplaceDialogFrameBase.wxcp:m_buttonReplace
+dialog	Replace	LiteEditor/findinfiles_dlg.wxcp:m_replaceAll
+dialog	Replace	Plugin/quickfindbarbase.wxcp:m_buttonReplace
+dialog	Replace	Plugin/sftp_ui.wxcp:m_buttonReplace
+dialog	Replace All	LiteEditor/FindAndReplaceDialogFrameBase.wxcp:m_buttonReplaceAll
+dialog	Replace All	Plugin/quickfindbarbase.wxcp:m_buttonReplaceAll
+dialog	Resource Compiler	LiteEditor/compiler_page.wxcp:m_pgPropResourceCompiler
+dialog	Resource Compiler Options	LiteEditor/project_settings.wxcp:m_pgPropResCmpOptions
+dialog	Resources	LiteEditor/project_settings.wxcp:CATEGORY_RESOURCES
+dialog	Retag workspace after svn update, revert or applying patch	Plugins/Subversion2/subversion2.wxcp:m_checkBoxRetag
+dialog	Run	Plugins/Docker/UI.wxcp:m_panel100
+dialog	Run as a command line script	Plugins/codelitephp/php-plugin/php_ui.wxcp:m_panel57
+dialog	Run as a web site	Plugins/codelitephp/php-plugin/php_ui.wxcp:m_panel622
+dialog	Run check	Plugins/MemCheck/memcheckui.wxcp:m_toolbarItem229
+dialog	Run this tool when a file is saved	Plugins/ExternalTools/NewToolBase.wxcp:m_checkBoxCallOnFileSave
+dialog	SSH	LiteEditor/quickdebug.wxcp:m_panelSSH
+dialog	SSH Account:	LiteEditor/quickdebug.wxcp:staticBoxSizer30
+dialog	SSH Client	Plugins/Subversion2/subversion2.wxcp:m_panel5
+dialog	Save	Plugins/Copyright/copyrights_options_base_dlg.wxcp:m_buttonSave
+dialog	Save all files before executing this tool	Plugins/ExternalTools/NewToolBase.wxcp:m_checkBoxSaveAllFilesBefore
+dialog	Save before	LiteEditor/findinfiles_dlg.wxcp:m_checkBoxSaveFilesBeforeSearching
+dialog	Save call graph to...	Plugins/CallGraph/uicallgraph.wxcp:m_menuItem1
+dialog	Scan	Plugin/clBoostrapWizardBase.wxcp:m_cmdLnkBtnScanForCompilers
+dialog	Scan...	Plugin/LSP/lsp_UI.wxcp:m_buttonScan
+dialog	Search	Plugins/SFTP/UI.wxcp:m_panelSearch
+dialog	Second	Plugins/git/gitui.wxcp:staticBoxSizer636
+dialog	Select All	Plugins/SFTP/UI.wxcp:m_button226
+dialog	Select...	Plugins/CallGraph/uisettings.wxcp:m_button_select_dot
+dialog	Select...	Plugins/CallGraph/uisettings.wxcp:m_button_select_gprof
+dialog	Send	Plugins/codelitephp/php-plugin/php_ui.wxcp:m_buttonSend
+dialog	Send	Plugins/codelitephp/php-plugin/php_ui.wxcp:m_buttonSendXdebug
+dialog	Set 0	LiteEditor/SyntaxHighlightBaseDlg.wxcp:m_button5
+dialog	Set 1	LiteEditor/SyntaxHighlightBaseDlg.wxcp:m_button6
+dialog	Set 2	LiteEditor/SyntaxHighlightBaseDlg.wxcp:m_button7
+dialog	Set 3	LiteEditor/SyntaxHighlightBaseDlg.wxcp:m_button8
+dialog	Set 4	LiteEditor/SyntaxHighlightBaseDlg.wxcp:m_button9
+dialog	Set Pending	LiteEditor/breakpointdlg.wxcp:m_buttonApplyPending
+dialog	Setter returns a reference to the object	LiteEditor/setters_getters.wxcp:m_checkBoxReturnSelf
+dialog	Settings	Plugins/MemCheck/memcheckui.wxcp:m_toolbarItem243
+dialog	Settings for CALL graph	Plugins/CallGraph/uisettings.wxcp:sbSizer
+dialog	Shared Object Linker	LiteEditor/compiler_page.wxcp:m_pgPropSharedObjectLD
+dialog	Shift	Plugin/Keyboard/NewKeyShortcutBaseDlg.wxcp:m_checkBoxShift
+dialog	Show Progress Bar	Plugin/wxTerminalCtrl/wxTerminalCtrlUI.wxcp:m_checkBoxShowProgressBar
+dialog	Show Terminal	Plugins/git/gitui.wxcp:m_checkBoxTerminal
+dialog	Show changes that are:	Plugins/git/gitui.wxcp:m_radioBoxStaged
+dialog	Show commit info in the status bar	Plugins/git/gitui.wxcp:m_checkBoxShowBlameInStatusBar
+dialog	Show debugger terminal	LiteEditor/DebuggerSettings.wxcp:m_checkShowTerminal
+dialog	Show files	Plugin/openresourcedialogbase.wxcp:m_checkBoxFiles
+dialog	Show indentation guidelines	LiteEditor/editorsettingslocalbase.wxcp:m_showIndentationGuideLines
+dialog	Show locations only from my workspace.	Plugins/MemCheck/memcheckui.wxcp:m_checkBoxOmitNonWorkspace
+dialog	Show symbols	Plugin/openresourcedialogbase.wxcp:m_checkBoxShowSymbols
+dialog	Skip	Plugin/WSImporterDlgs.wxcp:m_btnNotImport
+dialog	Skip warnings	LiteEditor/BuildTabSettings.wxcp:m_checkBoxSkipWarnings
+dialog	Snippets	Plugins/SnipWiz/SnippetSettings.wxcp:m_panel2
+dialog	Sqlite	Plugins/DatabaseExplorer/GUI.wxcp:m_Sqlite
+dialog	Stale Files	LiteEditor/reconcileproject.wxcp:m_panel222
+dialog	Startup Commands	LiteEditor/project_settings.wxcp:m_panel71
+dialog	Startup commands:	LiteEditor/quickdebug.wxcp:staticBoxSizer26
+dialog	Startup commands:	LiteEditor/quickdebug.wxcp:staticBoxSizer88
+dialog	Static Text Label	Plugin/WSImporterDlgs.wxcp:m_confName
+dialog	Static Text Label	Plugin/WSImporterDlgs.wxcp:m_projectName
+dialog	Stop	Plugins/ExternalTools/external_tools.wxcp:m_buttonKill
+dialog	Stop All	Plugins/ExternalTools/external_tools.wxcp:m_buttonKillAll
+dialog	Stop Process	Plugins/MemCheck/memcheckui.wxcp:m_toolbarItemStopProcess
+dialog	Strip parameters	Plugins/CallGraph/uisettings.wxcp:m_checkBox_Parameters
+dialog	Style is EOL Filled	LiteEditor/SyntaxHighlightBaseDlg.wxcp:m_eolFilled
+dialog	Styles	LiteEditor/SyntaxHighlightBaseDlg.wxcp:m_panelCustomize
+dialog	Styling Within Pre-processor Line	LiteEditor/SyntaxHighlightBaseDlg.wxcp:m_styleWithinPreProcessor
+dialog	Suggest	Plugins/SpellChecker/wxcrafter.wxcp:m_button5
+dialog	Suggest...	Plugin/Keyboard/NewKeyShortcutBaseDlg.wxcp:m_button30
+dialog	Suppress all	Plugins/MemCheck/memcheckui.wxcp:m_buttonSuppressAll
+dialog	Suppress selected	Plugins/MemCheck/memcheckui.wxcp:m_buttonSuppressSelected
+dialog	Suppression	Plugins/MemCheck/memcheckui.wxcp:m_panel671
+dialog	Suppression files	Plugins/MemCheck/memcheckui.wxcp:staticBoxSizer437
+dialog	Switches	LiteEditor/compiler_page.wxcp:m_panelCompilerSwitches
+dialog	Symlinks	LiteEditor/findinfiles_dlg.wxcp:m_checkBoxFollowSymlinks
+dialog	Sync File On Save	Plugin/FileSystemWorkspace/clFileSystemWorkspaceDlgBase.wxcp:m_checkBoxSyncOnSave
+dialog	Sync to Workspace File	LiteEditor/workspacesettingsbase.wxcp:m_checkBoxSWTLW
+dialog	TODO	LiteEditor/findinfiles_dlg.wxcp:m_checkBoxTODO
+dialog	Tab Outline Colour:	Plugin/wxTerminalCtrl/wxTerminalCtrlUI.wxcp:staticBoxSizer148
+dialog	Tag	Plugins/git/gitui.wxcp:m_radioTag1
+dialog	Tag	Plugins/git/gitui.wxcp:m_radioTag2
+dialog	Templates	LiteEditor/compiler_page.wxcp:m_panelTemplates
+dialog	Templates	Plugins/SnipWiz/templateclassbasedlg.wxcp:ID_PANEL1
+dialog	Temporary output file	Plugins/MemCheck/memcheckui.wxcp:staticBoxSizer432
+dialog	Test Connection	Plugin/sftp_ui.wxcp:m_button51
+dialog	This is a regex	LiteEditor/breakpointdlg.wxcp:m_checkRegex
+dialog	This is a singleton class	Plugins/Gizmos/newclasswizard.wxcp:m_checkBoxSingleton
+dialog	This program is a GUI application	LiteEditor/project_settings.wxcp:m_pgPropGUIApp
+dialog	This project uses qmake	Plugins/QmakePlugin/qmaketabbase.wxcp:m_checkBoxUseQmake
+dialog	Toolbar:	Plugins/ExternalTools/NewToolBase.wxcp:sbSizer1
+dialog	Tools	LiteEditor/compiler_page.wxcp:m_panelTools
+dialog	Tools	LiteEditor/compiler_page.wxcp:m_pgProp94
+dialog	Tools	Plugins/git/gitui.wxcp:m_panel232
+dialog	Tooltip	LiteEditor/DebuggerSettings.wxcp:m_panelTooltip
+dialog	Track modified lines in the editor	LiteEditor/editorsettingslocalbase.wxcp:m_checkBoxTrackEditorChanges
+dialog	Triggering	LiteEditor/tags_options_base_dlg.wxcp:sbSizer7
+dialog	Type of watchpoint:	LiteEditor/breakpointdlg.wxcp:m_radioWatchtype
+dialog	Un-Check All	Plugins/Copyright/copyrights_proj_sel_base_dlg.wxcp:m_buttonUnCheckAll
+dialog	Uncheck All	LiteEditor/BatchBuildBaseDlg.wxcp:m_button4
+dialog	Uncheck All	LiteEditor/plugindlgbase.wxcp:m_button22
+dialog	Uncheck all	LiteEditor/wxcrafter.wxcp:m_button135
+dialog	Unselect All	Plugins/SFTP/UI.wxcp:m_button227
+dialog	Untracked	Plugins/git/gitui.wxcp:m_panelUnversioned
+dialog	Unversioned Files	Plugins/Subversion2/subversion2.wxcp:m_panelUnversioned
+dialog	Up	LiteEditor/depend_dlg_page.wxcp:m_buttonUp
+dialog	Update	Plugin/Debugger/memoryviewbase.wxcp:m_buttonUpdate
+dialog	Update	Plugins/cscope/CscopeTabBase.wxcp:m_buttonUpdateDbNow
+dialog	Update Db if stale	Plugins/cscope/CscopeTabBase.wxcp:m_checkBoxUpdateDb
+dialog	Use #pragma once	Plugins/Gizmos/newclasswizard.wxcp:m_checkBoxPragmaOnce
+dialog	Use '...'	Plugins/git/gitui.wxcp:m_checkTripleDot
+dialog	Use 'PreDefined types for the 'Locals' view	LiteEditor/DebuggerSettings.wxcp:m_checkBoxExpandLocals
+dialog	Use CTRL key to evaluate expressions under the cursor	LiteEditor/DebuggerSettings.wxcp:m_showTooltipsRequiresControl
+dialog	Use MS Windows resources	Plugins/Gizmos/newwxprojectbasedlg.wxcp:m_checkBoxWinRes
+dialog	Use POSIX Locale	Plugins/Subversion2/subversion2.wxcp:m_checkBoxUsePosixLocale
+dialog	Use Static wxWidgets libraries	Plugins/Gizmos/newwxprojectbasedlg.wxcp:m_checkBoxStatic
+dialog	Use Unicode Build of wxWidgets	Plugins/Gizmos/newwxprojectbasedlg.wxcp:m_checkBoxUnicode
+dialog	Use Universal wxWidgets libraries	Plugins/Gizmos/newwxprojectbasedlg.wxcp:m_checkBoxUniversal
+dialog	Use default Hex Display	LiteEditor/DebuggerSettings.wxcp:m_checkBoxDefaultHexDisplay
+dialog	Use external diff tool	Plugins/Subversion2/subversion2.wxcp:m_checkBoxUseExternalDiff
+dialog	Use file name only for breakpoints (NO full paths)	LiteEditor/DebuggerSettings.wxcp:m_checkUseRelativePaths
+dialog	Use global setting	LiteEditor/editorsettingslocalbase.wxcp:m_checkBoxAppendLFEnable
+dialog	Use global setting	LiteEditor/editorsettingslocalbase.wxcp:m_checkBoxDisplayFoldMarginEnable
+dialog	Use global setting	LiteEditor/editorsettingslocalbase.wxcp:m_checkBoxHideChangeMarkerMarginEnable
+dialog	Use global setting	LiteEditor/editorsettingslocalbase.wxcp:m_checkBoxTrimLineEnable
+dialog	Use global setting	LiteEditor/editorsettingslocalbase.wxcp:m_choiceEOLEnable
+dialog	Use global setting	LiteEditor/editorsettingslocalbase.wxcp:m_displayBookmarkMarginEnable
+dialog	Use global setting	LiteEditor/editorsettingslocalbase.wxcp:m_displayLineNumbersEnable
+dialog	Use global setting	LiteEditor/editorsettingslocalbase.wxcp:m_fileEncodingEnable
+dialog	Use global setting	LiteEditor/editorsettingslocalbase.wxcp:m_highlightCaretLineEnable
+dialog	Use global setting	LiteEditor/editorsettingslocalbase.wxcp:m_indentWidthEnable
+dialog	Use global setting	LiteEditor/editorsettingslocalbase.wxcp:m_indentsUsesTabsEnable
+dialog	Use global setting	LiteEditor/editorsettingslocalbase.wxcp:m_showIndentationGuideLinesEnable
+dialog	Use global setting	LiteEditor/editorsettingslocalbase.wxcp:m_tabWidthEnable
+dialog	Use global setting	LiteEditor/editorsettingslocalbase.wxcp:m_whitespaceStyleEnable
+dialog	Use log file in workspace private folder.	Plugins/MemCheck/memcheckui.wxcp:m_checkBoxOutputInPrivateFolder
+dialog	Use lowercase file names	Plugins/Gizmos/newclasswizard.wxcp:m_checkBoxLowercaseFileName
+dialog	Use passphrase	Plugin/sftp_ui.wxcp:m_checkBoxPassphrase
+dialog	Use precompiled headers	Plugins/Gizmos/newwxprojectbasedlg.wxcp:m_checkBoxPCH
+dialog	Use remote build	Plugin/FileSystemWorkspace/clFileSystemWorkspaceDlgBase.wxcp:m_checkBoxRemoteBuild
+dialog	Use separate debugger args	LiteEditor/project_settings.wxcp:m_pgPropUseSeparateDebuggerArgs
+dialog	Use tabs in indentation	LiteEditor/editorsettingslocalbase.wxcp:m_indentsUsesTabs
+dialog	Use the active file opened in the editor	Plugins/codelitephp/php-plugin/php_ui.wxcp:m_checkBoxDebugActiveEditor
+dialog	Use with Global Settings	LiteEditor/project_settings.wxcp:m_pgPropBehaviorWithGlobalSettings
+dialog	Use with global settings	LiteEditor/project_settings.wxcp:m_pgPropBehaviorWithGlobalSettings
+dialog	Use workspace specific supp file as default.	Plugins/MemCheck/memcheckui.wxcp:m_checkBoxSuppFileInPrivateFolder
+dialog	User dictionary and ignored words are case sensitive	Plugins/SpellChecker/wxcrafter.wxcp:m_pCaseSensitiveUserDictionary
+dialog	Valgrind (memcheck)	Plugins/MemCheck/memcheckui.wxcp:m_panel263
+dialog	Verbose Logging	Plugins/git/gitui.wxcp:m_checkBoxLog
+dialog	Virtual destructor	Plugins/Gizmos/newclasswizard.wxcp:m_checkBoxVirtualDtor
+dialog	Watchpoint	LiteEditor/breakpointdlg.wxcp:m_panel2
+dialog	When adding file(s) to project, add it to svn as well	Plugins/Subversion2/subversion2.wxcp:m_checkBoxAddToSvn
+dialog	When build completes, scroll to the first error line	LiteEditor/BuildTabSettings.wxcp:m_checkBoxScrollToError
+dialog	When renaming a file in the project, rename it in the repository as well	Plugins/Subversion2/subversion2.wxcp:m_checkBoxRenameFile
+dialog	When saving files, trim empty lines	LiteEditor/editorsettingslocalbase.wxcp:m_checkBoxTrimLine
+dialog	Whitespace Visibility:	Plugin/clBoostrapWizardBase.wxcp:m_radioBoxWhitespaceVisibility
+dialog	Whole word	Plugin/sftp_ui.wxcp:m_checkBoxWholeWord
+dialog	Whole word	Plugins/SFTP/UI.wxcp:m_checkBoxWholeWord
+dialog	Word	LiteEditor/findinfiles_dlg.wxcp:m_matchWholeWord
+dialog	Word	Plugins/MemCheck/memcheckui.wxcp:m_checkBoxWord
+dialog	Working Directory	LiteEditor/project_settings.wxcp:m_pgPropWorkingDirectory
+dialog	Working directory:	Plugins/AgentHost/AgentHostUI.wxcp:staticBoxSizer166
+dialog	Workspace Path:	Plugins/Docker/UI.wxcp:m_workspacePath
+dialog	XDebug	Plugins/codelitephp/php-plugin/php_ui.wxcp:m_panel13
+dialog	XDebug Console	Plugins/codelitephp/php-plugin/php_ui.wxcp:m_panel261
+dialog	Zoom 100%	Plugins/CallGraph/uicallgraph.wxcp:m_menuItem5
+dialog	Zoom 1:1	Plugins/CallGraph/uicallgraph.wxcp:m_menuItem6
+dialog	Zoom in	Plugins/CallGraph/uicallgraph.wxcp:m_menuItem3
+dialog	Zoom out	Plugins/CallGraph/uicallgraph.wxcp:m_menuItem4
+dialog	compile_flags.txt	Plugin/FileSystemWorkspace/clFileSystemWorkspaceDlgBase.wxcp:m_panelCodeCompletion
+dialog	initializationOptions	Plugin/LSP/lsp_UI.wxcp:m_panel203
+dialog	mkdir	LiteEditor/compiler_page.wxcp:m_pgPropMkdir
+dialog	wxWidgets settings	Plugins/Gizmos/newwxprojectbasedlg.wxcp:m_panelAdvancedInfo
+menu	Build > Active Project Settings...	project_properties
+menu	Build > Batch Build...	batch_build
+menu	Build > Build Project	build_active_project
+menu	Build > Build Workspace	build_workspace
+menu	Build > Clean Project	clean_active_project
+menu	Build > Clean Workspace	clean_workspace
+menu	Build > Compile Current File	compile_active_file
+menu	Build > Compile Current File's Project	compile_active_file_project
+menu	Build > Configuration Manager...	configuration_manager
+menu	Build > Rebuild Project	rebuild_active_project
+menu	Build > Rebuild Workspace	rebuild_workspace
+menu	Build > Stop Build	stop_active_project_build
+menu	Code > Code Completion	complete_word
+menu	Code > Complete Word	simple_word_completion
+menu	Code > Format Document	format_source
+menu	Code > Format Selection	format_selection
+menu	Code > Generate > All Missing Function Implementations...	add_multi_impl
+menu	Code > Generate > Comment Block	insert_doxy_comment
+menu	Code > Generate > Function Implementation...	add_impl
+menu	Code > Generate > Setters and Getters...	setters_getters
+menu	Code > Quick Fix...	lsp_code_actions
+menu	Code > Refactor > Move Function Implementation to...	move_impl
+menu	Code > Rename Symbol...	lsp_rename_symbol
+menu	Code > Show Parameter Info	function_call_tip
+menu	Edit > Copy	wxID_COPY
+menu	Edit > Cut	wxID_CUT
+menu	Edit > Find in Files...	find_in_files
+menu	Edit > Find...	id_find
+menu	Edit > Line > Center Line in Editor	center_line_roll
+menu	Edit > Line > Copy Line	copy_line
+menu	Edit > Line > Cut Line	cut_line
+menu	Edit > Line > Delete Line	delete_line
+menu	Edit > Line > Delete to Line End	delete_line_end
+menu	Edit > Line > Delete to Line Start	delete_line_start
+menu	Edit > Line > Duplicate Selection / Line	wxID_DUPLICATE
+menu	Edit > Line > Indent Line	indent_line
+menu	Edit > Line > Insert Line Above	insert_line_above
+menu	Edit > Line > Insert Line Below	insert_line_below
+menu	Edit > Line > Move Line Down	move_line_down
+menu	Edit > Line > Move Line Up	move_line_up
+menu	Edit > Line > Outdent Line	outdent_line
+menu	Edit > Line > Transpose Lines	transpose_lines
+menu	Edit > More Find Commands > Find Next	find_next
+menu	Edit > More Find Commands > Find Next Word at Caret	find_next_at_caret
+menu	Edit > More Find Commands > Find Previous	find_previous
+menu	Edit > More Find Commands > Find Previous Word at Caret	find_previous_at_caret
+menu	Edit > More Find Commands > Next Search Result	next_fif_match
+menu	Edit > More Find Commands > Previous Search Result	previous_fif_match
+menu	Edit > More Find Commands > Search Selection in the Current File	grep_current_file
+menu	Edit > More Find Commands > Search Selection in the Workspace	grep_current_workspace
+menu	Edit > More Find Commands > Search Selection on the Web	web_search_selection
+menu	Edit > Paste	wxID_PASTE
+menu	Edit > Redo	wxID_REDO
+menu	Edit > Replace in Files...	replace_in_files
+menu	Edit > Replace...	id_replace
+menu	Edit > Text > Convert Indentation to Spaces	convert_indent_to_spaces
+menu	Edit > Text > Convert Indentation to Tabs	convert_indent_to_tabs
+menu	Edit > Text > Convert to Unix Line Endings	convert_eol_unix
+menu	Edit > Text > Convert to Windows Line Endings	convert_eol_win
+menu	Edit > Text > Make Lowercase	to_lower
+menu	Edit > Text > Make Uppercase	to_upper
+menu	Edit > Text > Trim Trailing Spaces	trim_trailing
+menu	Edit > Toggle Block Comment	comment_selection
+menu	Edit > Toggle Line Comment	comment_line
+menu	Edit > Undo	wxID_UNDO
+menu	Edit > Undo History > Label the Current State...	label_current_state
+menu	File > Close	close_file
+menu	File > Close All	wxID_CLOSE_ALL
+menu	File > Exit	wxID_EXIT
+menu	File > Local History > Restore a Deleted File...	local_history_deleted
+menu	File > Local History > Versions of the Current File...	local_history
+menu	File > New File	new_file
+menu	File > Open File...	open_file
+menu	File > Open Folder...	open_folder
+menu	File > Preferences > Code Intelligence...	tags_options
+menu	File > Preferences > Compilers and Toolchains...	advance_settings
+menu	File > Preferences > Debug Adapter Client...	lldb_settings
+menu	File > Preferences > Edit CodeLite's Lua Script...	edit_lua_script
+menu	File > Preferences > Environment Variables...	add_envvar
+menu	File > Preferences > GDB Debugger...	debugger_settings
+menu	File > Preferences > Keyboard Shortcuts...	configure_accelerators
+menu	File > Preferences > Settings...	wxID_PREFERENCES
+menu	File > Preferences > Theme and Fonts...	syntax_highlight
+menu	File > Recent Files	-
+menu	File > Recent Workspaces	-
+menu	File > Reopen Closed Tab	reopen_closed_tab
+menu	File > Save	save_file
+menu	File > Save All	save_all
+menu	File > Save As...	save_file_as
+menu	File > Workspace > Add an Existing Project...	add_project
+menu	File > Workspace > Close Workspace	close_workspace
+menu	File > Workspace > Import from Another IDE...	import_from_msvs
+menu	File > Workspace > New Project...	new_project
+menu	File > Workspace > New Workspace...	new_workspace
+menu	File > Workspace > Open Workspace...	switch_to_workspace
+menu	File > Workspace > Reload Workspace	reload_workspace
+menu	File > Workspace > Select Active Project...	set_active_project
+menu	Go > Back	id_backward
+menu	Go > Bookmarks > Next Bookmark	next_bookmark
+menu	Go > Bookmarks > Previous Bookmark	previous_bookmark
+menu	Go > Bookmarks > Remove All Bookmarks	removeall_bookmarks
+menu	Go > Bookmarks > Remove All Currently-Active Bookmarks	removeall_current_bookmarks
+menu	Go > Bookmarks > Toggle Bookmark	toggle_bookmark
+menu	Go > Find References	lsp_find_references
+menu	Go > Forward	id_forward
+menu	Go > Go to Bracket	match_brace
+menu	Go > Go to Declaration	find_decl
+menu	Go > Go to Definition	goto_definition
+menu	Go > Go to File...	find_resource
+menu	Go > Go to Implementation	find_impl
+menu	Go > Go to Line...	goto_linenumber
+menu	Go > Go to Symbol in File...	find_symbol
+menu	Go > Go to Symbol in Workspace...	find_workspace_symbol
+menu	Go > Next Change	git_next_change
+menu	Go > Next Problem	next_build_error
+menu	Go > Peek Definition	peek_definition
+menu	Go > Peek References	peek_references
+menu	Go > Previous Change	git_previous_change
+menu	Go > Previous Problem	previous_build_error
+menu	Go > Show Call Hierarchy	call_hierarchy
+menu	Go > Switch Header/Source	swap_files
+menu	Go > Tabs > Next Tab	next_tab
+menu	Go > Tabs > Previous Tab	prev_tab
+menu	Help > About...	wxID_ABOUT
+menu	Help > Check for Updates...	check_for_update
+menu	Help > Keyboard Shortcuts...	configure_accelerators
+menu	Help > Report an Issue...	wxID_REPORT_BUG
+menu	Help > Setup Wizard...	run_setup_wizard
+menu	Run > Attach to Process...	attach_debugger
+menu	Run > Breakpoints > Add or Edit Logpoint...	insert_logpoint
+menu	Run > Breakpoints > Delete All Breakpoints	delete_all_breakpoints
+menu	Run > Breakpoints > Disable All Breakpoints	disable_all_breakpoints
+menu	Run > Breakpoints > Enable All Breakpoints	enable_all_breakpoints
+menu	Run > Breakpoints > Set Hit Count...	set_breakpoint_hit_count
+menu	Run > Breakpoints > Toggle Breakpoint	insert_breakpoint
+menu	Run > Build and Run Project	build_n_run_active_project
+menu	Run > Debug Current File	debug_current_file
+menu	Run > Debug Windows > ASCII Viewer	debugger_win_asciiview
+menu	Run > Debug Windows > Breakpoints	debugger_win_breakpoints
+menu	Run > Debug Windows > Call Stack	debugger_win_callstack
+menu	Run > Debug Windows > Disassembly	debugger_win_disassemble
+menu	Run > Debug Windows > Locals	debugger_win_locals
+menu	Run > Debug Windows > Memory	debugger_win_memory
+menu	Run > Debug Windows > Output	debugger_win_output
+menu	Run > Debug Windows > Threads	debugger_win_threads
+menu	Run > Debug Windows > Watches	debugger_win_watches
+menu	Run > More Steps > Jump to Cursor	dbg_jump_cursor
+menu	Run > More Steps > Run to Cursor	dbg_run_to_cursor
+menu	Run > More Steps > Show the Current Line	show_cursor
+menu	Run > More Steps > Step Into Instruction	dbg_stepi
+menu	Run > More Steps > Step Over Instruction	dbg_nexti
+menu	Run > Open Core Dump...	debug_core_dump
+menu	Run > Pause	pause_debugger
+menu	Run > Quick Debug...	quick_debug
+menu	Run > Restart Debugging	restart_debugger
+menu	Run > Run Configurations...	run_configurations
+menu	Run > Run Current File	run_current_file
+menu	Run > Run Without Debugging	execute_no_debug
+menu	Run > Start / Continue Debugging	start_debugger
+menu	Run > Step Into	dbg_stepin
+menu	Run > Step Out	dbg_stepout
+menu	Run > Step Over	dbg_next
+menu	Run > Stop Debugging	stop_debugger
+menu	Run > Stop Running Program	stop_executed_program
+menu	Selection > Add Cursor Above	caret_add_above
+menu	Selection > Add Cursor Below	caret_add_below
+menu	Selection > Add Next Occurrence	ID_QUICK_ADD_NEXT
+menu	Selection > Expand Selection	expand_selection
+menu	Selection > Select All	wxID_SELECTALL
+menu	Selection > Select All Occurrences	ID_QUICK_FIND_ALL
+menu	Selection > Select Line	select_line
+menu	Selection > Select to Bracket	select_to_brace
+menu	Selection > Shrink Selection	shrink_selection
+menu	Selection > Split Selection into Lines	selection_to_multi_caret
+menu	Tools > Abbreviation > Settings...	abbrev_settings
+menu	Tools > Abbreviation > Show abbreviations completion box	abbrev_insert
+menu	Tools > Agent Host > Launch Claude Code	launch_claude_code
+menu	Tools > Agent Host > Launch Codex	launch_codex
+menu	Tools > Agent Host > Launch Kiro Cli	launch_kiro_cli
+menu	Tools > Agent Host > Launch OpenCode	launch_open_code
+menu	Tools > Agent Host > Launch an AI Agent...	launch_agent
+menu	Tools > Agent Host > Settings...	agent_host_settings
+menu	Tools > CScope > CScope settings	cscope_settings
+menu	Tools > CScope > Create CScope database	cscope_create_db
+menu	Tools > CScope > Find ...	cscope_find_user_symbol
+menu	Tools > CScope > Find files #including this filename	cscope_files_including_this_filename
+menu	Tools > CScope > Find functions called by this function	cscope_functions_called_by_this_function
+menu	Tools > CScope > Find functions calling this function	cscope_functions_calling_this_function
+menu	Tools > CScope > Find selected text	cscope_find_symbol
+menu	Tools > CScope > Find this global definition	cscope_find_global_definition
+menu	Tools > Call Graph > About...	cg_about
+menu	Tools > Call Graph > Settings...	cg_settings
+menu	Tools > Call Graph > Show call graph	cg_show_callgraph
+menu	Tools > Copyrights > Batch Insert of Copyright Block	CR_batch_insert_copyrights
+menu	Tools > Copyrights > Insert Copyright Block	CR_insert_copyrights
+menu	Tools > Copyrights > Settings...	CR_copyrights_options
+menu	Tools > CppCheck > Run cppcheck...	run_cppcheck
+menu	Tools > CppCheck > Settings	cppcheck_settings_item
+menu	Tools > Database Explorer > About...	dbe_about
+menu	Tools > Database Explorer > Execute SQL	wxEVT_EXECUTE_SQL
+menu	Tools > Diff Tool > New File Comparison	diff_new_comparison
+menu	Tools > Diff Tool > New Folder Comparison	diff_new_folder
+menu	Tools > EOS Wiki > New Project...	eosio_new_project
+menu	Tools > Git > Apply Patch	git_apply_patch
+menu	Tools > Git > Clean git database (garbage collection)	git_garbage_collection
+menu	Tools > Git > Clone a git repository	git_clone
+menu	Tools > Git > Commit changes	git_commit
+menu	Tools > Git > Create local branch	git_create_branch
+menu	Tools > Git > GIT plugin settings	git_settings
+menu	Tools > Git > Go to next change in the file	git_next_change
+menu	Tools > Git > Go to previous change in the file	git_previous_change
+menu	Tools > Git > List commits	git_browse_commit_list
+menu	Tools > Git > List modified files	git_list_modified
+menu	Tools > Git > Pull remote changes	git_pull
+menu	Tools > Git > Push changes	git_push
+menu	Tools > Git > Refresh git file list	git_refresh
+menu	Tools > Git > Reset current repository	git_reset_repository
+menu	Tools > Git > Revert the change at the caret	git_revert_change
+menu	Tools > Git > Show current diffs	git_commit_diff
+menu	Tools > Git > Show git blame	git_blame
+menu	Tools > Git > Show the old text of the change	git_show_change
+menu	Tools > Git > Start gitk	git_start_gitk
+menu	Tools > Git > Switch local branch	git_switch_branch
+menu	Tools > Git > Switch remote branch	git_switch_to_remote_branch
+menu	Tools > Language Server > Restart Language Servers	language-server-restart
+menu	Tools > Language Server > Settings	language-server-settings
+menu	Tools > Manage Plugins...	manage_plugins
+menu	Tools > MemCheck > Load MemCheck log from file...	memcheck_import
+menu	Tools > MemCheck > Run MemCheck	memcheck_check_active_project
+menu	Tools > MemCheck > Settings...	memcheck_settings
+menu	Tools > PHP > PHP Settings...	-
+menu	Tools > PHP > Run XDebug Setup Wizard...	-
+menu	Tools > PHP > Wait for XDebug to Connect	-
+menu	Tools > PHP > XDebug Settings...	-
+menu	Tools > Plugin Settings > Auto Save...	auto_save_settings
+menu	Tools > Plugin Settings > CMake...	cmake_settings
+menu	Tools > Plugin Settings > CodeLite Vim...	vim_settings
+menu	Tools > Plugin Settings > Docker...	ID_DOCKER_SETTINGS
+menu	Tools > Plugin Settings > EditorConfig...	editor_config_settings
+menu	Tools > Plugin Settings > Help Plugin...	ID_ZEAL_SETTINGS
+menu	Tools > Plugin Settings > SmartCompletions...	smart_completion_settings
+menu	Tools > Plugin Settings > SpellCheck...	spellcheck_settings
+menu	Tools > Plugin Settings > Word Completion...	text_word_complete_settings
+menu	Tools > Plugin Settings > wxFormBuilder...	wxfb_settings
+menu	Tools > QMake > New qmake based project...	new_qmake_project
+menu	Tools > QMake > Settings...	qmake_settings
+menu	Tools > SFTP > Open SSH Account Manager	-
+menu	Tools > SFTP > Settings...	-
+menu	Tools > Source Code Formatter > Format Document	format_source
+menu	Tools > Source Code Formatter > Options...	formatter_options
+menu	Tools > Subversion2 > Subversion Options	subversion2_settings
+menu	Tools > UnitTest++ > Create new test...	unittestpp_new_simple_test
+menu	Tools > UnitTest++ > Create tests for class...	unittestpp_new_class_test
+menu	Tools > UnitTest++ > Mark this project as UnitTest++ project	mark_project_as_ut
+menu	Tools > UnitTest++ > Run Project as UnitTest++ and report	run_unit_tests
+menu	Tools > Wizards > New Class Wizard...	-
+menu	Tools > Wizards > New CodeLite Plugin Wizard...	-
+menu	Tools > wxCrafter > Close wxCrafter project	close_wxcp_project
+menu	Tools > wxCrafter > Define custom control...	-
+menu	Tools > wxCrafter > Delete custom control...	-
+menu	Tools > wxCrafter > Edit custom controls...	-
+menu	Tools > wxCrafter > Import a wxFormBuilder project	import_wxFB_project
+menu	Tools > wxCrafter > Import a wxSmith file	import_wxSmith_project
+menu	Tools > wxCrafter > Import from XRC	import_XRC_project
+menu	Tools > wxCrafter > Open wxCrafter project...	open_wxcp_project
+menu	Tools > wxCrafter > Save project	save_wxcp_project
+menu	Tools > wxCrafter > Settings...	wxc_settings
+menu	Tools > wxCrafter > Show the designer	ID_SHOW_DESIGNER
+menu	View > Appearance > Full Screen	full_screen
+menu	View > Appearance > Inlay Hints	toggle_inlay_hints
+menu	View > Appearance > Menu Bar	show_menu_bar
+menu	View > Appearance > Minimap	show_minimap
+menu	View > Appearance > Navigation Bar	show_nav_toolbar
+menu	View > Appearance > Plugins Toolbar	hide_tool_bar
+menu	View > Appearance > Reset Zoom	wxID_ZOOM_FIT
+menu	View > Appearance > Side Bar	workspace_pane
+menu	View > Appearance > Status Bar	hide_status_bar
+menu	View > Appearance > Zen Mode	distraction_free_mode
+menu	View > Appearance > Zoom In	wxID_ZOOM_IN
+menu	View > Appearance > Zoom Out	wxID_ZOOM_OUT
+menu	View > Command Palette...	ID_GOTO_ANYTHING
+menu	View > Explorer	show_explorer_view
+menu	View > Folding > Fold	fold_current
+menu	View > Folding > Toggle All Folds	fold_all
+menu	View > Folding > Toggle All Topmost Folds in Selection	fold_topmost_in_selection
+menu	View > Folding > Toggle Current Fold	toggle_fold
+menu	View > Folding > Toggle Every Fold in Selection	fold_all_in_selection
+menu	View > Folding > Unfold	unfold_current
+menu	View > Highlight Selected Word	highlight_word
+menu	View > Main Toolbar > Bottom	toolbar_bottom
+menu	View > Main Toolbar > Hidden	toolbar_hidden
+menu	View > Main Toolbar > Left	toolbar_left
+menu	View > Main Toolbar > Right	toolbar_right
+menu	View > Main Toolbar > Top	toolbar_top
+menu	View > Output	output_pane
+menu	View > Problems	problems_pane
+menu	View > Reset Layout	restore_layout
+menu	View > Run and Debug	debugger_pane
+menu	View > Source Control	show_source_control_view
+menu	View > Split Editor	split_editor
+menu	View > Terminal	show_terminal_pane
+menu	View > Whitespace > Indentation Only	whitespace_indent_only
+menu	View > Whitespace > Invisible	whitespace_invisible
+menu	View > Whitespace > Show Always	whitespace_always
+menu	View > Whitespace > Show Line Endings	display_eol
+menu	View > Whitespace > Visible After First Indent	whitespace_visible_after_indent
+menu	View > Word Wrap	word_wrap
+popup	cpp_tree_view_file_menu > Build Project	build_file_project
+popup	cpp_tree_view_file_menu > Compile	compile_item
+popup	cpp_tree_view_file_menu > Exclude from Build	exclude_from_build
+popup	cpp_tree_view_file_menu > Open Containing Folder	cxx_fileview_open_file_explorer
+popup	cpp_tree_view_file_menu > Open Shell	cxx_fileview_open_shell_from_filepath
+popup	cpp_tree_view_file_menu > Open in CodeLite	open_in_editor
+popup	cpp_tree_view_file_menu > Open with Default Application	open_with_default_application
+popup	cpp_tree_view_file_menu > Preprocess	preprocess_item
+popup	cpp_tree_view_file_menu > Remove	remove_item
+popup	cpp_tree_view_file_menu > Rename...	rename_item
+popup	cpp_tree_view_folder_menu > Add a New File...	new_item
+popup	cpp_tree_view_folder_menu > Add an Existing File...	add_existing_item
+popup	cpp_tree_view_folder_menu > Clear Background Colour	clear_virtual_folder_colour
+popup	cpp_tree_view_folder_menu > New Class...	-
+popup	cpp_tree_view_folder_menu > New Virtual Folder	new_virtual_folder
+popup	cpp_tree_view_folder_menu > Remove Virtual Folder	remove_virtual_folder
+popup	cpp_tree_view_folder_menu > Rename ...	rename_virtual_folder
+popup	cpp_tree_view_folder_menu > wxFormBuilder > New wxDialog with Default Buttons...	wxfb_new_dialog_with_buttons
+popup	cpp_tree_view_folder_menu > wxFormBuilder > New wxDialog...	wxfb_new_dialog
+popup	cpp_tree_view_folder_menu > wxFormBuilder > New wxFrame...	wxfb_new_frame
+popup	cpp_tree_view_folder_menu > wxFormBuilder > New wxPanel...	wxfb_new_panel
+popup	dbg_watch_rmenu > Copy	copy_both
+popup	dbg_watch_rmenu > Copy Value Only	copy_value
+popup	dbg_watch_rmenu > Delete	del_expr
+popup	dbg_watch_rmenu > Delete All	del_expr_all
+popup	dbg_watch_rmenu > Display Format > Binary	watches_df_bin
+popup	dbg_watch_rmenu > Display Format > Decimal	watches_df_decimal
+popup	dbg_watch_rmenu > Display Format > Hexadecimal	watches_df_hex
+popup	dbg_watch_rmenu > Display Format > Natural	watches_df_natural
+popup	dbg_watch_rmenu > Display Format > Octal	watches_df_octal
+popup	dbg_watch_rmenu > Edit	edit_expr
+popup	debugger_view_rmenu > Detach	detach_debugger_tab
+popup	delete_compiler_menu > Delete Compiler	delete_compiler
+popup	editor_right_click > Command Palette...	ID_GOTO_ANYTHING
+popup	editor_right_click > Copy	wxID_COPY
+popup	editor_right_click > Cut	wxID_CUT
+popup	editor_right_click > Find References	lsp_find_references
+popup	editor_right_click > Format Selection	format_selection
+popup	editor_right_click > Generate > All Missing Function Implementations...	add_multi_impl
+popup	editor_right_click > Generate > Comment Block	insert_doxy_comment
+popup	editor_right_click > Generate > Function Implementation...	add_impl
+popup	editor_right_click > Generate > Setters and Getters...	setters_getters
+popup	editor_right_click > Go to Definition	goto_definition
+popup	editor_right_click > Paste	wxID_PASTE
+popup	editor_right_click > Peek Definition	peek_definition
+popup	editor_right_click > Peek References	peek_references
+popup	editor_right_click > Quick Fix...	lsp_code_actions
+popup	editor_right_click > Refactor > Extract Function...	extract_function
+popup	editor_right_click > Refactor > Extract Variable...	extract_variable
+popup	editor_right_click > Refactor > Move Function Implementation to...	move_impl
+popup	editor_right_click > Rename Symbol...	lsp_rename_symbol
+popup	editor_right_click > Run to Cursor	dbg_run_to_cursor
+popup	editor_right_click > Show Call Hierarchy	call_hierarchy
+popup	editor_right_click > Toggle Breakpoint	insert_breakpoint
+popup	editor_right_click_default > Command Palette...	ID_GOTO_ANYTHING
+popup	editor_right_click_default > Copy	wxID_COPY
+popup	editor_right_click_default > Cut	wxID_CUT
+popup	editor_right_click_default > Find References	lsp_find_references
+popup	editor_right_click_default > Format Selection	format_selection
+popup	editor_right_click_default > Go to Definition	goto_definition
+popup	editor_right_click_default > Paste	wxID_PASTE
+popup	editor_right_click_default > Peek Definition	peek_definition
+popup	editor_right_click_default > Peek References	peek_references
+popup	editor_right_click_default > Quick Fix...	lsp_code_actions
+popup	editor_right_click_default > Rename Symbol...	lsp_rename_symbol
+popup	editor_right_click_default > Run to Cursor	dbg_run_to_cursor
+popup	editor_right_click_default > Show Call Hierarchy	call_hierarchy
+popup	editor_right_click_default > Toggle Breakpoint	insert_breakpoint
+popup	editor_tab_right_click > Close	close_file
+popup	editor_tab_right_click > Close All	wxID_CLOSE_ALL
+popup	editor_tab_right_click > Close Other Tabs	close_other_tabs
+popup	editor_tab_right_click > Close Tabs To The Right	close_tabs_to_the_right
+popup	editor_tab_right_click > Copy Path	copy_full_path_file_name
+popup	editor_tab_right_click > Duplicate Tab...	duplicate_tab
+popup	editor_tab_right_click > Make Read Only	mark_readonly
+popup	editor_tab_right_click > More Copy Options > Copy Directory Path to Clipboard	copy_file_path
+popup	editor_tab_right_click > More Copy Options > Copy File Name to Clipboard	copy_file_name_only
+popup	editor_tab_right_click > More Copy Options > Copy Path Relative to Workspace	copy_file_relative_path_to_workspace
+popup	editor_tab_right_click > Open Containing Folder	open_file_explorer
+popup	editor_tab_right_click > Open Shell	open_shell_from_filepath
+popup	editor_tab_right_click > Reload	refresh_file
+popup	editor_tab_right_click > Reopen Closed Tab	reopen_closed_tab
+popup	editor_tab_right_click > Save	save_file
+popup	editor_tab_right_click > Split Editor	split_editor
+popup	file_explorer_file_menu > Copy path	copy-path
+popup	file_explorer_file_menu > Delete	tree_ctrl_delete_file
+popup	file_explorer_file_menu > Open	tree_ctrl_open_file
+popup	file_explorer_file_menu > Open Containing Folder	tree_ctrl_open_containig_folder
+popup	file_explorer_file_menu > Open Shell	tree_ctrl_open_shell_folder
+popup	file_explorer_file_menu > Open with default application	tree_ctrl_open_with_default_app
+popup	file_explorer_file_menu > Rename	tree_ctrl_rename_file
+popup	file_explorer_folder_menu > Close	tree_ctrl_close_folder
+popup	file_explorer_folder_menu > Copy path	copy-path
+popup	file_explorer_folder_menu > Delete	tree_ctrl_delete_folder
+popup	file_explorer_folder_menu > Find in Files	tree_ctrl_find_in_files_folder
+popup	file_explorer_folder_menu > New File	tree_ctrl_new_file
+popup	file_explorer_folder_menu > New Folder	tree_ctrl_new_folder
+popup	file_explorer_folder_menu > Open Containing Folder	tree_ctrl_open_containig_folder
+popup	file_explorer_folder_menu > Open Shell	tree_ctrl_open_shell_folder
+popup	file_explorer_folder_menu > Refresh	wxID_REFRESH
+popup	file_explorer_folder_menu > Rename...	tree_ctrl_rename_folder
+popup	file_view_empty > Create new workspace...	new_workspace
+popup	file_view_empty > Switch to workspace...	switch_to_workspace
+popup	find_in_files_right_click_menu > Close	close_fif_tab
+popup	find_in_files_right_click_menu > Close All	close_all_fif_tabs
+popup	find_in_files_right_click_menu > Close Other Tabs	close_other_fif_tabs
+popup	non_editor_tab_right_click > Close	close_file
+popup	non_editor_tab_right_click > Close All	wxID_CLOSE_ALL
+popup	non_editor_tab_right_click > Close Other Tabs	close_other_tabs
+popup	non_editor_tab_right_click > Close Tabs To The Right	close_tabs_to_the_right
+popup	outputview_view_rmenu > Hide	hide_ov_tab
+popup	tabs_multi_sels_menu > Close	wxID_CLOSE_SELECTED
+popup	tabs_multi_sels_menu > Save	wxID_SAVE_SELECTED
+popup	workspace_popup_menu > Add an Existing Project	add_project
+popup	workspace_popup_menu > Build > Build Workspace	build_workspace
+popup	workspace_popup_menu > Build > Clean Workspace	clean_workspace
+popup	workspace_popup_menu > Build > ReBuild Workspace	rebuild_workspace
+popup	workspace_popup_menu > Close Workspace	close_workspace
+popup	workspace_popup_menu > New > New Project	new_cxx_project
+popup	workspace_popup_menu > New > New Workspace Folder	add_workspace_folder
+popup	workspace_popup_menu > Reload Workspace	reload_workspace
+popup	workspace_popup_menu > Workspace Editor Preferences...	local_workspace_prefs
+popup	workspace_popup_menu > Workspace Mirroring > Disable	-
+popup	workspace_popup_menu > Workspace Mirroring > Setup...	-
+popup	workspace_popup_menu > Workspace Settings...	local_workspace_settings
+popup	workspace_view_rmenu > Detach	detach_wv_tab
+popup	workspace_view_rmenu > Hide	hide_wv_tab
+setting	Allow caret to be placed beyond the end of line	-
+setting	Allow caret to scroll beyond end of file	-
+setting	Allow only single instance	-
+setting	Appearance	-
+setting	Auto complete closing bracket and parentheses	-
+setting	Auto generate on ENTER	-
+setting	Auto-adjust horizontal scrollbar width	-
+setting	Background colour	-
+setting	Bookmark #0 colour	-
+setting	Bookmark #0 label	-
+setting	Bookmark #1 colour	-
+setting	Bookmark #1 label	-
+setting	Bookmark #2 colour	-
+setting	Bookmark #2 label	-
+setting	Bookmark #3 colour	-
+setting	Bookmark #3 label	-
+setting	Bookmark #4 colour	-
+setting	Bookmark #4 label	-
+setting	Bracket pairs, a colour for each level	-
+setting	C++: missing includes	-
+setting	C++: modern C++ style	-
+setting	C++: more possible bugs	-
+setting	C++: slow code	-
+setting	Caret blink period	-
+setting	Caret jumps between word segments	-
+setting	Caret width	-
+setting	Check for new version on startup	-
+setting	Check types	-
+setting	Choose your terminal	-
+setting	Class template	-
+setting	Clear output before launch	-
+setting	Colour	-
+setting	Columns per indentation level	-
+setting	Copying empty selection copies caret line	-
+setting	Dir parts in tab label	-
+setting	Disable Smart Indentation	-
+setting	Disable semicolon shift	-
+setting	Display line numbers	-
+setting	Display the symbol margin	-
+setting	Do not trim the caret line	-
+setting	Don't automatically fold search results	-
+setting	EOL Style	-
+setting	Enable localization	-
+setting	Enable trim on save	-
+setting	Enable zoom with mouse scroll	-
+setting	File text encoding	-
+setting	Find next/Find previous actions override search string with current selection (like Find next at caret/prev at caret)	-
+setting	Find/Find Next clears highlighted matching words	-
+setting	Fold `else` blocks	-
+setting	Fold compact	-
+setting	Fold pre-processor blocks	-
+setting	Forget recent workspaces and files	-
+setting	Format Python files with ruff	-
+setting	Format when a file is saved	-
+setting	Frame title	-
+setting	Function template	-
+setting	Git changes in the margin	-
+setting	Go to definition with	-
+setting	Height	-
+setting	Highlight active fold block	-
+setting	Highlight caret line	-
+setting	Highlight colour (dark theme)	-
+setting	Highlight colour (light theme)	-
+setting	Highlight current line number	-
+setting	Highlight debugger line	-
+setting	Highlight with colour	-
+setting	Hitting ENTER in C comment, adds `*`	-
+setting	Hitting ENTER in C++ comment, adds `//`	-
+setting	If missing, append EOL at the end of file	-
+setting	Indent line comments	-
+setting	Indentation lines	-
+setting	Indentation visibility	-
+setting	Indicator column	-
+setting	Keep a local history of the files that I save	-
+setting	Keep the current function and blocks at the top	-
+setting	Line spacing	-
+setting	Load last session on startup	-
+setting	Locale to use	-
+setting	Log file verbosity	-
+setting	Longest line	-
+setting	Matching braces	-
+setting	Modified lines	-
+setting	Not installed	-
+setting	Only prompt for stable releases	-
+setting	Output tabs orientation	-
+setting	Parameter names and types	-
+setting	Python program (empty: find it, also in .venv folders)	-
+setting	Redirect stdout/stderr to file	-
+setting	Reset annoying dialogs answers	-
+setting	Resolve symlinks in file paths	-
+setting	Shape	-
+setting	Show close button on tabs	-
+setting	Show code style warnings	-
+setting	Show current column	-
+setting	Show current line number	-
+setting	Show current position	-
+setting	Show file length	-
+setting	Show folding margin	-
+setting	Show number of lines	-
+setting	Show number of selected chars	-
+setting	Show number of selected lines	-
+setting	Show right margin indicator	-
+setting	Show splashscreen	-
+setting	Show unused code in grey	-
+setting	Sidebar buttons position	-
+setting	Smart curly brackets	-
+setting	Smart quotes	-
+setting	Smart square brackets and parentheses	-
+setting	Space between button groups	-
+setting	Switch to output on launch	-
+setting	Tab width	-
+setting	Trim modified lines only	-
+setting	Underline folded line	-
+setting	Use Ctrl+TAB to switch tabs	-
+setting	Use Qt style docs	-
+setting	Use block caret	-
+setting	Use relative line numbers	-
+setting	Use tabs	-
+setting	Use the .clang-format file	-
+setting	Use these tools for Python	-
+setting	Web search URL	-
+setting	When searching, don't override search string with current selection	-
+setting	Wrap with brackets	-
+setting	Wrap with quotes	-

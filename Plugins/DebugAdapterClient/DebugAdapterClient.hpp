@@ -207,6 +207,7 @@ protected:
     void OnProcessOutput(clProcessEvent& event);
     void OnProcessTerminated(clProcessEvent& event);
     void OnIdle(wxIdleEvent& event);
+    void OnEditorTextModified(wxStyledTextEvent& event);
 
     // DAP events
     void OnDapExited(DAPEvent& event);

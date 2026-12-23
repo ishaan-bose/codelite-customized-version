@@ -45,4 +45,8 @@ public:
      * @brief given list of breakpoints, delete all the breakpoints with similar paths
      */
     void delete_by_paths(const std::vector<dap::Breakpoint>& bps);
+    /**
+     * @brief lines were added to or removed from the file. `line` starts from 0
+     */
+    void lines_changed(const wxString& path, int line, bool is_line_start, int lines_added);
 };

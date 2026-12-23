@@ -48,6 +48,8 @@
 #include "Keyboard/clKeyboardManager.h"
 #include "SideBar.hpp"
 #include "SocketAPI/clSocketClient.h"
+#include "Theme/clDialogStyle.hpp"
+#include "Theme/clTheme.hpp"
 #include "autoversion.h"
 #include "clSystemSettings.h"
 #include "cl_config.h"
@@ -509,19 +511,18 @@ void LoadBundledFonts()
 } // namespace
 
 #if defined(__WXGTK__)
-#if defined(USE_OPENGL) && USE_OPENGL
 // From <gdk/gdk.h>. The GTK headers are not on our include path, and this function is in libgdk, which we link anyway.
 extern "C" void gdk_set_allowed_backends(const char* backends);
-#endif
 
 bool CodeLiteApp::Initialize(int& argc, wxChar** argv)
 {
-#if defined(USE_OPENGL) && USE_OPENGL
-    // With the OpenGL terminal, use X11 (XWayland on a Wayland desktop) and not Wayland. On Wayland, wxWidgets draws a
-    // wxGLCanvas in its own subsurface: it is destroyed and made again each time the canvas is hidden and shown, which
-    // flickers when the user switches the tab, and the subsurface follows a resize of the window late. X11 has neither
-    // problem. Wayland is still the fallback when there is no X server. GDK_BACKEND wins when it is set.
-    // This must run before GTK starts, which is in wxApp::Initialize().
+    // Use X11 (XWayland on a Wayland desktop) and not Wayland. On Wayland, a program cannot choose where its windows
+    // are, and does not know where the mouse is on the screen. The command palette, the pictures that follow the mouse
+    // during a drag, the area where a tab or a file will land, and other popups need both. Also for the OpenGL
+    // terminal: on Wayland, wxWidgets draws a wxGLCanvas in its own subsurface: it is destroyed and made again each
+    // time the canvas is hidden and shown, which flickers when the user switches the tab, and the subsurface follows a
+    // resize of the window late. Wayland is still the fallback when there is no X server. GDK_BACKEND wins when it is
+    // set. This must run before GTK starts, which is in wxApp::Initialize().
     if (!wxGetEnv("GDK_BACKEND", nullptr)) {
         gdk_set_allowed_backends("x11,wayland");
         // On X11 the window manager draws the title bar, and mutter makes it light or dark from the system setting, not
@@ -531,7 +532,6 @@ bool CodeLiteApp::Initialize(int& argc, wxChar** argv)
             wxSetEnv("GTK_CSD", "1");
         }
     }
-#endif
     return wxApp::Initialize(argc, argv);
 }
 #endif // __WXGTK__
@@ -682,22 +682,9 @@ bool CodeLiteApp::OnInit()
     clXmlResource::Init();
 
     ::wxInitAllImageHandlers();
-#if wxCHECK_VERSION(3, 3, 0)
-    int appearance = clConfig::Get().Read("CodeLiteAppearance", 0);
-    switch (appearance) {
-    case 1:
-        // force dark
-        SetAppearance(Appearance::Dark);
-        break;
-    case 2:
-        SetAppearance(Appearance::Light);
-        break;
-    default:
-        // use system default
-        SetAppearance(Appearance::System);
-        break;
-    }
-#endif
+    // The colour scheme, the zoom and the font of the program
+    clThemeManager::Get().Initialise();
+    clDialogStyle::Initialise();
 
 #ifndef CL_DEBUG_BUILD
     // don't show the splash in debug builds
@@ -1086,6 +1073,7 @@ bool CodeLiteApp::OnInit()
 
     // Make sure that the colours and fonts manager is instantiated
     ColoursAndFontsManager::Get().Load();
+    clThemeManager::Get().SyncEditorScheme();
 
     // Initialise CTags
     CTags::Initialise();

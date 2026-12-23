@@ -3,9 +3,11 @@
 #include "AsyncProcess/processreaderthread.h"
 #include "BreakpointsView.hpp"
 #include "Debugger/debuggermanager.h"
+#include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "JSON.h"
 #include "Keyboard/clKeyboardManager.h"
 #include "LSP/PythonTools.hpp"
+#include "MovedPath.hpp"
 #include "Platform/Platform.hpp"
 #include "RunDebug/InlineValuesView.hpp"
 #include "RunDebug/ShellText.hpp"
@@ -26,6 +28,7 @@
 #include "manager.h"
 #include "procutils.h"
 #include "terminal_view.h"
+#include "workspace.h"
 #include "wxTerminalCtrl/clBuiltinTerminalPane.hpp"
 
 #include <functional>
@@ -158,6 +161,7 @@ RunDebugManager::RunDebugManager()
     notifier->Bind(wxEVT_EDITOR_RUN_ICON_CLICKED, &RunDebugManager::OnRunIconClicked, this);
     notifier->Bind(wxEVT_FILE_LOADED, &RunDebugManager::OnFileLoaded, this);
     notifier->Bind(wxEVT_FILE_SAVED, &RunDebugManager::OnFileLoaded, this);
+    notifier->Bind(wxEVT_PATH_MOVED, &RunDebugManager::OnPathMoved, this);
     notifier->Bind(wxEVT_ACTIVE_EDITOR_CHANGED, &RunDebugManager::OnActiveEditorChanged, this);
 
     auto frame = clMainFrame::Get();
@@ -169,7 +173,8 @@ RunDebugManager::RunDebugManager()
     frame->Bind(wxEVT_MENU, &RunDebugManager::OnToggleStepMyCode, this, XRCID("toggle_step_my_code_only"));
     frame->Bind(wxEVT_MENU, &RunDebugManager::OnToggleInlineValues, this, XRCID("toggle_inline_values"));
 
-    // No default keys: F5, Ctrl-F5 and F7 already work on the current file when there is no workspace
+    // No default keys: F5, Ctrl-F5 and F7 already work on the current file when there is no
+    // workspace, or only a folder
     clKeyboardManager::Get()->AddAccelerator(_("Run"),
                                              {{"run_configurations", _("Run Configurations...")},
                                               {"run_current_file", _("Run Current File")},
@@ -188,6 +193,7 @@ RunDebugManager::~RunDebugManager()
     notifier->Unbind(wxEVT_EDITOR_RUN_ICON_CLICKED, &RunDebugManager::OnRunIconClicked, this);
     notifier->Unbind(wxEVT_FILE_LOADED, &RunDebugManager::OnFileLoaded, this);
     notifier->Unbind(wxEVT_FILE_SAVED, &RunDebugManager::OnFileLoaded, this);
+    notifier->Unbind(wxEVT_PATH_MOVED, &RunDebugManager::OnPathMoved, this);
     notifier->Unbind(wxEVT_ACTIVE_EDITOR_CHANGED, &RunDebugManager::OnActiveEditorChanged, this);
 
     auto frame = clMainFrame::Get();
@@ -246,6 +252,22 @@ void RunDebugManager::Save() const
     root.save(GetConfigurationsFile());
 }
 
+void RunDebugManager::OnPathMoved(clFileSystemEvent& event)
+{
+    event.Skip();
+    bool changed = false;
+    std::map<wxString, RunConfiguration> configurations;
+    for (const auto& [filename, config] : m_configurations) {
+        const auto new_name = GetMovedPath(filename, event.GetPath(), event.GetNewpath());
+        changed = changed || new_name;
+        configurations[new_name.value_or(filename)] = config;
+    }
+    if (changed) {
+        m_configurations.swap(configurations);
+        Save();
+    }
+}
+
 RunConfiguration RunDebugManager::GetConfiguration(const wxString& filename) const
 {
     auto iter = m_configurations.find(filename);
@@ -256,18 +278,32 @@ RunConfiguration RunDebugManager::GetConfiguration(const wxString& filename) con
 // Build, run and debug
 // ---------------------------------------------------------------------------
 
-bool RunDebugManager::IsCurrentFileMode() const
+bool RunDebugManager::IsCurrentFileMode(Action action) const
 {
-    if (!m_use_current_file && clWorkspaceManager::Get().IsWorkspaceOpened()) {
-        return false;
-    }
     clEditor* editor = GetActiveEditor();
+    if (editor && !m_use_current_file && clWorkspaceManager::Get().IsWorkspaceOpened()) {
+        const auto& folder = clFileSystemWorkspace::Get();
+        if (folder.IsOpen()) {
+            // A folder that was only opened has nothing to build or run: use the file, as without a folder
+            if (action == Action::BUILD ? folder.HasBuildCommand() : folder.HasExecutable()) {
+                return false;
+            }
+        } else {
+            // A program that is in no project of the open workspace (it has the run icon next to its main function):
+            // the user wants to start this file, not the active project
+            const bool is_other_program = clCxxWorkspaceST::Get()->IsOpen() && editor->GetProjectName().empty() &&
+                                          editor->MarkerNext(0, 1 << smt_run_main) != wxNOT_FOUND;
+            if (action == Action::BUILD || !is_other_program) {
+                return false;
+            }
+        }
+    }
     return editor && !editor->IsRemoteFile() && GetLanguage(editor->GetFileName().GetFullName()) != Lang::NONE;
 }
 
 bool RunDebugManager::Start(Action action)
 {
-    if (!IsCurrentFileMode()) {
+    if (!IsCurrentFileMode(action)) {
         return false;
     }
     DoStart(GetActiveEditor(), action);
@@ -550,12 +586,14 @@ void RunDebugManager::UpdateRunIcon(clEditor* editor)
     editor->MarkerDeleteAll(smt_run_main);
     const Lang lang = GetLanguage(editor->GetFileName().GetFullName());
     if (lang == Lang::NONE) {
+        editor->UpdateRunMargin();
         return;
     }
     const int line = SourceScan::FindMainLine(editor->GetText().ToStdString(wxConvUTF8), lang);
     if (line >= 0) {
         editor->MarkerAdd(line, smt_run_main);
     }
+    editor->UpdateRunMargin();
 }
 
 void RunDebugManager::UpdateRunIconOfActiveEditor() { UpdateRunIcon(GetActiveEditor()); }

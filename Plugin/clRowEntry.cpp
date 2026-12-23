@@ -1,5 +1,6 @@
 #include "clRowEntry.h"
 
+#include "Theme/clTheme.hpp"
 #include "clCellValue.h"
 #include "clHeaderBar.h"
 #include "clHeaderItem.h"
@@ -154,7 +155,7 @@ int clRowEntry::Y_SPACER = 2;
 #define PEN_STYLE wxPENSTYLE_SHORT_DASH
 #define IS_MSW 1
 #else
-#define PEN_STYLE wxPENSTYLE_DOT
+#define PEN_STYLE wxPENSTYLE_SOLID
 #define IS_MSW 0
 #endif
 
@@ -546,8 +547,6 @@ void clRowEntry::RenderBackground(wxDC& dc, long tree_style, const clColours& c,
 void clRowEntry::Render(wxWindow* win, wxDC& dc, const clColours& c, int row_index, clSearchText* searcher)
 {
     wxUnusedVar(searcher);
-    bool isDark = clSystemSettings::IsDark();
-
     wxRect rowRect = GetItemRect();
     bool zebraColouring = (m_tree->HasStyle(wxTR_ROW_LINES) || m_tree->HasStyle(wxDV_ROW_LINES));
     bool even_row = ((row_index % 2) == 0);
@@ -607,8 +606,7 @@ void clRowEntry::Render(wxWindow* win, wxDC& dc, const clColours& c, int row_ind
         dc.SetFont(f);
 
         // Define the base colour for drawing the collapse / expand button
-        wxColour buttonColour =
-            IsSelected() ? colours.GetSelItemTextColour() : (isDark ? wxColour("GREY") : wxColour("LIGHT GREY"));
+        wxColour buttonColour = IsSelected() ? colours.GetSelItemTextColour() : colours.GetButtonColour();
         wxRect cellRect = GetCellRect(i);
 
         int textXOffset = cellRect.GetX();
@@ -637,13 +635,9 @@ void clRowEntry::Render(wxWindow* win, wxDC& dc, const clColours& c, int row_ind
                 }
 
                 wxRect tribtn = buttonRect;
-                const int PEN_WIDTH = 2;
+                const int PEN_WIDTH = clTheme::Scale(1);
 
                 if (IsExpanded()) {
-                    if (!IsSelected()) {
-                        buttonColour = isDark ? *wxWHITE : *wxBLACK;
-                    }
-
                     wxDCPenChanger penChanger(dc, wxPen(buttonColour, PEN_WIDTH));
                     tribtn.SetHeight(tribtn.GetHeight() - tribtn.GetHeight() / 2);
                     tribtn = tribtn.CenterIn(assignedRectForButton);
@@ -789,6 +783,18 @@ void clRowEntry::Render(wxWindow* win, wxDC& dc, const clColours& c, int row_ind
 void clRowEntry::RenderText(
     wxWindow* win, wxDC& dc, const clColours& colours, const wxString& text, int x, int y, size_t col)
 {
+    if (IsHighlight() && !IsSelected()) {
+        // Mark the part of the text that was found
+        const clMatchResult& match = GetHighlightInfo();
+        Str3Arr_t parts;
+        if (match.Get(col, parts) && parts[0] + parts[1] + parts[2] == text) {
+            const int start = dc.GetTextExtent(parts[0]).GetWidth();
+            const wxSize size = dc.GetTextExtent(parts[0] + parts[1]);
+            wxDCPenChanger pen{dc, *wxTRANSPARENT_PEN};
+            wxDCBrushChanger brush{dc, wxBrush(clTheme::Get(clThemeColour::kMatchBg))};
+            dc.DrawRectangle(x + start, y, size.GetWidth() - start, size.GetHeight());
+        }
+    }
     RenderTextSimple(win, dc, colours, text, x, y, col);
 }
 
@@ -903,10 +909,10 @@ int clRowEntry::CalcItemWidth(wxDC& dc, int rowHeight, size_t col)
 
     if (cell.IsBool()) {
         // add the checkbox size
-        item_width += clGetSize(rowHeight, m_tree);
+        item_width += rowHeight;
         item_width += X_SPACER;
     } else if (cell.HasButton()) {
-        item_width += clGetSize(rowHeight, m_tree);
+        item_width += rowHeight;
         item_width += X_SPACER;
     } else if (cell.IsControl()) {
         item_width += cell.GetControl()->GetSize().GetWidth();
@@ -918,7 +924,7 @@ int clRowEntry::CalcItemWidth(wxDC& dc, int rowHeight, size_t col)
     wxSize textSize = dc.GetTextExtent(text_to_render);
     if ((col == 0) && !IsListItem()) {
         // always make room for the twist button
-        item_width += clGetSize(rowHeight, m_tree);
+        item_width += rowHeight;
     }
     int bitmapIndex = cell.GetBitmapIndex();
     if (IsExpanded() && HasChildren() && cell.GetBitmapSelectedIndex() != wxNOT_FOUND) {
@@ -935,7 +941,7 @@ int clRowEntry::CalcItemWidth(wxDC& dc, int rowHeight, size_t col)
     }
     if ((col == 0) && !IsListItem()) {
         int itemIndent = (GetIndentsCount() * m_tree->GetIndent());
-        item_width += clGetSize(itemIndent, m_tree);
+        item_width += itemIndent;
     }
     item_width += textSize.GetWidth();
     item_width += clGetSize(clHeaderItem::X_SPACER, m_tree);
