@@ -63,6 +63,7 @@ struct DapProcess {
     }
 
     bool IsOk() const { return m_process != nullptr; }
+    bool IsProcess(const IProcess* process) const { return m_process.get() == process; }
 
     void Terminate()
     {
@@ -211,6 +212,7 @@ protected:
 
     // DAP events
     void OnDapExited(DAPEvent& event);
+    void OnDapLostConnection(DAPEvent& event);
     void OnDapLaunchResponse(DAPEvent& event);
     void OnDapInitializedEvent(DAPEvent& event);
     void OnDapInitializeResponse(DAPEvent& event);

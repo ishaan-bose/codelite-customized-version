@@ -79,6 +79,9 @@ BreakpointsHelper::BreakpointsHelper(dap::Client& client, const DebugSession& se
     EventNotifier::Get()->Bind(wxEVT_DBG_UI_GET_BREAKPOINT, &BreakpointsHelper::OnGetBreakpoint, this);
     EventNotifier::Get()->Bind(wxEVT_DBG_UI_SET_BREAKPOINT, &BreakpointsHelper::OnSetBreakpoint, this);
     EventNotifier::Get()->Bind(wxEVT_DBG_UI_DELETE_ALL_BREAKPOINTS, &BreakpointsHelper::OnDeleteAllBreakpoints, this);
+    EventNotifier::Get()->Bind(wxEVT_DBG_UI_ENABLE_ALL_BREAKPOINTS, &BreakpointsHelper::OnEnableAllBreakpoints, this);
+    EventNotifier::Get()->Bind(wxEVT_DBG_UI_DISABLE_ALL_BREAKPOINTS, &BreakpointsHelper::OnDisableAllBreakpoints, this);
+    EventNotifier::Get()->Bind(wxEVT_DBG_UI_GET_ALL_BREAKPOINTS, &BreakpointsHelper::OnGetAllBreakpoints, this);
     EventNotifier::Get()->Bind(wxEVT_PATH_MOVED, &BreakpointsHelper::OnPathMoved, this);
 }
 
@@ -87,13 +90,9 @@ BreakpointsHelper::~BreakpointsHelper()
     // restore the breakpoints
     clDebuggerBreakpoint::Vec_t all_bps;
     clGetManager()->GetAllBreakpoints(all_bps); // normally empty
-    all_bps.insert(all_bps.end(), m_other_breakpoints.begin(), m_other_breakpoints.end());
-    for (const auto& [path, breakpoints] : m_ui_breakpoints) {
-        DAP_DEBUG() << "Restoring breakpoints for file:" << path << " -" << breakpoints.size() << "breakpoints" << endl;
-        for (const auto& bp : breakpoints) {
-            all_bps.push_back(bp);
-        }
-    }
+    const auto own_bps = GetAllBreakpoints();
+    all_bps.insert(all_bps.end(), own_bps.begin(), own_bps.end());
+    DAP_DEBUG() << "Restoring" << own_bps.size() << "breakpoints" << endl;
 
     clGetManager()->SetBreakpoints(all_bps);
     DAP_DEBUG() << "Restoring breakpoints...done" << endl;
@@ -104,6 +103,10 @@ BreakpointsHelper::~BreakpointsHelper()
     EventNotifier::Get()->Unbind(wxEVT_DBG_UI_GET_BREAKPOINT, &BreakpointsHelper::OnGetBreakpoint, this);
     EventNotifier::Get()->Unbind(wxEVT_DBG_UI_SET_BREAKPOINT, &BreakpointsHelper::OnSetBreakpoint, this);
     EventNotifier::Get()->Unbind(wxEVT_DBG_UI_DELETE_ALL_BREAKPOINTS, &BreakpointsHelper::OnDeleteAllBreakpoints, this);
+    EventNotifier::Get()->Unbind(wxEVT_DBG_UI_ENABLE_ALL_BREAKPOINTS, &BreakpointsHelper::OnEnableAllBreakpoints, this);
+    EventNotifier::Get()->Unbind(
+        wxEVT_DBG_UI_DISABLE_ALL_BREAKPOINTS, &BreakpointsHelper::OnDisableAllBreakpoints, this);
+    EventNotifier::Get()->Unbind(wxEVT_DBG_UI_GET_ALL_BREAKPOINTS, &BreakpointsHelper::OnGetAllBreakpoints, this);
     EventNotifier::Get()->Unbind(wxEVT_PATH_MOVED, &BreakpointsHelper::OnPathMoved, this);
 }
 
@@ -113,8 +116,8 @@ void BreakpointsHelper::CheckSupported(const clDebuggerBreakpoint::Vec_t& breakp
         return bp.is_enabled && (bp.IsLogpoint() || bp.GetIgnoreCount() > 0);
     });
     if (has_special_breakpoints && !m_session.IsDebugpy()) {
-        clGetManager()->SetStatusMessage(
-            _("This debugger ignores logpoints and hit counts. Use the GNU gdb debugger for them"), 10);
+        clGetManager()->DisplayMessage(
+            _("This debugger ignores logpoints and hit counts. Use the GNU gdb debugger for them"), wxICON_WARNING);
     }
 }
 
@@ -185,7 +188,49 @@ void BreakpointsHelper::OnDeleteAllBreakpoints(clDebugEvent& event)
     for (auto& [_, breakpoints] : m_ui_breakpoints) {
         breakpoints.clear();
     }
+    m_other_breakpoints.clear();
     ApplyBreakpoints(wxEmptyString);
+}
+
+void BreakpointsHelper::OnEnableAllBreakpoints(clDebugEvent& event)
+{
+    event.Skip();
+    EnableAllBreakpoints(true);
+}
+
+void BreakpointsHelper::OnDisableAllBreakpoints(clDebugEvent& event)
+{
+    event.Skip();
+    EnableAllBreakpoints(false);
+}
+
+void BreakpointsHelper::EnableAllBreakpoints(bool enable)
+{
+    for (auto& [_, breakpoints] : m_ui_breakpoints) {
+        for (auto& bp : breakpoints) {
+            bp.is_enabled = enable;
+        }
+    }
+    for (auto& bp : m_other_breakpoints) {
+        bp.is_enabled = enable;
+    }
+    ApplyBreakpoints(wxEmptyString);
+}
+
+void BreakpointsHelper::OnGetAllBreakpoints(clDebugEvent& event)
+{
+    // Not skipped: this is the answer
+    const auto breakpoints = GetAllBreakpoints();
+    event.GetBreakpoints().insert(event.GetBreakpoints().end(), breakpoints.begin(), breakpoints.end());
+}
+
+clDebuggerBreakpoint::Vec_t BreakpointsHelper::GetAllBreakpoints() const
+{
+    clDebuggerBreakpoint::Vec_t result = m_other_breakpoints;
+    for (const auto& [_, breakpoints] : m_ui_breakpoints) {
+        result.insert(result.end(), breakpoints.begin(), breakpoints.end());
+    }
+    return result;
 }
 
 void BreakpointsHelper::OnPathMoved(clFileSystemEvent& event)
@@ -261,15 +306,12 @@ void BreakpointsHelper::OnToggleBreakpoint(clDebugEvent& event)
 
 void BreakpointsHelper::OnMoveBreakpoint(clDebugEvent& event)
 {
-    auto file_breakpoints = m_ui_breakpoints.find(event.GetFileName());
-    if (file_breakpoints == m_ui_breakpoints.end()) {
-        return;
-    }
+    wxString path = event.GetFileName();
     // Only the line is changed: the condition, the hit count etc. are kept
-    for (auto& bp : file_breakpoints->second) {
+    for (auto& bp : GetFileBreakpoints(path)) {
         if (bp.lineno == event.GetLineNumber()) {
             bp.lineno = event.GetInt();
-            ApplyBreakpoints(event.GetFileName());
+            ApplyBreakpoints(path);
             break;
         }
     }

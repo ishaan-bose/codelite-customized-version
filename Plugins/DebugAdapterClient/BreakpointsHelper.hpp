@@ -25,6 +25,11 @@ protected:
     void OnGetBreakpoint(clDebugEvent& event);
     void OnSetBreakpoint(clDebugEvent& event);
     void OnDeleteAllBreakpoints(clDebugEvent& event);
+    void OnEnableAllBreakpoints(clDebugEvent& event);
+    void OnDisableAllBreakpoints(clDebugEvent& event);
+    void OnGetAllBreakpoints(clDebugEvent& event);
+    void EnableAllBreakpoints(bool enable);
+    clDebuggerBreakpoint::Vec_t GetAllBreakpoints() const;
     void OnPathMoved(clFileSystemEvent& event);
     /// The list of this file. A new file gets an empty list
     clDebuggerBreakpoint::Vec_t& GetFileBreakpoints(wxString& path);

@@ -5,6 +5,7 @@
 #include "Keyboard/clCommandRunner.hpp"
 #include "Platform/MSYS2.hpp"
 #include "Platform/Platform.hpp"
+#include "RunDebug/ShellText.hpp"
 #include "TabStatusIcon.hpp"
 #include "Theme/clTheme.hpp"
 #include "aui/clAuiToolBarArt.h"
@@ -36,7 +37,11 @@
 #include <wx/menu.h>
 #include <wx/panel.h>
 #include <wx/sizer.h>
+#include <wx/stattext.h>
 #include <wx/xrc/xmlres.h>
+#ifndef __WXMSW__
+#include <unistd.h>
+#endif
 
 namespace
 {
@@ -182,6 +187,24 @@ void TerminalHost::SetCtrl(wxTerminalViewCtrl* ctrl, bool showProgressBar)
     Layout();
 }
 
+void TerminalHost::ShowEnded(const wxString& shellCommand)
+{
+    if (m_ended) {
+        return;
+    }
+    m_ended = true;
+
+    wxString message;
+    message << _("The shell of this terminal ended.") << "\n"
+            << _("Shell: ") << shellCommand << "\n"
+            << _("Folder: ") << m_folder;
+    clWARNING() << "Terminal:" << message << endl;
+    auto label = new wxStaticText(this, wxID_ANY, wxEmptyString);
+    label->SetLabelText(message);
+    GetSizer()->Insert(0, label, wxSizerFlags().Expand().Border(wxALL, FromDIP(5)));
+    Layout();
+}
+
 clBuiltinTerminalPane::clBuiltinTerminalPane(wxWindow* parent, wxWindowID id)
     : wxPanel(parent, id)
 {
@@ -199,7 +222,13 @@ clBuiltinTerminalPane::clBuiltinTerminalPane(wxWindow* parent, wxWindowID id)
         if (sel == wxNOT_FOUND) {
             return;
         }
-        CallAfter([sel, this]() { m_book->DeletePage(sel); });
+        // Remember the page and not its index: another tab can be closed before the call
+        wxWindow* page = m_book->GetPage(sel);
+        CallAfter([page, this]() {
+            if (int where = m_book->FindPage(page); where != wxNOT_FOUND) {
+                m_book->DeletePage(where);
+            }
+        });
     });
 
     // Load settings
@@ -296,7 +325,7 @@ void clBuiltinTerminalPane::SetFocus()
     }
 }
 
-void clBuiltinTerminalPane::BindTerminalEvents(TerminalHost* host, bool persistTabTitle)
+void clBuiltinTerminalPane::BindTerminalEvents(TerminalHost* host, const wxString& shellCommand, bool persistTabTitle)
 {
     // Bind events
     host->GetCtrl()->Bind(wxEVT_TERMINAL_TITLE_CHANGED, [host, persistTabTitle, this](wxTerminalEvent& event) {
@@ -321,10 +350,18 @@ void clBuiltinTerminalPane::BindTerminalEvents(TerminalHost* host, bool persistT
         }
     });
 
-    host->GetCtrl()->Bind(wxEVT_TERMINAL_TERMINATED, [host, this](wxTerminalEvent& event) {
-        wxUnusedVar(event);
+    host->GetCtrl()->Bind(wxEVT_CHAR_HOOK, [host](wxKeyEvent& event) {
+        event.Skip();
+        host->m_used = true;
+    });
+
+    host->GetCtrl()->Bind(wxEVT_TERMINAL_TERMINATED, [host, shellCommand, this](wxTerminalEvent& event) {
         int where = FindTerminalPage(m_book, host);
-        if (where != wxNOT_FOUND) {
+        if (where != wxNOT_FOUND && !host->m_used) {
+            event.Skip(); // the terminal clears its state. Not in the other cases: it can be deleted there
+            // The user did not write "exit": the shell could not start, or it failed. Do not hide the reason
+            host->ShowEnded(shellCommand);
+        } else if (where != wxNOT_FOUND) {
             m_book->DeletePage(where);
         } else {
             clCommandEvent evt{wxEVT_BUILTIN_TERMINAL_TERMINATED};
@@ -437,28 +474,66 @@ TerminalHost* clBuiltinTerminalPane::DoCreateTerminal(wxWindow* parent,
     return host;
 }
 
+namespace
+{
+/// Can a program start in this folder?
+bool IsUsableFolder(const wxString& path)
+{
+    if (path.empty() || !wxFileName::DirExists(path)) {
+        return false;
+    }
+#ifdef __WXMSW__
+    return true;
+#else
+    return ::access(path.fn_str(), X_OK) == 0;
+#endif
+}
+
+/// The folder for a new shell. When the folder does not exist (for example, the folder of the workspace was renamed),
+/// the shell ends before it can show anything, so use the next best one
+wxString GetStartFolder(const wxString& requested)
+{
+    wxArrayString folders;
+    folders.Add(requested);
+    auto workspace = clWorkspaceManager::Get().GetWorkspace();
+    if (workspace && !workspace->IsRemote()) {
+        folders.Add(workspace->GetDir());
+    } else {
+        folders.Add(::wxGetCwd());
+    }
+    auto editor = clGetManager()->GetActiveEditor();
+    if (editor && !editor->IsRemoteFile()) {
+        folders.Add(editor->GetFileName().GetPath());
+    }
+    folders.Add(::wxGetHomeDir());
+
+    for (const wxString& folder : folders) {
+        if (IsUsableFolder(folder)) {
+            return folder;
+        }
+        if (!folder.empty()) {
+            clWARNING() << "Terminal: cannot start a shell in this folder:" << folder << endl;
+        }
+    }
+    return "/";
+}
+} // namespace
+
 TerminalHost* clBuiltinTerminalPane::NewTerminalHost(wxWindow* parent,
                                                      const wxString& shellCmd,
                                                      const wxString& workingDirectory,
                                                      const std::optional<SSHAccountInfo>& sshAccount,
                                                      bool persistTabTitle)
 {
-    // Create the terminal using the helper method
-    std::optional<wxString> wd{std::nullopt};
-    if (!sshAccount.has_value() && !workingDirectory.empty()) {
-        wd = workingDirectory;
-    }
-
-    auto workspace = clWorkspaceManager::Get().GetWorkspace();
-    if (!wd.has_value() && workspace && !workspace->IsRemote())
-        wd = workspace->GetDir();
-
+    // Create the terminal using the helper method. `workingDirectory` is a remote folder when there is an SSH account
+    const wxString wd = GetStartFolder(sshAccount.has_value() ? wxString{} : workingDirectory);
     auto* terminalHost = DoCreateTerminal(parent, shellCmd, wd);
     if (!terminalHost) {
         return nullptr;
     }
 
-    BindTerminalEvents(terminalHost, persistTabTitle);
+    terminalHost->m_folder = wd;
+    BindTerminalEvents(terminalHost, shellCmd, persistTabTitle);
 
     // If working directory is provided, change to it
     // Handle SSH connection first if provided
@@ -489,9 +564,18 @@ TerminalHost* clBuiltinTerminalPane::NewTerminalHost(wxWindow* parent,
         }
     }
 
-    // If we have SSH and a working directory, send cd command for the remote system
-    if (!workingDirectory.empty()) {
+    // If we have SSH and a working directory, send cd command for the remote system. For a local terminal: the start
+    // files of the shell could change the folder
+    if (!workingDirectory.empty() && (sshAccount.has_value() || wd == workingDirectory)) {
         wxString cdCommand = wxString::Format("cd \"%s\"", workingDirectory);
+#ifdef __WXMSW__
+        const bool is_posix_shell = sshAccount.has_value();
+#else
+        const bool is_posix_shell = true;
+#endif
+        if (is_posix_shell) {
+            cdCommand = "cd " + wxString::FromUTF8(ShellText::Quote(workingDirectory.ToStdString(wxConvUTF8)));
+        }
         terminalHost->GetCtrl()->SendCommand(cdCommand);
     }
     return terminalHost;
@@ -507,6 +591,14 @@ void clBuiltinTerminalPane::CloseTerminalByTitle(const wxString& tabTitle)
     }
 }
 
+void clBuiltinTerminalPane::CloseTerminal(TerminalHost* host)
+{
+    int where = FindTerminalPage(m_book, host);
+    if (where != wxNOT_FOUND) {
+        m_book->DeletePage(where);
+    }
+}
+
 TerminalHost* clBuiltinTerminalPane::FindTerminalByTitle(const wxString& tabTitle, bool makeVisible)
 {
     if (tabTitle.IsEmpty()) {
@@ -517,6 +609,9 @@ TerminalHost* clBuiltinTerminalPane::FindTerminalByTitle(const wxString& tabTitl
     for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
         if (m_book->GetPageText(i) == tabTitle) {
             TerminalHost* ctrl = GetPageTerminal(m_book->GetPage(i));
+            if (ctrl && ctrl->IsEnded()) {
+                continue;
+            }
             if (makeVisible) {
                 m_book->SetSelection(i);
                 clGetManager()->ShowOutputPane(TERMINAL_TAB);

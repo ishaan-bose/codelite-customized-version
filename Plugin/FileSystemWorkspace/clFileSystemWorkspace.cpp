@@ -6,6 +6,7 @@
 #include "Debugger/debuggermanager.h"
 #include "ICompilerLocator.h"
 #include "Keyboard/clKeyboardManager.h"
+#include "MovedPath.hpp"
 #include "NewFileSystemWorkspaceDialog.h"
 #include "StringUtils.h"
 #include "build_settings_config.h"
@@ -87,6 +88,7 @@ clFileSystemWorkspace::clFileSystemWorkspace(bool dummy)
         EventNotifier::Get()->Bind(wxEVT_FILE_SAVED, &clFileSystemWorkspace::OnFileSaved, this);
         EventNotifier::Get()->Bind(wxEVT_FILE_RENAMED, &clFileSystemWorkspace::OnFileRenamed, this);
         EventNotifier::Get()->Bind(wxEVT_FILE_DELETED, &clFileSystemWorkspace::OnFileDeleted, this);
+        EventNotifier::Get()->Bind(wxEVT_PATH_MOVED, &clFileSystemWorkspace::OnPathMoved, this);
         EventNotifier::Get()->Bind(
             wxEVT_FILES_MODIFIED_REPLACE_IN_FILES, &clFileSystemWorkspace::OnReplaceInFiles, this);
         EventNotifier::Get()->Bind(wxEVT_DBG_UI_START, &clFileSystemWorkspace::OnDebug, this);
@@ -136,6 +138,7 @@ clFileSystemWorkspace::~clFileSystemWorkspace()
         EventNotifier::Get()->Unbind(wxEVT_FILE_SAVED, &clFileSystemWorkspace::OnFileSaved, this);
         EventNotifier::Get()->Unbind(wxEVT_FILE_RENAMED, &clFileSystemWorkspace::OnFileRenamed, this);
         EventNotifier::Get()->Unbind(wxEVT_FILE_DELETED, &clFileSystemWorkspace::OnFileDeleted, this);
+        EventNotifier::Get()->Unbind(wxEVT_PATH_MOVED, &clFileSystemWorkspace::OnPathMoved, this);
         EventNotifier::Get()->Unbind(
             wxEVT_FILES_MODIFIED_REPLACE_IN_FILES, &clFileSystemWorkspace::OnReplaceInFiles, this);
         EventNotifier::Get()->Unbind(wxEVT_DBG_UI_START, &clFileSystemWorkspace::OnDebug, this);
@@ -907,6 +910,33 @@ void clFileSystemWorkspace::OnFileSaved(clCommandEvent& event)
         return;
     }
     DoUploadFile(filename);
+}
+
+void clFileSystemWorkspace::OnPathMoved(clFileSystemEvent& event)
+{
+    event.Skip();
+    if (!IsOpen()) {
+        return;
+    }
+    const auto new_path = GetMovedPath(m_filename.GetFullPath(), event.GetPath(), event.GetNewpath());
+    if (!new_path) {
+        return;
+    }
+
+    // The folder of the workspace, or one above it, has a new name
+    m_filename = *new_path;
+    ::wxSetWorkingDirectory(GetDir());
+    m_backtickCache = std::make_shared<clBacktickCache>(GetDir());
+    clGetManager()->AddWorkspaceToRecentlyUsedList(m_filename);
+    // The sender still uses the tree
+    CallAfter([this]() {
+        if (!IsOpen()) {
+            return;
+        }
+        GetView()->Clear();
+        GetView()->AddFolder(GetDir());
+        CacheFiles(true);
+    });
 }
 
 void clFileSystemWorkspace::OnFileRenamed(clFileSystemEvent& event)

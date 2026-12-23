@@ -343,6 +343,11 @@ public:
     void SaveSession(SessionEntry& session);
 
     /**
+     * \brief all the breakpoints of the user, also when the plugin of a debugger has them during a debug session
+     */
+    clDebuggerBreakpoint::Vec_t GetUserBreakpoints() const;
+
+    /**
      * Load session
      */
     void LoadSession(const SessionEntry& session);

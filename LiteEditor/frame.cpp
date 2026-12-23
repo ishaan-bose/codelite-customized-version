@@ -2154,6 +2154,7 @@ void clMainFrame::LoadSession(const wxString& sessionName)
         } else {
             // no workspace to open, so just restore any previously open editors
             GetMainBook()->RestoreSession(session);
+            ManagerST::Get()->GetBreakpointsMgr()->LoadSession(session);
         }
     }
 
@@ -3386,13 +3387,16 @@ void clMainFrame::OnDebugStopUI(wxUpdateUIEvent& e)
 
 void clMainFrame::OnDebugManageBreakpointsUI(wxUpdateUIEvent& e)
 {
+    const auto has_breakpoint = [](bool enabled) {
+        const auto bps = ManagerST::Get()->GetBreakpointsMgr()->GetUserBreakpoints();
+        return std::any_of(bps.begin(), bps.end(), [&](const auto& bp) { return bp.is_enabled == enabled; });
+    };
     if (e.GetId() == XRCID("delete_all_breakpoints")) {
-        const std::vector<clDebuggerBreakpoint> bps = ManagerST::Get()->GetBreakpointsMgr()->GetBreakpoints();
-        e.Enable(bps.size());
+        e.Enable(!ManagerST::Get()->GetBreakpointsMgr()->GetUserBreakpoints().empty());
     } else if (e.GetId() == XRCID("disable_all_breakpoints")) {
-        e.Enable(ManagerST::Get()->GetBreakpointsMgr()->AreThereEnabledBreakpoints());
+        e.Enable(has_breakpoint(true));
     } else if (e.GetId() == XRCID("enable_all_breakpoints")) {
-        e.Enable(ManagerST::Get()->GetBreakpointsMgr()->AreThereDisabledBreakpoints());
+        e.Enable(has_breakpoint(false));
     } else {
 
         e.Enable(true);

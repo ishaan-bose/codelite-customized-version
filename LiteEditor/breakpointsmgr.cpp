@@ -1155,7 +1155,19 @@ bool BreakptMgr::AreThereEnabledBreakpoints(bool enabled /*= true*/)
     return false;
 }
 
-void BreakptMgr::SaveSession(SessionEntry& session) { session.SetBreakpoints(m_bps); }
+void BreakptMgr::SaveSession(SessionEntry& session) { session.SetBreakpoints(GetUserBreakpoints()); }
+
+clDebuggerBreakpoint::Vec_t BreakptMgr::GetUserBreakpoints() const
+{
+    clDebugEvent event(wxEVT_DBG_UI_GET_ALL_BREAKPOINTS);
+    if (!EventNotifier::Get()->ProcessEvent(event)) {
+        return m_bps;
+    }
+    // The plugin of the debugger has the breakpoints now. This list is normally empty
+    clDebuggerBreakpoint::Vec_t breakpoints = m_bps;
+    breakpoints.insert(breakpoints.end(), event.GetBreakpoints().begin(), event.GetBreakpoints().end());
+    return breakpoints;
+}
 
 void BreakptMgr::LoadSession(const SessionEntry& session)
 {
