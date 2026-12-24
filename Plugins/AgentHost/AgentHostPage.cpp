@@ -287,6 +287,9 @@ void AgentHostPage::OnTerminalTerminated(clCommandEvent& event)
     }
     CHECK_CAN_HANDLE_EVENT(event);
     CHECK_PTR_RET(GetTerminal());
+    if (m_stopped) {
+        return; // Stop AI: OnAgentStopped() shows what the user can do now
+    }
 
     if (wxGetUTCTimeMillis().GetValue() - m_startTime < kStartMs) {
         const size_t count = GetTerminal()->GetLineCount();
@@ -295,6 +298,9 @@ void AgentHostPage::OnTerminalTerminated(clCommandEvent& event)
         return;
     }
     CallAfter([this]() {
+        if (m_stopped) {
+            return;
+        }
         auto book = clGetManager()->GetMainNotebook();
         int where = book->FindPage(this);
         if (where != wxNOT_FOUND) {
@@ -329,6 +335,7 @@ void AgentHostPage::OnAgentStopped(clCommandEvent& event)
     if (GetTerminal() == nullptr) {
         return;
     }
+    m_stopped = true;
     // Later: this event can come from the toolbar or from a menu of the terminal
     CallAfter(&AgentHostPage::ShowEndPanel,
               event.GetInt() == 1
@@ -601,6 +608,7 @@ void AgentHostPage::RestartAgentHost(AgentManager::Conversation conversation)
         wxDELETE(m_agentTerminal);
     }
     m_lockId = lock_id;
+    m_stopped = false;
     m_startTime = wxGetUTCTimeMillis().GetValue();
     m_agentTerminal = new AgentTerminal(m_splitter, ToShellCommand(*command));
     if (GetTerminal() == nullptr) {

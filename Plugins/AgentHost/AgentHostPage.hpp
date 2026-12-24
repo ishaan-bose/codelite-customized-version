@@ -127,6 +127,7 @@ private:
     wxString m_lockId;       ///< of the main agent
     wxString m_reviewLockId; ///< of the reviewer
     long long m_startTime{0};
+    bool m_stopped{false}; ///< by Stop AI
     std::unique_ptr<ReviewBuddy> m_review;
     // The icon on our tab: a spinner while the agent (or the reviewer) works, a pulse while the agent waits for the
     // user, a check mark when it is done. Created when the first status arrives, as the page must be in the book.

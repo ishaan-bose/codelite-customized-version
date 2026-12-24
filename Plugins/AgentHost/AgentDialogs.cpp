@@ -309,14 +309,19 @@ private:
             return;
         }
         // A running agent would go on with files that it does not know
-        AgentLocks::Get().StopAll();
+        const bool ended = AgentLocks::Get().StopAll();
+        clCommandEvent stopped{wxEVT_AGENT_STOPPED};
+        stopped.SetInt(ended ? 1 : 0);
+        EventNotifier::Get()->ProcessEvent(stopped);
+        if (!ended) {
+            wxMessageBox(_("Nothing was undone: a program of the AI did not end."), "CodeLite", wxICON_ERROR, this);
+            return;
+        }
         const wxArrayString failed = AgentPoints::Restore(m_project.folders, GetId());
         if (!failed.empty()) {
             wxMessageBox(_("This did not work for: ") + wxJoin(failed, '\n', 0), "CodeLite", wxICON_ERROR, this);
             return;
         }
-        clCommandEvent stopped{wxEVT_AGENT_STOPPED};
-        EventNotifier::Get()->AddPendingEvent(stopped);
         EventNotifier::Get()->PostReloadExternallyModifiedEvent(false);
         EndModal(wxID_OK);
     }

@@ -127,7 +127,7 @@ std::vector<AgentPoints::Point> AgentPoints::List(const wxArrayString& folders)
     struct Entry {
         std::string id;
         std::string label;
-        long long time;
+        long long time; // in milliseconds
     };
     std::vector<std::vector<Entry>> all;
     std::map<long long, std::string> times; // of the first folder that has it
@@ -147,7 +147,7 @@ std::vector<AgentPoints::Point> AgentPoints::List(const wxArrayString& folders)
         Point point;
         for (const auto& entries : all) {
             const auto where =
-                std::ranges::find_if(entries, [&](const Entry& entry) { return entry.time <= iter->first + 2; });
+                std::ranges::find_if(entries, [&](const Entry& entry) { return entry.time <= iter->first + 2000; });
             if (where == entries.end()) {
                 point.id.clear();
                 break;
@@ -156,7 +156,7 @@ std::vector<AgentPoints::Point> AgentPoints::List(const wxArrayString& folders)
         }
         if (!point.id.empty() && known.insert(point.id).second) {
             point.label = wxString::FromUTF8(iter->second);
-            point.time = wxDateTime(static_cast<time_t>(iter->first));
+            point.time = wxDateTime(static_cast<time_t>(iter->first / 1000));
             points.push_back(point);
         }
     }

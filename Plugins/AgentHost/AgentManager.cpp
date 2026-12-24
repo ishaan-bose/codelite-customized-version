@@ -538,6 +538,9 @@ bool AgentManager::MayStart(Purpose purpose)
     if (m_buildOfAgent) {
         return purpose == Purpose::kBuild && !m_project.unchecked;
     }
+    if (purpose == Purpose::kLanguageServer) {
+        return !m_project.unchecked; // nobody asked for it: no window. SetChecked() starts them again
+    }
     if (m_asking) {
         return false; // the window is already open
     }
