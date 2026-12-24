@@ -1099,8 +1099,7 @@ std::optional<AgentTools::Reply> AgentTools::DoRun(const Request& request)
             clFileSystemWorkspace::Get().GetExecutable(program, args, folder);
             command = program.empty() ? wxString() : clProcessLock::Quote(program) + " " + args;
         } else {
-            command = clGetManager()->GetProjectExecutionCommand(
-                clWorkspaceManager::Get().GetWorkspace()->GetActiveProjectName(), folder);
+            command = AgentManager::GetProjectProgram(folder);
         }
     }
     if (command.empty()) {

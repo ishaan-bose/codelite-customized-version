@@ -671,7 +671,14 @@ std::optional<AgentTools::Reply> AgentTools::DoProjectFile(const Request& reques
     if (!ok) {
         return Refuse("It did not work: " + why);
     }
-    SendFrameCommand("reload_workspace");
+    clCommandEvent files_changed(what == "add" ? wxEVT_PROJ_FILE_ADDED : wxEVT_PROJ_FILE_REMOVED);
+    files_changed.SetStrings(wxArrayString(1, &real));
+    files_changed.SetString(project->GetName());
+    EventNotifier::Get()->AddPendingEvent(files_changed);
+    // Shows the tree again. "Reload Workspace" would close the project, and that ends the agent
+    clCommandEvent tree_changed(wxEVT_PROJ_ADDED);
+    tree_changed.SetString(project->GetName());
+    EventNotifier::Get()->AddPendingEvent(tree_changed);
     return Reply{true, (what == "add" ? "Added to " : "Removed (the file itself is still there) from ") + full};
 }
 

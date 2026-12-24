@@ -14,6 +14,7 @@
 #include "event_notifier.h"
 #include "globals.h"
 #include "imanager.h"
+#include "macromanager.h"
 #include "project.h"
 #include "workspace.h"
 
@@ -517,6 +518,34 @@ wxString GetDebuggerText(wxString path, wxString commands)
 }
 } // namespace
 
+wxString AgentManager::GetProjectProgram(wxString& folder)
+{
+    const ProjectPtr project = clCxxWorkspaceST::Get()->GetActiveProject();
+    const BuildConfigPtr config = project ? project->GetBuildConfiguration() : nullptr;
+    if (!config) {
+        return {};
+    }
+    // Not IManager::GetProjectExecutionCommand(): it opens a terminal window for the program
+    const auto expand = [&project](const wxString& text) {
+        return MacroManager::Instance()->Expand(text, clGetManager(), project->GetName());
+    };
+    wxFileName directory(expand(config->GetWorkingDirectory()), "");
+    if (directory.IsRelative()) {
+        directory.MakeAbsolute(project->GetFileName().GetPath());
+    }
+    folder = directory.GetPath();
+    const wxString command = expand(config->GetCommand()).Trim().Trim(false);
+    if (command.empty()) {
+        return {};
+    }
+    wxFileName program(command);
+    if (program.IsRelative()) {
+        program.MakeAbsolute(folder);
+    }
+    program.Normalize(wxPATH_NORM_DOTS);
+    return (clProcessLock::Quote(program.GetFullPath()) + " " + expand(config->GetCommandArguments())).Trim();
+}
+
 wxString AgentManager::GetStartCommand() const
 {
     const auto* workspace = clWorkspaceManager::Get().GetWorkspace();
@@ -537,7 +566,7 @@ wxString AgentManager::GetStartCommand() const
         }
     } else if (!workspace->GetActiveProjectName().empty()) {
         wxString folder;
-        const wxString command = clGetManager()->GetProjectExecutionCommand(workspace->GetActiveProjectName(), folder);
+        const wxString command = GetProjectProgram(folder);
         text << _("Command: ") << command << "\n" << _("Folder: ") << folder;
         const ProjectPtr project = clCxxWorkspaceST::Get()->GetActiveProject();
         const BuildConfigPtr config = project ? project->GetBuildConfiguration() : nullptr;

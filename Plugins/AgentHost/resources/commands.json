@@ -86,7 +86,6 @@
   "disable-all-breakpoints": "disable_all_breakpoints",
   "run-to-cursor": "dbg_run_to_cursor",
   "show-current-line": "show_cursor",
-  "reload-workspace": "reload_workspace",
   "restart-language-servers": "language-server-restart",
   "stop-program": "stop_executed_program"
 }

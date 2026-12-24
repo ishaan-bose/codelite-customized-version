@@ -85,6 +85,8 @@ public:
     // clProcessLock
     bool MayStart(Purpose purpose) override;
     bool Wrap(wxArrayString& args, const wxString& working_directory, Purpose purpose, wxString& why) override;
+    /// The program of the active project of a CodeLite workspace, as a command for a shell
+    static wxString GetProjectProgram(wxString& folder);
 
 private:
     AgentLocks::Spec MakeRunSpec(const wxString& label, const wxString& folder) const;
