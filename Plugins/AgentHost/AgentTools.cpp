@@ -5,6 +5,7 @@
 #include "AgentFiles.hpp"
 #include "AsyncProcess/processreaderthread.h"
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
+#include "Keyboard/clCommandRunner.hpp"
 #include "LSP/LSPEvent.h"
 #include "Problems/RunErrors.hpp"
 #include "StringUtils.h"
@@ -959,7 +960,9 @@ std::optional<AgentTools::Reply> AgentTools::DoCommand(const Request& request)
         EventNotifier::Get()->TopFrame()->GetEventHandler()->ProcessEvent(event);
         return Reply{true, "Done. The place is in: codelite-tools status"};
     }
-    SendFrameCommand(id);
+    if (!clCommandRunner::Run(wxXmlResource::GetXRCID(id))) {
+        return Refuse("This command is not available now.");
+    }
     return Reply{true, "Done."};
 }
 
@@ -1177,7 +1180,7 @@ std::optional<AgentTools::Reply> AgentTools::DoShowWindow(const Request& request
     }
     m_windows.push_back(Now());
     if (!window->second.empty()) {
-        SendFrameCommand(window->second);
+        clCommandRunner::Run(wxXmlResource::GetXRCID(window->second));
     } else {
         CallAfter([this, topic]() {
             m_asking = true;
