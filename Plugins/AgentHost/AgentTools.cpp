@@ -852,6 +852,11 @@ std::optional<AgentTools::Reply> AgentTools::DoDownload(const Request& request)
     std::map<wxString, std::string> frozen;
     // A script of the project is a text of the AI: the user must see it
     for (wxString word : ::wxStringTokenize(command, " \t\n;|&()<>'\"=", wxTOKEN_STRTOK)) {
+        if (word == "sudo" || word == "pkexec" || word == "doas") {
+            // Only to spare the user a useless question: the lock refuses it anyway
+            return Refuse("This never works here: administrator rights belong to the user. Give the user the exact "
+                          "command for their own terminal and say what it is for.");
+        }
         wxString real;
         if (word.length() > 1 && m_manager->ResolveInside(word, request.folder, real) && wxFileName::FileExists(real)) {
             std::string bytes = ReadBytes(real, kMaxScript + 1);

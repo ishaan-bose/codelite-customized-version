@@ -5,6 +5,7 @@
 #include <wx/panel.h>
 
 class TerminalHost;
+class wxTerminalEvent;
 class wxTerminalViewCtrl;
 
 /// A terminal that runs an agent. The terminal lives in this panel, so its progress bar can be shown above it:
@@ -27,6 +28,9 @@ public:
 private:
     void OnTerminalThemeChanged(clCommandEvent& event);
     void OnTerminalSettingsChanged(clCommandEvent& event);
+    void OnUserInput(wxEvent& event);
+    void OnAppSelectionChanged(wxTerminalEvent& event);
 
     TerminalHost* m_terminal{nullptr};
+    wxLongLong m_last_input{0}; ///< when the user last pressed a key or clicked in the terminal
 };
