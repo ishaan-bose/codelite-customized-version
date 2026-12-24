@@ -1,6 +1,7 @@
 #include "ReviewBuddy.hpp"
 
 #include "AgentFiles.hpp"
+#include "AgentManager.hpp"
 #include "cl_config.h"
 #include "event_notifier.h"
 #include "file_logger.h"
@@ -169,6 +170,9 @@ void ReviewBuddy::Begin()
     }
     BusyScope busy(*this);
     m_loop = std::make_unique<ReviewLoop>(ReviewLoop::NewId());
+    if (m_target.risks) {
+        m_loop->SetReportOnly();
+    }
     clDEBUG() << "Review buddy" << m_loop->Id() << "starts in" << m_target.workingDir << endl;
     m_pollTimer.Start(kPollMs);
     m_lastProgress = std::chrono::steady_clock::now();
@@ -316,6 +320,14 @@ void ReviewBuddy::Finished()
     m_pollTimer.Stop();
     clDEBUG() << "Review buddy ended:" << m_loop->Message() << endl;
     const bool done = m_loop->GetState() == ReviewLoop::State::Done;
+    if (m_loop->GetState() == ReviewLoop::State::Reported) {
+        wxString real;
+        if (AgentManager::Get()->ResolveInside(JoinPath(m_target.workingDir, CommentsPath()), {}, real)) {
+            clGetManager()->OpenFile(real);
+        }
+        NotifyUser(_("Possible risks"), m_loop->Message(), true, ShowDialog::Yes);
+        return;
+    }
     NotifyUser(
         done ? _("Review finished") : _("Review needs your attention"), m_loop->Message(), !done, ShowDialog::Yes);
 }

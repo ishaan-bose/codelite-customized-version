@@ -27,6 +27,7 @@ public:
         Reviewing,    // Waiting for the reviewer to finish round N
         Fixing,       // Waiting for the main agent to address round N
         Done,         // The reviewer found nothing
+        Reported,     // The reviewer found something, and only the user shall act on it (see SetReportOnly())
         LimitReached, // The round limit was reached: the last fixes were never reviewed (not a success)
         Stalled,      // Something failed, see Message(); Resend() tries again
         Stopped,      // The user stopped it
@@ -51,6 +52,9 @@ public:
     static constexpr int kDefaultMaxRounds = 5;
 
     explicit ReviewLoop(wxString id, int maxRounds = kDefaultMaxRounds);
+
+    /// Stop after the first review: nothing is fixed, the user reads the findings
+    void SetReportOnly() { m_reportOnly = true; }
 
     const wxString& Id() const { return m_id; }
     State GetState() const { return m_state; }
@@ -112,5 +116,6 @@ private:
     int m_round{0};
     int m_dir{0}; // The number in the current file names, see Build...Request()
     bool m_slow{false};
+    bool m_reportOnly{false};
     wxString m_message;
 };
