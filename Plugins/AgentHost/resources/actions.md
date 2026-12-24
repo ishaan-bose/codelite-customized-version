@@ -31,7 +31,7 @@
 
 - `set <option>=<value> ...`: change options. `set <option>` shows the value and what is possible
 - `find <word>`: search options, commands and actions
-- `do <command>`: a command of the menus. Commands for panels switch them on and off
+- `do <command>`: a command of the menus. Commands for panels show them, or switch them on and off
 
 ## The user
 

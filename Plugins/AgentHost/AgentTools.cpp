@@ -156,6 +156,17 @@ wxArrayString GetBuildTypes(wxString& selected)
     return names;
 }
 
+/// "app" alone would be searched in the PATH. Variables such as $(WorkspacePath) stay as they are
+wxString ToProjectPath(const wxString& path)
+{
+    if (path.empty() || path.StartsWith("$") || path.StartsWith("/")) {
+        return path;
+    }
+    wxFileName file(path);
+    file.MakeAbsolute(clFileSystemWorkspace::Get().GetDir());
+    return file.GetFullPath();
+}
+
 void SendFrameCommand(const wxString& id)
 {
     wxCommandEvent event(wxEVT_MENU, wxXmlResource::GetXRCID(id));
@@ -539,11 +550,11 @@ std::optional<AgentTools::Reply> AgentTools::DoSetupProject(const Request& reque
         if (name == "build" || name == "clean") {
             targets[name] = value;
         } else if (name == "program") {
-            config->SetExecutable(value);
+            config->SetExecutable(ToProjectPath(value));
         } else if (name == "args") {
             config->SetArgs(value);
         } else if (name == "folder") {
-            config->SetWorkingDirectory(value);
+            config->SetWorkingDirectory(ToProjectPath(value));
         } else {
             return Refuse("Not possible: " + name + ". Possible: build, clean, program, args, folder");
         }
@@ -604,8 +615,18 @@ std::optional<AgentTools::Reply> AgentTools::DoBuild(const Request& request)
         const auto& targets = config->GetBuildTargets();
         const auto command = targets.find(clean ? "clean" : "build");
         if (command == targets.end() || command->second.empty()) {
-            return Refuse("The project has no command for this yet. Set it first: codelite-tools setup-project "
-                          "build=\"...\" clean=\"...\"");
+            const wxString folder = clFileSystemWorkspace::Get().GetDir();
+            wxString example = "build=\"...\" clean=\"...\" program=...";
+            if (wxFileName::FileExists(folder + "/Makefile")) {
+                example = "build=\"make\" clean=\"make clean\" program=<the program that it makes>";
+            } else if (wxFileName::FileExists(folder + "/CMakeLists.txt")) {
+                example =
+                    "build=\"cmake -S . -B build && cmake --build build -j\" clean=\"cmake --build build --target "
+                    "clean\" program=<the program that it makes>";
+            }
+            return Refuse("The project has no command for this yet, also not for the user. You may set it, so do it "
+                          "now and then build again: codelite-tools setup-project " +
+                          example);
         }
     }
     Job job;
