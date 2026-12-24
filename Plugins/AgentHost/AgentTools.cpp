@@ -41,6 +41,18 @@ constexpr size_t kMaxWarnings = 10;
 
 long long Now() { return wxGetUTCTimeMillis().GetValue(); }
 
+/// The user reads it in a window before it starts
+constexpr size_t kMaxScript = 20000;
+
+std::string ReadBytes(const wxString& path, size_t max)
+{
+    std::ifstream in(path.ToStdString(wxConvUTF8), std::ios::binary);
+    std::string bytes(max, '\0');
+    in.read(bytes.data(), static_cast<std::streamsize>(max));
+    bytes.resize(static_cast<size_t>(std::max<std::streamsize>(in.gcount(), 0)));
+    return bytes;
+}
+
 wxString ReadText(const wxString& path)
 {
     std::ifstream in(path.ToStdString(wxConvUTF8), std::ios::binary);
@@ -656,7 +668,8 @@ std::optional<AgentTools::Reply> AgentTools::StartProgram(const Request& request
                                                           bool internet,
                                                           const wxArrayString& secrets,
                                                           const wxString& label,
-                                                          int minutes)
+                                                          int minutes,
+                                                          const std::map<wxString, std::string>& frozen)
 {
     wxString real;
     if (!m_manager->ResolveInside(folder.empty() ? m_manager->GetProject().folders[0] : folder, request.folder, real)) {
@@ -667,7 +680,7 @@ std::optional<AgentTools::Reply> AgentTools::StartProgram(const Request& request
     job.request = request;
     job.limit = Now() + minutes * 60 * 1000LL;
     wxString why;
-    const auto args = m_manager->PrepareRun(command, real, internet, secrets, label, job.lock_id, why);
+    const auto args = m_manager->PrepareRun(command, real, internet, secrets, label, frozen, job.lock_id, why);
     if (!args) {
         return Refuse(why);
     }
@@ -817,14 +830,19 @@ std::optional<AgentTools::Reply> AgentTools::DoDownload(const Request& request)
     }
 
     wxString shown = command;
+    std::map<wxString, std::string> frozen;
     // A script of the project is a text of the AI: the user must see it
     for (wxString word : ::wxStringTokenize(command, " \t\n;|&()<>'\"=", wxTOKEN_STRTOK)) {
         wxString real;
         if (word.length() > 1 && m_manager->ResolveInside(word, request.folder, real) && wxFileName::FileExists(real)) {
-            const wxString content = ReadText(real).Left(20000);
+            std::string bytes = ReadBytes(real, kMaxScript + 1);
+            const wxString content = wxString::FromUTF8(bytes);
             const bool is_script = wxFileName::IsFileExecutable(real) || content.StartsWith("#!") ||
                                    real.EndsWith(".sh") || real.EndsWith(".py") || real.EndsWith(".js");
-            if (is_script) {
+            if (is_script && (bytes.size() > kMaxScript || (content.empty() && !bytes.empty()))) {
+                return Refuse("The user cannot read " + real + ": it is too long, or a program. Use a short script.");
+            }
+            if (is_script && frozen.insert({real, std::move(bytes)}).second) {
                 shown << "\n\n--- " << _("It uses this file of the project: ") << real << " ---\n" << content;
             }
         }
@@ -840,7 +858,7 @@ std::optional<AgentTools::Reply> AgentTools::DoDownload(const Request& request)
     if (!Ask(request, question, why)) {
         return Refuse(why);
     }
-    return StartProgram(request, command, request.folder, true, {}, _("Download"), 30);
+    return StartProgram(request, command, request.folder, true, {}, _("Download"), 30, frozen);
 }
 
 // ---------------------------------------------------------------------------

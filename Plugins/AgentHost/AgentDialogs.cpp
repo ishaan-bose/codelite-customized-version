@@ -490,7 +490,7 @@ private:
         m_internet = new wxCheckBox(m_page, wxID_ANY, _("With internet (also for the builds of the AI)"));
         m_internet->SetValue(m_project.run_internet);
         m_page->GetSizer()->Add(m_run, Row());
-        m_page->GetSizer()->Add(m_internet, wxSizerFlags().Border(wxLEFT | wxTOP, 25));
+        m_page->GetSizer()->Add(m_internet, wxSizerFlags().Border(wxLEFT, 25));
         m_internet->Enable(m_project.run_allowed);
         m_run->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) { m_internet->Enable(m_run->GetValue()); });
     }

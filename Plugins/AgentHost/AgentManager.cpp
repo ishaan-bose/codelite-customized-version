@@ -300,10 +300,12 @@ std::optional<wxArrayString> AgentManager::PrepareRun(const wxString& command,
                                                       bool internet,
                                                       const wxArrayString& secrets,
                                                       const wxString& label,
+                                                      const std::map<wxString, std::string>& frozen,
                                                       wxString& lock_id,
                                                       wxString& why)
 {
     AgentLocks::Spec spec = MakeRunSpec(label, folder);
+    spec.frozen = frozen;
     spec.command.Add("/bin/bash");
     spec.command.Add("-c");
     spec.command.Add(command);
@@ -517,7 +519,7 @@ bool AgentManager::AskAboutStart(Purpose purpose)
         question.title = _("The start command changed");
         question.text = _("This is not the same command that you started the last time. If it was not you who changed "
                           "it, it was the AI. Read it before you go on.");
-        question.code = _("Before:") + "\n" + project.start_command + "\n\n" + _("Now:") + "\n" + command;
+        question.code = _("Now:") + "\n" + command + "\n\n" + _("Before:") + "\n" + project.start_command;
         question.yes = _("Start it");
         if (!AskAgentQuestion(question)) {
             return false;

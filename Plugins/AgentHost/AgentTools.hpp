@@ -95,7 +95,8 @@ private:
                                       bool internet,
                                       const wxArrayString& secrets,
                                       const wxString& label,
-                                      int minutes);
+                                      int minutes,
+                                      const std::map<wxString, std::string>& frozen = {});
     int AddJob(Job job);
     void Finish(int number, const Reply& reply);
     void ForgetOldJobs();

@@ -206,6 +206,16 @@ std::optional<wxArrayString> AgentLocks::Prepare(const Spec& spec, wxString& id,
     for (const auto& [name, value] : spec.env) {
         object["env"][name.ToStdString(wxConvUTF8)] = value.ToStdString(wxConvUTF8);
     }
+    object["snapshots"] = json::array();
+    for (const auto& [path, content] : spec.frozen) {
+        const std::string name = "frozen" + std::to_string(object["snapshots"].size());
+        const std::string file = lock.runtime.ToStdString(wxConvUTF8) + "/" + name;
+        if (!AgentFiles::WriteInside(lock.runtime, name, content) || chmod(file.c_str(), 0700) != 0) {
+            why = _("The lock for AI agents could not be prepared.");
+            return std::nullopt;
+        }
+        object["snapshots"].push_back({file, path.ToStdString(wxConvUTF8)});
+    }
     // The guard deletes this file before it starts anything
     if (!AgentFiles::WriteInside(
             lock.runtime, "spec.json", object.dump(-1, ' ', false, json::error_handler_t::replace))) {

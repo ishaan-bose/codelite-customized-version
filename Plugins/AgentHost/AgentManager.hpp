@@ -56,6 +56,7 @@ public:
                                             bool internet,
                                             const wxArrayString& secrets,
                                             const wxString& label,
+                                            const std::map<wxString, std::string>& frozen,
                                             wxString& lock_id,
                                             wxString& why);
 

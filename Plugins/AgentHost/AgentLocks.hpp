@@ -33,6 +33,8 @@ public:
         wxArrayString own_writable;
         wxString home;
         std::map<wxString, wxString> env;
+        /// Files that have this content in the lock, whatever the agent does with them now: the user agreed to it
+        std::map<wxString, std::string> frozen;
         enum class Network { kNone, kHosts, kPublic } network = Network::kNone;
         wxArrayString hosts;
         bool quiet = true;
