@@ -268,7 +268,11 @@ Gate StartGate(const Spec& s)
                          "max_concurrent_connect_tunnels: 200\n";
     WriteFile(folder / "gate.yaml", config);
 
-    std::vector<std::string> args{proxy, "--config-file", (folder / "gate.yaml").string()};
+    std::vector<std::string> args{proxy,
+                                  "--config-file",
+                                  (folder / "gate.yaml").string(),
+                                  "--additional-error-message-on-deny",
+                                  "CodeLite closed this address in the lock. See: codelite-tools help internet"};
     std::map<std::string, std::string> env{{"PATH", "/usr/bin:/bin"}};
     if (!s.upstreamProxy.empty()) {
         args.insert(args.end(),

@@ -19,10 +19,10 @@
 - `run [command]`: start the program in the lock. Only if the user allowed it for this project
 - `stop-run`: end what you started with run or download
 - `program-output [lines]`: what the last program printed, also one that the user started
-- `breakpoint <file>:<line>`: add a breakpoint, or remove it
+- `breakpoint <file>:<line> [on|off]`: add a breakpoint, or remove it with off
 - `breakpoints`: the list of the breakpoints
 - `debug`: start the debugger in the lock. Only if the user allowed you to run the project. Set a breakpoint first
-- `variables [number]`: the local variables while the program is stopped, or the parts of one of them
+- `variables [number]`: the local variables while the program is stopped, or the parts of the one with this number. Secrets are shown as ***
 - `call-stack [number]`: the functions that are running now, or choose one of them. `variables` is then about that one
 - `threads`: the threads of the program
 - `do step-over`, `do step-into`, `do step-out`, `do run-to-cursor`, `do continue`, `do pause`, `do stop-debugging`: only while the debugger runs. The answer is the new place

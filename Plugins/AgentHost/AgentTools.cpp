@@ -467,6 +467,16 @@ void AgentTools::OnRequest(wxThreadEvent& event)
         Answer(request, Refuse("There is no action with this name. Search the list: codelite-tools find <word>"));
         return;
     }
+    if (request.args.size() == 2 && (request.args[1] == "--help" || request.args[1] == "-h")) {
+        wxString text;
+        for (const wxString& line : GetLines(ReadText(GetAgentResources() + "/actions.md"))) {
+            if (line.StartsWith("- `" + request.args[0] + "`") || line.StartsWith("- `" + request.args[0] + " ")) {
+                text << line << "\n";
+            }
+        }
+        Answer(request, {true, text});
+        return;
+    }
     // Reading a job again and again would fill the list
     if (request.args[0] != "wait") {
         m_manager->Log("action", JoinFrom(request.args, 0).Left(300));
@@ -674,16 +684,20 @@ std::optional<AgentTools::Reply> AgentTools::DoStatus(const Request& request)
     text << "build types: " << wxJoin(types, ',', 0) << ", selected: " << selected << "\n";
     if (const auto config = GetFolderConfig()) {
         for (const auto& [name, command] : config->GetBuildTargets()) {
-            text << "target " << name << ": " << (command.empty() ? wxString("(empty)") : command) << "\n";
+            text << "target " << name << ": "
+                 << (command.empty() ? wxString("(not set, use: codelite-tools setup-project)") : command) << "\n";
         }
         text << "program: " << config->GetExecutable() << " " << config->GetArgs() << "\n";
         text << "compiler: " << config->GetCompiler() << ", debugger: " << config->GetDebugger() << "\n";
     }
     text << "permitted folders: " << wxJoin(project.folders, ',', 0) << "\n";
     text << "read-only folders: " << wxJoin(project.shared, ',', 0) << "\n";
-    text << "you may run the program: " << (project.run_allowed ? "yes" : "no (see: help run-debug)") << "\n";
-    text << "internet in your builds and runs: " << (project.run_allowed && project.run_internet ? "yes" : "no")
+    text << "you may run the program: "
+         << (project.run_allowed ? "yes, but only with: codelite-tools run, codelite-tools debug"
+                                 : "no (see: help run-debug)")
          << "\n";
+    text << "internet: not in your own shell. In codelite-tools build, run and debug: "
+         << (project.run_allowed && project.run_internet ? "yes" : "no") << "\n";
     text << "secrets (names only): " << wxJoin(project.secrets, ',', 0) << "\n";
     text << "problems shown: " << m_problems.GetProblems().size() << "\n";
     const DebugState debugger = GetDebugState();
@@ -1225,7 +1239,13 @@ std::optional<AgentTools::Reply> AgentTools::DoCommand(const Request& request)
         return Refuse("Use: codelite-tools do <command> [on|off|?]");
     }
     if (!m_commands.contains(name)) {
-        return Refuse("There is no such command. Search for it: codelite-tools find <word>");
+        wxString similar;
+        for (const auto& [command, _id] : m_commands.items()) {
+            if (!name.empty() && command.find(name) != std::string::npos) {
+                similar << (similar.empty() ? " Similar: " : ", ") << command;
+            }
+        }
+        return Refuse("There is no such command." + similar + " Search: codelite-tools find <word>");
     }
     const wxString id = GetText(m_commands[name]);
     if (id.StartsWith("dbg_") || id.EndsWith("_debugger")) {
@@ -1381,19 +1401,30 @@ std::optional<AgentTools::Reply> AgentTools::DoShow(const Request& request)
 std::optional<AgentTools::Reply> AgentTools::DoBreakpoint(const Request& request)
 {
     // Only the place. A condition is a text for the debugger, and that can start programs
+    const wxString wanted = request.args.size() == 3 ? request.args[2] : wxString("on");
     const auto reply = DoShow(request);
     long line = 0;
-    if (!reply->ok || request.args.size() != 2 || !request.args[1].AfterLast(':').ToLong(&line)) {
-        return reply->ok ? Refuse("Use: codelite-tools breakpoint <file>:<line>") : reply;
+    if (!reply->ok || request.args.size() < 2 || request.args.size() > 3 || (wanted != "on" && wanted != "off") ||
+        !request.args[1].AfterLast(':').ToLong(&line)) {
+        return reply->ok ? Refuse("Use: codelite-tools breakpoint <file>:<line> [on|off]") : reply;
     }
     auto* editor = clGetManager()->GetActiveEditor();
     if (editor == nullptr || line < 1 || line > editor->GetCtrl()->GetLineCount()) {
         return Refuse("The file has no such line.");
     }
+    clDebuggerBreakpoint::Vec_t breakpoints;
+    clGetManager()->GetAllBreakpoints(breakpoints);
+    const wxString file = editor->GetFileName().GetFullPath();
+    const bool is_on = std::ranges::any_of(breakpoints, [&file, line](const clDebuggerBreakpoint& breakpoint) {
+        return breakpoint.lineno == line && breakpoint.file == file;
+    });
+    if (is_on == (wanted == "on")) {
+        return Reply{true, is_on ? "There is already a breakpoint on this line." : "There is none on this line."};
+    }
     // At once: a file that was just opened moves to its line a moment later
     editor->CenterLine(line - 1);
     SendFrameCommand("insert_breakpoint");
-    return Reply{true, "Added, or removed if there was one on this line."};
+    return Reply{true, is_on ? "Removed." : "Added."};
 }
 
 std::optional<AgentTools::Reply> AgentTools::DoFormat(const Request& request)

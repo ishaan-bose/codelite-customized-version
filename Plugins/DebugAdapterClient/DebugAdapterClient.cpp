@@ -1191,7 +1191,12 @@ void DebugAdapterClient::OnDapInitializeResponse(DAPEvent& event)
         }
         launch_args.args = v;
         launch_args.cwd = m_session.working_directory;
-        launch_args.env = m_session.MakeEnvironment();
+        if (m_session.in_lock) {
+            // The lock has made the environment. Another one here would replace it, with all variables of the user
+            launch_args.env.format = dap::EnvFormat::NONE;
+        } else {
+            launch_args.env = m_session.MakeEnvironment();
+        }
         m_client.Launch(std::move(launch_args));
 
     } else {

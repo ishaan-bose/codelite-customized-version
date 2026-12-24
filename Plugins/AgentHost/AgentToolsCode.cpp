@@ -257,7 +257,10 @@ std::optional<AgentTools::Reply> AgentTools::DoInspect(const Request& request)
     const wxString& what = request.args[0];
     long number = wxNOT_FOUND;
     // Only a number: a text for the debugger could start programs
-    if (request.args.size() > 1 && (!request.args[1].ToLong(&number) || number < 0 || number > 2000000000)) {
+    // The name of a variable gives them all: the number is only for the parts of one
+    const bool is_name = what == "variables" && request.args.size() > 1 && !wxIsdigit(request.args[1].GetChar(0));
+    if (request.args.size() > 1 && !is_name &&
+        (!request.args[1].ToLong(&number) || number < 0 || number > 2000000000)) {
         return Refuse("Use: codelite-tools " + what + " [number]. The number is from an earlier answer.");
     }
     m_classic.asked.erase(what);
