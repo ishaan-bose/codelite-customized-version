@@ -4,6 +4,7 @@
 #include "clTabRenderer.h"
 
 #include <algorithm>
+#include <wx/control.h>
 #include <wx/dcbuffer.h>
 #include <wx/popupwin.h>
 #include <wx/region.h>
@@ -19,6 +20,7 @@
 namespace
 {
 constexpr double kAreaOpacity = 0.35;
+constexpr int kMaxLabelWidth = 300;
 
 /// False when the desktop can not draw a window that you can see through
 bool CanBeTransparent()
@@ -57,7 +59,14 @@ public:
         const int padding = clTheme::Get(clThemeSize::kPadding);
         int width = 0;
         int height = 0;
-        GetTextExtent(m_text, &width, &height, nullptr, nullptr, &font);
+        {
+            // A long label would cover the place of the drop
+            wxInfoDC dc(this);
+            dc.SetFont(font);
+            m_shownText = wxControl::Ellipsize(
+                m_text, dc, wxELLIPSIZE_MIDDLE, clTheme::Scale(kMaxLabelWidth), wxELLIPSIZE_FLAGS_NONE);
+        }
+        GetTextExtent(m_shownText, &width, &height, nullptr, nullptr, &font);
         if (m_bitmap.IsOk()) {
             width += m_bitmap.GetLogicalWidth() + clTheme::Get(clThemeSize::kGap);
             height = std::max<int>(height, m_bitmap.GetLogicalHeight());
@@ -117,11 +126,12 @@ private:
         }
         dc.SetFont(clTabRenderer::GetTabFont(false));
         dc.SetTextForeground(clTheme::Get(clThemeColour::kText));
-        dc.DrawText(m_text, x, (rect.height - dc.GetTextExtent(m_text).y) / 2);
+        dc.DrawText(m_shownText, x, (rect.height - dc.GetTextExtent(m_shownText).y) / 2);
     }
 
     Kind m_kind;
     wxString m_text;
+    wxString m_shownText;
     wxBitmap m_bitmap;
 };
 

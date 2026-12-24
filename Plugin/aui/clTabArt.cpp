@@ -19,8 +19,20 @@ namespace
 constexpr int kPaddingX = 10;
 constexpr int kCloseSize = 20; // the square around the X: all of it can be clicked
 constexpr int kDotRadius = 4;
+constexpr int kMaxLabelWidth = 240; // about 30 letters
+constexpr int kMaxDescriptionWidth = 120;
+constexpr int kMinTabWidth = 80;
 
 int GetGap() { return clTheme::Get(clThemeSize::kGap); }
+
+/// "a very long name" => "a ver…name": the end of a name is often the part that is different
+wxString Shorten(wxReadOnlyDC& dc, const wxString& text, int width)
+{
+    if (dc.GetTextExtent(text).x <= width) {
+        return text;
+    }
+    return wxControl::Ellipsize(text, dc, wxELLIPSIZE_MIDDLE, std::max(1, width), wxELLIPSIZE_FLAGS_NONE);
+}
 } // namespace
 
 clTabArt::clTabArt(wxAuiNotebook* book, Kind kind, const wxColour& accent)
@@ -58,9 +70,48 @@ bool clTabArt::HasButton(const wxAuiNotebookPage& page)
     });
 }
 
-clTabArt::Layout clTabArt::GetLayout(wxReadOnlyDC& dc, const wxAuiNotebookPage& page, const clTabState& state) const
+int clTabArt::GetMaxTabWidth(const wxWindow* wnd) const
+{
+    // Keep space for the buttons at the right of the tabs
+    const int buttons = 3 * (clTheme::Get(clThemeSize::kButton) + clTheme::Scale(2));
+    return std::max(clTheme::Scale(kMinTabWidth), wnd->GetClientSize().x - buttons);
+}
+
+clTabArt::Layout
+clTabArt::GetLayout(wxReadOnlyDC& dc, const wxAuiNotebookPage& page, const clTabState& state, int max_width) const
 {
     Layout layout;
+    const wxFont text_font = state.preview ? m_normalFont.Italic() : m_normalFont;
+    dc.SetFont(text_font);
+    layout.text_label = Shorten(dc, page.caption, clTheme::Scale(kMaxLabelWidth));
+    if (!state.description.empty()) {
+        dc.SetFont(m_normalFont.Smaller());
+        layout.description_label = Shorten(dc, state.description, clTheme::Scale(kMaxDescriptionWidth));
+    }
+    PlaceParts(dc, page, state, layout);
+    if (layout.width > max_width && !layout.description_label.empty()) {
+        // The label is more important than the grey text
+        layout.description_label.clear();
+        PlaceParts(dc, page, state, layout);
+    }
+    if (layout.width > max_width) {
+        dc.SetFont(text_font);
+        const int text_width = dc.GetTextExtent(layout.text_label).x;
+        layout.text_label = Shorten(dc, page.caption, text_width - (layout.width - max_width));
+        PlaceParts(dc, page, state, layout);
+    }
+
+    dc.SetFont(m_normalFont);
+    const int padding = clTheme::Scale(EditorConfigST::Get()->GetOptions()->GetNotebookTabHeight() + 3);
+    layout.height = std::max(dc.GetTextExtent("Tp").y, clTheme::Scale(kCloseSize)) + 2 * padding;
+    return layout;
+}
+
+void clTabArt::PlaceParts(wxReadOnlyDC& dc,
+                          const wxAuiNotebookPage& page,
+                          const clTabState& state,
+                          Layout& layout) const
+{
     dc.SetFont(state.preview ? m_normalFont.Italic() : m_normalFont);
     int x = clTheme::Scale(kPaddingX);
     layout.icon = x;
@@ -68,15 +119,15 @@ clTabArt::Layout clTabArt::GetLayout(wxReadOnlyDC& dc, const wxAuiNotebookPage& 
         x += clTheme::Get(clThemeSize::kIcon) + GetGap() + clTheme::Scale(2);
     }
     layout.text = x;
-    x += dc.GetTextExtent(page.caption).x;
+    x += dc.GetTextExtent(layout.text_label).x;
     if (state.preview) {
         x += clTheme::Scale(1); // the last letter leans over
     }
-    if (!state.description.empty()) {
+    if (!layout.description_label.empty()) {
         x += clTheme::Get(clThemeSize::kPadding) - clTheme::Scale(2);
         layout.description = x;
         dc.SetFont(m_normalFont.Smaller());
-        x += dc.GetTextExtent(state.description).x;
+        x += dc.GetTextExtent(layout.description_label).x;
     }
     if (state.count > 0) {
         x += GetGap() + clTheme::Scale(2);
@@ -94,22 +145,14 @@ clTabArt::Layout clTabArt::GetLayout(wxReadOnlyDC& dc, const wxAuiNotebookPage& 
         x += clTheme::Scale(kPaddingX);
     }
     layout.width = x;
-
-    dc.SetFont(m_normalFont);
-    const int padding = clTheme::Scale(EditorConfigST::Get()->GetOptions()->GetNotebookTabHeight() + 3);
-    layout.height = std::max(dc.GetTextExtent("Tp").y, clTheme::Scale(kCloseSize)) + 2 * padding;
-    return layout;
 }
 
 wxSize clTabArt::GetPageTabSize(wxReadOnlyDC& dc, wxWindow* wnd, const wxAuiNotebookPage& page, int* extent)
 {
-    wxUnusedVar(wnd);
     const clTabState state = GetState(page);
-    const Layout layout = GetLayout(dc, page, state);
+    // wxAUI_NB_TAB_FIXED_WIDTH is ignored on purpose: it makes the tabs too narrow for the X, and never scrolls them
+    const Layout layout = GetLayout(dc, page, state, GetMaxTabWidth(wnd));
     wxSize size(layout.width, layout.height);
-    if (m_flags & wxAUI_NB_TAB_FIXED_WIDTH) {
-        size.x = m_fixedTabWidth;
-    }
     if (state.hidden && !page.active) {
         size.x = 0;
     }
@@ -124,7 +167,7 @@ int clTabArt::GetBestTabCtrlSize(wxWindow* wnd, const wxAuiNotebookPageArray& pa
     wxUnusedVar(pages);
     wxUnusedVar(bitmap_size);
     wxInfoDC dc(wnd);
-    return GetLayout(dc, wxAuiNotebookPage{}, clTabState{}).height;
+    return GetLayout(dc, wxAuiNotebookPage{}, clTabState{}, GetMaxTabWidth(wnd)).height;
 }
 
 void clTabArt::DrawBackground(wxDC& dc, wxWindow* wnd, const wxRect& rect)
@@ -167,7 +210,7 @@ int clTabArt::DrawPageTab(wxDC& dc, wxWindow* wnd, wxAuiNotebookPage& page, cons
     }
 
     wxDCClipper clip(dc, rect);
-    const Layout layout = GetLayout(dc, page, state);
+    const Layout layout = GetLayout(dc, page, state, GetMaxTabWidth(wnd));
     const wxRect& tab = page.rect;
     const bool bottom = (m_flags & wxAUI_NB_BOTTOM) != 0;
     const bool hover =
@@ -219,18 +262,16 @@ int clTabArt::DrawPageTab(wxDC& dc, wxWindow* wnd, wxAuiNotebookPage& page, cons
     const wxColour text = clTheme::Readable(
         clTheme::Get(page.active || (hover && m_kind == Kind::kPanel) ? clThemeColour::kText : clThemeColour::kDimText),
         bg);
-    const int right = layout.button ? layout.button : size.x - GetGap();
     dc.SetFont(state.preview ? m_normalFont.Italic() : m_normalFont);
     dc.SetTextForeground(text);
-    const wxString caption = wxControl::Ellipsize(page.caption, dc, wxELLIPSIZE_END, right - layout.text);
     const int text_height = dc.GetTextExtent("Tp").y;
     const int text_y = tab.y + (tab.height - text_height) / 2;
-    dc.DrawText(caption, tab.x + layout.text, text_y);
+    dc.DrawText(layout.text_label, tab.x + layout.text, text_y);
 
     dc.SetFont(m_normalFont.Smaller());
-    if (!state.description.empty()) {
+    if (!layout.description_label.empty()) {
         dc.SetTextForeground(clTheme::Blend(bg, text, 65));
-        dc.DrawText(state.description,
+        dc.DrawText(layout.description_label,
                     tab.x + layout.description,
                     text_y + text_height - dc.GetTextExtent("Tp").y - clTheme::Scale(1));
     }

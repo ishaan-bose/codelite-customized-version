@@ -33,6 +33,7 @@
 
 #include <algorithm>
 #include <array>
+#include <wx/control.h>
 #include <wx/dc.h>
 #include <wx/dcclient.h>
 #include <wx/dcmemory.h>
@@ -166,39 +167,14 @@ wxColour DrawingUtils::LightColour(const wxColour& color, float percent)
 
 void DrawingUtils::TruncateText(const wxString& text, int maxWidth, wxDC& dc, wxString& fixedText)
 {
-    int textH, textW;
-    int rectSize = maxWidth + 4; // error size
-    // int textLen = (int)text.Length();
-    wxString tempText = text;
-
-    fixedText = wxT("");
-    dc.GetTextExtent(tempText, &textW, &textH);
-    if (rectSize >= textW) {
+    // Accept a small error of the caller, as long as the text needs no change
+    constexpr int kMaxError = 4;
+    if (dc.GetTextExtent(text).GetWidth() <= maxWidth + kMaxError) {
         fixedText = text;
         return;
     }
-
-    // The text does not fit in the designated area,
-    // so we need to truncate it a bit
-    wxString suffix = wxT("..");
-    int w, h;
-    dc.GetTextExtent(suffix, &w, &h);
-    rectSize -= w;
-
-    int mid = (text.size() / 2);
-    wxString text1 = text.Mid(0, mid);
-    wxString text2 = text.Mid(mid);
-    int min = std::min(text1.size(), text2.size());
-    for (int i = 0; i < min; ++i) {
-        text1.RemoveLast();
-        text2.Remove(0, 1);
-
-        fixedText = text1 + suffix + text2;
-        dc.GetTextExtent(fixedText, &textW, &textH);
-        if (rectSize >= textW) {
-            return;
-        }
-    }
+    fixedText = maxWidth > 0 ? wxControl::Ellipsize(text, dc, wxELLIPSIZE_MIDDLE, maxWidth, wxELLIPSIZE_FLAGS_NONE)
+                             : wxString();
 }
 
 void DrawingUtils::PaintStraightGradientBox(
@@ -569,11 +545,13 @@ void DrawingUtils::DrawButton(wxDC& dc,
 
     // the the text
     if (!label.empty()) {
-        wxRect text_rect = dc.GetTextExtent(label);
+        wxString fixed_label;
+        TruncateText(label, allocated_text_rect.GetWidth(), dc, fixed_label);
+        wxRect text_rect = dc.GetTextExtent(fixed_label);
         text_rect = text_rect.CenterIn(allocated_text_rect);
 
         dc.SetClippingRegion(allocated_text_rect);
-        dc.DrawText(label, text_rect.GetTopLeft());
+        dc.DrawText(fixed_label, text_rect.GetTopLeft());
         dc.DestroyClippingRegion();
     }
 
@@ -767,7 +745,7 @@ void DrawingUtils::DrawCustomChoice(wxWindow* win,
     textRect.SetHeight(textSize.GetHeight());
     textRect = textRect.CenterIn(choiceRect, wxVERTICAL);
     wxString truncatedText;
-    TruncateText(label, textRect.GetWidth(), dc, truncatedText);
+    TruncateText(label, textRect.GetRight() - xx, dc, truncatedText);
     dc.SetTextForeground(textColour);
     dc.DrawText(truncatedText, xx, textRect.GetY());
     dc.DestroyClippingRegion();
@@ -827,7 +805,7 @@ void DrawingUtils::DrawNativeChoice(
     textRect.SetHeight(textSize.GetHeight());
     textRect = textRect.CenterIn(choiceRect, wxVERTICAL);
     wxString truncatedText;
-    TruncateText(label, textRect.GetWidth(), dc, truncatedText);
+    TruncateText(label, textRect.GetRight() - xx, dc, truncatedText);
     dc.SetTextForeground(clSystemSettings::GetColour(wxSYS_COLOUR_WINDOWTEXT));
     dc.DrawText(truncatedText, xx, textRect.GetY());
     dc.DestroyClippingRegion();

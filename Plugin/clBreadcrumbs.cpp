@@ -1,6 +1,7 @@
 #include "clBreadcrumbs.hpp"
 
 #include "Theme/clTheme.hpp"
+#include "drawingutils.h"
 
 #include <algorithm>
 #include <wx/dcbuffer.h>
@@ -77,6 +78,12 @@ void clBreadcrumbs::OnPaint(wxPaintEvent& event)
         ++first;
     }
 
+    if (!m_parts.empty() && total > rect.GetWidth()) {
+        // Even the last part alone does not fit: its text is made shorter
+        const int smallest = widths.back() - dc.GetTextExtent(m_parts.back().text).GetWidth();
+        widths.back() = std::max(smallest, widths.back() - (total - rect.GetWidth()));
+    }
+
     m_rects.assign(m_parts.size(), wxRect());
     int x = padding;
     for (size_t i = first; i < m_parts.size(); ++i) {
@@ -100,7 +107,9 @@ void clBreadcrumbs::OnPaint(wxPaintEvent& event)
             x += size.GetWidth() + padding;
         }
         dc.SetTextForeground(clTheme::Get(hovered ? clThemeColour::kText : clThemeColour::kDimText));
-        dc.DrawText(part.text, x, text_y);
+        wxString text;
+        DrawingUtils::TruncateText(part.text, part_rect.GetRight() + 1 - padding - x, dc, text);
+        dc.DrawText(text, x, text_y);
         x = part_rect.GetRight() + 1;
     }
 

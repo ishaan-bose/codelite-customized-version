@@ -29,6 +29,7 @@
 #include "EditorOptionsGeneralGuidesPanel.h"
 #include "Theme/clTheme.hpp"
 #include "codelite_events.h"
+#include "drawingutils.h"
 #include "editoroptionsgeneralindentationpanel.h"
 #include "editoroptionsgeneralsavepanel.h"
 #include "editorsettingsappearance.h"
@@ -137,11 +138,16 @@ private:
                                           : empty       ? clThemeColour::kDisabledText
                                                         : clThemeColour::kText));
         const int y = rect.y + (rect.height - dc.GetCharHeight()) / 2;
-        dc.DrawText(m_names[n], rect.x + padding, y);
+        int right = rect.GetRight() - padding;
         if (m_searching && !empty) {
             const wxString count = wxString() << m_counts[n];
-            dc.DrawText(count, rect.GetRight() - padding - dc.GetTextExtent(count).x, y);
+            right -= dc.GetTextExtent(count).x;
+            dc.DrawText(count, right, y);
+            right -= padding;
         }
+        wxString name;
+        DrawingUtils::TruncateText(m_names[n], right - rect.x - padding, dc, name);
+        dc.DrawText(name, rect.x + padding, y);
     }
 
     wxArrayString m_names;

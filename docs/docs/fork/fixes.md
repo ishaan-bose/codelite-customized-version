@@ -92,6 +92,7 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
 - Base: a fast second command in the Debug Console lost the first answer.
 - Two files with the same name shared one Run tab. Special characters in folder names broke the `cd` command.
 - A middle click on a terminal tab could close the wrong one.
+- The long name of a terminal was drawn over the next tab. With many terminals, the last tabs could not be reached.
 - Old line arrows stayed after fast steps.
 - Debug windows could stay empty.
 
@@ -118,6 +119,8 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
 ## Mouse and panels
 
 - The two-way arrow stayed after the mouse left a border, and on the buttons of the find bar.
+- The two-way arrow could also stay over the file list and other parts of the window after a click in the editor.
+- A border behind a dialog or a popup changed the mouse pointer, and could take the click.
 - Base: a right-click on an inactive tab and `Close` closed the **active** file.
 - After a drag over a closed folder, the folder was moved and not the file.
 - In a file list that was scrolled to the right, a click did not open the file.
@@ -132,6 +135,9 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
 ## Settings, colours and layout
 
 - The mouse wheel on the Welcome page could replace all shortcuts.
+- `New File` and `Open File...` on the Welcome page did nothing.
+- Long texts in table columns, table headers, the status bar and the path bar are shortened in the middle. They cannot cover the
+  text beside them.
 - A new interface font was lost when the window was closed.
 - `Reset Layout` with a hidden side bar left an empty area. Hidden side bars had cut icons after a zoom.
 - Base: the layout had two names for the same file, so sizes could be lost at exit.

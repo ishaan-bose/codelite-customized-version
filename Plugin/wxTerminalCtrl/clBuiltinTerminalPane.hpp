@@ -196,6 +196,11 @@ protected:
     void OnWorkspaceLoaded(clWorkspaceEvent& event);
     void OnInitDone(wxCommandEvent& e);
     void OnPageChanged(wxBookCtrlEvent& event);
+    /// The text of a tab, and its tooltip
+    void SetTabTitle(int index, const wxString& title);
+    /// The mouse wheel over the tabs scrolls them
+    void BindTabWheel();
+    void OnTabWheel(wxMouseEvent& event);
     void OnLinkClicked(wxTerminalEvent& event);
     void OnTerminalBell(wxTerminalEvent& event);
     void OnProgramStatus(wxTerminalEvent& event);

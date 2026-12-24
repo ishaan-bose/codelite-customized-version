@@ -102,7 +102,7 @@ public:
     // Used by clTabCtrlHandler
     bool CanDragTabs() const;
     void SelectNextTab(wxAuiTabCtrl* tabs, bool forward);
-    void ScrollTabs(wxAuiTabCtrl* tabs, bool forward);
+    static void ScrollTabs(wxAuiTabCtrl* tabs, bool forward);
     void DropTab(wxWindow* page, const clTabDropTarget& target);
     void OnPanelButton(int button);
 
