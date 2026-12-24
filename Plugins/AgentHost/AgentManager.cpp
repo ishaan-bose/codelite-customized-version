@@ -352,6 +352,7 @@ std::optional<wxArrayString> AgentManager::PrepareAgent(const AgentDescription& 
         }
     }
     const wxString start_text = GetStartText(m_project);
+    const wxString reference = GetReference();
 
     AgentLocks::Spec spec;
     spec.is_agent = true;
@@ -379,6 +380,8 @@ std::optional<wxArrayString> AgentManager::PrepareAgent(const AgentDescription& 
     spec.env["COLORTERM"] = "truecolor"; // our terminal can show all colours
     spec.env["PATH"] = "/run/codelite-bin:" + wxFileName(program).GetPath() +
                        ":/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin";
+
+    AgentFiles::WriteInside(spec.home, wxFileName(GetReferencePath()).GetFullName(), ToPath(reference));
 
     // The settings that make sense only in the lock (no questions, no updates) and the start text
     for (const auto& [file, text] : agent.text_files) {
@@ -472,6 +475,10 @@ std::optional<wxArrayString> AgentManager::PrepareAgent(const AgentDescription& 
     m_doors[lock_id] = std::move(door);
     if (!m_project.worked || (prompt.empty() && m_project.agents.Index(agent.id) == wxNOT_FOUND)) {
         m_project.worked = true;
+        if (m_project.start_command.empty()) {
+            // From now on the user is asked when it changes, also before the first start
+            m_project.start_command = GetStartCommand();
+        }
         if (prompt.empty() && m_project.agents.Index(agent.id) == wxNOT_FOUND) { // not for a review
             m_project.agents.Add(agent.id);
         }
@@ -612,7 +619,17 @@ bool AgentManager::Wrap(wxArrayString& args, const wxString& working_directory, 
         }
         break;
     case Purpose::kDebug:
-        return true;
+        // Only a debugger that the AI starts. The one of the user is not changed
+        if (!m_project.run_allowed) {
+            why = _("The AI may not run this project.");
+            return false;
+        }
+        spec.label = _("Debugger of the AI");
+        spec.network = m_project.run_internet ? AgentLocks::Spec::Network::kPublic : AgentLocks::Spec::Network::kNone;
+        for (const wxString& name : m_project.run_secrets) {
+            spec.env[name] = AgentSecrets::Load(AgentProject::GetKey(m_project.folder), name);
+        }
+        break;
     case Purpose::kLanguageServer: {
         spec.label = _("Language server");
         const wxString data = clStandardPaths::Get().GetUserDataDir();

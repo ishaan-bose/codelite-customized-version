@@ -4,11 +4,14 @@
 #include "AgentDialogs.hpp"
 #include "AgentFiles.hpp"
 #include "AsyncProcess/processreaderthread.h"
+#include "Debugger/debuggermanager.h"
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "Keyboard/clCommandRunner.hpp"
+#include "Keyboard/clKeyboardManager.h"
 #include "LSP/LSPEvent.h"
 #include "Problems/RunErrors.hpp"
 #include "StringUtils.h"
+#include "build_settings_config.h"
 #include "clProcessLock.hpp"
 #include "clSettingsAccess.hpp"
 #include "clWorkspaceManager.h"
@@ -25,6 +28,8 @@
 #include <wx/dir.h>
 #include <wx/filename.h>
 #include <wx/frame.h>
+#include <wx/menu.h>
+#include <wx/regex.h>
 #include <wx/tokenzr.h>
 #include <wx/xrc/xmlres.h>
 
@@ -37,7 +42,7 @@ constexpr long long kBuildStartMs = 10 * 1000;
 constexpr long long kQuietMs = 10 * 60 * 1000;
 constexpr size_t kMaxOutput = 200 * 1000;
 constexpr int kMaxNoes = 3;
-constexpr size_t kMaxWindows = 3; ///< that an agent can open in kQuietMs
+constexpr size_t kMaxWindows = 5; ///< that an agent can open in kQuietMs
 constexpr size_t kMaxWarnings = 10;
 
 long long Now() { return wxGetUTCTimeMillis().GetValue(); }
@@ -113,14 +118,7 @@ wxString ToShellCommand(const wxArrayString& words)
     return command;
 }
 
-wxString JoinFrom(const wxArrayString& args, size_t first)
-{
-    wxString text;
-    for (size_t i = first; i < args.size(); ++i) {
-        text << (text.empty() ? "" : " ") << args[i];
-    }
-    return text;
-}
+constexpr const char* kReferenceFile = "codelite-reference.md";
 
 /// "Header > Label" in the language of the user
 wxString Translate(const wxString& name)
@@ -131,6 +129,102 @@ wxString Translate(const wxString& name)
         result << (result.empty() ? "" : " > ") << wxGetTranslation(part);
     }
     return result;
+}
+
+/// The name of an option in settings.json. "? " in front: the user is asked first
+wxString GetSettingName(wxString text, bool& asks)
+{
+    asks = text.StartsWith("? ", &text);
+    return Translate(text);
+}
+
+/// The topics of show-window, and the commands that open them. Empty: a window of the AI
+const std::map<wxString, wxString>& GetWindows()
+{
+    static const std::map<wxString, wxString> kWindows = {
+        {"run-debug", ""},
+        {"permitted-folders", ""},
+        {"secrets", ""},
+        {"changes", ""},
+        {"ai-settings", "agent_host_settings"},
+        {"settings", "wxID_PREFERENCES"},
+        {"plugins", "manage_plugins"},
+        {"environment-variables", "add_envvar"},
+        {"compilers", "advance_settings"},
+        {"keyboard-shortcuts", "configure_accelerators"},
+        {"theme", "syntax_highlight"},
+        {"code-intelligence", "tags_options"},
+        {"language-servers", "language-server-settings"},
+        {"formatter", "formatter_options"},
+        {"debugger", "debugger_settings"},
+        {"debug-adapters", "lldb_settings"},
+        {"run-configurations", "run_configurations"},
+        {"project-settings", "project_properties"},
+        {"build-types", "configuration_manager"},
+        {"git-settings", "git_settings"},
+        {"commit", "git_commit"},
+        {"commit-list", "git_browse_commit_list"},
+        {"changed-files", "git_list_modified"},
+        {"local-history", "local_history"},
+        {"deleted-files", "local_history_deleted"},
+        {"new-project", "new_project"},
+        {"new-workspace", "new_workspace"},
+        {"open-folder", "open_folder"},
+        {"find-in-files", "find_in_files"},
+        {"replace-in-files", "replace_in_files"},
+        {"go-to-symbol", "find_workspace_symbol"},
+        {"command-palette", "ID_GOTO_ANYTHING"},
+        {"setup-wizard", "run_setup_wizard"},
+    };
+    return kWindows;
+}
+
+void AddMenu(wxString& text,
+             const wxString& path,
+             const wxMenu& menu,
+             const std::map<wxString, wxString>& names,
+             const MenuItemDataMap_t& keys)
+{
+    for (const wxMenuItem* item : menu.GetMenuItems()) {
+        if (item->IsSeparator()) {
+            continue;
+        }
+        const wxString label =
+            path + " > " + clKeyboardManager::RemoveShortcutFromLabel(item->GetItemLabelText()).BeforeFirst('\t');
+        if (item->GetSubMenu() != nullptr) {
+            if (!label.EndsWith("Recent Files") && !label.EndsWith("Recent Workspaces")) { // private
+                AddMenu(text, label, *item->GetSubMenu(), names, keys);
+            }
+            continue;
+        }
+        const wxString id = wxXmlResource::FindXRCIDById(item->GetId());
+        text << "- " << label;
+        if (const auto key = keys.find(id); key != keys.end() && key->second.accel.IsOk()) {
+            text << " [" << key->second.GetShortcutsDisplayString() << "]";
+        }
+        const auto name = names.find(id);
+        text << ": " << (name == names.end() ? wxString("(user)") : name->second) << "\n";
+    }
+}
+
+/// A few lines of the shipped documentation that have all the words
+wxString FindInDocs(const std::function<bool(const wxString&)>& matches)
+{
+    wxArrayString files;
+    wxDir::GetAllFiles(GetAgentResources() + "/docs", &files, "*.md", wxDIR_FILES);
+    files.Sort();
+    wxString text;
+    int count = 0;
+    for (const wxString& file : files) {
+        for (const wxString& line : GetLines(ReadText(file))) {
+            if (count < 6 && matches(line)) {
+                text << "read " << file << ": " << line.Left(200) << "\n";
+                ++count;
+                break; // one line is enough to know the page
+            }
+        }
+    }
+    return text;
 }
 
 clFileSystemWorkspaceConfig::Ptr_t GetFolderConfig()
@@ -166,20 +260,6 @@ wxString ToProjectPath(const wxString& path)
     file.MakeAbsolute(clFileSystemWorkspace::Get().GetDir());
     return file.GetFullPath();
 }
-
-void SendFrameCommand(const wxString& id)
-{
-    wxCommandEvent event(wxEVT_MENU, wxXmlResource::GetXRCID(id));
-    event.SetEventObject(EventNotifier::Get()->TopFrame());
-    EventNotifier::Get()->TopFrame()->GetEventHandler()->AddPendingEvent(event);
-}
-
-bool IsDebugging()
-{
-    clDebugEvent event(wxEVT_DBG_IS_RUNNING);
-    EventNotifier::Get()->ProcessEvent(event);
-    return event.IsAnswer();
-}
 } // namespace
 
 wxString GetStartText(const AgentProject& project)
@@ -189,7 +269,88 @@ wxString GetStartText(const AgentProject& project)
     text.Replace("{shared}", project.shared.empty() ? wxString("none") : wxJoin(project.shared, ',', 0));
     text.Replace("{secrets}", project.secrets.empty() ? wxString("none") : wxJoin(project.secrets, ',', 0));
     text.Replace("{actions}", GetAgentResources() + "/actions.md");
+    text.Replace("{reference}", GetReferencePath());
+    text.Replace("{docs}", GetAgentResources() + "/docs");
     return text;
+}
+
+wxString GetReferencePath() { return wxGetHomeDir() + "/" + kReferenceFile; }
+
+wxString GetReference()
+{
+    wxString text =
+        "# CodeLite, everything it can do\n\nWritten by CodeLite when this conversation started. One line for "
+        "each thing, so search it with grep.\n\n"
+        "- `set <name>`: you can change it yourself with codelite-tools set <name>=<value>\n"
+        "- `do <name>`: you can do it yourself with codelite-tools do <name>\n"
+        "- `show-window <name>`: you can open the window, the user decides in it\n"
+        "- (asks): the user is asked first\n"
+        "- (user): only the user can do it. Explain where it is\n"
+        "\nLonger explanations: ";
+    text << GetAgentResources() << "/docs/*.md\n\n## Options\n\nThe window is File > Preferences > Settings.\n\n";
+    const json settings = ReadJson("settings.json");
+    std::map<wxString, wxString> names; // full name -> what the agent can use
+    for (const auto& [name, value] : settings.items()) {
+        bool asks = false;
+        const wxString full_name = GetSettingName(GetText(value), asks);
+        names[full_name] = "`set " + wxString::FromUTF8(name) + "`" + (asks ? " (asks)" : "");
+    }
+    if (auto* access = clSettingsAccess::Get()) {
+        wxString page;
+        for (const clSettingInfo& setting : access->List()) {
+            if (setting.page != page) {
+                page = setting.page;
+                text << "### " << page << "\n";
+            }
+            const auto name = names.find(setting.name);
+            text << "- " << setting.name << ": " << (name == names.end() ? wxString("(user)") : name->second);
+            if (!setting.choices.empty() && setting.choices.size() <= 12) {
+                text << " = " << wxJoin(setting.choices, '|', 0);
+            } else if (setting.is_number) {
+                text << " = " << setting.min << " to " << setting.max;
+            }
+            wxString description = setting.description;
+            description.Replace("\n", " ");
+            text << (description.empty() ? "" : ". ") << description.Left(300) << "\n";
+        }
+    }
+
+    text << "\n## Menus\n\n";
+    names.clear();
+    const json commands = ReadJson("commands.json");
+    for (const auto& [name, id] : commands.items()) {
+        names[GetText(id)] = "`do " + wxString::FromUTF8(name) + "`";
+    }
+    for (const auto& [name, id] : GetWindows()) {
+        if (!id.empty()) {
+            names[id] = "`show-window " + name + "`";
+        }
+    }
+    MenuItemDataMap_t keys;
+    clKeyboardManager::Get()->GetAllAccelerators(keys);
+    if (const wxMenuBar* bar = clGetManager()->GetMenuBar()) {
+        for (size_t i = 0; i < bar->GetMenuCount(); ++i) {
+            AddMenu(text, bar->GetMenuLabelText(i), *bar->GetMenu(i), names, keys);
+        }
+    }
+    text << "\n" << ReadText(GetAgentResources() + "/actions.md");
+    return text;
+}
+
+wxString AgentTools::JoinFrom(const wxArrayString& args, size_t first)
+{
+    wxString text;
+    for (size_t i = first; i < args.size(); ++i) {
+        text << (text.empty() ? "" : " ") << args[i];
+    }
+    return text;
+}
+
+void AgentTools::SendFrameCommand(const wxString& id)
+{
+    wxCommandEvent event(wxEVT_MENU, wxXmlResource::GetXRCID(id));
+    event.SetEventObject(EventNotifier::Get()->TopFrame());
+    EventNotifier::Get()->TopFrame()->GetEventHandler()->AddPendingEvent(event);
 }
 
 AgentTools::AgentTools(AgentManager* manager)
@@ -199,6 +360,7 @@ AgentTools::AgentTools(AgentManager* manager)
     , m_timer(this)
 {
     m_manager->Bind(wxEVT_AGENT_REQUEST, &AgentTools::OnRequest, this);
+    BindDebugger(true);
     Bind(wxEVT_TIMER, &AgentTools::OnTimer, this, m_timer.GetId());
     Bind(wxEVT_ASYNC_PROCESS_OUTPUT, &AgentTools::OnProcessOutput, this);
     Bind(wxEVT_ASYNC_PROCESS_STDERR, &AgentTools::OnProcessOutput, this);
@@ -217,6 +379,7 @@ AgentTools::AgentTools(AgentManager* manager)
 AgentTools::~AgentTools()
 {
     m_manager->Unbind(wxEVT_AGENT_REQUEST, &AgentTools::OnRequest, this);
+    BindDebugger(false);
     auto* notifier = EventNotifier::Get();
     notifier->Unbind(wxEVT_BUILD_STARTED, &AgentTools::OnBuildStarted, this);
     notifier->Unbind(wxEVT_BUILD_ENDED, &AgentTools::OnBuildEnded, this);
@@ -257,6 +420,18 @@ const std::map<wxString, AgentTools::Action>& AgentTools::GetActions()
         {"show-window", &AgentTools::DoShowWindow},
         {"request-folder", &AgentTools::DoRequestFolder},
         {"wait", &AgentTools::DoWait},
+        {"variables", &AgentTools::DoInspect},
+        {"call-stack", &AgentTools::DoInspect},
+        {"threads", &AgentTools::DoInspect},
+        {"debug", &AgentTools::DoDebug},
+        {"breakpoints", &AgentTools::DoBreakpoints},
+        {"symbol", &AgentTools::DoSymbol},
+        {"references", &AgentTools::DoReferences},
+        {"rename-symbol", &AgentTools::DoRenameSymbol},
+        {"project-file", &AgentTools::DoProjectFile},
+        {"shortcut", &AgentTools::DoShortcut},
+        {"keymap", &AgentTools::DoKeymap},
+        {"plugin", &AgentTools::DoPlugin},
     };
     return actions;
 }
@@ -355,7 +530,7 @@ int AgentTools::AddJob(Job job)
     job.since = Now();
     m_jobs[++m_jobCount] = std::move(job);
     if (!m_timer.IsRunning()) {
-        m_timer.Start(500);
+        m_timer.Start(200);
     }
     return m_jobCount;
 }
@@ -393,12 +568,20 @@ void AgentTools::OnTimer(wxTimerEvent& event)
     bool busy = false;
     std::vector<int> not_started;
     std::vector<int> ended;
+    std::vector<int> debugging;
+    std::vector<int> silent;
     for (auto& [number, job] : m_jobs) {
         if (job.done) {
             continue;
         }
         busy = true;
-        if (job.kind == Job::Kind::kBuild && !job.started && Now() - job.since > kBuildStartMs) {
+        if (job.kind == Job::Kind::kStep || job.kind == Job::Kind::kInspect) {
+            debugging.push_back(number);
+        } else if (job.kind == Job::Kind::kLanguage) {
+            if (Now() > job.limit) {
+                silent.push_back(number);
+            }
+        } else if (job.kind == Job::Kind::kBuild && !job.started && Now() - job.since > kBuildStartMs) {
             not_started.push_back(number);
         } else if (job.ended != 0 && Now() - job.ended > 3000) {
             ended.push_back(number); // its lock did not tell the exit code
@@ -417,6 +600,10 @@ void AgentTools::OnTimer(wxTimerEvent& event)
                       "codelite-tools setup-project"));
     }
     std::ranges::for_each(ended, [this](int number) { FinishProgram(number); });
+    std::ranges::for_each(debugging, [this](int number) { CheckDebugJob(number); });
+    for (const int number : silent) {
+        Finish(number, Refuse("The language server did not answer. Search in the files yourself."));
+    }
     if (!busy) {
         m_timer.Stop();
     }
@@ -488,6 +675,7 @@ std::optional<AgentTools::Reply> AgentTools::DoStatus(const Request& request)
             text << "target " << name << ": " << (command.empty() ? wxString("(empty)") : command) << "\n";
         }
         text << "program: " << config->GetExecutable() << " " << config->GetArgs() << "\n";
+        text << "compiler: " << config->GetCompiler() << ", debugger: " << config->GetDebugger() << "\n";
     }
     text << "permitted folders: " << wxJoin(project.folders, ',', 0) << "\n";
     text << "read-only folders: " << wxJoin(project.shared, ',', 0) << "\n";
@@ -496,7 +684,12 @@ std::optional<AgentTools::Reply> AgentTools::DoStatus(const Request& request)
          << "\n";
     text << "secrets (names only): " << wxJoin(project.secrets, ',', 0) << "\n";
     text << "problems shown: " << m_problems.GetProblems().size() << "\n";
-    text << "debugger: " << (IsDebugging() ? "running" : "not running") << "\n";
+    const DebugState debugger = GetDebugState();
+    text << "debugger: "
+         << (!debugger.running  ? "not running"
+             : debugger.stopped ? "the program is stopped. See: codelite-tools call-stack, variables"
+                                : "the program is running")
+         << "\n";
     text << DoEditor(request)->text;
     return Reply{true, text};
 }
@@ -555,13 +748,34 @@ std::optional<AgentTools::Reply> AgentTools::DoSetupProject(const Request& reque
             config->SetArgs(value);
         } else if (name == "folder") {
             config->SetWorkingDirectory(ToProjectPath(value));
+        } else if (name == "compiler" || name == "debugger") {
+            const wxArrayString possible = name == "compiler" ? BuildSettingsConfigST::Get()->GetAllCompilersNames()
+                                                              : DebuggerMgr::Get().GetAvailableDebuggers();
+            if (possible.Index(value) == wxNOT_FOUND) {
+                return Refuse("Possible for " + name + ": " + wxJoin(possible, ',', 0));
+            }
+            const wxString before = name == "compiler" ? config->GetCompiler() : config->GetDebugger();
+            AgentQuestion question;
+            question.title = _("The AI wants to change the project");
+            question.text = name == "compiler" ? _("Use another compiler for this project?")
+                                               : _("Use another debugger for this project?");
+            question.code = before + " > " + value;
+            question.yes = _("Change");
+            wxString why;
+            if (before != value && !Ask(request, question, why)) {
+                return Refuse(why);
+            }
+            name == "compiler" ? config->SetCompiler(value) : config->SetDebugger(value);
         } else {
-            return Refuse("Not possible: " + name + ". Possible: build, clean, program, args, folder");
+            return Refuse("Not possible: " + name +
+                          ". Possible: build, clean, program, args, folder, compiler, debugger");
         }
     }
     config->SetBuildTargets(targets);
     clFileSystemWorkspace::Get().Save(false);
-    return Reply{true, "Saved. The user is asked before the next start with F5, because the start command changed."};
+    return Reply{true,
+                 "Saved. If you changed the program, its arguments or the folder, the user is asked before the next "
+                 "start with F5."};
 }
 
 std::optional<AgentTools::Reply> AgentTools::DoBuildType(const Request& request)
@@ -570,6 +784,20 @@ std::optional<AgentTools::Reply> AgentTools::DoBuildType(const Request& request)
     const wxArrayString types = GetBuildTypes(selected);
     if (request.args.size() < 2) {
         return Reply{true, "selected: " + selected + ", possible: " + wxJoin(types, ',', 0)};
+    }
+    if (request.args[1] == "add") {
+        static const wxRegEx kName("^[[:alnum:]_-]{1,40}$");
+        if (!GetFolderConfig()) {
+            return Refuse("In a CodeLite workspace the user does it: codelite-tools show-window build-types");
+        }
+        if (request.args.size() != 3 || !kName.Matches(request.args[2]) ||
+            types.Index(request.args[2]) != wxNOT_FOUND) {
+            return Refuse("Use: codelite-tools build-type add <new name>. It is a copy of the selected one, change it "
+                          "with setup-project after you selected it.");
+        }
+        clFileSystemWorkspace::Get().GetSettings().AddConfig(request.args[2], selected);
+        clFileSystemWorkspace::Get().Save(false);
+        return Reply{true, "Added. Select it: codelite-tools build-type " + request.args[2]};
     }
     int index = wxNOT_FOUND;
     for (size_t i = 0; i < types.size(); ++i) {
@@ -840,9 +1068,15 @@ std::optional<AgentTools::Reply> AgentTools::DoProgramOutput(const Request& requ
     if (request.args.size() > 1) {
         request.args[1].ToLong(&count);
     }
-    return Reply{true,
-                 m_runOutput.empty() ? wxString("There is no output of a program yet.")
-                                     : GetEnd(m_runOutput, std::clamp(count, 1L, 300L))};
+    clDebugEvent debugger(wxEVT_DBG_INSPECT);
+    debugger.SetString("output");
+    if (GetDebugState().running && EventNotifier::Get()->ProcessEvent(debugger) && debugger.IsAnswer()) {
+        return Reply{true, GetEnd(debugger.GetString(), std::clamp(count, 1L, 300L))};
+    }
+    if (m_runOutput.empty()) {
+        return Reply{true, "There is no output of a program yet. While the user debugs, it is in the Debug tab."};
+    }
+    return Reply{true, GetEnd(m_runOutput, std::clamp(count, 1L, 300L))};
 }
 
 void AgentTools::OnRunOutput(clCommandEvent& event)
@@ -919,6 +1153,7 @@ std::optional<AgentTools::Reply> AgentTools::DoSet(const Request& request)
     }
     std::vector<clSettingsAccess::Change> changes;
     wxString text;
+    wxString to_ask;
     wxArrayString args = request.args;
     if (args.size() == 3 && !args[1].Contains("=")) {
         args[1] << "=" << args[2]; // set <option> <value>
@@ -930,7 +1165,8 @@ std::optional<AgentTools::Reply> AgentTools::DoSet(const Request& request)
             return Refuse("There is no option \"" + wxString::FromUTF8(name) +
                           "\". Search for it: codelite-tools find <word>");
         }
-        const wxString full_name = Translate(GetText(m_settings[name]));
+        bool asks = false;
+        const wxString full_name = GetSettingName(GetText(m_settings[name]), asks);
         if (args[i].Contains("=")) {
             wxString value = args[i].AfterFirst('=');
             for (const clSettingInfo& setting : access->List()) {
@@ -939,6 +1175,9 @@ std::optional<AgentTools::Reply> AgentTools::DoSet(const Request& request)
                 }
             }
             changes.push_back({full_name, value, {}});
+            if (asks) {
+                to_ask << (to_ask.empty() ? "" : "\n") << full_name << " = " << value;
+            }
             continue;
         }
         for (const clSettingInfo& setting : access->List()) {
@@ -954,6 +1193,17 @@ std::optional<AgentTools::Reply> AgentTools::DoSet(const Request& request)
         }
     }
     bool ok = true;
+    if (!to_ask.empty()) {
+        AgentQuestion question;
+        question.title = _("The AI wants to change a setting");
+        question.text = _("Change this setting?");
+        question.code = to_ask;
+        question.yes = _("Change");
+        wxString why;
+        if (!Ask(request, question, why)) {
+            return Refuse(why + " Nothing is changed.");
+        }
+    }
     if (!changes.empty()) {
         access->Apply(changes);
         for (const auto& change : changes) {
@@ -972,14 +1222,23 @@ std::optional<AgentTools::Reply> AgentTools::DoCommand(const Request& request)
     }
     const wxString id = GetText(m_commands[name]);
     if (id.StartsWith("dbg_") || id.EndsWith("_debugger")) {
-        if (!IsDebugging()) {
+        const DebugState state = GetDebugState();
+        if (!state.running) {
             return Refuse("The user has not started the debugger. Explain how: codelite-tools help run-debug");
+        }
+        const bool pauses = id == "pause_debugger";
+        if (id != "stop_debugger" && state.stopped == pauses) {
+            return Refuse(pauses ? "The program is already stopped."
+                                 : "The program is running. Wait until it stops, or: codelite-tools do pause");
         }
         // At once: a moment later the debugger can be gone, and "continue" would start it again
         wxCommandEvent event(wxEVT_MENU, wxXmlResource::GetXRCID(id));
         event.SetEventObject(EventNotifier::Get()->TopFrame());
         EventNotifier::Get()->TopFrame()->GetEventHandler()->ProcessEvent(event);
-        return Reply{true, "Done. The place is in: codelite-tools status"};
+        if (id == "stop_debugger") {
+            return Reply{true, "Done."};
+        }
+        return WaitForStop(request, state.stops, 15 * 1000);
     }
     if (!clCommandRunner::Run(wxXmlResource::GetXRCID(id))) {
         return Refuse("This command is not available now.");
@@ -1006,7 +1265,8 @@ std::optional<AgentTools::Reply> AgentTools::DoFind(const Request& request)
         }
     }
     for (const auto& [name, full_name] : m_settings.items()) {
-        const auto setting = settings.find(Translate(GetText(full_name)));
+        bool asks = false;
+        const auto setting = settings.find(GetSettingName(GetText(full_name), asks));
         if (setting == settings.end() ||
             !matches(name + " " + GetText(full_name) + " " + setting->second.description + " " +
                      setting->second.keywords) ||
@@ -1019,21 +1279,26 @@ std::optional<AgentTools::Reply> AgentTools::DoFind(const Request& request)
         } else if (!setting->second.choices.empty()) {
             text << " (all values: codelite-tools set " << name << ")";
         }
-        text << "  " << GetText(full_name) << "\n";
+        text << "  " << GetText(full_name) << (asks ? " (asks)" : "") << "\n";
     }
     for (const auto& [name, id] : m_commands.items()) {
         if (matches(name) && ++count <= 25) {
             text << "do " << name << "\n";
         }
     }
+    for (const auto& [name, id] : GetWindows()) {
+        if (matches(name) && ++count <= 28) {
+            text << "show-window " << name << "\n";
+        }
+    }
+    text << FindInDocs(matches);
     for (const wxString& line : GetLines(ReadText(GetAgentResources() + "/actions.md"))) {
         if (line.StartsWith("- `") && matches(line) && ++count <= 35) {
             text << line << "\n";
         }
     }
     return Reply{
-        true,
-        text.empty() ? wxString("Nothing found. Try one other word. What is not in the list is not available.") : text};
+        true, text.empty() ? wxString("Nothing found. Try one other word, or grep in " + GetReferencePath()) : text};
 }
 
 // ---------------------------------------------------------------------------
@@ -1173,20 +1438,11 @@ std::optional<AgentTools::Reply> AgentTools::DoHelp(const Request& request)
 std::optional<AgentTools::Reply> AgentTools::DoShowWindow(const Request& request)
 {
     const wxString topic = request.args.size() > 1 ? request.args[1] : wxString();
-    static const std::map<wxString, wxString> kWindows = {
-        {"run-debug", ""},
-        {"permitted-folders", ""},
-        {"secrets", ""},
-        {"changes", ""},
-        {"settings", "wxID_PREFERENCES"},
-        {"plugins", "manage_plugins"},
-        {"environment-variables", "add_envvar"},
-        {"compilers", "advance_settings"},
-    };
-    const auto window = kWindows.find(topic);
-    if (window == kWindows.end()) {
+    const auto& windows = GetWindows();
+    const auto window = windows.find(topic);
+    if (window == windows.end()) {
         wxString names;
-        for (const auto& [name, id] : kWindows) {
+        for (const auto& [name, id] : windows) {
             names << " " << name;
         }
         return Refuse("Possible:" + names);
@@ -1201,7 +1457,12 @@ std::optional<AgentTools::Reply> AgentTools::DoShowWindow(const Request& request
     }
     m_windows.push_back(Now());
     if (!window->second.empty()) {
-        clCommandRunner::Run(wxXmlResource::GetXRCID(window->second));
+        // Later: many of these windows wait for the user, and the agent has to get its answer before
+        CallAfter([this, id = window->second]() {
+            m_asking = true;
+            clCommandRunner::Run(wxXmlResource::GetXRCID(id));
+            m_asking = false;
+        });
     } else {
         CallAfter([this, topic]() {
             m_asking = true;

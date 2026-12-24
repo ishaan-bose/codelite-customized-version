@@ -2,7 +2,9 @@
 
 #include "AgentManager.hpp"
 #include "AsyncProcess/asyncprocess.h"
+#include "LSP/LSPEvent.h"
 #include "Problems/ProblemsModel.hpp"
+#include "ieditor.h"
 #include "json.hpp"
 
 #include <functional>
@@ -16,6 +18,11 @@
 
 /// What an agent reads before its first message: that it is in a lock, and how to use CodeLite
 wxString GetStartText(const AgentProject& project);
+
+/// Everything that CodeLite can do, as text for an agent: all options, all menus with their keys and all actions, and
+/// what the agent may do of it. It is written into the home folder of the agent, see GetReferencePath()
+wxString GetReference();
+wxString GetReferencePath();
 
 /// The actions that an agent can use through the program codelite-tools. An action that is not in the list here, a
 /// setting that is not in settings.json and a command that is not in commands.json are refused: a new feature of
@@ -39,7 +46,7 @@ private:
     };
     /// Something that takes longer than one answer: a build, a download, a run
     struct Job {
-        enum class Kind { kBuild, kProgram } kind = Kind::kBuild;
+        enum class Kind { kBuild, kProgram, kStep, kInspect, kLanguage } kind = Kind::kBuild;
         Request request;     ///< who waits for the answer
         bool waiting = true; ///< somebody waits
         bool done = false;
@@ -52,6 +59,13 @@ private:
         long long ended = 0;     ///< when its output ended
         wxString output;
         Reply reply;
+        wxString what;  ///< kInspect: what to read from the debugger. kLanguage: the old name of a rename
+        int number = 0; ///< kInspect: of the frame or the variable. kStep: how often the program had stopped before
+    };
+    struct DebugState {
+        bool running = false;
+        bool stopped = false; ///< the program waits, so its variables can be read
+        int stops = 0;
     };
     using Action = std::optional<Reply> (AgentTools::*)(const Request& request);
 
@@ -97,6 +111,39 @@ private:
                                       const wxString& label,
                                       int minutes,
                                       const std::map<wxString, std::string>& frozen = {});
+    // AgentToolsCode.cpp
+    std::optional<Reply> DoInspect(const Request& request);
+    std::optional<Reply> DoDebug(const Request& request);
+    std::optional<Reply> DoBreakpoints(const Request& request);
+    std::optional<Reply> DoSymbol(const Request& request);
+    std::optional<Reply> DoReferences(const Request& request);
+    std::optional<Reply> DoRenameSymbol(const Request& request);
+    std::optional<Reply> DoProjectFile(const Request& request);
+    std::optional<Reply> DoShortcut(const Request& request);
+    std::optional<Reply> DoKeymap(const Request& request);
+    std::optional<Reply> DoPlugin(const Request& request);
+    DebugState GetDebugState() const;
+    void BindDebugger(bool bind);
+    void OnClassicStopped(wxCommandEvent& event);
+    void OnClassicContinued(wxCommandEvent& event);
+    void OnClassicAnswer(clCommandEvent& event);
+    /// No result: it is not known yet
+    std::optional<Reply> ReadDebugger(const wxString& what, int number);
+    /// Answer with the place where the program stops next
+    std::optional<Reply> WaitForStop(const Request& request, int stops, long long wait);
+    void CheckDebugJob(int number);
+    int AddLanguageJob(const Request& request);
+    std::optional<Reply> NoLanguageServer(int number);
+    /// The lines of the project with this word
+    wxString FindInProject(const wxString& name) const;
+    wxString ListPlaces(const std::vector<LSP::Location>& locations) const;
+    /// <file>:<line> <name>. nullptr: see `why`
+    IEditor* OpenPlace(const Request& request, int& position, wxString& why);
+    void ApplyRename(int number, const std::optional<LSPEvent>& event);
+
+    static wxString JoinFrom(const wxArrayString& args, size_t first);
+    static void SendFrameCommand(const wxString& id);
+
     int AddJob(Job job);
     void Finish(int number, const Reply& reply);
     void ForgetOldJobs();
@@ -122,6 +169,13 @@ private:
     int m_buildJob = 0; ///< the build that an agent started, or 0
     wxString m_runOutput;
     ProblemsModel m_problems;
+    /// The session of the "GNU gdb debugger", which is not a plugin that answers wxEVT_DBG_INSPECT
+    struct {
+        bool stopped = false;
+        int stops = 0;
+        std::map<wxString, wxString> answers;
+        std::set<wxString> asked;
+    } m_classic;
     wxTimer m_timer;
 
     // The user must not be bothered again and again

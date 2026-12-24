@@ -36,6 +36,16 @@ public:
     /// Change all of them and save once. A value that is not possible fills `error`, the others are still changed
     virtual void Apply(std::vector<Change>& changes) = 0;
 
+    struct Plugin {
+        wxString name;
+        wxString description;
+        bool enabled = false; ///< after the next start
+    };
+    /// All the plugins that are installed
+    virtual std::vector<Plugin> ListPlugins() const = 0;
+    /// It takes effect after a restart
+    virtual void EnablePlugin(const wxString& name, bool enable) = 0;
+
     static clSettingsAccess* Get();
     static void Set(clSettingsAccess* access);
 };

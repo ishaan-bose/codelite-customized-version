@@ -44,3 +44,10 @@ cl_install_plugin(${PLUGIN_NAME})
 
 # The descriptions of the agents, the list of actions and the help texts
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/" DESTINATION "${CL_RESOURCES_DIR}/agent")
+# The same pages as on the web, for the agents to read
+install(
+  DIRECTORY "${CL_SRC_ROOT}/docs/docs/fork/"
+  DESTINATION "${CL_RESOURCES_DIR}/agent/docs"
+  FILES_MATCHING
+  PATTERN "*.md")
+install(FILES "${CL_SRC_ROOT}/docs/docs/AI/agent_host.md" DESTINATION "${CL_RESOURCES_DIR}/agent/docs")

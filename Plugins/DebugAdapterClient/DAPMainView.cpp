@@ -193,7 +193,18 @@ void DAPMainView::UpdateScopes(int frameId, dap::ScopesResponse* response)
                 }
             }
         } else {
-            // remove it
+            // The debugger can give it another number after each step. Its children have the old numbers, and one of
+            // them can be the same as the new number of another scope
+            const wxTreeItemId item = current_scopes[scope.name];
+            if (auto* data = GetVariableClientData(item)) {
+                data->reference = scope.variablesReference;
+            }
+            const bool is_expanded = m_variablesTree->IsExpanded(item);
+            m_variablesTree->DeleteChildren(item);
+            if (!is_expanded && scope.variablesReference > 0) {
+                m_variablesTree->AppendItem(item, "<dummy>");
+            }
+            // do not remove it
             current_scopes.erase(scope.name);
         }
     }

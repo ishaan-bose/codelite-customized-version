@@ -15,7 +15,7 @@
 | Problems tab | `LiteEditor/ProblemsTab`, `Plugin/Problems/` |
 | clangd settings and refresh | `Plugin/LSP/ClangdChecks`, `ClangdConfigWatcher.hpp`, `LSPManagerUpdates.cpp` |
 | AI agents: the lock | `AgentGuard/` (read its `README.md` first), `CodeLite/clProcessLock.hpp` |
-| AI agents: windows and tools | `Plugins/AgentHost/`. One file for each agent in `resources/agents/`, the allowed options and commands in `resources/settings.json` and `commands.json`, the help texts for the AI in `resources/help/` |
+| AI agents: windows and tools | `Plugins/AgentHost/`. One file for each agent in `resources/agents/`, the allowed options and commands in `resources/settings.json` and `commands.json`, the help texts for the AI in `resources/help/`. An option with `? ` in front is changed only after a question. Everything that is not in these files is refused, and the reference file of the AI says "(user)". So add a new command or option there |
 | Python | `Plugin/LSP/PythonTools`, `Runtime/codelite-python-tools`, `LiteEditor/editorsettingspython` |
 | Keymaps and running commands | `Plugin/Keyboard/clKeymapPresets.hpp`, `clKeyboardManager`, `clCommandRunner`, `clMenuShortcutText` |
 | Command Palette | `Plugin/clCommandPalette`, `CodeLite/CommandMatcher`, `LiteEditor/PaletteSettings` |

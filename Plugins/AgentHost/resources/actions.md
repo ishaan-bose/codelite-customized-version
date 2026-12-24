@@ -5,8 +5,10 @@
 ## Project and build
 
 - `status`: the project, its build types and commands, the open files, the selection, and what you may do
-- `setup-project build="..." clean="..." program=... args="..." folder=...`: the commands of a folder that is open as a project. Only the parts that change
+- `setup-project build="..." clean="..." program=... args="..." folder=...`: the commands of a folder that is open as a project. Only the parts that change. Also `compiler=<name>` and `debugger=<name>` (asks)
 - `build-type [name]`: show or choose the build type, for example Release
+- `build-type add <name>`: a new build type, a copy of the selected one (folder projects)
+- `project-file add|remove <file> [virtual folder]`: only for a CodeLite workspace, which has a list of files. A file stays on the disk
 - `build [type|clean]`: build, and get the errors. Without internet, unless the user allowed it
 - `build-log [lines]`: the end of the complete output
 - `stop-build`: end your build
@@ -18,11 +20,19 @@
 - `stop-run`: end what you started with run or download
 - `program-output [lines]`: what the last program printed, also one that the user started
 - `breakpoint <file>:<line>`: add a breakpoint, or remove it
-- `do step-over`, `do step-into`, `do step-out`, `do continue`, `do pause`, `do stop-debugging`: only while the user debugs
+- `breakpoints`: the list of the breakpoints
+- `debug`: start the debugger in the lock. Only if the user allowed you to run the project. Set a breakpoint first
+- `variables [number]`: the local variables while the program is stopped, or the parts of one of them
+- `call-stack [number]`: the functions that are running now, or choose one of them. `variables` is then about that one
+- `threads`: the threads of the program
+- `do step-over`, `do step-into`, `do step-out`, `do run-to-cursor`, `do continue`, `do pause`, `do stop-debugging`: only while the debugger runs. The answer is the new place
 
 ## Code
 
 - `problems [file]`: errors and warnings of the language server, for files that are open
+- `symbol <name>`: where a class, function or variable of the project is defined
+- `references <file>:<line> <name>`: where something is used. The name is on this line
+- `rename-symbol <file>:<line> <old> <new>`: rename it in all files and save them
 - `editor`: the open files of the project, the cursor and the selected text
 - `show <file>:<line>`: show a place to the user
 - `format <file>`: format with the settings of the user
@@ -30,7 +40,10 @@
 ## Editor
 
 - `set <option>=<value> ...`: change options. `set <option>` shows the value and what is possible
-- `find <word>`: search options, commands and actions
+- `find <word>`: search options, commands, windows, actions and the documentation
+- `shortcut <command> [key|none]`: show the key of a command, or change it (asks)
+- `keymap [name]`: use the keys of another editor, for example VS Code (asks)
+- `plugin [name on|off]`: the plugins, or switch one on or off (asks)
 - `do <command>`: a command of the menus. Commands for panels show them, or switch them on and off
 
 ## The user

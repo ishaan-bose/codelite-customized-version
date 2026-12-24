@@ -11,4 +11,6 @@ public:
 
     std::vector<clSettingInfo> List() const override;
     void Apply(std::vector<Change>& changes) override;
+    std::vector<Plugin> ListPlugins() const override;
+    void EnablePlugin(const wxString& name, bool enable) override;
 };

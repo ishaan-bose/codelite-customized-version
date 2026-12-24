@@ -900,6 +900,23 @@ void Manager::WorkspaceSymbols(const wxString& filter)
     server->SendWorkspaceSymbolsRequest(filter);
 }
 
+bool Manager::FindSymbols(const wxString& filter, LSP::ResponseCallback cb)
+{
+    IEditor::List_t editors;
+    clGetManager()->GetAllEditors(editors);
+    if (IEditor* active = clGetManager()->GetActiveEditor()) {
+        editors.push_front(active);
+    }
+    for (IEditor* editor : editors) {
+        const auto server = GetServerForEditor(*editor);
+        if (server && server->RequestWorkspaceSymbols(filter, cb)) {
+            return true;
+        }
+    }
+    const auto server = GetServerForFileType(LanguageServerProtocol::workspace_file_type);
+    return server && server->RequestWorkspaceSymbols(filter, cb);
+}
+
 void Manager::FindHeaderFile(IEditor* editor)
 {
     CHECK_PTR_RET(editor);

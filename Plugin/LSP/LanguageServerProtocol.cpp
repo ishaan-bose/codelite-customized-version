@@ -934,6 +934,51 @@ void LanguageServerProtocol::SendWorkspaceSymbolsRequest(const wxString& query_s
     QueueMessage(req);
 }
 
+bool LanguageServerProtocol::RequestWorkspaceSymbols(const wxString& query_string, LSP::ResponseCallback cb)
+{
+    if (!IsInitialized() || !IsCapabilitySupported("workspace/symbol")) {
+        return false;
+    }
+    auto req = LSP::MessageWithParams::MakeRequest(new LSP::WorkspaceSymbolRequest(query_string));
+    req->As<LSP::Request>()->SetQuiet(true);
+    req->As<LSP::Request>()->SetResponseCallback(std::move(cb));
+    QueueMessage(req);
+    return true;
+}
+
+bool LanguageServerProtocol::RequestReferences(IEditor& editor, int pos, LSP::ResponseCallback cb)
+{
+    if (!IsInitialized() || !ShouldHandleFile(editor) || !IsReferencesSupported()) {
+        return false;
+    }
+    SendOpenOrChangeRequest(editor, editor.GetEditorText(), GetLanguageId(editor));
+    auto req = LSP::MessageWithParams::MakeRequest(
+        new LSP::PeekLocationsRequest(LSP::PeekLocationsRequest::Kind::References,
+                                      GetEditorFilePath(editor),
+                                      LSP::Position{editor.LineFromPos(pos), editor.GetColumnInChars(pos)}));
+    req->As<LSP::Request>()->SetQuiet(true);
+    req->As<LSP::Request>()->SetResponseCallback(std::move(cb));
+    QueueMessage(req);
+    return true;
+}
+
+bool LanguageServerProtocol::RequestRename(IEditor& editor, int pos, const wxString& new_name, LSP::ResponseCallback cb)
+{
+    if (!IsInitialized() || !ShouldHandleFile(editor) || !IsRenameSupported()) {
+        return false;
+    }
+    SendOpenOrChangeRequest(editor, editor.GetEditorText(), GetLanguageId(editor));
+    auto req = LSP::MessageWithParams::MakeRequest(new LSP::RenameRequest(new_name,
+                                                                          GetEditorFilePath(editor),
+                                                                          editor.LineFromPos(pos),
+                                                                          editor.GetColumnInChars(pos),
+                                                                          editor.GetModificationCount()));
+    req->As<LSP::Request>()->SetQuiet(true);
+    req->As<LSP::Request>()->SetResponseCallback(std::move(cb));
+    QueueMessage(req);
+    return true;
+}
+
 void LanguageServerProtocol::SendSemanticTokensRequest(IEditor& editor)
 {
     __PERF_IF_ENABLED(BlockTimer timer{"LSP->SendSemanticTokensRequest"})

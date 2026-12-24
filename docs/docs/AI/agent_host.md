@@ -53,12 +53,20 @@ protects you, and not the agent itself.
 
 | | |
 |---|---|
-| **Freely** | Read, change and delete files in the permitted folders. Build. Read errors. Set breakpoints. Change harmless editor options, such as the theme or the inlay hints. While *you* debug: step, continue and pause |
+| **Freely** | Read, change and delete files in the permitted folders. Build. Read errors. Find and rename symbols with the language server. Set breakpoints. Change harmless editor options (about 140), such as the theme or the inlay hints. Use panels, tabs, bookmarks and other harmless menu commands, and open windows for you. While *you* debug: step, continue, pause, and read the variables, the call stack and the threads |
+| **After your yes** | Change a keyboard shortcut or the keymap, switch a plugin on or off, choose another compiler or debugger for the project, and a few options such as the terminal program or the local history |
 | **After your yes, each time** | One command with internet, for example to download a package. You see the whole command, and also the text of a script that it uses |
-| **Only if you allow it in the project** | Start your program (`Allow run`), with internet, and with the secrets that you tick |
-| **Never** | See your other files, use `sudo`, change `.git` (so it cannot commit or push), start the debugger, change its own limits, change environment variables or plugins |
+| **Only if you allow it in the project** | Start your program, also in the debugger (`Allow run`), with internet, and with the secrets that you tick |
+| **Never** | See your other files, use `sudo`, change `.git` (so it cannot commit or push), give the debugger a command or an expression, change its own limits, or change environment variables |
 
 When something is not possible, the agent knows how *you* can do it and explains the steps.
+
+The agent also knows this CodeLite: at each start it gets a list of all options, menus and keys, and the pages of the documentation.
+So you can ask it where something is, or "make the editor look like X". Its instructions tell it to do only what you asked for, and to
+ask before big changes. This is only an instruction: a weak model may do more. `Stop AI` and undo always work.
+
+When the agent starts the debugger, the debugger and the program run in the lock. This needs `gdb-dap`, which is part of GDB 14 and
+newer. Your own debugger (++f5++) works as before.
 
 The builds that the agent starts have no internet, unless you tick `With internet` in the project settings.
 
@@ -127,6 +135,7 @@ Please read this part. The lock stops the usual accidents and simple attacks, no
   your files and without your secrets. The instructions tell it not to do this, but a weak model may do it.
 - **Your own run and debug have all your rights**, unless you choose `Run in the lock`. Look at the changes first.
 - If you allow a download command, or run with internet, this command can also send files of the project away.
+- While you debug, the AI can read the variables of your program, so they can go to the AI company too.
 - The output of your program that the AI reads has the secrets hidden, but a program can print them in another form.
 - The agent process can see its own AI key.
 - The lock uses the Linux kernel. An unknown hole in the kernel or in `bubblewrap` would open it.
