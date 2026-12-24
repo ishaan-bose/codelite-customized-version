@@ -1,0 +1,1136 @@
+#include "AgentTools.hpp"
+
+#include "../../AgentGuard/Rules.hpp"
+#include "AgentDialogs.hpp"
+#include "AgentFiles.hpp"
+#include "AsyncProcess/processreaderthread.h"
+#include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
+#include "LSP/LSPEvent.h"
+#include "Problems/RunErrors.hpp"
+#include "clProcessLock.hpp"
+#include "clSettingsAccess.hpp"
+#include "clWorkspaceManager.h"
+#include "codelite_events.h"
+#include "event_notifier.h"
+#include "globals.h"
+#include "imanager.h"
+#include "workspace.h"
+
+#include <algorithm>
+#include <array>
+#include <fstream>
+#include <sstream>
+#include <wx/dir.h>
+#include <wx/filename.h>
+#include <wx/frame.h>
+#include <wx/tokenzr.h>
+#include <wx/xrc/xmlres.h>
+
+using json = nlohmann::json;
+
+namespace
+{
+constexpr long long kAnswerMs = 90 * 1000; ///< the tools of the agents end a command after about two minutes
+constexpr long long kBuildStartMs = 10 * 1000;
+constexpr long long kQuietMs = 10 * 60 * 1000;
+constexpr size_t kMaxOutput = 200 * 1000;
+constexpr int kMaxNoes = 3;
+constexpr size_t kMaxWindows = 3; ///< that an agent can open in kQuietMs
+constexpr size_t kMaxWarnings = 10;
+
+long long Now() { return wxGetUTCTimeMillis().GetValue(); }
+
+wxString ReadText(const wxString& path)
+{
+    std::ifstream in(path.ToStdString(wxConvUTF8), std::ios::binary);
+    std::stringstream text;
+    text << in.rdbuf();
+    return wxString::FromUTF8(text.str());
+}
+
+json ReadJson(const wxString& name)
+{
+    std::ifstream in((GetAgentResources() + "/" + name).ToStdString(wxConvUTF8));
+    json result = json::parse(in, nullptr, false);
+    return result.is_object() ? result : json::object();
+}
+
+wxString GetText(const json& value) { return wxString::FromUTF8(value.get<std::string>()); }
+
+wxArrayString GetLines(const wxString& text) { return ::wxStringTokenize(text, "\n", wxTOKEN_STRTOK); }
+
+wxString GetEnd(const wxString& text, size_t count)
+{
+    const wxArrayString lines = GetLines(text);
+    wxString result;
+    if (lines.size() > count) {
+        result << "(" << lines.size() - count << " earlier lines)\n";
+    }
+    for (size_t i = lines.size() > count ? lines.size() - count : 0; i < lines.size(); ++i) {
+        result << lines[i] << "\n";
+    }
+    return result;
+}
+
+wxString JoinFrom(const wxArrayString& args, size_t first)
+{
+    wxString text;
+    for (size_t i = first; i < args.size(); ++i) {
+        text << (text.empty() ? "" : " ") << args[i];
+    }
+    return text;
+}
+
+/// "Header > Label" in the language of the user
+wxString Translate(const wxString& name)
+{
+    wxString result;
+    for (wxString part : ::wxStringTokenize(name, ">")) {
+        part.Trim().Trim(false);
+        result << (result.empty() ? "" : " > ") << wxGetTranslation(part);
+    }
+    return result;
+}
+
+clFileSystemWorkspaceConfig::Ptr_t GetFolderConfig()
+{
+    return clFileSystemWorkspace::Get().IsOpen() ? clFileSystemWorkspace::Get().GetSettings().GetSelectedConfig()
+                                                 : nullptr;
+}
+
+wxArrayString GetBuildTypes(wxString& selected)
+{
+    if (const auto config = GetFolderConfig()) {
+        selected = config->GetName();
+        return clFileSystemWorkspace::Get().GetSettings().GetConfigs();
+    }
+    wxArrayString names;
+    if (clCxxWorkspaceST::Get()->IsOpen()) {
+        const auto matrix = clCxxWorkspaceST::Get()->GetBuildMatrix();
+        selected = matrix->GetSelectedConfigurationName();
+        for (const auto& config : matrix->GetConfigurations()) {
+            names.Add(config->GetName());
+        }
+    }
+    return names;
+}
+
+void SendFrameCommand(const wxString& id)
+{
+    wxCommandEvent event(wxEVT_MENU, wxXmlResource::GetXRCID(id));
+    event.SetEventObject(EventNotifier::Get()->TopFrame());
+    EventNotifier::Get()->TopFrame()->GetEventHandler()->AddPendingEvent(event);
+}
+
+bool IsDebugging()
+{
+    clDebugEvent event(wxEVT_DBG_IS_RUNNING);
+    EventNotifier::Get()->ProcessEvent(event);
+    return event.IsAnswer();
+}
+} // namespace
+
+wxString GetStartText(const AgentProject& project)
+{
+    wxString text = ReadText(GetAgentResources() + "/start.txt");
+    text.Replace("{folders}", wxJoin(project.folders, ',', 0));
+    text.Replace("{shared}", project.shared.empty() ? wxString("none") : wxJoin(project.shared, ',', 0));
+    text.Replace("{secrets}", project.secrets.empty() ? wxString("none") : wxJoin(project.secrets, ',', 0));
+    text.Replace("{actions}", GetAgentResources() + "/actions.md");
+    return text;
+}
+
+AgentTools::AgentTools(AgentManager* manager)
+    : m_manager(manager)
+    , m_settings(ReadJson("settings.json"))
+    , m_commands(ReadJson("commands.json"))
+    , m_timer(this)
+{
+    m_manager->Bind(wxEVT_AGENT_REQUEST, &AgentTools::OnRequest, this);
+    Bind(wxEVT_TIMER, &AgentTools::OnTimer, this, m_timer.GetId());
+    Bind(wxEVT_ASYNC_PROCESS_OUTPUT, &AgentTools::OnProcessOutput, this);
+    Bind(wxEVT_ASYNC_PROCESS_STDERR, &AgentTools::OnProcessOutput, this);
+    Bind(wxEVT_ASYNC_PROCESS_TERMINATED, &AgentTools::OnProcessEnded, this);
+    auto* notifier = EventNotifier::Get();
+    notifier->Bind(wxEVT_BUILD_STARTED, &AgentTools::OnBuildStarted, this);
+    notifier->Bind(wxEVT_BUILD_ENDED, &AgentTools::OnBuildEnded, this);
+    notifier->Bind(wxEVT_RUN_OUTPUT_CHANGED, &AgentTools::OnRunOutput, this);
+    notifier->Bind(wxEVT_LSP_SET_DIAGNOSTICS, &AgentTools::OnDiagnostics, this);
+    notifier->Bind(wxEVT_LSP_CLEAR_DIAGNOSTICS, &AgentTools::OnDiagnostics, this);
+    notifier->Bind(wxEVT_AGENT_STOPPED, &AgentTools::OnAgentStopped, this);
+    notifier->Bind(wxEVT_AGENT_LOCK_ENDED, &AgentTools::OnLockEnded, this);
+    notifier->Bind(wxEVT_AGENT_PROJECT_CHANGED, &AgentTools::OnProjectChanged, this);
+}
+
+AgentTools::~AgentTools()
+{
+    m_manager->Unbind(wxEVT_AGENT_REQUEST, &AgentTools::OnRequest, this);
+    auto* notifier = EventNotifier::Get();
+    notifier->Unbind(wxEVT_BUILD_STARTED, &AgentTools::OnBuildStarted, this);
+    notifier->Unbind(wxEVT_BUILD_ENDED, &AgentTools::OnBuildEnded, this);
+    notifier->Unbind(wxEVT_RUN_OUTPUT_CHANGED, &AgentTools::OnRunOutput, this);
+    notifier->Unbind(wxEVT_LSP_SET_DIAGNOSTICS, &AgentTools::OnDiagnostics, this);
+    notifier->Unbind(wxEVT_LSP_CLEAR_DIAGNOSTICS, &AgentTools::OnDiagnostics, this);
+    notifier->Unbind(wxEVT_AGENT_STOPPED, &AgentTools::OnAgentStopped, this);
+    notifier->Unbind(wxEVT_AGENT_LOCK_ENDED, &AgentTools::OnLockEnded, this);
+    notifier->Unbind(wxEVT_AGENT_PROJECT_CHANGED, &AgentTools::OnProjectChanged, this);
+    for (auto& [number, job] : m_jobs) {
+        wxDELETE(job.process);
+    }
+}
+
+const std::map<wxString, AgentTools::Action>& AgentTools::GetActions()
+{
+    static const std::map<wxString, Action> actions = {
+        {"status", &AgentTools::DoStatus},
+        {"find", &AgentTools::DoFind},
+        {"set", &AgentTools::DoSet},
+        {"do", &AgentTools::DoCommand},
+        {"build", &AgentTools::DoBuild},
+        {"build-log", &AgentTools::DoBuildLog},
+        {"stop-build", &AgentTools::DoStopBuild},
+        {"build-type", &AgentTools::DoBuildType},
+        {"setup-project", &AgentTools::DoSetupProject},
+        {"run", &AgentTools::DoRun},
+        {"stop-run", &AgentTools::DoStopRun},
+        {"program-output", &AgentTools::DoProgramOutput},
+        {"breakpoint", &AgentTools::DoBreakpoint},
+        {"problems", &AgentTools::DoProblems},
+        {"editor", &AgentTools::DoEditor},
+        {"show", &AgentTools::DoShow},
+        {"format", &AgentTools::DoFormat},
+        {"download", &AgentTools::DoDownload},
+        {"warn", &AgentTools::DoWarn},
+        {"help", &AgentTools::DoHelp},
+        {"show-window", &AgentTools::DoShowWindow},
+        {"request-folder", &AgentTools::DoRequestFolder},
+        {"wait", &AgentTools::DoWait},
+    };
+    return actions;
+}
+
+// ---------------------------------------------------------------------------
+// Requests and answers
+// ---------------------------------------------------------------------------
+
+void AgentTools::OnRequest(wxThreadEvent& event)
+{
+    Request request;
+    request.lock_id = event.GetString();
+    request.number = event.GetInt();
+    const json message = json::parse(event.GetPayload<std::string>(), nullptr, false);
+    if (message.is_object() && message.contains("args") && message["args"].is_array()) {
+        for (const json& arg : message["args"]) {
+            if (arg.is_string()) {
+                request.args.Add(GetText(arg));
+            }
+        }
+        if (message.contains("cwd") && message["cwd"].is_string()) {
+            request.folder = GetText(message["cwd"]);
+        }
+    }
+    if (request.args.empty() || !m_manager->IsOn()) {
+        Answer(request, Refuse("This is not a valid request."));
+        return;
+    }
+    const auto action = GetActions().find(request.args[0]);
+    if (action == GetActions().end()) {
+        Answer(request, Refuse("There is no action with this name. Search the list: codelite-tools find <word>"));
+        return;
+    }
+    // Reading a job again and again would fill the list
+    if (request.args[0] != "wait") {
+        m_manager->Log("action", JoinFrom(request.args, 0).Left(300));
+    }
+    if (const auto reply = (this->*action->second)(request)) {
+        Answer(request, *reply);
+    }
+}
+
+void AgentTools::Answer(const Request& request, const Reply& reply)
+{
+    // The lock can have ended while the user read a question
+    if (auto* door = m_manager->GetDoor(request.lock_id)) {
+        door->Answer(request.number, reply.ok, m_manager->HideSecrets(reply.text).ToStdString(wxConvUTF8));
+    }
+}
+
+bool AgentTools::MayBother(wxString& why)
+{
+    if (m_asking) {
+        why = "The user is looking at another question. Wait for its answer first.";
+        return false;
+    }
+    if (Now() < m_quietUntil) {
+        why = "The user said no several times. Do not ask again now. Tell the user in the chat what you need and why.";
+        return false;
+    }
+    return true;
+}
+
+bool AgentTools::Ask(const Request& request, const AgentQuestion& question, wxString& why)
+{
+    if (!MayBother(why)) {
+        return false;
+    }
+    if (m_noes.count(question.code)) {
+        why = "The user already said no to exactly this. Do not ask again. Explain in the chat what you need and why.";
+        return false;
+    }
+    m_asking = true;
+    const bool yes = AskAgentQuestion(question);
+    m_asking = false;
+    if (m_manager->GetDoor(request.lock_id) == nullptr) {
+        why = "Stopped.";
+        return false;
+    }
+    if (yes) {
+        m_refused = 0;
+        return true;
+    }
+    m_noes.insert(question.code);
+    if (++m_refused >= kMaxNoes) {
+        m_refused = 0;
+        m_quietUntil = Now() + kQuietMs;
+    }
+    why = "The user said no. Do not ask again. Find another way, or explain in the chat what you need and why.";
+    return false;
+}
+
+int AgentTools::AddJob(Job job)
+{
+    ForgetOldJobs();
+    job.since = Now();
+    m_jobs[++m_jobCount] = std::move(job);
+    if (!m_timer.IsRunning()) {
+        m_timer.Start(500);
+    }
+    return m_jobCount;
+}
+
+void AgentTools::ForgetOldJobs()
+{
+    constexpr size_t kMaxJobs = 20;
+    for (auto it = m_jobs.begin(); it != m_jobs.end() && m_jobs.size() > kMaxJobs;) {
+        it = it->second.done ? m_jobs.erase(it) : std::next(it);
+    }
+}
+
+void AgentTools::Finish(int number, const Reply& reply)
+{
+    const auto where = m_jobs.find(number);
+    if (where == m_jobs.end() || where->second.done) {
+        return;
+    }
+    Job& job = where->second;
+    job.done = true;
+    job.reply = reply;
+    if (job.waiting) {
+        job.waiting = false;
+        Answer(job.request, reply);
+    }
+    if (number == m_buildJob) {
+        m_buildJob = 0;
+        m_manager->SetBuildOfAgent(false);
+    }
+}
+
+void AgentTools::OnTimer(wxTimerEvent& event)
+{
+    wxUnusedVar(event);
+    bool busy = false;
+    std::vector<int> not_started;
+    std::vector<int> ended;
+    for (auto& [number, job] : m_jobs) {
+        if (job.done) {
+            continue;
+        }
+        busy = true;
+        if (job.kind == Job::Kind::kBuild && !job.started && Now() - job.since > kBuildStartMs) {
+            not_started.push_back(number);
+        } else if (job.ended != 0 && Now() - job.ended > 3000) {
+            ended.push_back(number); // its lock did not tell the exit code
+        } else if (job.limit != 0 && Now() > job.limit) {
+            job.limit = 0;
+            job.output << "\n(ended by CodeLite: it took too long)\n";
+            AgentLocks::Get().Stop(job.lock_id);
+        } else if (job.waiting && Now() - job.since > kAnswerMs) {
+            job.waiting = false;
+            Answer(job.request, {true, wxString("Still running. Get the result with: codelite-tools wait ") << number});
+        }
+    }
+    for (const int number : not_started) {
+        Finish(number,
+               Refuse("The build did not start. Does the project have a build command? See: codelite-tools status, and "
+                      "codelite-tools setup-project"));
+    }
+    std::ranges::for_each(ended, [this](int number) { FinishProgram(number); });
+    if (!busy) {
+        m_timer.Stop();
+    }
+}
+
+std::optional<AgentTools::Reply> AgentTools::DoWait(const Request& request)
+{
+    long number = 0;
+    if (request.args.size() < 2 || !request.args[1].ToLong(&number) || !m_jobs.count(static_cast<int>(number))) {
+        return Refuse("Use: codelite-tools wait <number>");
+    }
+    Job& job = m_jobs[static_cast<int>(number)];
+    if (job.done) {
+        return job.reply;
+    }
+    if (job.waiting) {
+        return Refuse("You already wait for it.");
+    }
+    job.request = request;
+    job.waiting = true;
+    job.since = Now();
+    return std::nullopt;
+}
+
+void AgentTools::OnAgentStopped(clCommandEvent& event)
+{
+    event.Skip();
+    for (auto& [number, job] : m_jobs) {
+        job.done = true;
+    }
+    if (m_buildJob != 0) {
+        m_buildJob = 0;
+        SendFrameCommand("stop_active_project_build");
+    }
+    m_quietUntil = 0;
+    m_refused = 0;
+    m_noes.clear();
+}
+
+void AgentTools::OnProjectChanged(clCommandEvent& event)
+{
+    event.Skip();
+    if (!m_manager->IsOn()) {
+        m_problems = ProblemsModel();
+        m_runOutput.clear();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The project
+// ---------------------------------------------------------------------------
+
+std::optional<AgentTools::Reply> AgentTools::DoStatus(const Request& request)
+{
+    wxUnusedVar(request);
+    const AgentProject& project = m_manager->GetProject();
+    const auto* workspace = clWorkspaceManager::Get().GetWorkspace();
+    if (workspace == nullptr) {
+        return Refuse("No project is open.");
+    }
+    wxString selected;
+    const wxArrayString types = GetBuildTypes(selected);
+    wxString text;
+    text << "project: " << workspace->GetDir() << (GetFolderConfig() ? " (folder)" : " (CodeLite workspace)") << "\n";
+    text << "active project: " << workspace->GetActiveProjectName() << "\n";
+    text << "build types: " << wxJoin(types, ',', 0) << ", selected: " << selected << "\n";
+    if (const auto config = GetFolderConfig()) {
+        for (const auto& [name, command] : config->GetBuildTargets()) {
+            text << "target " << name << ": " << (command.empty() ? wxString("(empty)") : command) << "\n";
+        }
+        text << "program: " << config->GetExecutable() << " " << config->GetArgs() << "\n";
+    }
+    text << "permitted folders: " << wxJoin(project.folders, ',', 0) << "\n";
+    text << "read-only folders: " << wxJoin(project.shared, ',', 0) << "\n";
+    text << "you may run the program: " << (project.run_allowed ? "yes" : "no (see: help run-debug)") << "\n";
+    text << "internet in your builds and runs: " << (project.run_allowed && project.run_internet ? "yes" : "no")
+         << "\n";
+    text << "secrets (names only): " << wxJoin(project.secrets, ',', 0) << "\n";
+    text << "problems shown: " << m_problems.GetProblems().size() << "\n";
+    text << "debugger: " << (IsDebugging() ? "running" : "not running") << "\n";
+    text << DoEditor(request)->text;
+    return Reply{true, text};
+}
+
+std::optional<AgentTools::Reply> AgentTools::DoEditor(const Request& request)
+{
+    wxUnusedVar(request);
+    // Only files of the project: the user can have a private file open
+    const auto inside = [this](IEditor* editor) {
+        wxString real;
+        return editor != nullptr && m_manager->ResolveInside(editor->GetFileName().GetFullPath(), {}, real);
+    };
+    wxString text;
+    IEditor::List_t editors;
+    clGetManager()->GetAllEditors(editors);
+    for (IEditor* editor : editors) {
+        if (inside(editor)) {
+            text << "open: " << editor->GetFileName().GetFullPath() << (editor->IsEditorModified() ? " (unsaved)" : "")
+                 << "\n";
+        }
+    }
+    IEditor* active = clGetManager()->GetActiveEditor();
+    if (inside(active)) {
+        text << "active: " << active->GetFileName().GetFullPath() << ":" << active->GetCurrentLine() + 1 << "\n";
+        const wxString selection = active->GetSelection();
+        if (!selection.empty()) {
+            text << "selected text:\n" << selection.Left(4000) << "\n";
+        }
+    }
+    return Reply{true, text.empty() ? wxString("No file of the project is open.") : text};
+}
+
+std::optional<AgentTools::Reply> AgentTools::DoSetupProject(const Request& request)
+{
+    const auto config = GetFolderConfig();
+    if (!config) {
+        return Refuse("This works only for a folder that is open as a project. In a CodeLite workspace, the user "
+                      "changes it: right click on the project > Settings.");
+    }
+    if (request.args.size() < 2) {
+        return Refuse("Use: codelite-tools setup-project build=\"make\" clean=\"make clean\" program=./app args=\"\" "
+                      "folder=<path> (only the parts that you want to change)");
+    }
+    auto targets = config->GetBuildTargets();
+    for (size_t i = 1; i < request.args.size(); ++i) {
+        const wxString name = request.args[i].BeforeFirst('=');
+        const wxString value = request.args[i].AfterFirst('=');
+        if (!request.args[i].Contains("=") || value.Contains("\n")) {
+            return Refuse("Not understood: " + request.args[i]);
+        }
+        if (name == "build" || name == "clean") {
+            targets[name] = value;
+        } else if (name == "program") {
+            config->SetExecutable(value);
+        } else if (name == "args") {
+            config->SetArgs(value);
+        } else if (name == "folder") {
+            config->SetWorkingDirectory(value);
+        } else {
+            return Refuse("Not possible: " + name + ". Possible: build, clean, program, args, folder");
+        }
+    }
+    config->SetBuildTargets(targets);
+    clFileSystemWorkspace::Get().Save(false);
+    return Reply{true, "Saved. The user is asked before the next start with F5, because the start command changed."};
+}
+
+std::optional<AgentTools::Reply> AgentTools::DoBuildType(const Request& request)
+{
+    wxString selected;
+    const wxArrayString types = GetBuildTypes(selected);
+    if (request.args.size() < 2) {
+        return Reply{true, "selected: " + selected + ", possible: " + wxJoin(types, ',', 0)};
+    }
+    int index = wxNOT_FOUND;
+    for (size_t i = 0; i < types.size(); ++i) {
+        if (types[i].CmpNoCase(request.args[1]) == 0) {
+            index = static_cast<int>(i);
+        }
+    }
+    if (index == wxNOT_FOUND) {
+        return Refuse("Possible: " + wxJoin(types, ',', 0));
+    }
+    if (GetFolderConfig()) {
+        clFileSystemWorkspace::Get().GetSettings().SetSelectedConfig(types[index]);
+        clFileSystemWorkspace::Get().Save(true);
+    } else {
+        auto matrix = clCxxWorkspaceST::Get()->GetBuildMatrix();
+        matrix->SetSelectedConfigurationName(types[index]);
+        clCxxWorkspaceST::Get()->SetBuildMatrix(matrix);
+    }
+    return Reply{true, "selected: " + types[index]};
+}
+
+// ---------------------------------------------------------------------------
+// Build
+// ---------------------------------------------------------------------------
+
+std::optional<AgentTools::Reply> AgentTools::DoBuild(const Request& request)
+{
+    if (m_buildJob != 0 || clGetManager()->IsBuildInProgress()) {
+        return Refuse("A build is already running.");
+    }
+    if (m_manager->GetProject().unchecked) {
+        return Refuse("The user has to look at your changes first.");
+    }
+    const bool clean = request.args.size() > 1 && request.args[1] == "clean";
+    if (request.args.size() > 1 && !clean) {
+        Request type = request;
+        const auto reply = DoBuildType(type);
+        if (!reply->ok) {
+            return reply;
+        }
+    }
+    if (const auto config = GetFolderConfig()) {
+        const auto& targets = config->GetBuildTargets();
+        const auto command = targets.find(clean ? "clean" : "build");
+        if (command == targets.end() || command->second.empty()) {
+            return Refuse("The project has no command for this yet. Set it first: codelite-tools setup-project "
+                          "build=\"...\" clean=\"...\"");
+        }
+    }
+    Job job;
+    job.request = request;
+    m_buildJob = AddJob(std::move(job));
+    m_manager->SetBuildOfAgent(true);
+    SendFrameCommand(clean ? "clean_active_project" : "build_active_project");
+    return std::nullopt;
+}
+
+void AgentTools::OnBuildStarted(clBuildEvent& event)
+{
+    event.Skip();
+    if (m_buildJob != 0) {
+        m_jobs[m_buildJob].started = true;
+    }
+}
+
+void AgentTools::OnBuildEnded(clBuildEvent& event)
+{
+    event.Skip();
+    if (m_buildJob == 0) {
+        return;
+    }
+    // The other listeners see the result first: the output is complete then
+    CallAfter([this, errors = event.GetErrorCount(), warnings = event.GetWarningCount()]() {
+        const wxString output = clGetManager()->GetBuildOutput();
+        const bool ok = errors == 0 && clGetManager()->IsBuildEndedSuccessfully();
+        wxString text;
+        text << (ok ? "Build finished. " : "Build FAILED. ") << errors << " errors, " << warnings << " warnings.\n";
+        static const std::array kSigns = {" error:", " error ", "undefined reference", "Error ", "fatal", "ERROR"};
+        int shown = 0;
+        if (!ok) {
+            for (const wxString& line : GetLines(output)) {
+                if (shown < 10 && std::ranges::any_of(kSigns, [&](const char* sign) { return line.Contains(sign); })) {
+                    text << line.Left(400) << "\n";
+                    ++shown;
+                }
+            }
+            if (shown == 0) {
+                text << GetEnd(output, 15);
+            }
+            text << "All of it: codelite-tools build-log\n";
+        }
+        Finish(m_buildJob, {ok, text});
+    });
+}
+
+std::optional<AgentTools::Reply> AgentTools::DoBuildLog(const Request& request)
+{
+    long count = 60;
+    if (request.args.size() > 1) {
+        request.args[1].ToLong(&count);
+    }
+    return Reply{true, GetEnd(clGetManager()->GetBuildOutput(), std::clamp(count, 1L, 1000L))};
+}
+
+std::optional<AgentTools::Reply> AgentTools::DoStopBuild(const Request& request)
+{
+    wxUnusedVar(request);
+    if (m_buildJob == 0) {
+        return Refuse("You have no build running.");
+    }
+    SendFrameCommand("stop_active_project_build");
+    return Reply{true, "Stopping."};
+}
+
+// ---------------------------------------------------------------------------
+// Programs
+// ---------------------------------------------------------------------------
+
+std::optional<AgentTools::Reply> AgentTools::StartProgram(const Request& request,
+                                                          const wxString& command,
+                                                          const wxString& folder,
+                                                          bool internet,
+                                                          const wxArrayString& secrets,
+                                                          const wxString& label,
+                                                          int minutes)
+{
+    wxString real;
+    if (!m_manager->ResolveInside(folder.empty() ? m_manager->GetProject().folders[0] : folder, request.folder, real)) {
+        return Refuse("This folder is not one of the permitted folders.");
+    }
+    Job job;
+    job.kind = Job::Kind::kProgram;
+    job.request = request;
+    job.limit = Now() + minutes * 60 * 1000LL;
+    wxString why;
+    const auto args = m_manager->PrepareRun(command, real, internet, secrets, label, job.lock_id, why);
+    if (!args) {
+        return Refuse(why);
+    }
+    job.process = ::CreateAsyncProcess(this, *args, IProcessCreateDefault | IProcessStderrEvent, real);
+    if (job.process == nullptr) {
+        AgentLocks::Get().Stop(job.lock_id);
+        return Refuse("The program could not be started.");
+    }
+    clGetManager()->AppendOutputTabText(kOutputTab_Output, "[" + label + "] " + command + "\n", false);
+    AddJob(std::move(job));
+    return std::nullopt;
+}
+
+void AgentTools::OnProcessOutput(clProcessEvent& event)
+{
+    for (auto& [number, job] : m_jobs) {
+        if (job.process == event.GetProcess() && job.process != nullptr) {
+            job.output << event.GetOutput();
+            if (job.output.length() > kMaxOutput) {
+                job.output = job.output.Right(kMaxOutput / 2);
+            }
+            clGetManager()->AppendOutputTabText(kOutputTab_Output, m_manager->HideSecrets(event.GetOutput()), false);
+        }
+    }
+}
+
+void AgentTools::OnProcessEnded(clProcessEvent& event)
+{
+    for (auto& [number, job] : m_jobs) {
+        if (job.process != nullptr && job.process == event.GetProcess()) {
+            job.output << event.GetOutput();
+            job.ended = Now();
+            wxDELETE(job.process);
+            if (job.code) {
+                FinishProgram(number);
+            }
+            return;
+        }
+    }
+}
+
+void AgentTools::OnLockEnded(clCommandEvent& event)
+{
+    event.Skip();
+    for (auto& [number, job] : m_jobs) {
+        if (job.kind == Job::Kind::kProgram && !job.done && job.lock_id == event.GetString()) {
+            job.code = event.GetInt();
+            if (job.ended != 0) {
+                FinishProgram(number);
+            }
+            return;
+        }
+    }
+}
+
+void AgentTools::FinishProgram(int number)
+{
+    const Job& job = m_jobs[number];
+    const int code = job.code.value_or(-1);
+    wxString text;
+    if (code == 0) {
+        text << "Finished.\n";
+    } else {
+        text << "Ended with exit code " << code << ".\n";
+    }
+    text << GetEnd(job.output, 60);
+    m_runOutput = job.output;
+    Finish(number, {code == 0, text});
+}
+
+std::optional<AgentTools::Reply> AgentTools::DoRun(const Request& request)
+{
+    const AgentProject& project = m_manager->GetProject();
+    if (!project.run_allowed) {
+        return Refuse("Not allowed: the user did not switch on that you may run this project. Do not ask for it again. "
+                      "Tell the user how to run it: codelite-tools help run-debug");
+    }
+    wxString command = JoinFrom(request.args, 1);
+    wxString folder;
+    if (command.empty()) {
+        if (const auto config = GetFolderConfig()) {
+            wxString program;
+            wxString args;
+            clFileSystemWorkspace::Get().GetExecutable(program, args, folder);
+            command = program.empty() ? wxString() : clProcessLock::Quote(program) + " " + args;
+        } else {
+            command = clGetManager()->GetProjectExecutionCommand(
+                clWorkspaceManager::Get().GetWorkspace()->GetActiveProjectName(), folder);
+        }
+    }
+    if (command.empty()) {
+        return Refuse("The project has no program yet. Set it: codelite-tools setup-project program=<path>");
+    }
+    return StartProgram(
+        request, command, folder, project.run_internet, project.run_secrets, _("Program of the AI"), 10);
+}
+
+std::optional<AgentTools::Reply> AgentTools::DoStopRun(const Request& request)
+{
+    wxUnusedVar(request);
+    int count = 0;
+    for (auto& [number, job] : m_jobs) {
+        if (!job.done && job.kind == Job::Kind::kProgram) {
+            AgentLocks::Get().Stop(job.lock_id);
+            ++count;
+        }
+    }
+    return Reply{count > 0, count > 0 ? "Stopped." : "You have no program running."};
+}
+
+std::optional<AgentTools::Reply> AgentTools::DoProgramOutput(const Request& request)
+{
+    long count = 50;
+    if (request.args.size() > 1) {
+        request.args[1].ToLong(&count);
+    }
+    return Reply{true,
+                 m_runOutput.empty() ? wxString("There is no output of a program yet.")
+                                     : GetEnd(m_runOutput, std::clamp(count, 1L, 300L))};
+}
+
+void AgentTools::OnRunOutput(clCommandEvent& event)
+{
+    event.Skip();
+    if (m_manager->IsOn()) {
+        m_runOutput = event.GetString();
+    }
+}
+
+std::optional<AgentTools::Reply> AgentTools::DoDownload(const Request& request)
+{
+    wxString command;
+    wxString reason;
+    for (size_t i = 1; i < request.args.size(); ++i) {
+        if (request.args[i].StartsWith("--why=")) {
+            reason = request.args[i].Mid(6);
+        } else {
+            // One word can be a complete command with spaces, or a part of it
+            command << (command.empty() ? "" : " ")
+                    << (request.args.size() > 2 && request.args[i].Contains(" ") ? clProcessLock::Quote(request.args[i])
+                                                                                 : request.args[i]);
+        }
+    }
+    command.Trim().Trim(false);
+    if (command.empty() || command.length() > 4000) {
+        return Refuse("Use: codelite-tools download --why=\"<reason>\" '<command>'");
+    }
+
+    wxString shown = command;
+    // A script of the project is a text of the AI: the user must see it
+    for (wxString word : ::wxStringTokenize(command, " \t\n;|&()<>'\"=", wxTOKEN_STRTOK)) {
+        wxString real;
+        if (word.length() > 1 && m_manager->ResolveInside(word, request.folder, real) && wxFileName::FileExists(real)) {
+            const wxString content = ReadText(real).Left(20000);
+            const bool is_script = wxFileName::IsFileExecutable(real) || content.StartsWith("#!") ||
+                                   real.EndsWith(".sh") || real.EndsWith(".py") || real.EndsWith(".js");
+            if (is_script) {
+                shown << "\n\n--- " << _("It uses this file of the project: ") << real << " ---\n" << content;
+            }
+        }
+    }
+    AgentQuestion question;
+    question.title = _("The AI wants to download something");
+    question.text = _("Run this command with internet? It can change files in the project and send them out. It does "
+                      "not get your secrets.");
+    question.reason = reason.Left(300);
+    question.code = shown;
+    question.yes = _("Allow Once");
+    wxString why;
+    if (!Ask(request, question, why)) {
+        return Refuse(why);
+    }
+    return StartProgram(request, command, request.folder, true, {}, _("Download"), 30);
+}
+
+// ---------------------------------------------------------------------------
+// Settings and commands
+// ---------------------------------------------------------------------------
+
+std::optional<AgentTools::Reply> AgentTools::DoSet(const Request& request)
+{
+    auto* access = clSettingsAccess::Get();
+    if (access == nullptr || request.args.size() < 2) {
+        return Refuse("Use: codelite-tools set <option>=<value> ... or: codelite-tools set <option>");
+    }
+    std::vector<clSettingsAccess::Change> changes;
+    wxString text;
+    wxArrayString args = request.args;
+    if (args.size() == 3 && !args[1].Contains("=")) {
+        args[1] << "=" << args[2]; // set <option> <value>
+        args.RemoveAt(2);
+    }
+    for (size_t i = 1; i < args.size(); ++i) {
+        const std::string name = args[i].BeforeFirst('=').ToStdString(wxConvUTF8);
+        if (!m_settings.contains(name)) {
+            return Refuse("There is no option \"" + wxString::FromUTF8(name) +
+                          "\". Search for it: codelite-tools find <word>");
+        }
+        const wxString full_name = Translate(GetText(m_settings[name]));
+        if (args[i].Contains("=")) {
+            changes.push_back({full_name, args[i].AfterFirst('='), {}});
+            continue;
+        }
+        for (const clSettingInfo& setting : access->List()) {
+            if (setting.name == full_name) {
+                text << args[i] << " = " << setting.value;
+                if (!setting.choices.empty()) {
+                    text << " (possible: " << wxJoin(setting.choices, '|', 0) << ")";
+                } else if (setting.is_number) {
+                    text << " (" << setting.min << " to " << setting.max << ")";
+                }
+                text << "\n";
+            }
+        }
+    }
+    bool ok = true;
+    if (!changes.empty()) {
+        access->Apply(changes);
+        for (const auto& change : changes) {
+            ok = ok && change.error.empty();
+            text << change.name << ": " << (change.error.empty() ? "now " + change.value : change.error) << "\n";
+        }
+    }
+    return Reply{ok, text.empty() ? wxString("This option is not available here.") : text};
+}
+
+std::optional<AgentTools::Reply> AgentTools::DoCommand(const Request& request)
+{
+    const std::string name = request.args.size() == 2 ? request.args[1].ToStdString(wxConvUTF8) : std::string();
+    if (!m_commands.contains(name)) {
+        return Refuse("There is no such command. Search for it: codelite-tools find <word>");
+    }
+    const wxString id = GetText(m_commands[name]);
+    if (id.StartsWith("dbg_") || id == "pause_debugger" || id == "stop_debugger") {
+        if (!IsDebugging()) {
+            return Refuse("The user has not started the debugger. Explain how: codelite-tools help run-debug");
+        }
+    }
+    SendFrameCommand(id);
+    return Reply{true, "Done."};
+}
+
+std::optional<AgentTools::Reply> AgentTools::DoFind(const Request& request)
+{
+    const wxString words = JoinFrom(request.args, 1).Lower();
+    if (words.empty()) {
+        return Refuse("Use: codelite-tools find <word>");
+    }
+    const auto matches = [&words](const wxString& text) {
+        const wxString lower = text.Lower();
+        for (const wxString& word : ::wxStringTokenize(words, " ")) {
+            if (!lower.Contains(word)) {
+                return false;
+            }
+        }
+        return true;
+    };
+    wxString text;
+    int count = 0;
+    std::map<wxString, clSettingInfo> settings;
+    if (auto* access = clSettingsAccess::Get()) {
+        for (const clSettingInfo& setting : access->List()) {
+            settings[setting.name] = setting;
+        }
+    }
+    for (const auto& [name, full_name] : m_settings.items()) {
+        const auto setting = settings.find(Translate(GetText(full_name)));
+        if (setting == settings.end() ||
+            !matches(name + " " + GetText(full_name) + " " + setting->second.description) || ++count > 15) {
+            continue;
+        }
+        text << "set " << name << " = " << setting->second.value;
+        if (!setting->second.choices.empty() && setting->second.choices.size() < 8) {
+            text << " (" << wxJoin(setting->second.choices, '|', 0) << ")";
+        }
+        text << "  " << GetText(full_name) << "\n";
+    }
+    for (const auto& [name, id] : m_commands.items()) {
+        if (matches(name) && ++count <= 25) {
+            text << "do " << name << "\n";
+        }
+    }
+    for (const wxString& line : GetLines(ReadText(GetAgentResources() + "/actions.md"))) {
+        if (line.StartsWith("- `") && matches(line) && ++count <= 35) {
+            text << line << "\n";
+        }
+    }
+    return Reply{true, text.empty() ? wxString("Nothing found. What is not in the list is not available.") : text};
+}
+
+// ---------------------------------------------------------------------------
+// Code
+// ---------------------------------------------------------------------------
+
+void AgentTools::OnDiagnostics(wxCommandEvent& event)
+{
+    event.Skip();
+    auto* diagnostics = dynamic_cast<LSPEvent*>(&event);
+    if (diagnostics == nullptr || !m_manager->IsOn()) {
+        return;
+    }
+    const wxString path = diagnostics->GetLocation().GetPath();
+    if (event.GetEventType() == wxEVT_LSP_SET_DIAGNOSTICS) {
+        m_problems.SetLive(path, diagnostics->GetDiagnostics());
+    } else {
+        m_problems.ClearLive(path);
+    }
+}
+
+std::optional<AgentTools::Reply> AgentTools::DoProblems(const Request& request)
+{
+    wxString file;
+    if (request.args.size() > 1 && !m_manager->ResolveInside(request.args[1], request.folder, file)) {
+        return Refuse("There is no such file in the permitted folders.");
+    }
+    wxString text;
+    int count = 0;
+    for (const Problem& problem : m_problems.GetProblems()) {
+        if ((!file.empty() && problem.path != file) || problem.kind == Problem::Kind::HINT || ++count > 40) {
+            continue;
+        }
+        text << problem.path << ":" << problem.GetLine() + 1 << ": "
+             << (problem.kind == Problem::Kind::ERROR_KIND ? "error: " : "warning: ") << problem.message << "\n";
+    }
+    if (count > 40) {
+        text << "(" << count - 40 << " more)\n";
+    }
+    return Reply{true,
+                 text.empty() ? wxString("No problems are known. CodeLite checks only open files, and a build checks "
+                                         "everything.")
+                              : text};
+}
+
+std::optional<AgentTools::Reply> AgentTools::DoShow(const Request& request)
+{
+    wxString place = request.args.size() > 1 ? request.args[1] : wxString();
+    long line = 1;
+    if (place.Contains(":") && place.AfterLast(':').ToLong(&line)) {
+        place = place.BeforeLast(':');
+    }
+    wxString real;
+    if (!m_manager->ResolveInside(place, request.folder, real) || !wxFileName::FileExists(real)) {
+        return Refuse("There is no such file in the permitted folders.");
+    }
+    if (clGetManager()->OpenFile(real, wxEmptyString, std::max(line, 1L) - 1) == nullptr) {
+        return Refuse("The file could not be opened.");
+    }
+    return Reply{true, "The user sees it now."};
+}
+
+std::optional<AgentTools::Reply> AgentTools::DoBreakpoint(const Request& request)
+{
+    // Only the place. A condition is a text for the debugger, and that can start programs
+    const auto reply = DoShow(request);
+    long line = 0;
+    if (!reply->ok || request.args.size() != 2 || !request.args[1].AfterLast(':').ToLong(&line)) {
+        return reply->ok ? Refuse("Use: codelite-tools breakpoint <file>:<line>") : reply;
+    }
+    SendFrameCommand("insert_breakpoint");
+    return Reply{true, "Added, or removed if there was one on this line."};
+}
+
+std::optional<AgentTools::Reply> AgentTools::DoFormat(const Request& request)
+{
+    wxString real;
+    if (request.args.size() < 2 || !m_manager->ResolveInside(request.args[1], request.folder, real) ||
+        !wxFileName::FileExists(real)) {
+        return Refuse("There is no such file in the permitted folders.");
+    }
+    if (const IEditor* editor = clGetManager()->FindEditor(real); editor != nullptr && editor->IsEditorModified()) {
+        return Refuse("The user has unsaved changes in this file.");
+    }
+    clSourceFormatEvent event(wxEVT_FORMAT_FILE);
+    event.SetFileName(real);
+    EventNotifier::Get()->ProcessEvent(event);
+    return Reply{true, "Formatted with the settings of the user (if there is a formatter for this kind of file)."};
+}
+
+// ---------------------------------------------------------------------------
+// The user
+// ---------------------------------------------------------------------------
+
+std::optional<AgentTools::Reply> AgentTools::DoWarn(const Request& request)
+{
+    const wxString text =
+        wxString::FromUTF8(AgentRules::MakeVisible(JoinFrom(request.args, 1).Left(300).ToStdString(wxConvUTF8), false));
+    AgentProject project = m_manager->GetProject();
+    if (text.empty()) {
+        return Refuse("Use: codelite-tools warn \"<one sentence>\"");
+    }
+    if (project.warnings.size() >= kMaxWarnings) {
+        return Refuse("There are too many warnings already. Write it in the chat.");
+    }
+    if (std::ranges::find(project.warnings, text) == project.warnings.end()) {
+        project.warnings.push_back(text);
+        m_manager->SetProject(project);
+    }
+    m_manager->Log("warning", text);
+    return Reply{true, "The user sees it now, and again before the program starts."};
+}
+
+std::optional<AgentTools::Reply> AgentTools::DoHelp(const Request& request)
+{
+    const wxString folder = GetAgentResources() + "/help";
+    wxArrayString files;
+    wxDir::GetAllFiles(folder, &files, "*.md", wxDIR_FILES);
+    wxArrayString topics;
+    for (const wxString& file : files) {
+        topics.Add(wxFileName(file).GetName());
+    }
+    topics.Sort();
+    // Only a name from the list, so it cannot be a path
+    if (request.args.size() > 1 && topics.Index(request.args[1]) != wxNOT_FOUND) {
+        return Reply{true, ReadText(folder + "/" + request.args[1] + ".md")};
+    }
+    return Reply{request.args.size() < 2, "Topics: " + wxJoin(topics, ' ', 0)};
+}
+
+std::optional<AgentTools::Reply> AgentTools::DoShowWindow(const Request& request)
+{
+    const wxString topic = request.args.size() > 1 ? request.args[1] : wxString();
+    static const std::map<wxString, wxString> kWindows = {
+        {"run-debug", ""},
+        {"permitted-folders", ""},
+        {"secrets", ""},
+        {"changes", ""},
+        {"settings", "wxID_PREFERENCES"},
+        {"plugins", "manage_plugins"},
+        {"compilers", "advance_settings"},
+    };
+    const auto window = kWindows.find(topic);
+    if (window == kWindows.end()) {
+        wxString names;
+        for (const auto& [name, id] : kWindows) {
+            names << " " << name;
+        }
+        return Refuse("Possible:" + names);
+    }
+    wxString why;
+    if (!MayBother(why)) {
+        return Refuse(why);
+    }
+    std::erase_if(m_windows, [](long long when) { return Now() - when > kQuietMs; });
+    if (m_windows.size() >= kMaxWindows) {
+        return Refuse("You opened several windows already. Tell the user where it is instead.");
+    }
+    m_windows.push_back(Now());
+    if (!window->second.empty()) {
+        SendFrameCommand(window->second);
+    } else {
+        CallAfter([this, topic]() {
+            m_asking = true;
+            if (topic == "changes") {
+                ShowAgentChanges(false);
+            } else {
+                ShowAgentProject(false);
+            }
+            m_asking = false;
+        });
+    }
+    return Reply{true, "The window is open. Nothing is changed in it: the user decides."};
+}
+
+std::optional<AgentTools::Reply> AgentTools::DoRequestFolder(const Request& request)
+{
+    Request show = request;
+    show.args.clear();
+    show.args.Add("show-window");
+    show.args.Add("permitted-folders");
+    const wxString reason =
+        wxString::FromUTF8(AgentRules::MakeVisible(JoinFrom(request.args, 1).Left(300).ToStdString(wxConvUTF8), false));
+    const auto reply = DoShowWindow(show);
+    if (reply->ok) {
+        clGetManager()->SetStatusMessage(_("The AI says: ") + reason, 30);
+        return Reply{true,
+                     "The window for the folders is open. The user decides. A new folder is there after the user "
+                     "pressed Restart in this tab: your lock cannot change while you run."};
+    }
+    return reply;
+}

@@ -1,17 +1,25 @@
 #pragma once
 
+#include "AgentDescription.hpp"
 #include "AgentHostUI.hpp"
 
+class wxChoice;
+
+/// The settings of one agent: its program, who is paid for it, the model, and more arguments
 class AgentHostLaunchPage : public AgentHostLaunchPageBase
 {
 public:
-    AgentHostLaunchPage(wxWindow* parent);
+    AgentHostLaunchPage(wxWindow* parent, const AgentDescription& agent);
     ~AgentHostLaunchPage() override = default;
 
-    void SetExecutable(const wxString& exe);
-    void SetExecutableArgs(const wxString& args);
-    void SetReviewArgs(const wxString& reviewArgs);
-    wxString GetExecutable() const;
-    wxString GetExecutableArgs() const;
-    wxString GetReviewArgs() const;
+    void Save();
+
+private:
+    const AgentProvider& GetProvider() const;
+    void ShowProvider();
+
+    const AgentDescription& m_agent;
+    wxChoice* m_choiceProvider = nullptr;
+    wxTextCtrl* m_textCtrlKey = nullptr;
+    wxTextCtrl* m_textCtrlModel = nullptr;
 };

@@ -63,8 +63,9 @@ struct Spec {
     std::vector<std::string> command;
     std::string cwd;
     std::vector<std::string> writable;
-    std::vector<std::string> readonly;   // shared by the user
-    std::vector<std::string> ownFolders; // read-only folders of CodeLite itself (language server settings, tools)
+    std::vector<std::string> readonly;    // shared by the user
+    std::vector<std::string> ownFolders;  // read-only folders of CodeLite itself (language server settings, tools)
+    std::vector<std::string> ownWritable; // folders of CodeLite itself for the results of a build. Not for agents
     std::vector<std::pair<std::string, std::string>> snapshots; // file to show -> place in the lock, read-only
     std::string home; // a folder that becomes the home folder of the lock. Empty: a new one
     std::map<std::string, std::string> env;
@@ -103,6 +104,7 @@ Spec ReadSpec(const std::string& path)
         s.writable = j.at("writable").get<std::vector<std::string>>();
         s.readonly = j.value("readonly", s.readonly);
         s.ownFolders = j.value("own_folders", s.ownFolders);
+        s.ownWritable = j.value("own_writable", s.ownWritable);
         s.snapshots = j.value("snapshots", s.snapshots);
         s.home = j.value("home", "");
         s.env = j.value("env", s.env);
@@ -165,6 +167,9 @@ void CheckSpec(Spec& s)
 
     if (s.network != "none" && s.network != "hosts" && s.network != "public") {
         Refuse("Unknown internet setting.");
+    }
+    if (s.kind == "agent" && !s.ownWritable.empty()) {
+        Refuse("An agent never gets a folder of CodeLite.");
     }
     if (s.kind == "agent" && s.network == "public") {
         Refuse("An agent never gets the open internet.");
@@ -359,6 +364,9 @@ std::vector<std::string> LockOptions(const Spec& s, const std::string& emptyFold
     }
     for (const auto& folder : s.ownFolders) {
         add({"--ro-bind-try", folder, folder});
+    }
+    for (const auto& folder : s.ownWritable) {
+        add({"--bind-try", folder, folder});
     }
     for (const auto& folder : s.writable) {
         add({"--bind", folder, folder});
@@ -643,6 +651,7 @@ int Run(const std::string& specFile)
     }
 
     const int control = ConnectControl(s);
+    Tell(control, {{"event", "hello"}}, s.id);
 
     // Several locks can run for one project. The last one removes the empty .git folder that we made as a place holder
     std::vector<std::pair<int, fs::path>> placeHolders;
@@ -732,9 +741,10 @@ int Run(const std::string& specFile)
         }
         // Without the gate the program has no internet, but it can go on
         if (waitpid(bwrap, &status, WNOHANG) == bwrap) {
-            Tell(control, {{"event", "ended"}}, s.id);
+            const int code = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+            Tell(control, {{"event", "ended"}, {"code", code}}, s.id);
             cleanUp();
-            return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+            return code;
         }
         if (fds[0].revents & (POLLIN | POLLHUP | POLLERR)) {
             const ssize_t n = recv(control, buffer, sizeof(buffer), MSG_DONTWAIT);

@@ -41,6 +41,7 @@
 #include "Notebook.h"
 #include "NotebookNavigationDlg.h"
 #include "PaletteSettings.hpp"
+#include "SettingsAccess.hpp"
 #include "RunDebugManager.h"
 #include "Scripting/CodeLiteLUA.hpp"
 #include "SearchView.hpp"
@@ -1841,6 +1842,8 @@ void clMainFrame::Bootstrap()
     codelite_initialised = true;
 
     m_paletteSettings = std::make_unique<PaletteSettings>();
+    // Used by the plugins until the program ends
+    static SettingsAccess settings_access;
 
     // For scripts/reachability: write the list of all the commands and settings
     wxString dump_path;

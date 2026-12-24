@@ -1,0 +1,52 @@
+{
+  "id": "claude-code",
+  "name": "Claude Code",
+  "icon": "claude-code",
+  "program": "claude",
+  "args": ["--dangerously-skip-permissions"],
+  "continue_args": ["--continue"],
+  "env": {
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+    "DISABLE_AUTOUPDATER": "1",
+    "CLAUDE_CODE_DISABLE_WEB_FETCH": "1",
+    "CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL": "1",
+    "CLAUDE_CODE_AUTO_CONNECT_IDE": "false"
+  },
+  "text_files": { ".claude/CLAUDE.md": "{start-text}" },
+  "json_files": {
+    ".claude/settings.json": {
+      "permissions": { "defaultMode": "bypassPermissions" },
+      "skipDangerousModePermissionPrompt": true,
+      "disableClaudeAiConnectors": true
+    },
+    ".claude.json": { "hasCompletedOnboarding": true }
+  },
+  "providers": [
+    {
+      "id": "",
+      "name": "Login of Claude Code",
+      "hosts": ["api.anthropic.com", "platform.claude.com", "claude.ai"],
+      "env": { "ANTHROPIC_MODEL": "{model}" }
+    },
+    {
+      "id": "anthropic",
+      "name": "Anthropic (key)",
+      "hosts": ["api.anthropic.com"],
+      "env": { "ANTHROPIC_API_KEY": "{key}", "ANTHROPIC_MODEL": "{model}" }
+    },
+    {
+      "id": "openrouter",
+      "name": "OpenRouter (key)",
+      "hosts": ["openrouter.ai"],
+      "env": {
+        "ANTHROPIC_BASE_URL": "https://openrouter.ai/api",
+        "ANTHROPIC_AUTH_TOKEN": "{key}",
+        "ANTHROPIC_API_KEY": "",
+        "ANTHROPIC_MODEL": "{model}",
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL": "{model}",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL": "{model}",
+        "ANTHROPIC_DEFAULT_OPUS_MODEL": "{model}"
+      }
+    }
+  ]
+}

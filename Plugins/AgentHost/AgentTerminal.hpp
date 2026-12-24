@@ -1,9 +1,7 @@
 #pragma once
 
 #include "cl_command_event.h"
-#include "ssh_account_info.h"
 
-#include <optional>
 #include <wx/panel.h>
 
 class TerminalHost;
@@ -19,9 +17,9 @@ class wxTerminalViewCtrl;
 class AgentTerminal : public wxPanel
 {
 public:
-    /// Open a new terminal that runs `shellCommand`, on the host of `sshAccount` if there is one.
+    /// Open a new terminal that runs `shellCommand`.
     /// `GetTerminal()` returns nullptr if the terminal could not be opened.
-    AgentTerminal(wxWindow* parent, const std::optional<SSHAccountInfo>& sshAccount, const wxString& shellCommand);
+    AgentTerminal(wxWindow* parent, const wxString& shellCommand);
     ~AgentTerminal() override;
 
     wxTerminalViewCtrl* GetTerminal() const;

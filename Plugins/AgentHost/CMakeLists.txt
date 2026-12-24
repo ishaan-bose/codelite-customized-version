@@ -17,6 +17,8 @@ wxcrafter_target(
   AgentHost "${CMAKE_CURRENT_SOURCE_DIR}/AgentHostUI.wxcp" "AgentHostUI.cpp" "AgentHostUI.hpp")
 
 file(GLOB SRCS "*.cpp")
+# The rules about folders and files. The guard uses the same source
+list(APPEND SRCS "${CL_SRC_ROOT}/AgentGuard/Rules.cpp")
 
 # Define the output
 add_library(${PLUGIN_NAME} SHARED ${SRCS} ${WXCRAFTER_AgentHost_OUTPUTS})
@@ -34,7 +36,11 @@ message(
 # Remove the "lib" prefix from the plugin name
 set_target_properties(${PLUGIN_NAME} PROPERTIES PREFIX "")
 target_include_directories(${PLUGIN_NAME}
-                           PUBLIC "${WXCRAFTER_AgentHost_OUTPUTDIR}")
+                           PUBLIC "${WXCRAFTER_AgentHost_OUTPUTDIR}"
+                                  "${CL_SRC_ROOT}/submodules/assistant/assistant/common")
 target_link_libraries(${PLUGIN_NAME} ${LINKER_OPTIONS} libcodelite plugin)
 
 cl_install_plugin(${PLUGIN_NAME})
+
+# The descriptions of the agents, the list of actions and the help texts
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/" DESTINATION "${CL_RESOURCES_DIR}/agent")

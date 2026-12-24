@@ -1,28 +1,78 @@
 #include "AgentHostLaunchPage.hpp"
 
-AgentHostLaunchPage::AgentHostLaunchPage(wxWindow* parent)
+#include "AgentProject.hpp"
+#include "cl_config.h"
+
+#include <wx/choice.h>
+#include <wx/msgdlg.h>
+#include <wx/stattext.h>
+
+AgentHostLaunchPage::AgentHostLaunchPage(wxWindow* parent, const AgentDescription& agent)
     : AgentHostLaunchPageBase(parent)
+    , m_agent(agent)
 {
+    const auto read = [&agent](const wxString& name) { return clConfig::Get().Read(agent.Key(name), wxString()); };
+    m_filePickerExecutable->SetPath(read("executable"));
+    m_textCtrlArguments->SetValue(read("args"));
+    m_textCtrlReviewBuddyArguments->SetValue(read("review-args"));
+
+    auto* rows = m_textCtrlArguments->GetContainingSizer();
+    const auto add = [&](const wxString& label, wxWindow* control, const wxString& tooltip) {
+        rows->Add(new wxStaticText(this, wxID_ANY, label),
+                  wxSizerFlags().Border(wxALL, 5).Align(wxALIGN_RIGHT | wxALIGN_CENTER_VERTICAL));
+        control->SetToolTip(tooltip);
+        rows->Add(control, wxSizerFlags().Border(wxALL, 5).Expand());
+    };
+    m_choiceProvider = new wxChoice(this, wxID_ANY);
+    for (const AgentProvider& provider : agent.providers) {
+        m_choiceProvider->Append(provider.name);
+    }
+    m_choiceProvider->SetSelection(static_cast<int>(&agent.GetChosenProvider() - agent.providers.data()));
+    add(_("AI account:"),
+        m_choiceProvider,
+        _("The login of the agent itself, or a key of another company. The agent can reach only this company"));
+    m_textCtrlKey = new wxTextCtrl(this, wxID_ANY, {}, wxDefaultPosition, wxDefaultSize, wxTE_PASSWORD);
+    add(_("Key:"), m_textCtrlKey, _("It is kept in the password store of your desktop"));
+    m_textCtrlModel = new wxTextCtrl(this, wxID_ANY, read("model"));
+    add(_("Model:"), m_textCtrlModel, _("Empty: the agent chooses. Otherwise the exact name of the model"));
+    m_choiceProvider->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { ShowProvider(); });
+    ShowProvider();
 }
 
-void AgentHostLaunchPage::SetExecutable(const wxString& exe) { m_filePickerExecutable->SetPath(exe); }
-void AgentHostLaunchPage::SetExecutableArgs(const wxString& args) { m_textCtrlArguments->SetValue(args); }
-void AgentHostLaunchPage::SetReviewArgs(const wxString& reviewArgs)
+const AgentProvider& AgentHostLaunchPage::GetProvider() const
 {
-    m_textCtrlReviewBuddyArguments->SetValue(reviewArgs);
+    return m_agent.providers[m_choiceProvider->GetSelection()];
 }
 
-wxString AgentHostLaunchPage::GetExecutable() const { return m_filePickerExecutable->GetPath(); }
-wxString AgentHostLaunchPage::GetExecutableArgs() const
+void AgentHostLaunchPage::ShowProvider()
 {
-    wxString args = m_textCtrlArguments->GetValue();
-    args.Trim().Trim(false);
-    return args;
+    const bool needs_key = !GetProvider().id.empty();
+    m_textCtrlKey->ChangeValue(wxEmptyString);
+    m_textCtrlKey->Enable(needs_key);
+    // The key itself is never shown again
+    const bool has_key = needs_key && !AgentSecrets::Load("agents", m_agent.id + "-" + GetProvider().id).empty();
+    m_textCtrlKey->SetHint(!needs_key ? _("Not needed: the agent asks you to log in")
+                           : has_key  ? _("Saved. Type a new one to replace it")
+                                      : _("Paste your key here"));
 }
 
-wxString AgentHostLaunchPage::GetReviewArgs() const
+void AgentHostLaunchPage::Save()
 {
-    wxString args = m_textCtrlReviewBuddyArguments->GetValue();
-    args.Trim().Trim(false);
-    return args;
+    const auto write = [this](const wxString& name, wxString value) {
+        clConfig::Get().Write(m_agent.Key(name), value.Trim().Trim(false));
+    };
+    write("executable", m_filePickerExecutable->GetPath());
+    write("args", m_textCtrlArguments->GetValue());
+    write("review-args", m_textCtrlReviewBuddyArguments->GetValue());
+    write("provider", GetProvider().id);
+    write("model", m_textCtrlModel->GetValue());
+    const wxString key = m_textCtrlKey->GetValue().Trim().Trim(false);
+    if (!key.empty() && !GetProvider().id.empty() &&
+        !AgentSecrets::Store("agents", m_agent.id + "-" + GetProvider().id, key)) {
+        wxMessageBox(_("The password store of the desktop is not available. CodeLite remembers this key only until you "
+                       "close it."),
+                     "CodeLite",
+                     wxICON_INFORMATION | wxOK,
+                     this);
+    }
 }

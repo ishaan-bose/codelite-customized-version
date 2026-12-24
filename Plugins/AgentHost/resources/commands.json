@@ -1,0 +1,14 @@
+{
+  "code-zoom-in": "increase_font",
+  "code-zoom-out": "decrease_font",
+  "fold-all": "fold_all",
+  "full-screen": "full_screen",
+  "zen-mode": "distraction_free_mode",
+  "output": "output_pane",
+  "problems": "problems_pane",
+  "step-over": "dbg_next",
+  "step-into": "dbg_stepin",
+  "step-out": "dbg_stepout",
+  "pause": "pause_debugger",
+  "stop-debugging": "stop_debugger"
+}

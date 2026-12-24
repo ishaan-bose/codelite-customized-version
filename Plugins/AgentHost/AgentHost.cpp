@@ -1,44 +1,33 @@
 #include "AgentHost.hpp"
 
+#include "AgentActivity.hpp"
+#include "AgentDialogs.hpp"
 #include "AgentHostSettgingsDlg.hpp"
 #include "Keyboard/clKeyboardManager.h"
 #include "LaunchAIAgentDlg.hpp"
 #include "Platform/Platform.hpp"
 #include "clSideBarCtrl.hpp"
+#include "clStatusBar.h"
+#include "cl_config.h"
 #include "globals.h"
-#include "open_resource_dialog.h"
 
 #include <vector>
-#include <wx/choicdlg.h>
+#include <wx/xrc/xmlres.h>
 
-// The resource ID of the "Launch an AI Agent..." menu item: the tooltip of the side bar button shows its shortcut
 namespace
 {
+// The resource ID of the "Launch an AI Agent..." menu item: the tooltip of the side bar button shows its shortcut
 const char* kLaunchAgentAction = "launch_agent";
 const wxString kAgentWorkingDirectory = "WorkingDirectory";
-const wxString kAgentHostLastAgent = "LastAgent";
+const wxString kAgentHostLastAgent = "LastAgentName";
 const wxString kCategoryAgentHost = "AgentHost";
-} // namespace
 
-wxString GetNameFromType(AgentType type)
+bool IsInstalled(const AgentDescription& agent)
 {
-    wxString agent_name;
-    switch (type) {
-    case AgentType::kClaudeCode:
-        agent_name = _("Claude Code");
-        break;
-    case AgentType::kKiroCli:
-        agent_name = _("Kiro CLI");
-        break;
-    case AgentType::kOpenCode:
-        agent_name = _("OpenCode");
-        break;
-    case AgentType::kCodex:
-        agent_name = _("Codex");
-        break;
-    }
-    return agent_name;
+    return !clConfig::Get().Read(agent.Key("executable"), wxString()).empty() ||
+           ThePlatform->Which(agent.program).has_value();
 }
+} // namespace
 
 // Define the plugin entry point
 CL_PLUGIN_API IPlugin* CreatePlugin(IManager* manager) { return new AgentHost(manager); }
@@ -49,7 +38,7 @@ CL_PLUGIN_API PluginInfo* GetPluginInfo()
     info.SetAuthor(wxT("Eran Ifrah"));
     info.SetName(wxT("AgentHost"));
     info.SetDescription(_("Integrate AI coding agents into CodeLite."));
-    info.SetVersion(wxT("v1.0"));
+    info.SetVersion(wxT("v2.0"));
     return &info;
 }
 
@@ -57,61 +46,64 @@ CL_PLUGIN_API int GetPluginInterfaceVersion() { return PLUGIN_INTERFACE_VERSION;
 
 AgentHost::AgentHost(IManager* manager)
     : IPlugin(manager)
+    , m_manager(std::make_unique<AgentManager>())
+    , m_tools(std::make_unique<AgentTools>(m_manager.get()))
 {
     m_showAgentsDialog = std::make_shared<std::function<void()>>([this]() { CallAfter(&AgentHost::ShowAgentsDialog); });
     m_mgr->GetLeftSideBarCtrl()->AddActionButton(
         "claude-code", _("Launch an AI Agent for the Current Workspace"), kLaunchAgentAction, m_showAgentsDialog);
     EventNotifier::Get()->Bind(wxEVT_KEYBOARD_SHORTCUTS_UPDATED, &AgentHost::OnShortcutsUpdated, this);
+    EventNotifier::Get()->Bind(wxEVT_AGENT_ACTIVITY, &AgentHost::OnActivity, this);
+    EventNotifier::Get()->Bind(wxEVT_AGENT_PROJECT_CHANGED, &AgentHost::OnProjectChanged, this);
 }
 
 AgentHost::~AgentHost()
 {
     EventNotifier::Get()->Unbind(wxEVT_KEYBOARD_SHORTCUTS_UPDATED, &AgentHost::OnShortcutsUpdated, this);
+    EventNotifier::Get()->Unbind(wxEVT_AGENT_ACTIVITY, &AgentHost::OnActivity, this);
+    EventNotifier::Get()->Unbind(wxEVT_AGENT_PROJECT_CHANGED, &AgentHost::OnProjectChanged, this);
 }
 
 void AgentHost::CreateToolBar(clToolBarGeneric* toolbar) { wxUnusedVar(toolbar); }
+
 void AgentHost::CreatePluginMenu(wxMenu* pluginsMenu)
 {
     wxMenu* menu = new wxMenu();
-    wxMenuItem* item(nullptr);
-    item = new wxMenuItem(menu,
-                          XRCID(kLaunchAgentAction),
-                          _("Launch an AI Agent...\tCtrl-Shift-C"),
-                          _("Select the agent to launch for the current workspace"),
-                          wxITEM_NORMAL);
-    menu->Append(item);
-    menu->AppendSeparator();
+    const auto add = [&](const wxString& id, const wxString& label, const wxString& shortcut, const wxString& help) {
+        menu->Append(wxXmlResource::GetXRCID(id), shortcut.empty() ? label : label + "\t" + shortcut, help);
+        clKeyboardManager::Get()->AddAccelerator(id, _("Agent Host"), label, shortcut);
+    };
 
-    item = new wxMenuItem(menu, XRCID("launch_claude_code"), _("Launch Claude Code"), wxEmptyString, wxITEM_NORMAL);
-    menu->Append(item);
-    item = new wxMenuItem(menu, XRCID("launch_kiro_cli"), _("Launch Kiro Cli"), wxEmptyString, wxITEM_NORMAL);
-    menu->Append(item);
-
-    item = new wxMenuItem(menu, XRCID("launch_open_code"), _("Launch OpenCode"), _("Launch OpenCode"), wxITEM_NORMAL);
-    menu->Append(item);
-    item = new wxMenuItem(menu, XRCID("launch_codex"), _("Launch Codex"), wxEmptyString, wxITEM_NORMAL);
-    menu->Append(item);
-
-    menu->AppendSeparator();
-    item = new wxMenuItem(menu, XRCID("agent_host_settings"), _("Settings..."), wxEmptyString, wxITEM_NORMAL);
-    menu->Append(item);
-    pluginsMenu->Append(wxID_ANY, _("Agent Host"), menu);
-    menu->Bind(wxEVT_MENU, &AgentHost::OnSettings, this, XRCID("agent_host_settings"));
+    add(kLaunchAgentAction,
+        _("Launch an AI Agent..."),
+        "Ctrl-Shift-C",
+        _("Select the agent to launch for the current workspace"));
     menu->Bind(wxEVT_MENU, &AgentHost::OnLaunchAgent, this, XRCID(kLaunchAgentAction));
-    menu->Bind(wxEVT_MENU, &AgentHost::OnShowClaudeCode, this, XRCID("launch_claude_code"));
-    menu->Bind(wxEVT_MENU, &AgentHost::OnShowKiroCli, this, XRCID("launch_kiro_cli"));
-    menu->Bind(wxEVT_MENU, &AgentHost::OnShowOpenCode, this, XRCID("launch_open_code"));
-    menu->Bind(wxEVT_MENU, &AgentHost::OnShowCodex, this, XRCID("launch_codex"));
-
-    clKeyboardManager::Get()->AddAccelerator(_("Agent Host"),
-                                             {
-                                                 {kLaunchAgentAction, _("Launch an AI Agent..."), "Ctrl-Shift-C"},
-                                                 {"launch_claude_code", _("Launch Claude Code"), ""},
-                                                 {"launch_kiro_cli", _("Launch Kiro Cli"), ""},
-                                                 {"launch_open_code", _("Launch OpenCode"), ""},
-                                                 {"launch_codex", _("Launch Codex"), ""},
-                                                 {"agent_host_settings", _("Options...")},
-                                             });
+    menu->AppendSeparator();
+    for (const AgentDescription& agent : AgentDescription::GetAll()) {
+        wxString id = "launch_" + agent.id;
+        id.Replace("-", "_");
+        add(id, wxString::Format(_("Launch %s"), agent.name), wxEmptyString, wxEmptyString);
+        menu->Bind(
+            wxEVT_MENU, [this, &agent](wxCommandEvent&) { ShowAgentTerminal(agent); }, wxXmlResource::GetXRCID(id));
+    }
+    menu->AppendSeparator();
+    add("agent_stop_ai", _("Stop AI"), "Ctrl-Alt-Shift-X", _("End all AI agents and everything that they started"));
+    menu->Bind(wxEVT_MENU, &AgentHost::OnStopAI, this, XRCID("agent_stop_ai"));
+    add("agent_show_changes",
+        _("Show Changes of the AI..."),
+        wxEmptyString,
+        _("What changed since a safe point, and undo it"));
+    menu->Bind(wxEVT_MENU, &AgentHost::OnShowChanges, this, XRCID("agent_show_changes"));
+    add("agent_project_settings",
+        _("Project AI Settings..."),
+        wxEmptyString,
+        _("What the AI may do in this project: folders, run, secrets"));
+    menu->Bind(wxEVT_MENU, &AgentHost::OnProjectSettings, this, XRCID("agent_project_settings"));
+    menu->AppendSeparator();
+    add("agent_host_settings", _("Settings..."), wxEmptyString, _("The agents and their keys"));
+    menu->Bind(wxEVT_MENU, &AgentHost::OnSettings, this, XRCID("agent_host_settings"));
+    pluginsMenu->Append(wxID_ANY, _("Agent Host"), menu);
 
     // The button was created before the shortcut was known
     if (auto sidebar = m_mgr->GetLeftSideBarCtrl()) {
@@ -119,168 +111,108 @@ void AgentHost::CreatePluginMenu(wxMenu* pluginsMenu)
     }
 }
 
-void AgentHost::UnPlug() {}
+void AgentHost::UnPlug()
+{
+    m_tools.reset();
+    m_manager.reset();
+}
 
 void AgentHost::ShowAgentsDialog()
 {
-    auto* workspace = clWorkspaceManager::Get().GetWorkspace();
-    if (workspace == nullptr) {
-        wxMessageBox(_("Launching an AI agent requires a workspace"), "CodeLite", wxICON_WARNING | wxOK | wxOK_DEFAULT);
+    wxString why;
+    if (!m_manager->CanUse(why)) {
+        wxMessageBox(why, "CodeLite", wxICON_WARNING | wxOK, EventNotifier::Get()->TopFrame());
         return;
     }
-
-    std::vector<AgentType> agents{
-        AgentType::kClaudeCode,
-        AgentType::kKiroCli,
-        AgentType::kOpenCode,
-        AgentType::kCodex,
-    };
+    auto* workspace = clWorkspaceManager::Get().GetWorkspace();
+    const auto& agents = AgentDescription::GetAll();
 
     // Suggest the agent that the user launched last (if it is installed and not running). If there is none, suggest the
     // first agent that is installed and not running.
-    const int lastAgentUsed = workspace->GetConfigValue(kAgentHostLastAgent, kCategoryAgentHost, wxNOT_FOUND);
+    const wxString last = workspace->GetConfigValue(kAgentHostLastAgent, kCategoryAgentHost, wxString());
     int suggested{wxNOT_FOUND};
     wxArrayString choices;
     for (size_t i = 0; i < agents.size(); ++i) {
-        wxString label = GetNameFromType(agents[i]);
-        if (FindByType(agents[i]) != nullptr) {
+        wxString label = agents[i].name;
+        if (FindPage(agents[i]) != nullptr) {
             label << " (" << _("running") << ")";
-        } else if (!ResolveAgentExecutable(agents[i], false)) {
+        } else if (!IsInstalled(agents[i])) {
             label << " (" << _("not found") << ")";
-        } else if (suggested == wxNOT_FOUND || lastAgentUsed == static_cast<int>(agents[i])) {
+        } else if (suggested == wxNOT_FOUND || last == agents[i].id) {
             suggested = static_cast<int>(i);
         }
         choices.Add(label);
     }
 
-    wxString workingDirectory =
+    const wxString workingDirectory =
         workspace->GetConfigValue(kAgentWorkingDirectory, kCategoryAgentHost, workspace->GetDir());
     LaunchAIAgentDlg dlg(EventNotifier::Get()->TopFrame(), choices, suggested, workingDirectory);
     if (dlg.ShowModal() != wxID_OK || dlg.GetAgent() == wxNOT_FOUND) {
         return;
     }
-    const auto type = agents[dlg.GetAgent()];
+    const AgentDescription& agent = agents[dlg.GetAgent()];
 
     // Store the workspace settings.
     workspace->SetConfigValue(kAgentWorkingDirectory, kCategoryAgentHost, dlg.GetWorkingDirectory());
-    workspace->SetConfigValue(kAgentHostLastAgent, kCategoryAgentHost, static_cast<int>(type));
+    workspace->SetConfigValue(kAgentHostLastAgent, kCategoryAgentHost, agent.id);
     auto result = workspace->SaveConfig();
     if (!result.ok()) {
         clWARNING() << "Failed to save workspace config file." << result.message() << endl;
     }
-
-    ShowAgentTerminal(type, dlg.GetWorkingDirectory());
+    ShowAgentTerminal(agent, dlg.GetWorkingDirectory());
 }
 
-void AgentHost::OnSettings(wxCommandEvent& event)
+void AgentHost::ShowAgentTerminal(const AgentDescription& agent, const wxString& workingDirectory)
 {
-    wxUnusedVar(event);
-    AgentHostSettgingsDlg dlg{EventNotifier::Get()->TopFrame()};
-    dlg.ShowModal();
-}
-
-std::optional<AgentExecutable> ResolveAgentExecutable(AgentType agent_type, bool warn)
-{
-    auto workspace = clWorkspaceManager::Get().GetWorkspace();
-    if (workspace == nullptr) {
-        return std::nullopt;
-    }
-    std::optional<wxString> tool_executable{std::nullopt};
-    std::optional<SSHAccountInfo> sshAccount{std::nullopt};
-
-    wxString defaultExec;
-    wxString configParam;
-    wxString argsParam;
-    switch (agent_type) {
-    case AgentType::kClaudeCode:
-        defaultExec = "claude";
-        configParam = kAgentHostClaudeCodeExecutable;
-        argsParam = kAgentHostClaudeCodeArgs;
-        break;
-    case AgentType::kKiroCli:
-        defaultExec = "kiro-cli";
-        configParam = kAgentHostKiroCliExecutable;
-        argsParam = kAgentHostKiroCliArgs;
-        break;
-    case AgentType::kOpenCode:
-        defaultExec = "opencode";
-        configParam = kAgentHostOpenCodeExecutable;
-        argsParam = kAgentHostOpenCodeArgs;
-        break;
-    case AgentType::kCodex:
-        defaultExec = "codex";
-        configParam = kAgentHostCodexExecutable;
-        argsParam = kAgentHostCodexArgs;
-        break;
-    }
-    if (workspace->IsRemote()) {
-        // On remote machines, always use the claude executable defined by the PATH
-        tool_executable = defaultExec;
-        sshAccount = SSHAccountInfo::FindAccount(workspace->GetSshAccount());
-    } else {
-        // On local executions, use the configured claude executable first if one is not set, locate using
-        // the environment variables.
-        auto configured_tool_executable = clConfig::Get().Read(configParam, wxString{});
-        if (configured_tool_executable.empty())
-            tool_executable = ThePlatform->Which(defaultExec);
-        else
-            tool_executable = configured_tool_executable;
-
-        if (!tool_executable) {
-            if (warn) {
-                wxMessageBox(wxString::Format(_("Could not locate '%s' executable"), defaultExec),
-                             "CodeLite",
-                             wxICON_WARNING | wxOK | wxOK_DEFAULT);
-            }
-            return std::nullopt;
-        }
-    }
-
-    wxString args = clConfig::Get().Read(argsParam, wxString{});
-    args.Trim().Trim(false);
-
-    return AgentExecutable{
-        .executable = tool_executable.value(),
-        .args = args,
-        .sshAccount = sshAccount,
+    const auto warn = [](const wxString& text) {
+        wxMessageBox(text, "CodeLite", wxICON_WARNING | wxOK, EventNotifier::Get()->TopFrame());
     };
+    if (auto* page = FindPage(agent)) {
+        clGetManager()->SelectPage(page);
+        return;
+    }
+    wxString why;
+    if (!m_manager->CanUse(why)) {
+        warn(why);
+        return;
+    }
+    if (!IsInstalled(agent)) {
+        warn(wxString::Format(_("%s was not found. Install it, or choose the program in Plugins > Agent Host > "
+                                "Settings."),
+                              agent.name));
+        return;
+    }
+    if (!AgentLocks::Get().IsReady(why)) {
+        warn(why);
+        return;
+    }
+    // The first time in this project, or AI is off: the user says which folders the AI gets
+    if (!m_manager->IsOn() && !ShowAgentProject(true)) {
+        return;
+    }
+    // The folder comes from a file of the project, which an agent can change
+    wxString folder = m_manager->GetProject().folders[0];
+    if (!workingDirectory.empty() && !m_manager->ResolveInside(workingDirectory, {}, folder)) {
+        warn(_("The AI may not work in this folder. Add it first: Plugins > Agent Host > Project AI Settings.") +
+             "\n\n" + workingDirectory);
+        return;
+    }
+    m_manager->SavePoint(_("Before the AI started"));
+    auto* page = new AgentHostPage(clGetManager()->GetMainNotebook());
+    clGetManager()->GetMainNotebook()->AddPage(page, agent.name, true);
+    page->StartAgentHost(AgentInfo{&agent, folder});
 }
 
-void AgentHost::ShowAgentTerminal(AgentType agent_type, const wxString& workingDirectory)
+AgentHostPage* AgentHost::FindPage(const AgentDescription& agent) const
 {
-    auto workspace = clWorkspaceManager::Get().GetWorkspace();
-    if (workspace == nullptr) {
-        wxMessageBox(wxString::Format(_("Launching %s requires a workspace"), GetNameFromType(agent_type)),
-                     "CodeLite",
-                     wxICON_WARNING | wxOK | wxOK_DEFAULT);
-        return;
-    }
-
-    auto* agent_page = FindByType(agent_type);
-    if (agent_page) {
-        if (!clGetManager()->SelectPage(agent_page)) {
-            clWARNING() << "Could not select agent page!" << endl;
+    auto* book = clGetManager()->GetMainNotebook();
+    for (size_t i = 0; i < book->GetPageCount(); ++i) {
+        if (auto* page = dynamic_cast<AgentHostPage*>(book->GetPage(i));
+            page != nullptr && page->GetInfo().agent == &agent) {
+            return page;
         }
-        return;
     }
-
-    auto result = ResolveAgentExecutable(agent_type);
-    if (!result) {
-        // ResolveAgentExecutable already prompts with an error message.
-        return;
-    }
-
-    // Define the working directory & the ssh account (if a remote workspace)
-    auto agentPage = new AgentHostPage(clGetManager()->GetMainNotebook());
-    clGetManager()->GetMainNotebook()->AddPage(agentPage, GetNameFromType(agent_type), true);
-    agentPage->StartAgentHost(AgentInfo{
-        .agent_type = agent_type,
-        .executable = result->executable,
-        .args = result->args,
-        .workingDirectory =
-            workingDirectory.empty() ? clWorkspaceManager::Get().GetWorkspace()->GetDir() : workingDirectory,
-        .sshAccount = result->sshAccount,
-    });
+    return nullptr;
 }
 
 void AgentHost::OnShortcutsUpdated(clCommandEvent& event)
@@ -297,38 +229,83 @@ void AgentHost::OnLaunchAgent(wxCommandEvent& event)
     ShowAgentsDialog();
 }
 
-void AgentHost::OnShowClaudeCode(wxCommandEvent& event)
+void AgentHost::OnSettings(wxCommandEvent& event)
 {
     wxUnusedVar(event);
-    ShowAgentTerminal(AgentType::kClaudeCode);
+    AgentHostSettgingsDlg dlg{EventNotifier::Get()->TopFrame()};
+    dlg.ShowModal();
 }
 
-void AgentHost::OnShowKiroCli(wxCommandEvent& event)
+void AgentHost::OnStopAI(wxCommandEvent& event)
 {
     wxUnusedVar(event);
-    ShowAgentTerminal(AgentType::kKiroCli);
+    m_manager->StopAll();
 }
 
-void AgentHost::OnShowOpenCode(wxCommandEvent& event)
+void AgentHost::OnShowChanges(wxCommandEvent& event)
 {
     wxUnusedVar(event);
-    ShowAgentTerminal(AgentType::kOpenCode);
-}
-
-void AgentHost::OnShowCodex(wxCommandEvent& event)
-{
-    wxUnusedVar(event);
-    ShowAgentTerminal(AgentType::kCodex);
-}
-
-AgentHostPage* AgentHost::FindByType(AgentType type) const
-{
-    auto* book = clGetManager()->GetMainNotebook();
-    for (size_t i = 0; i < book->GetPageCount(); ++i) {
-        if (auto* page = dynamic_cast<AgentHostPage*>(book->GetPage(i));
-            page != nullptr && page->GetInfo().agent_type == type) {
-            return page;
-        }
+    if (!m_manager->IsOn()) {
+        wxMessageBox(_("AI is not used in this project."), "CodeLite", wxICON_INFORMATION | wxOK);
+        return;
     }
-    return nullptr;
+    ShowAgentChanges(false);
+}
+
+void AgentHost::OnProjectSettings(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    wxString why;
+    if (!m_manager->CanUse(why)) {
+        wxMessageBox(why, "CodeLite", wxICON_WARNING | wxOK, EventNotifier::Get()->TopFrame());
+        return;
+    }
+    ShowAgentProject(false);
+}
+
+void AgentHost::OnActivity(clCommandEvent& event)
+{
+    event.Skip();
+    auto* page =
+        dynamic_cast<AgentActivity*>(clGetManager()->BookGetPage(PaneId::BOTTOM_BAR, AgentActivity::GetTabLabel()));
+    if (page == nullptr) {
+        // Not before an agent is used
+        if (!m_manager->IsOn() || !m_manager->GetProject().worked) {
+            return;
+        }
+        page = new AgentActivity(clGetManager()->BookGet(PaneId::BOTTOM_BAR));
+        clGetManager()->BookAddPage(PaneId::BOTTOM_BAR, page, AgentActivity::GetTabLabel());
+    }
+    page->AddRow(event.GetFileName(), event.GetString());
+}
+
+void AgentHost::OnProjectChanged(clCommandEvent& event)
+{
+    event.Skip();
+    ShowRunSign();
+}
+
+void AgentHost::ShowRunSign()
+{
+    auto* bar = clGetManager()->GetStatusBar();
+    CHECK_PTR_RET(bar);
+    const bool wanted = m_manager->IsOn() && m_manager->GetProject().run_allowed;
+    if (wanted == (m_runSign != nullptr)) {
+        return;
+    }
+    if (wanted) {
+        const wxString text = _("AI may run programs");
+        m_runSign = std::make_shared<wxCustomStatusBarFieldText>(bar, bar->GetTextExtent(text).x + bar->FromDIP(20));
+        bar->AddField(m_runSign);
+        m_runSign->SetText(text);
+        m_runSign->SetTooltip(_("You allowed this in Plugins > Agent Host > Project AI Settings. Stop AI ends it"));
+    } else {
+        for (size_t i = 0; i < bar->GetFieldsCount(); ++i) {
+            if (bar->GetField(i) == m_runSign) {
+                bar->RemoveField(i);
+                break;
+            }
+        }
+        m_runSign.reset();
+    }
 }

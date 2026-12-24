@@ -5,6 +5,7 @@
 #include "AsyncProcess/processreaderthread.h"
 #include "JSON.h"
 #include "LSP/basic_types.h" // needed for the debugging macros
+#include "clProcessLock.hpp"
 #include "cl_exception.h"
 #include "dirsaver.h"
 #include "file_logger.h"
@@ -74,6 +75,10 @@ void LSPNetworkSTDIO::DoStartLocalProcess()
 
     wxArrayString args = m_startupInfo.GetLspServerCommand();
     try {
+        wxString why;
+        if (!clProcessLock::Apply(args, ::wxGetCwd(), clProcessLock::Purpose::kLanguageServer, why)) {
+            throw clException(why);
+        }
         m_server->Start(args);
 
     } catch (const clException& e) {

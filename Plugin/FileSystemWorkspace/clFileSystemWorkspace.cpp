@@ -10,10 +10,12 @@
 #include "NewFileSystemWorkspaceDialog.h"
 #include "StringUtils.h"
 #include "build_settings_config.h"
+#include "clEnvironment.hpp"
 #include "clFileSystemEvent.h"
 #include "clFileSystemWorkspaceView.hpp"
 #include "clFilesCollector.h"
 #include "clPHPWorkspaceConverter.hpp"
+#include "clProcessLock.hpp"
 #include "clSFTPEvent.h"
 #include "clShellHelper.hpp"
 #include "clWorkspaceManager.h"
@@ -557,13 +559,26 @@ void clFileSystemWorkspace::OnExecute(clExecuteEvent& event)
     CHECK_EVENT(event);
     CHECK_ACTIVE_CONFIG();
 
-    if (m_execPID != wxNOT_FOUND) {
+    if (m_execPID != wxNOT_FOUND || !clProcessLock::CanStart(clProcessLock::Purpose::kRun)) {
         return;
     }
 
     wxString exe, args, wd;
     GetExecutable(exe, args, wd);
     clEnvList_t envList = GetEnvList();
+    {
+        const clEnvironment env{&envList};
+        wxString command = StringUtils::WrapWithDoubleQuotes(exe) + " " + args;
+        const wxString before = command;
+        wxString why;
+        if (!clProcessLock::ApplyToShellCommand(command, wd, why)) {
+            ::clMessageBox(why, "CodeLite", wxICON_WARNING | wxCENTER);
+            return;
+        }
+        if (command != before) {
+            exe = command.BeforeFirst(' ', &args);
+        }
+    }
     clConsoleBase::Ptr_t console = clConsoleBase::GetTerminal();
     console->SetAutoTerminate(true);
     console->SetCommand(exe, args);
@@ -726,12 +741,13 @@ void clFileSystemWorkspace::DoBuild(const wxString& target)
         return;
     }
 
-    if (m_buildProcess) {
+    if (m_buildProcess || !clProcessLock::CanStart(clProcessLock::Purpose::kBuild)) {
         return;
     }
 
     m_shell_helper.Cleanup(); // clear any scripts generated earlier
-    size_t flags = IProcessCreateDefault | IProcessCreateWithHiddenConsole | IProcessRawOutput;
+    size_t flags =
+        IProcessCreateDefault | IProcessCreateWithHiddenConsole | IProcessRawOutput | IProcessBuildInLock;
     // Check that the remote development is enabled AND remote build
     if (GetConfig()->IsRemoteTargetEnabled() && GetConfig()->IsRemoteBuild()) {
         flags |= IProcessCreateSSH;

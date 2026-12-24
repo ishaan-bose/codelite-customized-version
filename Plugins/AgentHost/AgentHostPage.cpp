@@ -1,6 +1,6 @@
 #include "AgentHostPage.hpp"
 
-#include "AgentHostSettgingsDlg.hpp"
+#include "AgentDialogs.hpp"
 #include "AgentTerminal.hpp"
 #include "ColoursAndFontsManager.h"
 #include "Keyboard/clKeyboardManager.h"
@@ -11,6 +11,7 @@
 #include "aui/cl_aui_tool_stickness.h"
 #include "bitmap_loader.h"
 #include "clFileSystemEvent.h"
+#include "clProcessLock.hpp"
 #include "clStrings.h"
 #include "clThemedSplitterWindow.h"
 #include "cl_config.h"
@@ -22,25 +23,20 @@
 #include "terminal_view.h"
 #include "wxTerminalCtrl/clBuiltinTerminalPane.hpp"
 
-#if USE_SFTP
-#include "clSFTPManager.hpp"
-#endif
-
+#include <functional>
 #include <utility>
 #include <wx/app.h>
+#include <wx/button.h>
 #include <wx/sizer.h>
+#include <wx/stattext.h>
 #include <wx/toplevel.h>
 #include <wx/xrc/xmlres.h>
 
 namespace
 {
-#ifdef __WXMSW__
-const wxString kShellCommand = "CMD";
-#else
-const wxString kShellCommand = "/bin/bash --login -i";
-#endif
-
 // The toolbar buttons (the names are turned into IDs with XRCID)
+constexpr const char* kToolStop = "agent_host_stop";
+constexpr const char* kToolChanges = "agent_host_changes";
 constexpr const char* kToolRestart = "agent_host_restart";
 constexpr const char* kToolReviewBuddy = "agent_host_review_buddy";
 constexpr const char* kToolFindInFiles = "agent_host_find_in_files";
@@ -59,27 +55,20 @@ wxString WithShortcut(const wxString& text, const char* command)
     return shortcut.IsOk() ? text + "\n" + shortcut.DisplayString() : text;
 }
 
-/// The name of the icon of an agent (svgs/<theme>/<name>.svg)
-const char* AgentIconName(AgentType agent_type)
+/// The icon of an agent, for the current theme
+wxBitmap LoadAgentIcon(const AgentDescription& agent) { return clGetManager()->GetStdIcons()->LoadBitmap(agent.icon); }
+
+wxString ToShellCommand(const wxArrayString& args)
 {
-    switch (agent_type) {
-    case AgentType::kClaudeCode:
-        return "claude-code";
-    case AgentType::kKiroCli:
-        return "kiro";
-    case AgentType::kOpenCode:
-        return "opencode";
-    case AgentType::kCodex:
-        return "codex";
+    wxString command;
+    for (const wxString& arg : args) {
+        command << (command.empty() ? "" : " ") << clProcessLock::Quote(arg);
     }
-    return "claude-code";
+    return command;
 }
 
-/// The icon of an agent, for the current theme
-wxBitmap LoadAgentIcon(AgentType agent_type)
-{
-    return clGetManager()->GetStdIcons()->LoadBitmap(AgentIconName(agent_type));
-}
+/// An agent that ends so early did not start: do not close the page, or the user would not see why
+constexpr long long kStartMs = 10 * 1000;
 } // namespace
 
 #define CHECK_CAN_HANDLE_EVENT(event)              \
@@ -99,6 +88,9 @@ AgentHostPage::AgentHostPage(wxBookCtrlBase* parent)
 #endif
 
     // The toolbar. The tools are created by BuildToolbar() (again on a theme change), the events are bound once.
+    m_auibar->Bind(wxEVT_MENU, &AgentHostPage::OnToolStop, this, XRCID(kToolStop));
+    m_auibar->Bind(wxEVT_MENU, &AgentHostPage::OnToolChanges, this, XRCID(kToolChanges));
+    m_auibar->Bind(wxEVT_UPDATE_UI, &AgentHostPage::OnToolHasTerminalUI, this, XRCID(kToolStop));
     m_auibar->Bind(wxEVT_MENU, &AgentHostPage::OnToolRestart, this, XRCID(kToolRestart));
     m_auibar->Bind(wxEVT_AUITOOLBAR_TOOL_DROPDOWN, &AgentHostPage::OnToolReviewBuddy, this, XRCID(kToolReviewBuddy));
     m_auibar->Bind(wxEVT_MENU, &AgentHostPage::OnToolCopy, this, XRCID(kToolCopy));
@@ -107,7 +99,6 @@ AgentHostPage::AgentHostPage(wxBookCtrlBase* parent)
     m_auibar->Bind(wxEVT_UPDATE_UI, &AgentHostPage::OnToolHasTerminalUI, this, XRCID(kToolPaste));
     m_auibar->Bind(wxEVT_MENU, &AgentHostPage::OnToolFindInFiles, this, XRCID(kToolFindInFiles));
     m_auibar->Bind(wxEVT_MENU, &AgentHostPage::OnToolOpenResource, this, XRCID(kToolOpenResource));
-    m_auibar->Bind(wxEVT_UPDATE_UI, &AgentHostPage::OnToolHasTerminalUI, this, XRCID(kToolRestart));
     m_auibar->Bind(wxEVT_UPDATE_UI, &AgentHostPage::OnToolHasTerminalUI, this, XRCID(kToolReviewBuddy));
     m_auibar->Bind(wxEVT_UPDATE_UI, &AgentHostPage::OnToolSelectionUI, this, XRCID(kToolFindInFiles));
     m_auibar->Bind(wxEVT_UPDATE_UI, &AgentHostPage::OnToolSelectionUI, this, XRCID(kToolOpenResource));
@@ -133,6 +124,8 @@ AgentHostPage::AgentHostPage(wxBookCtrlBase* parent)
     EventNotifier::Get()->Bind(wxEVT_SYS_COLOURS_CHANGED, &AgentHostPage::OnThemeChanged, this);
     EventNotifier::Get()->Bind(wxEVT_FINDINFILES_DLG_SHOWING, &AgentHostPage::OnFindInFilesShowing, this);
     EventNotifier::Get()->Bind(wxEVT_OPEN_RESOURCE_SHOWING, &AgentHostPage::OnOpenResourceShowing, this);
+    EventNotifier::Get()->Bind(wxEVT_AGENT_STOPPED, &AgentHostPage::OnAgentStopped, this);
+    EventNotifier::Get()->Bind(wxEVT_AGENT_ACTIVITY, &AgentHostPage::OnActivity, this);
     if (auto frame = EventNotifier::Get()->TopFrame()) {
         frame->Bind(wxEVT_MENU, &AgentHostPage::OnShowTerminal, this, XRCID("show_terminal_pane"));
     }
@@ -144,6 +137,10 @@ AgentHostPage::~AgentHostPage()
     // process may still hold the directory briefly; ReviewBuddy logs and leaves it if removal then fails.
     DestroyReviewPane();
     m_review.reset();
+    // The user closed the tab: nothing of the agent stays behind
+    if (!m_lockId.empty() && AgentManager::Get() != nullptr) {
+        AgentLocks::Get().Stop(m_lockId);
+    }
 #ifndef __WXMSW__
     m_book->Unbind(wxEVT_BOOK_PAGE_CHANGED, &AgentHostPage::OnBookPageChanged, this);
 #endif
@@ -156,6 +153,8 @@ AgentHostPage::~AgentHostPage()
     EventNotifier::Get()->Unbind(wxEVT_BUILTIN_TERMINAL_PROGRAM_STATUS, &AgentHostPage::OnTerminalProgramStatus, this);
     EventNotifier::Get()->Unbind(wxEVT_FINDINFILES_DLG_SHOWING, &AgentHostPage::OnFindInFilesShowing, this);
     EventNotifier::Get()->Unbind(wxEVT_OPEN_RESOURCE_SHOWING, &AgentHostPage::OnOpenResourceShowing, this);
+    EventNotifier::Get()->Unbind(wxEVT_AGENT_STOPPED, &AgentHostPage::OnAgentStopped, this);
+    EventNotifier::Get()->Unbind(wxEVT_AGENT_ACTIVITY, &AgentHostPage::OnActivity, this);
 
     if (auto frame = EventNotifier::Get()->TopFrame()) {
         frame->Unbind(wxEVT_MENU, &AgentHostPage::OnShowTerminal, this, XRCID("show_terminal_pane"));
@@ -187,7 +186,7 @@ void AgentHostPage::OnTerminalTitleChanged(clCommandEvent& event)
     wxString new_title = event.GetString();
     new_title.Trim().Trim(false);
     if (new_title.empty()) {
-        new_title = GetNameFromType(m_agentInfo.agent_type);
+        new_title = m_agentInfo.agent->name;
     }
 
     auto book = clGetManager()->GetMainNotebook();
@@ -214,7 +213,7 @@ void AgentHostPage::UpdateTabIcon(wxTerminalProgramState state, bool notify)
     }
     // The icon of the agent is put back as it is when a status icon is removed (the tab gives it smaller on a screen
     // with a scale)
-    m_tabIcon->SetBaseIcon(LoadAgentIcon(m_agentInfo.agent_type));
+    m_tabIcon->SetBaseIcon(LoadAgentIcon(*m_agentInfo.agent));
     m_tabIcon->SetAttentionEnabled(notify);
     m_tabIcon->SetState(state);
 }
@@ -243,6 +242,11 @@ void AgentHostPage::OnTerminalProgramStatus(clCommandEvent& event)
     // Only a change is reported (a working agent reports its progress again and again).
     if (state == previous) {
         return;
+    }
+
+    // The user gave the agent something to do: Undo goes back to now
+    if (state == wxTerminalProgramState::Working) {
+        AgentManager::Get()->OnTaskStarted();
     }
 
     // The agent is done and may have changed files: let the others (the git view, for example) refresh.
@@ -284,6 +288,12 @@ void AgentHostPage::OnTerminalTerminated(clCommandEvent& event)
     CHECK_CAN_HANDLE_EVENT(event);
     CHECK_PTR_RET(GetTerminal());
 
+    if (wxGetUTCTimeMillis().GetValue() - m_startTime < kStartMs) {
+        const size_t count = GetTerminal()->GetLineCount();
+        const wxString output = GetTerminal()->GetText(count > 30 ? count - 30 : 0).Trim().Trim(false);
+        CallAfter(&AgentHostPage::ShowEndPanel, _("The agent ended by itself. Its last words were:") + "\n\n" + output);
+        return;
+    }
     CallAfter([this]() {
         auto book = clGetManager()->GetMainNotebook();
         int where = book->FindPage(this);
@@ -291,6 +301,77 @@ void AgentHostPage::OnTerminalTerminated(clCommandEvent& event)
             book->DeletePage(where);
         }
     });
+}
+
+void AgentHostPage::OnActivity(clCommandEvent& event)
+{
+    event.Skip();
+    if (event.GetFileName() == "warning") {
+        m_infoBar->ShowMessage(_("The AI says: ") + event.GetString(), wxICON_WARNING);
+    }
+}
+
+void AgentHostPage::OnToolStop(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    AgentManager::Get()->StopAll();
+}
+
+void AgentHostPage::OnToolChanges(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    CallAfter([]() { ShowAgentChanges(false); });
+}
+
+void AgentHostPage::OnAgentStopped(clCommandEvent& event)
+{
+    event.Skip();
+    if (GetTerminal() == nullptr) {
+        return;
+    }
+    // Later: this event can come from the toolbar or from a menu of the terminal
+    CallAfter(&AgentHostPage::ShowEndPanel,
+              event.GetInt() == 1
+                  ? _("Stopped. The agent and everything that it started have ended. Your files are as they are now.")
+                  : _("CodeLite could not end everything. Restart the computer if a program of the AI still runs."));
+}
+
+void AgentHostPage::ShowEndPanel(const wxString& text)
+{
+    if (m_agentTerminal == nullptr) {
+        return;
+    }
+    wxWindowUpdateLocker locker{this};
+    CloseReviewBuddy();
+    UpdateTabIcon(wxTerminalProgramState::Idle, false);
+    m_lastAgentState = wxTerminalProgramState::Clear;
+
+    m_endPanel = new wxPanel(m_splitter);
+    auto* sizer = new wxBoxSizer(wxVERTICAL);
+    m_endPanel->SetSizer(sizer);
+    wxString label = text;
+    label.Replace("&", "&&");
+    auto* message = new wxStaticText(m_endPanel, wxID_ANY, label);
+    message->Wrap(FromDIP(600));
+    sizer->AddStretchSpacer();
+    sizer->Add(message, wxSizerFlags().Center().Border(wxALL, 20));
+    auto* buttons = new wxBoxSizer(wxHORIZONTAL);
+    const auto add = [&](const wxString& name, std::function<void()> action) {
+        auto* button = new wxButton(m_endPanel, wxID_ANY, name);
+        button->Bind(wxEVT_BUTTON, [this, action = std::move(action)](wxCommandEvent&) { CallAfter(action); });
+        buttons->Add(button, wxSizerFlags().Border(wxALL, 5));
+    };
+    add(_("Continue"), [this]() { RestartAgentHost(AgentManager::Conversation::kAfterStop); });
+    add(_("New Conversation"), [this]() { RestartAgentHost(AgentManager::Conversation::kNew); });
+    add(_("Show or Undo Changes..."), []() { ShowAgentChanges(false); });
+    sizer->Add(buttons, wxSizerFlags().Center());
+    sizer->AddStretchSpacer();
+
+    m_splitter->ReplaceWindow(m_agentTerminal, m_endPanel);
+    wxDELETE(m_agentTerminal);
+    m_lockId.clear();
+    m_splitter->UpdateSize();
+    m_endPanel->Layout();
 }
 
 namespace
@@ -363,12 +444,11 @@ void AgentHostPage::OpenText(const wxString& text)
     while (trimmed_text.EndsWith(".") || trimmed_text.EndsWith(":"))
         trimmed_text.RemoveLast();
 
-    if (trimmed_text.StartsWith("http://") || trimmed_text.StartsWith("https://")) {
-        ::wxLaunchDefaultBrowser(trimmed_text);
+    // The text comes from an agent: nothing is started from here, and a web page opens only after a question
+    if (trimmed_text.Contains("://")) {
+        CallAfter([trimmed_text]() { OpenAgentLink(trimmed_text); });
         return;
     }
-
-    wxString saved_trimmed_text = trimmed_text;
     if (trimmed_text.StartsWith("~/"))
         trimmed_text = wxGetHomeDir() + trimmed_text.Mid(1);
 
@@ -378,7 +458,7 @@ void AgentHostPage::OpenText(const wxString& text)
     }
 
     if (FileUtils::IsBinaryExecutable(trimmed_text)) {
-        ::wxLaunchDefaultApplication(trimmed_text);
+        CallAfter([trimmed_text]() { FileUtils::OpenFileExplorerAndSelect(wxFileName(trimmed_text)); });
         return;
     }
 
@@ -386,14 +466,6 @@ void AgentHostPage::OpenText(const wxString& text)
         editor->SetActive();
         return;
     }
-
-#if USE_SFTP
-    // Try a remote file.
-    auto workspace = clWorkspaceManager::Get().GetWorkspace();
-    if (workspace && workspace->IsRemote() &&
-        (clSFTPManager::Get().OpenFile(saved_trimmed_text, workspace->GetSshAccount()) != nullptr))
-        return;
-#endif
 
     // Could not resolve it, try the "open resource dialog"
     OpenResourceDialog dlg(EventNotifier::Get()->TopFrame(), clGetManager(), trimmed_text);
@@ -422,7 +494,7 @@ void AgentHostPage::StartAgentHost(const AgentInfo& info)
 {
     m_agentInfo = info;
     UpdateAgentIcon();
-    RestartAgentHost();
+    RestartAgentHost(AgentManager::Conversation::kContinue);
 }
 
 void AgentHostPage::UpdateAgentIcon()
@@ -433,7 +505,7 @@ void AgentHostPage::UpdateAgentIcon()
         return;
     }
 
-    const wxBitmap bmp = LoadAgentIcon(m_agentInfo.agent_type);
+    const wxBitmap bmp = LoadAgentIcon(*m_agentInfo.agent);
 
     // A status icon (the spinner, ...) is on the tab now, and it puts back the icon that was there when it was shown.
     // Do not replace it: the new icon is used the next time that a status icon is shown
@@ -499,52 +571,54 @@ void AgentHostPage::OnContextMenu(wxContextMenuEvent& event)
     wxUnusedVar(event);
 }
 
-void AgentHostPage::RestartAgentHost()
+void AgentHostPage::RestartAgentHost(AgentManager::Conversation conversation)
 {
+    // After Stop AI: first the user looks at the changes
+    if (AgentManager::Get()->GetProject().unchecked && !ShowAgentChanges(true)) {
+        return;
+    }
+    wxString why;
+    wxString lock_id;
+    const auto command = AgentManager::Get()->PrepareAgent(
+        *m_agentInfo.agent, conversation, m_agentInfo.workingDirectory, wxEmptyString, lock_id, why);
+    if (!command) {
+        wxMessageBox(why, "CodeLite", wxICON_WARNING | wxOK, EventNotifier::Get()->TopFrame());
+        if (m_agentTerminal == nullptr && m_endPanel == nullptr) {
+            CallAfter([this]() {
+                auto book = clGetManager()->GetMainNotebook();
+                if (const int where = book->FindPage(this); where != wxNOT_FOUND) {
+                    book->DeletePage(where);
+                }
+            });
+        }
+        return;
+    }
+
     wxWindowUpdateLocker locker{this};
     CloseReviewBuddy();
     if (m_agentTerminal) {
+        AgentLocks::Get().Stop(m_lockId);
         wxDELETE(m_agentTerminal);
     }
-
-    // Remember the label given to the tab, the blink code needs it.
-    wxString baseCommand = m_agentInfo.executable;
-    baseCommand.Prepend("\"").Append("\"");
-    if (!m_agentInfo.args.empty()) {
-        baseCommand << " " << m_agentInfo.args;
-    }
-    wxString command_to_run;
-
-    switch (m_agentInfo.agent_type) {
-    case AgentType::kClaudeCode:
-    case AgentType::kOpenCode:
-        command_to_run = wxString::Format("%s --continue || %s", baseCommand, baseCommand);
-        break;
-    case AgentType::kKiroCli:
-        command_to_run = wxString::Format("%s --resume || %s", baseCommand, baseCommand);
-        break;
-    case AgentType::kCodex:
-        command_to_run = wxString::Format("%s resume --last || %s", baseCommand, baseCommand);
-        break;
-    }
-    if (!m_agentInfo.workingDirectory.empty()) {
-        wxString cd_command;
-        cd_command << "cd \"" << m_agentInfo.workingDirectory << "\" && ";
-        command_to_run.Prepend(cd_command);
-    }
-    m_agentTerminal = new AgentTerminal(m_splitter, m_agentInfo.sshAccount, kShellCommand);
+    m_lockId = lock_id;
+    m_startTime = wxGetUTCTimeMillis().GetValue();
+    m_agentTerminal = new AgentTerminal(m_splitter, ToShellCommand(*command));
     if (GetTerminal() == nullptr) {
         wxDELETE(m_agentTerminal);
+        AgentLocks::Get().Stop(m_lockId);
         return;
     }
 
     m_splitter->Initialize(m_agentTerminal);
+    if (m_endPanel != nullptr) {
+        wxDELETE(m_endPanel);
+    }
     GetTerminal()->RegisterTextClickedFilter([](const std::string&) -> bool { return true; });
 
     GetSizer()->Layout();
     // Hook a custom context menu
     GetTerminal()->Bind(wxEVT_CONTEXT_MENU, &AgentHostPage::OnContextMenu, this);
-    GetTerminal()->SendCommand(command_to_run);
+    GetTerminal()->CallAfter(&wxWindow::SetFocus);
 }
 
 wxTerminalViewCtrl* AgentHostPage::GetTerminal() const
@@ -637,8 +711,18 @@ void AgentHostPage::BuildToolbar()
     m_auibar->Clear();
     // The tooltip of a button shows its keyboard shortcut. Restart and Review Buddy have no command in CodeLite, so
     // they have no shortcut.
+    clAuiToolBarArt::AddTool(m_auibar,
+                             XRCID(kToolStop),
+                             _("Stop AI"),
+                             icons->LoadBitmap("stop"),
+                             WithShortcut(_("End all AI agents and everything that they started"), "agent_stop_ai"));
     clAuiToolBarArt::AddTool(
         m_auibar, XRCID(kToolRestart), _("Restart"), icons->LoadBitmap("file_reload"), _("Restart the agent"));
+    clAuiToolBarArt::AddTool(m_auibar,
+                             XRCID(kToolChanges),
+                             _("Show Changes"),
+                             icons->LoadBitmap("diff"),
+                             WithShortcut(_("What the AI changed, and undo it"), "agent_show_changes"));
     // A drop-down button: both the button and its arrow open the menu to pick the agent of the review
     clAuiToolBarArt::AddTool(m_auibar,
                              XRCID(kToolReviewBuddy),
@@ -690,7 +774,7 @@ void AgentHostPage::OnToolRestart(wxCommandEvent& event)
 {
     wxUnusedVar(event);
     // Deferred: leave the toolbar's callback first, the restart destroys the terminal
-    CallAfter(&AgentHostPage::RestartAgentHost);
+    CallAfter(&AgentHostPage::RestartAgentHost, AgentManager::Conversation::kContinue);
 }
 
 void AgentHostPage::OnToolReviewBuddy(wxAuiToolBarEvent& event)
@@ -704,26 +788,24 @@ void AgentHostPage::OnToolReviewBuddy(wxAuiToolBarEvent& event)
     } else if (wxString whyNot; !CanHaveReviewBuddy(whyNot)) {
         menu.Append(wxID_ANY, _("Review Buddy is not available") + " (" + whyNot + ")")->Enable(false);
     } else {
-        // Pick the agent of the review
-        const int claude_id = wxWindow::NewControlId();
-        const int kiro_id = wxWindow::NewControlId();
-        const int codex_id = wxWindow::NewControlId();
-        menu.Append(claude_id, _("Review with Claude Code"));
-        menu.Append(kiro_id, _("Review with Kiro CLI"));
-        menu.Append(codex_id, _("Review with Codex"));
-        // Deferred: leave the menu's callback first
-        menu.Bind(
-            wxEVT_MENU,
-            [this](wxCommandEvent&) { CallAfter(&AgentHostPage::LaunchReviewBuddy, AgentType::kClaudeCode); },
-            claude_id);
-        menu.Bind(
-            wxEVT_MENU,
-            [this](wxCommandEvent&) { CallAfter(&AgentHostPage::LaunchReviewBuddy, AgentType::kKiroCli); },
-            kiro_id);
-        menu.Bind(
-            wxEVT_MENU,
-            [this](wxCommandEvent&) { CallAfter(&AgentHostPage::LaunchReviewBuddy, AgentType::kCodex); },
-            codex_id);
+        // Pick the agent of the review, and what it looks for
+        for (const bool risks : {false, true}) {
+            for (const AgentDescription& agent : AgentDescription::GetAll()) {
+                const int id = wxWindow::NewControlId();
+                menu.Append(
+                    id, wxString::Format(risks ? _("Check for Risks with %s") : _("Review with %s"), agent.name));
+                // Deferred: leave the menu's callback first
+                menu.Bind(
+                    wxEVT_MENU,
+                    [this, &agent, risks](wxCommandEvent&) {
+                        CallAfter(&AgentHostPage::LaunchReviewBuddy, &agent, risks);
+                    },
+                    id);
+            }
+            if (!risks) {
+                menu.AppendSeparator();
+            }
+        }
     }
 
     const int tool_id = XRCID(kToolReviewBuddy);
@@ -851,23 +933,10 @@ bool AgentHostPage::CanHaveReviewBuddy(wxString& whyNot)
 bool AgentHostPage::HasGitRepo()
 {
     // Ask git: it also knows a sub-folder of a repository, and a worktree
-    const ReviewBuddy::Target target{m_agentInfo.workingDirectory, m_agentInfo.sshAccount, wxString{}};
-    if (!m_agentInfo.sshAccount.has_value()) {
-        return ReviewBuddy::IsInsideGitRepo(target);
-    }
-
-    // A remote check opens an SSH connection, so it is repeated at most every 30 seconds.
-    constexpr auto kRecheckAfter = std::chrono::seconds(30);
-    const auto now = std::chrono::steady_clock::now();
-    if (m_lastGitCheck.has_value() && now - *m_lastGitCheck < kRecheckAfter) {
-        return m_hasGit;
-    }
-    m_lastGitCheck = now;
-    m_hasGit = ReviewBuddy::IsInsideGitRepo(target);
-    return m_hasGit;
+    return ReviewBuddy::IsInsideGitRepo(m_agentInfo.workingDirectory);
 }
 
-void AgentHostPage::LaunchReviewBuddy(AgentType reviewer)
+void AgentHostPage::LaunchReviewBuddy(const AgentDescription* reviewer, bool risks)
 {
     if (m_review || GetReviewTerminal() != nullptr || GetTerminal() == nullptr) {
         return;
@@ -889,10 +958,10 @@ void AgentHostPage::LaunchReviewBuddy(AgentType reviewer)
     // reads it as soon as it starts.
     DismissNotice(); // The message about an earlier review
     m_review = std::make_unique<ReviewBuddy>(
-        ReviewBuddy::Target{m_agentInfo.workingDirectory, m_agentInfo.sshAccount, pageName},
+        ReviewBuddy::Target{m_agentInfo.workingDirectory, pageName, risks},
         GetTerminal(),
         [this, reviewer](
-            const wxString& prompt, const wxString& folder) { return StartReviewer(reviewer, prompt, folder); },
+            const wxString& prompt, const wxString& folder) { return StartReviewer(*reviewer, prompt, folder); },
         // Whether the user is looking at this page right now.
         [this]() { return IsShownOnScreen() && m_book->GetCurrentPage() == this; },
         [this](const wxString& message, bool problem) {
@@ -903,58 +972,34 @@ void AgentHostPage::LaunchReviewBuddy(AgentType reviewer)
     m_review->Begin();
 }
 
-wxTerminalViewCtrl* AgentHostPage::StartReviewer(AgentType reviewer, const wxString& prompt, const wxString& folder)
+wxTerminalViewCtrl*
+AgentHostPage::StartReviewer(const AgentDescription& reviewer, const wxString& prompt, const wxString& folder)
 {
     if (GetReviewTerminal() != nullptr || GetTerminal() == nullptr) {
         return GetReviewTerminal();
     }
 
-    // The reviewer runs in its review folder: agent resume history is keyed by working directory.
-    const wxString reviewerDir = ReviewBuddy::JoinPath(m_agentInfo.workingDirectory, folder);
-
-    // The reviewer runs on the same host as the main agent, so both see the same project.
-    auto executable = ResolveAgentExecutable(reviewer);
-    if (!executable.has_value()) {
+    // The reviewer runs in its review folder: agent resume history is keyed by working directory. It has a lock of its
+    // own, and a new conversation that is started with the request as its first message.
+    wxString why;
+    const auto command = AgentManager::Get()->PrepareAgent(reviewer,
+                                                           AgentManager::Conversation::kNew,
+                                                           ReviewBuddy::JoinPath(m_agentInfo.workingDirectory, folder),
+                                                           prompt,
+                                                           m_reviewLockId,
+                                                           why);
+    if (!command) {
+        m_infoBar->ShowMessage(why, wxICON_WARNING);
         return nullptr;
     }
 
-    // A new conversation (no --continue / --resume), started with the request as its first message
-    wxString command = StringUtils::WrapWithDoubleQuotes(executable->executable);
-    if (reviewer == AgentType::kKiroCli) {
-        command << " chat";
-    }
-    // The user's extra arguments, as typed in the settings (for example, a custom agent). They are shell text: the
-    // user does the quoting.
-    wxString extraArgsKey;
-    switch (reviewer) {
-    case AgentType::kClaudeCode:
-        extraArgsKey = kAgentHostClaudeCodeReviewArgs;
-        break;
-    case AgentType::kKiroCli:
-        extraArgsKey = kAgentHostKiroCliReviewArgs;
-        break;
-    case AgentType::kOpenCode:
-        extraArgsKey = kAgentHostOpenCodeReviewArgs;
-        break;
-    case AgentType::kCodex:
-        extraArgsKey = kAgentHostCodexReviewArgs;
-        break;
-    }
-    wxString extraArgs = clConfig::Get().Read(extraArgsKey, wxString{});
-    extraArgs.Trim().Trim(false);
-    if (!extraArgs.empty()) {
-        command << " " << extraArgs;
-    }
-    command << " " << StringUtils::WrapWithDoubleQuotes(prompt);
-    command.Prepend("cd " + StringUtils::WrapWithDoubleQuotes(reviewerDir) + " && ");
-
-    m_reviewAgentTerminal = new AgentTerminal(m_splitter, m_agentInfo.sshAccount, kShellCommand);
+    m_reviewAgentTerminal = new AgentTerminal(m_splitter, ToShellCommand(*command));
     if (GetReviewTerminal() == nullptr) {
         wxDELETE(m_reviewAgentTerminal);
+        AgentLocks::Get().Stop(m_reviewLockId);
         return nullptr;
     }
     GetReviewTerminal()->Bind(wxEVT_CONTEXT_MENU, &AgentHostPage::OnContextMenu, this);
-    GetReviewTerminal()->SendCommand(command);
 
     m_splitter->SplitVertically(m_agentTerminal, m_reviewAgentTerminal);
     // The reviewer is the active agent now; it may ask for a permission.
@@ -972,7 +1017,9 @@ void AgentHostPage::DismissNotice()
 void AgentHostPage::DestroyReviewPane()
 {
     if (m_reviewAgentTerminal != nullptr) {
-        m_reviewAgentTerminal->Destroy(); // also ends the reviewer's process
+        AgentLocks::Get().Stop(m_reviewLockId);
+        m_reviewLockId.clear();
+        m_reviewAgentTerminal->Destroy();
     }
     m_reviewAgentTerminal = nullptr;
 
@@ -1012,14 +1059,9 @@ void AgentHostPage::OpenLatestReview()
     CHECK_COND_RET(!relative.empty());
 
     const wxString path = ReviewBuddy::JoinPath(m_agentInfo.workingDirectory, relative);
-    bool opened = false;
-    if (m_agentInfo.sshAccount.has_value()) {
-#if USE_SFTP
-        opened = clSFTPManager::Get().OpenFile(path, *m_agentInfo.sshAccount) != nullptr;
-#endif
-    } else if (wxFileName::FileExists(path)) {
-        opened = clGetManager()->OpenFile(path) != nullptr;
-    }
+    wxString real;
+    const bool opened = AgentManager::Get()->ResolveInside(path, {}, real) && wxFileName::FileExists(real) &&
+                        clGetManager()->OpenFile(real) != nullptr;
     if (!opened) {
         m_infoBar->ShowMessage(_("The review is not ready yet"), wxICON_INFORMATION);
     }

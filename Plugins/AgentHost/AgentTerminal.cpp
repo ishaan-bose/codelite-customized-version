@@ -9,16 +9,14 @@
 
 #include <wx/sizer.h>
 
-AgentTerminal::AgentTerminal(wxWindow* parent,
-                             const std::optional<SSHAccountInfo>& sshAccount,
-                             const wxString& shellCommand)
+AgentTerminal::AgentTerminal(wxWindow* parent, const wxString& shellCommand)
     : wxPanel(parent)
 {
     SetSizer(new wxBoxSizer(wxVERTICAL));
     auto* manager = clGetManager()->GetTerminalManager();
     // The host is the parent of the terminal control: the control adds its progress bar to the sizer of the host,
     // above itself
-    m_terminal = manager->NewTerminalHost(this, shellCommand, wxEmptyString, sshAccount);
+    m_terminal = manager->NewTerminalHost(this, shellCommand, wxEmptyString, std::nullopt);
     if (m_terminal != nullptr) {
         GetSizer()->Add(m_terminal, wxSizerFlags(1).Expand());
     }
