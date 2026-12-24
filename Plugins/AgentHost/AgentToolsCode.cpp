@@ -670,8 +670,8 @@ std::optional<AgentTools::Reply> AgentTools::DoProjectFile(const Request& reques
     if (!ok) {
         return Refuse("It did not work: " + why);
     }
+    // Without names: the Git plugin runs "git add" for them, and the AI may not change the repository
     clCommandEvent files_changed(what == "add" ? wxEVT_PROJ_FILE_ADDED : wxEVT_PROJ_FILE_REMOVED);
-    files_changed.SetStrings(wxArrayString(1, &real));
     files_changed.SetString(project->GetName());
     EventNotifier::Get()->AddPendingEvent(files_changed);
     // Shows the tree again. "Reload Workspace" would close the project, and that ends the agent

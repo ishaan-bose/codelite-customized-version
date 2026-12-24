@@ -94,6 +94,8 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
 - A middle click on a terminal tab could close the wrong one.
 - Old line arrows stayed after fast steps.
 - Debug windows could stay empty.
+- Base: after a step, the Variables view of a debug adapter could show the registers of the processor under Locals.
+- Variables that the debugger cannot read now show a message and not an empty list.
 
 ## Keyboard, search and menus
 

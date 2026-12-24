@@ -29,6 +29,14 @@ This folder is the security part of the AI agents, for Linux. It has no windows 
 - The environment of the user is not copied into the lock.
 - The end: CodeLite says stop, CodeLite is closed or crashed, or it gave no sign for 15 seconds. The guard then ends process 1 of the lock, and Linux ends all the others.
 
+## Files that act outside the lock
+
+The agent can write every file of the project, and some programs that CodeLite starts for the user read these files. These ways were found and closed. Think of them when CodeLite starts a new program:
+
+- CodeLite runs `git` for the change marks in the editor. A prepared folder that looks like a git repository could start a program. So git runs there with `safe.bareRepository=explicit`.
+- Commands in backticks in the project settings (compiler options) run in the build lock: `clProcessLock::ExecuteOfProject()`.
+- The path and the commands of the debugger can start programs. They are part of the start question.
+
 ## Tests
 
 ```

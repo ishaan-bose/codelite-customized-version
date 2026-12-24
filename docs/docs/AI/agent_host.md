@@ -53,7 +53,7 @@ protects you, and not the agent itself.
 
 | | |
 |---|---|
-| **Freely** | Read, change and delete files in the permitted folders. Build. Read errors. Find and rename symbols with the language server. Set breakpoints. Change harmless editor options (about 140), such as the theme or the inlay hints. Use panels, tabs, bookmarks and other harmless menu commands, and open windows for you. While *you* debug: step, continue, pause, and read the variables, the call stack and the threads |
+| **Freely** | Read, change and delete files in the permitted folders. Build. Read errors. Find and rename symbols with the language server. Set breakpoints. Change harmless editor options (about 140), such as the theme, the font of the code or the inlay hints. Use panels, tabs, bookmarks and other harmless menu commands, and open windows for you. While *you* debug: step, continue, pause, and read the variables, the call stack and the threads |
 | **After your yes** | Change a keyboard shortcut or the keymap, switch a plugin on or off, choose another compiler or debugger for the project, and a few options such as the terminal program or the local history |
 | **After your yes, each time** | One command with internet, for example to download a package. You see the whole command, and also the text of a script that it uses |
 | **Only if you allow it in the project** | Start your program, also in the debugger (`Allow run`), with internet, and with the secrets that you tick |
@@ -64,6 +64,10 @@ When something is not possible, the agent knows how *you* can do it and explains
 The agent also knows this CodeLite: at each start it gets a list of all options, menus and keys, and the pages of the documentation.
 So you can ask it where something is, or "make the editor look like X". Its instructions tell it to do only what you asked for, and to
 ask before big changes. This is only an instruction: a weak model may do more. `Stop AI` and undo always work.
+
+Questions wait for you. If you answer late, the agent gets the answer later and can go on.
+
+In a CodeLite workspace (a `.workspace` file with C++ projects), the agent also adds its new files to the project, so that they are built.
 
 When the agent starts the debugger, the debugger and the program run in the lock. This needs `gdb-dap`, which is part of GDB 14 and
 newer. Your own debugger (++f5++) works as before.
@@ -105,7 +109,8 @@ Folders that a build or a package manager can make again (for example `node_modu
 | `Build in the lock` | Your own builds also see only the project. On by default, because a build file can contain commands of the AI |
 | `When I run the program` | Ask the first time, run normally, or run in the lock |
 
-When the start command of the project changes, CodeLite shows the old and the new one before it runs.
+When the start command of the project changes, CodeLite shows the old and the new one before it runs, also for ++f5++. The path of the
+debugger and the commands for the debugger in the project settings are part of it.
 
 ## Review Buddy
 
@@ -138,6 +143,7 @@ Please read this part. The lock stops the usual accidents and simple attacks, no
 - While you debug, the AI can read the variables of your program, so they can go to the AI company too.
 - The output of your program that the AI reads has the secrets hidden, but a program can print them in another form.
 - The agent process can see its own AI key.
+- The agent can see the names (not the contents) of other project folders in which you used it before.
 - The lock uses the Linux kernel. An unknown hole in the kernel or in `bubblewrap` would open it.
 
 ## If it does not start
