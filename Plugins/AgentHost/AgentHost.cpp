@@ -1,8 +1,10 @@
 #include "AgentHost.hpp"
 
+#include "../../AgentGuard/Rules.hpp"
 #include "AgentActivity.hpp"
 #include "AgentDialogs.hpp"
 #include "AgentHostSettgingsDlg.hpp"
+#include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "Keyboard/clKeyboardManager.h"
 #include "LaunchAIAgentDlg.hpp"
 #include "Platform/Platform.hpp"
@@ -12,6 +14,7 @@
 #include "globals.h"
 
 #include <vector>
+#include <wx/dirdlg.h>
 #include <wx/xrc/xmlres.h>
 
 namespace
@@ -117,8 +120,42 @@ void AgentHost::UnPlug()
     m_manager.reset();
 }
 
+bool AgentHost::OpenProject()
+{
+    if (clWorkspaceManager::Get().IsWorkspaceOpened()) {
+        return true;
+    }
+    auto* frame = EventNotifier::Get()->TopFrame();
+    if (::wxMessageBox(_("An AI agent works in one project folder. Choose the folder of your project now?\n\nCodeLite "
+                         "adds a small workspace file to it, if it has none."),
+                       "CodeLite",
+                       wxICON_QUESTION | wxYES_NO,
+                       frame) != wxYES) {
+        return false;
+    }
+    wxDirDialog dialog(frame, _("Choose the folder of your project"), wxGetHomeDir(), wxDD_DIR_MUST_EXIST);
+    if (dialog.ShowModal() != wxID_OK) {
+        return false;
+    }
+    // Before a workspace file is written there
+    std::string why;
+    if (!AgentRules::CheckFolder(dialog.GetPath().ToStdString(wxConvUTF8),
+                                 wxGetHomeDir().ToStdString(wxConvUTF8),
+                                 AgentRules::Share::kWritable,
+                                 why)) {
+        ::wxMessageBox(
+            dialog.GetPath() + "\n\n" + wxString::FromUTF8(why) + ".", "CodeLite", wxICON_WARNING | wxOK, frame);
+        return false;
+    }
+    clFileSystemWorkspace::Get().New(dialog.GetPath());
+    return clWorkspaceManager::Get().IsWorkspaceOpened();
+}
+
 void AgentHost::ShowAgentsDialog()
 {
+    if (!OpenProject()) {
+        return;
+    }
     wxString why;
     if (!m_manager->CanUse(why)) {
         wxMessageBox(why, "CodeLite", wxICON_WARNING | wxOK, EventNotifier::Get()->TopFrame());
@@ -177,9 +214,10 @@ void AgentHost::ShowAgentTerminal(const AgentDescription& agent, const wxString&
         return;
     }
     if (!IsInstalled(agent)) {
-        warn(wxString::Format(_("%s was not found. Install it, or choose the program in Plugins > Agent Host > "
-                                "Settings."),
-                              agent.name));
+        warn(wxString::Format(
+            _("%s was not found. Install it, or choose the program in Tools > Additional > Agent Host > "
+              "Settings."),
+            agent.name));
         return;
     }
     if (!AgentLocks::Get().IsReady(why)) {
@@ -193,7 +231,8 @@ void AgentHost::ShowAgentTerminal(const AgentDescription& agent, const wxString&
     // The folder comes from a file of the project, which an agent can change
     wxString folder = m_manager->GetProject().folders[0];
     if (!workingDirectory.empty() && !m_manager->ResolveInside(workingDirectory, {}, folder)) {
-        warn(_("The AI may not work in this folder. Add it first: Plugins > Agent Host > Project AI Settings.") +
+        warn(_("The AI may not work in this folder. Add it first: Tools > Additional > Agent Host > Project AI "
+               "Settings.") +
              "\n\n" + workingDirectory);
         return;
     }
@@ -255,6 +294,9 @@ void AgentHost::OnShowChanges(wxCommandEvent& event)
 void AgentHost::OnProjectSettings(wxCommandEvent& event)
 {
     wxUnusedVar(event);
+    if (!OpenProject()) {
+        return;
+    }
     wxString why;
     if (!m_manager->CanUse(why)) {
         wxMessageBox(why, "CodeLite", wxICON_WARNING | wxOK, EventNotifier::Get()->TopFrame());
@@ -298,7 +340,8 @@ void AgentHost::ShowRunSign()
         m_runSign = std::make_shared<wxCustomStatusBarFieldText>(bar, bar->GetTextExtent(text).x + bar->FromDIP(20));
         bar->AddField(m_runSign);
         m_runSign->SetText(text);
-        m_runSign->SetTooltip(_("You allowed this in Plugins > Agent Host > Project AI Settings. Stop AI ends it"));
+        m_runSign->SetTooltip(
+            _("You allowed this in Tools > Additional > Agent Host > Project AI Settings. Stop AI ends it"));
     } else {
         for (size_t i = 0; i < bar->GetFieldsCount(); ++i) {
             if (bar->GetField(i) == m_runSign) {

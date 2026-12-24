@@ -139,7 +139,7 @@ bool AgentManager::CanUse(wxString& why) const
 {
     const auto* workspace = clWorkspaceManager::Get().GetWorkspace();
     if (workspace == nullptr) {
-        why = _("Open a workspace or a folder first. An AI agent works in one project.");
+        why = _("Open a workspace first. An AI agent works in one project.");
         return false;
     }
     if (workspace->IsRemote()) {
@@ -331,7 +331,8 @@ std::optional<wxArrayString> AgentManager::PrepareAgent(const AgentDescription& 
     }
     if (program.empty() || !wxFileName::IsFileExecutable(program)) {
         why = wxString::Format(
-            _("%s was not found. Install it, or choose the program in Agent Host > Settings."), agent.name);
+            _("%s was not found. Install it, or choose the program in Tools > Additional > Agent Host > Settings."),
+            agent.name);
         return std::nullopt;
     }
 
@@ -342,7 +343,9 @@ std::optional<wxArrayString> AgentManager::PrepareAgent(const AgentDescription& 
         key = AgentSecrets::Load("agents", agent.id + "-" + provider.id);
         if (key.empty()) {
             why = wxString::Format(
-                _("There is no key for %s. Enter it in Agent Host > Settings, page %s."), provider.name, agent.name);
+                _("There is no key for %s. Enter it in Tools > Additional > Agent Host > Settings, page %s."),
+                provider.name,
+                agent.name);
             return std::nullopt;
         }
     }
@@ -556,7 +559,7 @@ bool AgentManager::Wrap(wxArrayString& args, const wxString& working_directory, 
         return true;
     }
     if (m_project.unchecked) {
-        why = _("You stopped the AI. First look at its changes: Plugins > Agent Host > Show Changes.");
+        why = _("You stopped the AI. First look at its changes: Tools > Additional > Agent Host > Show Changes.");
         return false;
     }
 

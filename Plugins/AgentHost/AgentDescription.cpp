@@ -26,7 +26,8 @@ wxArrayString GetList(const json& object, const char* name)
 std::map<wxString, wxString> GetTexts(const json& object, const char* name)
 {
     std::map<wxString, wxString> texts;
-    for (const auto& [key, value] : object.value(name, json::object()).items()) {
+    const json group = object.value(name, json::object()); // it must live as long as the loop
+    for (const auto& [key, value] : group.items()) {
         texts[wxString::FromUTF8(key)] = ToText(value);
     }
     return texts;
@@ -35,7 +36,8 @@ std::map<wxString, wxString> GetTexts(const json& object, const char* name)
 std::map<wxString, json> GetFiles(const json& object, const char* name)
 {
     std::map<wxString, json> files;
-    for (const auto& [key, value] : object.value(name, json::object()).items()) {
+    const json group = object.value(name, json::object()); // it must live as long as the loop
+    for (const auto& [key, value] : group.items()) {
         files[wxString::FromUTF8(key)] = value;
     }
     return files;

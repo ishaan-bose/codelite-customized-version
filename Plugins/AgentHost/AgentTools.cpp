@@ -7,6 +7,7 @@
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "LSP/LSPEvent.h"
 #include "Problems/RunErrors.hpp"
+#include "StringUtils.h"
 #include "clProcessLock.hpp"
 #include "clSettingsAccess.hpp"
 #include "clWorkspaceManager.h"
@@ -58,6 +59,14 @@ json ReadJson(const wxString& name)
 wxString GetText(const json& value) { return wxString::FromUTF8(value.get<std::string>()); }
 
 wxArrayString GetLines(const wxString& text) { return ::wxStringTokenize(text, "\n", wxTOKEN_STRTOK); }
+
+/// What the build printed, without the colour codes
+wxString GetBuildText()
+{
+    wxString text;
+    StringUtils::StripTerminalColouring(clGetManager()->GetBuildOutput(), text);
+    return text;
+}
 
 wxString GetEnd(const wxString& text, size_t count)
 {
@@ -251,7 +260,7 @@ void AgentTools::Answer(const Request& request, const Reply& reply)
 {
     // The lock can have ended while the user read a question
     if (auto* door = m_manager->GetDoor(request.lock_id)) {
-        door->Answer(request.number, reply.ok, m_manager->HideSecrets(reply.text).ToStdString(wxConvUTF8));
+        door->Answer(request.number, reply.ok, m_manager->HideSecrets(reply.text).Trim().ToStdString(wxConvUTF8));
     }
 }
 
@@ -591,10 +600,15 @@ void AgentTools::OnBuildEnded(clBuildEvent& event)
     }
     // The other listeners see the result first: the output is complete then
     CallAfter([this, errors = event.GetErrorCount(), warnings = event.GetWarningCount()]() {
-        const wxString output = clGetManager()->GetBuildOutput();
+        const wxString output = GetBuildText();
         const bool ok = errors == 0 && clGetManager()->IsBuildEndedSuccessfully();
         wxString text;
-        text << (ok ? "Build finished. " : "Build FAILED. ") << errors << " errors, " << warnings << " warnings.\n";
+        text << (ok ? "Build finished." : "Build FAILED.");
+        // A project folder reports its end without the numbers
+        if (errors > 0 || warnings > 0) {
+            text << " " << errors << " errors, " << warnings << " warnings.";
+        }
+        text << "\n";
         static const std::array kSigns = {" error:", " error ", "undefined reference", "Error ", "fatal", "ERROR"};
         int shown = 0;
         if (!ok) {
@@ -619,7 +633,7 @@ std::optional<AgentTools::Reply> AgentTools::DoBuildLog(const Request& request)
     if (request.args.size() > 1) {
         request.args[1].ToLong(&count);
     }
-    return Reply{true, GetEnd(clGetManager()->GetBuildOutput(), std::clamp(count, 1L, 1000L))};
+    return Reply{true, GetEnd(GetBuildText(), std::clamp(count, 1L, 1000L))};
 }
 
 std::optional<AgentTools::Reply> AgentTools::DoStopBuild(const Request& request)
@@ -854,7 +868,13 @@ std::optional<AgentTools::Reply> AgentTools::DoSet(const Request& request)
         }
         const wxString full_name = Translate(GetText(m_settings[name]));
         if (args[i].Contains("=")) {
-            changes.push_back({full_name, args[i].AfterFirst('='), {}});
+            wxString value = args[i].AfterFirst('=');
+            for (const clSettingInfo& setting : access->List()) {
+                if (setting.name == full_name && setting.choices.Index(value + "%") != wxNOT_FOUND) {
+                    value << "%"; // "zoom=110"
+                }
+            }
+            changes.push_back({full_name, value, {}});
             continue;
         }
         for (const clSettingInfo& setting : access->List()) {
@@ -887,10 +907,15 @@ std::optional<AgentTools::Reply> AgentTools::DoCommand(const Request& request)
         return Refuse("There is no such command. Search for it: codelite-tools find <word>");
     }
     const wxString id = GetText(m_commands[name]);
-    if (id.StartsWith("dbg_") || id == "pause_debugger" || id == "stop_debugger") {
+    if (id.StartsWith("dbg_") || id.EndsWith("_debugger")) {
         if (!IsDebugging()) {
             return Refuse("The user has not started the debugger. Explain how: codelite-tools help run-debug");
         }
+        // At once: a moment later the debugger can be gone, and "continue" would start it again
+        wxCommandEvent event(wxEVT_MENU, wxXmlResource::GetXRCID(id));
+        event.SetEventObject(EventNotifier::Get()->TopFrame());
+        EventNotifier::Get()->TopFrame()->GetEventHandler()->ProcessEvent(event);
+        return Reply{true, "Done. The place is in: codelite-tools status"};
     }
     SendFrameCommand(id);
     return Reply{true, "Done."};
@@ -1012,6 +1037,12 @@ std::optional<AgentTools::Reply> AgentTools::DoBreakpoint(const Request& request
     if (!reply->ok || request.args.size() != 2 || !request.args[1].AfterLast(':').ToLong(&line)) {
         return reply->ok ? Refuse("Use: codelite-tools breakpoint <file>:<line>") : reply;
     }
+    auto* editor = clGetManager()->GetActiveEditor();
+    if (editor == nullptr || line < 1 || line > editor->GetCtrl()->GetLineCount()) {
+        return Refuse("The file has no such line.");
+    }
+    // At once: a file that was just opened moves to its line a moment later
+    editor->CenterLine(line - 1);
     SendFrameCommand("insert_breakpoint");
     return Reply{true, "Added, or removed if there was one on this line."};
 }
@@ -1082,6 +1113,7 @@ std::optional<AgentTools::Reply> AgentTools::DoShowWindow(const Request& request
         {"changes", ""},
         {"settings", "wxID_PREFERENCES"},
         {"plugins", "manage_plugins"},
+        {"environment-variables", "add_envvar"},
         {"compilers", "advance_settings"},
     };
     const auto window = kWindows.find(topic);

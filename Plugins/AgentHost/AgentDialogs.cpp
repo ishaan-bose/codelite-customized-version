@@ -472,7 +472,7 @@ private:
         auto* label = new wxStaticText(m_page, wxID_ANY, title);
         label->SetFont(label->GetFont().Bold());
         m_page->GetSizer()->Add(label, wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxTOP, 10));
-        m_page->GetSizer()->Add(NewText(m_page, text), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxTOP, 5));
+        m_page->GetSizer()->Add(NewText(m_page, text), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT, 10));
     }
 
     void AddRunPart()

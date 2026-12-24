@@ -521,7 +521,8 @@ void clFileSystemWorkspace::OnBuildProcessTerminated(clProcessEvent& event)
 void clFileSystemWorkspace::OnBuildProcessOutput(clProcessEvent& event)
 {
     if (event.GetProcess() == m_buildProcess) {
-        DoPrintBuildMessage(event.GetOutputRaw());
+        // The converted text: a conversion with the locale of the system can lose the whole text
+        DoPrintBuildMessage(event.GetOutput());
     }
 }
 

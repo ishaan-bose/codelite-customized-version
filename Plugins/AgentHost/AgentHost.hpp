@@ -70,6 +70,8 @@ protected:
     void ShowAgentTerminal(const AgentDescription& agent, const wxString& workingDirectory = wxEmptyString);
     /// Ask the user which agent to launch. The suggested agent (the last one launched, or the first one installed) is
     /// selected.
+    /// Offer to open a project folder when nothing is open. False: there is still no project
+    bool OpenProject();
     void ShowAgentsDialog();
     /// The page of the running agent in the main book, or nullptr if it is not running
     AgentHostPage* FindPage(const AgentDescription& agent) const;
