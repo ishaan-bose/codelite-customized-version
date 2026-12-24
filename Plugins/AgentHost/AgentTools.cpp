@@ -1540,6 +1540,10 @@ std::optional<AgentTools::Reply> AgentTools::DoShowWindow(const Request& request
         }
         return Refuse("Possible:" + names);
     }
+    if (topic == "project-settings" && clFileSystemWorkspace::Get().IsOpen()) {
+        return Refuse("This project is a folder. You can change most of it with: codelite-tools setup-project. For the "
+                      "rest, the user clicks the gear above the list of the files.");
+    }
     wxString why;
     if (!MayBother(why)) {
         return Refuse(why);

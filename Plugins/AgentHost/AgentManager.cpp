@@ -14,6 +14,8 @@
 #include "event_notifier.h"
 #include "globals.h"
 #include "imanager.h"
+#include "project.h"
+#include "workspace.h"
 
 #include <algorithm>
 #include <array>
@@ -497,6 +499,24 @@ AgentDoor* AgentManager::GetDoor(const wxString& lock_id)
 // The programs of the user
 // ---------------------------------------------------------------------------
 
+namespace
+{
+/// What the project says about the debugger can start programs too
+wxString GetDebuggerText(wxString path, wxString commands)
+{
+    path.Trim().Trim(false);
+    commands.Trim().Trim(false);
+    wxString text;
+    if (!path.empty()) {
+        text << "\n" << _("Debugger: ") << path;
+    }
+    if (!commands.empty()) {
+        text << "\n" << _("Commands for the debugger: ") << commands;
+    }
+    return text;
+}
+} // namespace
+
 wxString AgentManager::GetStartCommand() const
 {
     const auto* workspace = clWorkspaceManager::Get().GetWorkspace();
@@ -512,11 +532,20 @@ wxString AgentManager::GetStartCommand() const
         text << _("Program: ") << program << "\n" << _("Arguments: ") << args << "\n" << _("Folder: ") << folder;
         if (const auto config = clFileSystemWorkspace::Get().GetSettings().GetSelectedConfig()) {
             text << "\n" << _("Environment: ") << config->GetEnvironment();
+            text << GetDebuggerText(
+                config->GetDebuggerPath(), config->GetDebuggerCommands() + "\n" + config->GetDebuggerRemoteCommands());
         }
     } else if (!workspace->GetActiveProjectName().empty()) {
         wxString folder;
         const wxString command = clGetManager()->GetProjectExecutionCommand(workspace->GetActiveProjectName(), folder);
         text << _("Command: ") << command << "\n" << _("Folder: ") << folder;
+        const ProjectPtr project = clCxxWorkspaceST::Get()->GetActiveProject();
+        const BuildConfigPtr config = project ? project->GetBuildConfiguration() : nullptr;
+        if (config) {
+            text << GetDebuggerText(
+                config->GetDebuggerPath(),
+                config->GetDebuggerStartupCmds() + "\n" + config->GetDebuggerPostRemoteConnectCmds());
+        }
     }
     return text.Trim();
 }

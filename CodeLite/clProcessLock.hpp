@@ -32,6 +32,9 @@ public:
     static bool CanStart(Purpose purpose);
     static bool Apply(wxArrayString& args, const wxString& working_directory, Purpose purpose, wxString& why);
     /// For a command that is typed into a shell on this computer
+    /// The output of a command that is written in the project, like `pkg-config --cflags gtk4` in the compiler options.
+    /// The AI can have written it, so it runs in the lock of the builds
+    static wxString ExecuteOfProject(const wxString& command);
     static bool ApplyToShellCommand(wxString& command, const wxString& working_directory, wxString& why);
 
     /// `arg` as one word for a POSIX shell

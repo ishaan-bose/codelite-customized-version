@@ -3,13 +3,13 @@
 #include "Debugger/debuggermanager.h"
 #include "ICompilerLocator.h"
 #include "build_settings_config.h"
+#include "clProcessLock.hpp"
 #include "compiler_command_line_parser.h"
 #include "dirsaver.h"
 #include "event_notifier.h"
 #include "file_logger.h"
 #include "macromanager.h"
 #include "macros.h"
-#include "procutils.h"
 
 #include <wx/tokenzr.h>
 
@@ -214,7 +214,7 @@ wxArrayString clFileSystemWorkspaceConfig::ExpandUserCompletionFlags(const wxStr
                 // Now run the command
                 clDEBUG() << "Working directory is set to:" << workingDirectory << clEndl;
                 clDEBUG() << "Running command:" << backtick << clEndl;
-                backtick_expanded = ProcUtils::SafeExecuteCommand(backtick);
+                backtick_expanded = clProcessLock::ExecuteOfProject(backtick);
                 backtick_expanded.Trim().Trim(false);
                 // keep the result for future lookups
                 if (backticks) {

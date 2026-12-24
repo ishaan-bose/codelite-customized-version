@@ -70,6 +70,7 @@
 #include "clSingleChoiceDialog.h"
 #include "clStrings.h"
 #include "clToolBarButtonBase.h"
+#include "clProcessLock.hpp"
 #include "clWorkspaceManager.h"
 #include "cl_aui_dock_art.h"
 #include "cl_command_event.h"
@@ -3256,7 +3257,13 @@ void clMainFrame::OnDebug(wxCommandEvent& e)
         // We have no workspace opened and yet we got here.
         // this can mean one of two:
         // 1. A non C++ workspace is opened - so we initiate the debugger start command
-        // 2. User wishes to run QuickDebug// Let the plugin know that we are about to start debugging
+        // 2. User wishes to run QuickDebug
+        if (clWorkspaceManager::Get().IsWorkspaceOpened() && !IsDebuggerRunning() &&
+            !clProcessLock::CanStart(clProcessLock::Purpose::kDebug)) {
+            return;
+        }
+
+        // Let the plugin know that we are about to start debugging
         clDebugEvent dbgEvent(wxEVT_DBG_UI_START);
 
         // if a workspace is opened (other than the CxxWorkspace) set the debugger name
