@@ -14,6 +14,8 @@
 | Breakpoints in debug adapter sessions | `Plugins/DebugAdapterClient/BreakpointsHelper`, `Plugin/Debugger/clBreakpointEvents` |
 | Problems tab | `LiteEditor/ProblemsTab`, `Plugin/Problems/` |
 | clangd settings and refresh | `Plugin/LSP/ClangdChecks`, `ClangdConfigWatcher.hpp`, `LSPManagerUpdates.cpp` |
+| AI agents: the lock | `AgentGuard/` (read its `README.md` first), `Plugin/clProcessLock.hpp` |
+| AI agents: windows and tools | `Plugins/AgentHost/`. One file for each agent in `resources/agents/`, the allowed options and commands in `resources/settings.json` and `commands.json`, the help texts for the AI in `resources/help/` |
 | Python | `Plugin/LSP/PythonTools`, `Runtime/codelite-python-tools`, `LiteEditor/editorsettingspython` |
 | Keymaps and running commands | `Plugin/Keyboard/clKeymapPresets.hpp`, `clKeyboardManager`, `clCommandRunner`, `clMenuShortcutText` |
 | Command Palette | `Plugin/clCommandPalette`, `CodeLite/CommandMatcher`, `LiteEditor/PaletteSettings` |
@@ -75,6 +77,7 @@ All are in `~/.codelite`.
 | `python-tools/` | basedpyright and ruff |
 | `clangd-config/clangd/config.yaml` | Written for clangd. Do not edit it |
 | `run/` | Programs that were built from single files |
+| `agent/` | AI agents: a home folder for each agent, the limits of each project, safe points. Keys are not here but in the password store of the desktop |
 
 ## Tests
 
@@ -86,6 +89,7 @@ All are in `~/.codelite`.
 New unit tests are in `Tests/CodeliteTest` (completion, placeholders, palette, replace, call hierarchy) and `Tests/PluginTest`
 (editor view, local history, problems, Python, run and debug, automatic setup, keys and selection).
 
+- `AgentGuard/tests/` has a "rogue agent" that tries to leave the lock of the AI agents. Run it after each change in `AgentGuard/`.
 - `scripts/screen-test/` runs CodeLite on a virtual screen, sends keys and clicks, and takes pictures.
 - `scripts/reachability/` checks that no command, menu entry or setting became unreachable.
 

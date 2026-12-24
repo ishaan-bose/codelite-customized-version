@@ -148,7 +148,16 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
   settings, and the "Recent folders" title is gone when its list is empty.
 - Long names in the settings are not cut.
 
+## AI agents and what was found while testing them
+
+- The Command Palette did nothing for commands that a plugin handles in its own menu, for example those of Agent Host.
+- Base: build output with letters that are not ASCII, such as the quotes of gcc, lost whole parts of an error message.
+- A page that opened while the Welcome page was visible stayed behind it.
+- `Check for Risks` of Review Buddy did not tell you when it found something and the agent removed it.
+
 ## Known problems that are still open
+
+- AI agents do not work for projects on another computer (SSH). The limits of the lock are in [AI agents](../AI/agent_host.md).
 
 - The window title can keep the name of the previous file after a click on a file that is already open.
 - Saving a UTF-16 file can damage it (base).
