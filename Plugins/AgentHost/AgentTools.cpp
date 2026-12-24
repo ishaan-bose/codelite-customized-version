@@ -735,6 +735,10 @@ std::optional<AgentTools::Reply> AgentTools::DoStatus(const Request& request)
         text << "program: " << config->GetExecutable() << " " << config->GetArgs() << "\n";
         text << "compiler: " << config->GetCompiler() << ", debugger: " << config->GetDebugger() << "\n";
     }
+    if (clCxxWorkspaceST::Get()->IsOpen()) {
+        text << "files: this project has a list of its files. After you made a new file: codelite-tools project-file "
+                "add <file>. Do not edit the .project file, CodeLite does not see that\n";
+    }
     text << "permitted folders: " << wxJoin(project.folders, ',', 0) << "\n";
     text << "read-only folders: " << wxJoin(project.shared, ',', 0) << "\n";
     text << "you may run the program: "
@@ -1442,6 +1446,18 @@ std::optional<AgentTools::Reply> AgentTools::DoShow(const Request& request)
     return Reply{true, "The user sees it now."};
 }
 
+clDebuggerBreakpoint::Vec_t AgentTools::GetUserBreakpoints()
+{
+    clDebuggerBreakpoint::Vec_t breakpoints;
+    clGetManager()->GetAllBreakpoints(breakpoints);
+    // While a debug adapter runs, its plugin has them
+    clDebugEvent event(wxEVT_DBG_UI_GET_ALL_BREAKPOINTS);
+    if (EventNotifier::Get()->ProcessEvent(event)) {
+        breakpoints.insert(breakpoints.end(), event.GetBreakpoints().begin(), event.GetBreakpoints().end());
+    }
+    return breakpoints;
+}
+
 std::optional<AgentTools::Reply> AgentTools::DoBreakpoint(const Request& request)
 {
     // Only the place. A condition is a text for the debugger, and that can start programs
@@ -1456,8 +1472,7 @@ std::optional<AgentTools::Reply> AgentTools::DoBreakpoint(const Request& request
     if (editor == nullptr || line < 1 || line > editor->GetCtrl()->GetLineCount()) {
         return Refuse("The file has no such line.");
     }
-    clDebuggerBreakpoint::Vec_t breakpoints;
-    clGetManager()->GetAllBreakpoints(breakpoints);
+    const clDebuggerBreakpoint::Vec_t breakpoints = GetUserBreakpoints();
     const wxString file = editor->GetFileName().GetFullPath();
     const bool is_on = std::ranges::any_of(breakpoints, [&file, line](const clDebuggerBreakpoint& breakpoint) {
         return breakpoint.lineno == line && breakpoint.file == file;

@@ -13,6 +13,7 @@ The command `codelite-tools` controls CodeLite. `codelite-tools find <word>` sea
 
 - `codelite-tools status`: the project, its build commands, the open file and what you may do
 - `codelite-tools build`: build like the user does, and get only the errors. Use this and not make or cmake in your shell
+- `codelite-tools project-file add <file>`: after you made a new file, if `status` says that the project has a list of its files
 - `codelite-tools problems`: what the language server found in the open files
 - `codelite-tools symbol <name>`, `references <file>:<line> <name>`, `rename-symbol <file>:<line> <old> <new>`: the language server does it, safer than search and replace
 - `codelite-tools variables`, `call-stack`, `threads`, `do step-over`: while the user debugs and the program is stopped

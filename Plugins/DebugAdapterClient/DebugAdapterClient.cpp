@@ -669,7 +669,9 @@ std::optional<wxString> DebugAdapterClient::InspectChildren(int number, const wx
     }
     wxString text;
     for (const auto& variable : known->second) {
-        text << indent << variable.name << " = " << variable.value.Left(300);
+        // "None": gdb has only the parts of it
+        const bool only_parts = variable.variablesReference > 0 && variable.value == "None";
+        text << indent << variable.name << " = " << (only_parts ? wxString() : variable.value.Left(300));
         if (!variable.type.empty()) {
             text << " (" << variable.type.Left(120) << ")";
         }
@@ -1313,8 +1315,14 @@ void DebugAdapterClient::OnDapVariablesResponse(DAPEvent& event)
     CHECK_PTR_RET(GetThreadsView());
     switch (response->context) {
     case dap::EvaluateContext::REPL:
-        // Not success: the list stays empty
         m_inspected.variables[response->refId] = response->variables;
+        if (!response->success) {
+            // For example gdb 15 cannot show any local variable of a function that has a std::stringstream
+            dap::Variable error;
+            error.name = "(the debugger cannot show these variables)";
+            error.value = response->message;
+            m_inspected.variables[response->refId] = {error};
+        }
         break;
     case dap::EvaluateContext::HOVER:
         if (m_tooltip) {

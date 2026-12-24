@@ -2,6 +2,8 @@
 
 #include "AgentManager.hpp"
 #include "AsyncProcess/asyncprocess.h"
+#include "Debugger/clBreakpointEvents.hpp"
+#include "Debugger/debuggermanager.h"
 #include "LSP/LSPEvent.h"
 #include "Problems/ProblemsModel.hpp"
 #include "ieditor.h"
@@ -59,9 +61,9 @@ private:
         long long ended = 0;     ///< when its output ended
         wxString output;
         Reply reply;
-        wxString what;  ///< kInspect: what to read from the debugger. kLanguage: the old name of a rename
+        wxString what;    ///< kInspect: what to read from the debugger. kLanguage: the old name of a rename
         int asked_by = 0; ///< kQuestion: the number of the request
-        int number = 0; ///< kInspect: of the frame or the variable. kStep: how often the program had stopped before
+        int number = 0;   ///< kInspect: of the frame or the variable. kStep: how often the program had stopped before
     };
     struct DebugState {
         bool running = false;
@@ -71,6 +73,7 @@ private:
     using Action = std::optional<Reply> (AgentTools::*)(const Request& request);
 
     static const std::map<wxString, Action>& GetActions();
+    static std::vector<clDebuggerBreakpoint> GetUserBreakpoints();
     static Reply Refuse(const wxString& text) { return {false, text}; }
 
     void OnRequest(wxThreadEvent& event);

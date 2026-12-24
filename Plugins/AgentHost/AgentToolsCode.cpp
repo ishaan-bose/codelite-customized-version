@@ -363,8 +363,7 @@ std::optional<AgentTools::Reply> AgentTools::DoDebug(const Request& request)
 std::optional<AgentTools::Reply> AgentTools::DoBreakpoints(const Request& request)
 {
     wxUnusedVar(request);
-    clDebuggerBreakpoint::Vec_t breakpoints;
-    clGetManager()->GetAllBreakpoints(breakpoints);
+    const clDebuggerBreakpoint::Vec_t breakpoints = GetUserBreakpoints();
     wxString text;
     for (const auto& breakpoint : breakpoints) {
         wxString real;
