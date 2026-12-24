@@ -376,6 +376,7 @@ std::optional<wxArrayString> AgentManager::PrepareAgent(const AgentDescription& 
             }
         }
     }
+    spec.env["COLORTERM"] = "truecolor"; // our terminal can show all colours
     spec.env["PATH"] = "/run/codelite-bin:" + wxFileName(program).GetPath() +
                        ":/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin";
 
@@ -390,11 +391,19 @@ std::optional<wxArrayString> AgentManager::PrepareAgent(const AgentDescription& 
     for (const auto& [file, content] : provider.json_files) {
         files[file].merge_patch(content);
     }
+    for (const auto& [file, content] : agent.json_defaults) {
+        files.try_emplace(file, json::object());
+    }
     for (const auto& [file, content] : files) {
         const auto old = AgentFiles::ReadInside(spec.home, file);
         json object = old ? json::parse(*old, nullptr, false) : json::object();
         if (!object.is_object()) {
             object = json::object();
+        }
+        if (const auto defaults = agent.json_defaults.find(file); defaults != agent.json_defaults.end()) {
+            json merged = defaults->second;
+            merged.merge_patch(object);
+            object = std::move(merged);
         }
         object.merge_patch(Fill(content, key, model, start_text));
         if (!AgentFiles::WriteInside(spec.home, file, object.dump(2, ' ', false, json::error_handler_t::replace))) {

@@ -14,6 +14,7 @@ struct clSettingInfo {
     wxString value;
     wxArrayString choices; ///< the possible values. Empty: a number (see `min` and `max`) or a text
     wxString description;
+    wxString keywords; ///< other words for it. The search of the Settings window finds them too
     bool is_number = false;
     long min = 0;
     long max = 0;

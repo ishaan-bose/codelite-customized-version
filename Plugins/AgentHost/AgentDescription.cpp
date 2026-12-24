@@ -61,6 +61,7 @@ AgentDescription Parse(const json& object)
     agent.env = GetTexts(object, "env");
     agent.text_files = GetTexts(object, "text_files");
     agent.json_files = GetFiles(object, "json_files");
+    agent.json_defaults = GetFiles(object, "json_defaults");
     agent.login_file = GetString(object, "login_file");
     agent.login_args = GetList(object, "login_args");
     for (const json& entry : object.at("providers")) {

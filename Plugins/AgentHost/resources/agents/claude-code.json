@@ -21,6 +21,9 @@
     },
     ".claude.json": { "hasCompletedOnboarding": true }
   },
+  "json_defaults": {
+    ".claude.json": { "theme": "auto", "hasSeenAutoDefaultNudge": true }
+  },
   "providers": [
     {
       "id": "",

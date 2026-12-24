@@ -80,6 +80,14 @@ wxString GetBuildText()
     return text;
 }
 
+/// Lower case, and "color" like "colour"
+wxString OneSpelling(wxString text)
+{
+    text.MakeLower();
+    text.Replace("color", "colour");
+    return text;
+}
+
 wxString GetEnd(const wxString& text, size_t count)
 {
     const wxArrayString lines = GetLines(text);
@@ -91,6 +99,17 @@ wxString GetEnd(const wxString& text, size_t count)
         result << lines[i] << "\n";
     }
     return result;
+}
+
+/// One word is a complete command for the shell. Several are the parts of a command
+wxString ToShellCommand(const wxArrayString& words)
+{
+    wxString command;
+    for (const wxString& word : words) {
+        command << (command.empty() ? "" : " ")
+                << (words.size() > 1 && word.Contains(" ") ? clProcessLock::Quote(word) : word);
+    }
+    return command;
 }
 
 wxString JoinFrom(const wxArrayString& args, size_t first)
@@ -153,7 +172,7 @@ bool IsDebugging()
 
 wxString GetStartText(const AgentProject& project)
 {
-    wxString text = ReadText(GetAgentResources() + "/start.txt");
+    wxString text = ReadText(GetAgentResources() + "/start.md");
     text.Replace("{folders}", wxJoin(project.folders, ',', 0));
     text.Replace("{shared}", project.shared.empty() ? wxString("none") : wxJoin(project.shared, ',', 0));
     text.Replace("{secrets}", project.secrets.empty() ? wxString("none") : wxJoin(project.secrets, ',', 0));
@@ -758,7 +777,9 @@ std::optional<AgentTools::Reply> AgentTools::DoRun(const Request& request)
         return Refuse("Not allowed: the user did not switch on that you may run this project. Do not ask for it again. "
                       "Tell the user how to run it: codelite-tools help run-debug");
     }
-    wxString command = JoinFrom(request.args, 1);
+    wxArrayString words = request.args;
+    words.RemoveAt(0);
+    wxString command = ToShellCommand(words);
     wxString folder;
     if (command.empty()) {
         if (const auto config = GetFolderConfig()) {
@@ -812,18 +833,16 @@ void AgentTools::OnRunOutput(clCommandEvent& event)
 
 std::optional<AgentTools::Reply> AgentTools::DoDownload(const Request& request)
 {
-    wxString command;
+    wxArrayString words;
     wxString reason;
     for (size_t i = 1; i < request.args.size(); ++i) {
-        if (request.args[i].StartsWith("--why=")) {
+        if (words.empty() && request.args[i].StartsWith("--why=")) {
             reason = request.args[i].Mid(6);
         } else {
-            // One word can be a complete command with spaces, or a part of it
-            command << (command.empty() ? "" : " ")
-                    << (request.args.size() > 2 && request.args[i].Contains(" ") ? clProcessLock::Quote(request.args[i])
-                                                                                 : request.args[i]);
+            words.Add(request.args[i]);
         }
     }
+    wxString command = ToShellCommand(words);
     command.Trim().Trim(false);
     if (command.empty() || command.length() > 4000) {
         return Refuse("Use: codelite-tools download --why=\"<reason>\" '<command>'");
@@ -941,18 +960,13 @@ std::optional<AgentTools::Reply> AgentTools::DoCommand(const Request& request)
 
 std::optional<AgentTools::Reply> AgentTools::DoFind(const Request& request)
 {
-    const wxString words = JoinFrom(request.args, 1).Lower();
+    const wxArrayString words = ::wxStringTokenize(OneSpelling(JoinFrom(request.args, 1)), " \"'", wxTOKEN_STRTOK);
     if (words.empty()) {
         return Refuse("Use: codelite-tools find <word>");
     }
     const auto matches = [&words](const wxString& text) {
-        const wxString lower = text.Lower();
-        for (const wxString& word : ::wxStringTokenize(words, " ")) {
-            if (!lower.Contains(word)) {
-                return false;
-            }
-        }
-        return true;
+        const wxString all = OneSpelling(text);
+        return std::ranges::all_of(words, [&all](const wxString& word) { return all.Contains(word); });
     };
     wxString text;
     int count = 0;
@@ -965,12 +979,16 @@ std::optional<AgentTools::Reply> AgentTools::DoFind(const Request& request)
     for (const auto& [name, full_name] : m_settings.items()) {
         const auto setting = settings.find(Translate(GetText(full_name)));
         if (setting == settings.end() ||
-            !matches(name + " " + GetText(full_name) + " " + setting->second.description) || ++count > 15) {
+            !matches(name + " " + GetText(full_name) + " " + setting->second.description + " " +
+                     setting->second.keywords) ||
+            ++count > 15) {
             continue;
         }
         text << "set " << name << " = " << setting->second.value;
         if (!setting->second.choices.empty() && setting->second.choices.size() < 8) {
             text << " (" << wxJoin(setting->second.choices, '|', 0) << ")";
+        } else if (!setting->second.choices.empty()) {
+            text << " (all values: codelite-tools set " << name << ")";
         }
         text << "  " << GetText(full_name) << "\n";
     }
@@ -984,7 +1002,9 @@ std::optional<AgentTools::Reply> AgentTools::DoFind(const Request& request)
             text << line << "\n";
         }
     }
-    return Reply{true, text.empty() ? wxString("Nothing found. What is not in the list is not available.") : text};
+    return Reply{
+        true,
+        text.empty() ? wxString("Nothing found. Try one other word. What is not in the list is not available.") : text};
 }
 
 // ---------------------------------------------------------------------------

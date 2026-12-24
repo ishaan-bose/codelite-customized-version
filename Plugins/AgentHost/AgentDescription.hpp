@@ -28,9 +28,10 @@ struct AgentDescription {
     wxArrayString continue_args;
     wxArrayString prompt_args; ///< before the first message, for example "--prompt"
     std::map<wxString, wxString> env;
-    std::map<wxString, wxString> text_files;       ///< files in the home folder of the agent
-    std::map<wxString, nlohmann::json> json_files; ///< the same, merged with what the file already has
-    wxString login_file;                           ///< when it is missing, login_args are started first
+    std::map<wxString, wxString> text_files;          ///< files in the home folder of the agent
+    std::map<wxString, nlohmann::json> json_files;    ///< the same, merged with what the file already has
+    std::map<wxString, nlohmann::json> json_defaults; ///< the same, but what the file already has wins
+    wxString login_file;                              ///< when it is missing, login_args are started first
     wxArrayString login_args;
     std::vector<AgentProvider> providers;
 

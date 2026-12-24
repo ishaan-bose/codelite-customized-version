@@ -753,6 +753,7 @@ std::vector<clSettingInfo> clPropertiesPage::GetProperties() const
         info.name = GetPropertyName(cell);
         info.value = cell.text;
         info.description = cell.description;
+        info.keywords = cell.keywords;
         if (cell.kind == LineKind::CHECKBOX) {
             info.value = cell.checked ? "on" : "off";
             info.choices.Add("on");
