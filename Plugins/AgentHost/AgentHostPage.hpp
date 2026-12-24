@@ -10,6 +10,7 @@
 #include <memory>
 #include <wx/infobar.h>
 #include <wx/splitter.h>
+#include <wx/timer.h>
 
 class AgentTerminal;
 class ReviewBuddy;
@@ -63,6 +64,7 @@ protected:
     /// The agent is not running: say why, and offer what can be done now
     void ShowEndPanel(const wxString& text);
     void OnAgentStopped(clCommandEvent& event);
+    void OnEndTimer(wxTimerEvent& event);
     void OnActivity(clCommandEvent& event);
     void OnToolStop(wxCommandEvent& event);
     void OnToolChanges(wxCommandEvent& event);
@@ -127,6 +129,7 @@ private:
     wxString m_lockId;       ///< of the main agent
     wxString m_reviewLockId; ///< of the reviewer
     long long m_startTime{0};
+    wxTimer m_endTimer;    ///< until the last words of the agent are here
     bool m_stopped{false}; ///< by Stop AI
     std::unique_ptr<ReviewBuddy> m_review;
     // The icon on our tab: a spinner while the agent (or the reviewer) works, a pulse while the agent waits for the

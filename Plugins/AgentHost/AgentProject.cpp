@@ -85,6 +85,7 @@ AgentProject AgentProject::Load(const wxString& folder)
                                               : StartMode::kAsk;
         project.start_command = ToText(object, "start_command");
         project.worked = object.value("worked", false);
+        project.agents = ToList(object, "agents");
         project.unchecked = object.value("unchecked", false);
         project.last_point = ToText(object, "last_point");
         for (const wxString& warning : ToList(object, "warnings")) {
@@ -115,6 +116,7 @@ bool AgentProject::Save() const
                                                               : "ask";
     object["start_command"] = start_command.ToStdString(wxConvUTF8);
     object["worked"] = worked;
+    object["agents"] = ToJson(agents);
     object["unchecked"] = unchecked;
     object["last_point"] = last_point.ToStdString(wxConvUTF8);
     wxArrayString texts;

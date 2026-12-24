@@ -28,6 +28,7 @@ public:
     wxString start_command;                 ///< what Run started when the user agreed the last time
 
     bool worked = false;            ///< an agent worked here since AI was switched on
+    wxArrayString agents;           ///< the ids of the agents that were started here: they can continue
     bool unchecked = false;         ///< the user pressed Stop AI and did not look at the changes yet
     wxString last_point;            ///< the safe point of the last task
     std::vector<wxString> warnings; ///< from the AI, about its changes

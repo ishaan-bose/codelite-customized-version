@@ -421,7 +421,8 @@ std::optional<wxArrayString> AgentManager::PrepareAgent(const AgentDescription& 
         login.insert(login.end(), agent.login_args.begin(), agent.login_args.end());
     }
     wxArrayString first;
-    if (conversation != Conversation::kNew) {
+    // Some agents show an error when they shall continue and there is nothing yet
+    if (conversation != Conversation::kNew && m_project.agents.Index(agent.id) != wxNOT_FOUND) {
         first = normal;
         first.insert(first.end(), agent.continue_args.begin(), agent.continue_args.end());
         if (conversation == Conversation::kAfterStop) {
@@ -460,8 +461,11 @@ std::optional<wxArrayString> AgentManager::PrepareAgent(const AgentDescription& 
         return std::nullopt;
     }
     m_doors[lock_id] = std::move(door);
-    if (!m_project.worked) {
+    if (!m_project.worked || (prompt.empty() && m_project.agents.Index(agent.id) == wxNOT_FOUND)) {
         m_project.worked = true;
+        if (prompt.empty() && m_project.agents.Index(agent.id) == wxNOT_FOUND) { // not for a review
+            m_project.agents.Add(agent.id);
+        }
         m_project.Save();
     }
     return command;

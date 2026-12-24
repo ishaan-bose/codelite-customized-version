@@ -633,6 +633,7 @@ bool ShowAgentProject(bool first_time)
     AgentProject result = dialog.GetProject();
     result.unchecked = manager->GetProject().unchecked;
     result.worked = manager->GetProject().worked;
+    result.agents = manager->GetProject().agents;
     result.last_point = manager->GetProject().last_point;
     manager->SetProject(result);
     return true;

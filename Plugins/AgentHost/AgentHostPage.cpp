@@ -29,6 +29,7 @@
 #include <wx/button.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
+#include <wx/tokenzr.h>
 #include <wx/toplevel.h>
 #include <wx/xrc/xmlres.h>
 
@@ -124,6 +125,8 @@ AgentHostPage::AgentHostPage(wxBookCtrlBase* parent)
     EventNotifier::Get()->Bind(wxEVT_SYS_COLOURS_CHANGED, &AgentHostPage::OnThemeChanged, this);
     EventNotifier::Get()->Bind(wxEVT_FINDINFILES_DLG_SHOWING, &AgentHostPage::OnFindInFilesShowing, this);
     EventNotifier::Get()->Bind(wxEVT_OPEN_RESOURCE_SHOWING, &AgentHostPage::OnOpenResourceShowing, this);
+    m_endTimer.SetOwner(this);
+    Bind(wxEVT_TIMER, &AgentHostPage::OnEndTimer, this, m_endTimer.GetId());
     EventNotifier::Get()->Bind(wxEVT_AGENT_STOPPED, &AgentHostPage::OnAgentStopped, this);
     EventNotifier::Get()->Bind(wxEVT_AGENT_ACTIVITY, &AgentHostPage::OnActivity, this);
     if (auto frame = EventNotifier::Get()->TopFrame()) {
@@ -292,9 +295,8 @@ void AgentHostPage::OnTerminalTerminated(clCommandEvent& event)
     }
 
     if (wxGetUTCTimeMillis().GetValue() - m_startTime < kStartMs) {
-        const size_t count = GetTerminal()->GetLineCount();
-        const wxString output = GetTerminal()->GetText(count > 30 ? count - 30 : 0).Trim().Trim(false);
-        CallAfter(&AgentHostPage::ShowEndPanel, _("The agent ended by itself. Its last words were:") + "\n\n" + output);
+        // The last output of the program arrives a moment after this event
+        m_endTimer.StartOnce(150);
         return;
     }
     CallAfter([this]() {
@@ -307,6 +309,21 @@ void AgentHostPage::OnTerminalTerminated(clCommandEvent& event)
             book->DeletePage(where);
         }
     });
+}
+
+void AgentHostPage::OnEndTimer(wxTimerEvent& event)
+{
+    wxUnusedVar(event);
+    if (GetTerminal() == nullptr || m_stopped) {
+        return;
+    }
+    // The unused rows of the screen are lines too, so count the lines of the text
+    wxArrayString lines = ::wxStringTokenize(GetTerminal()->GetText().Trim(), "\n", wxTOKEN_RET_EMPTY);
+    if (lines.size() > 30) {
+        lines.RemoveAt(0, lines.size() - 30);
+    }
+    const wxString output = wxJoin(lines, '\n', 0).Trim(false);
+    ShowEndPanel(_("The agent ended by itself. Its last words were:") + "\n\n" + output);
 }
 
 void AgentHostPage::OnActivity(clCommandEvent& event)
@@ -609,6 +626,7 @@ void AgentHostPage::RestartAgentHost(AgentManager::Conversation conversation)
     }
     m_lockId = lock_id;
     m_stopped = false;
+    m_endTimer.Stop();
     m_startTime = wxGetUTCTimeMillis().GetValue();
     m_agentTerminal = new AgentTerminal(m_splitter, ToShellCommand(*command));
     if (GetTerminal() == nullptr) {
