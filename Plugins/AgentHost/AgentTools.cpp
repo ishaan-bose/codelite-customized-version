@@ -203,7 +203,9 @@ void AddMenu(wxString& text,
             text << " [" << key->second.GetShortcutsDisplayString() << "]";
         }
         const auto name = names.find(id);
-        text << ": " << (name == names.end() ? wxString("(user)") : name->second) << "\n";
+        text << ": " << (name == names.end() ? wxString("(user)") : name->second)
+             << (name != names.end() && item->IsCheckable() && name->second.StartsWith("`do ") ? " on|off" : "")
+             << "\n";
     }
 }
 
@@ -1216,7 +1218,12 @@ std::optional<AgentTools::Reply> AgentTools::DoSet(const Request& request)
 
 std::optional<AgentTools::Reply> AgentTools::DoCommand(const Request& request)
 {
-    const std::string name = request.args.size() == 2 ? request.args[1].ToStdString(wxConvUTF8) : std::string();
+    const std::string name =
+        request.args.size() == 2 || request.args.size() == 3 ? request.args[1].ToStdString(wxConvUTF8) : std::string();
+    const wxString wanted = request.args.size() == 3 ? request.args[2] : wxString();
+    if (!wanted.empty() && wanted != "on" && wanted != "off" && wanted != "?") {
+        return Refuse("Use: codelite-tools do <command> [on|off|?]");
+    }
     if (!m_commands.contains(name)) {
         return Refuse("There is no such command. Search for it: codelite-tools find <word>");
     }
@@ -1240,10 +1247,20 @@ std::optional<AgentTools::Reply> AgentTools::DoCommand(const Request& request)
         }
         return WaitForStop(request, state.stops, 15 * 1000);
     }
-    if (!clCommandRunner::Run(wxXmlResource::GetXRCID(id))) {
+    const int command = wxXmlResource::GetXRCID(id);
+    const auto before = clCommandRunner::GetState(command).checked;
+    if (!wanted.empty()) {
+        if (!before) {
+            return Refuse("This command has no on and off. Use: codelite-tools do " + request.args[1]);
+        }
+        if (wanted == "?" || *before == (wanted == "on")) {
+            return Reply{true, *before ? "It is on." : "It is off."};
+        }
+    }
+    if (!clCommandRunner::Run(command)) {
         return Refuse("This command is not available now.");
     }
-    return Reply{true, "Done."};
+    return Reply{true, before ? (*before ? "Done. It was on." : "Done. It was off.") : "Done."};
 }
 
 std::optional<AgentTools::Reply> AgentTools::DoFind(const Request& request)

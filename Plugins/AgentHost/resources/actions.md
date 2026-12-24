@@ -44,7 +44,7 @@
 - `shortcut <command> [key|none]`: show the key of a command, or change it (asks)
 - `keymap [name]`: use the keys of another editor, for example VS Code (asks)
 - `plugin [name on|off]`: the plugins, or switch one on or off (asks)
-- `do <command>`: a command of the menus. Commands for panels show them, or switch them on and off
+- `do <command> [on|off|?]`: a command of the menus. With on or off for something that can be switched, and `?` shows its state
 
 ## The user
 

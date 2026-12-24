@@ -678,7 +678,8 @@ std::optional<AgentTools::Reply> AgentTools::DoShortcut(const Request& request)
     auto* keyboard = clKeyboardManager::Get();
     MenuItemDataMap_t all;
     keyboard->GetAllAccelerators(all);
-    const wxString name = request.args.size() > 1 ? request.args[1] : wxString();
+    wxString name = request.args.size() > 1 ? request.args[1] : wxString();
+    name.StartsWith("do ", &name); // as it is written in the reference
     const std::string short_name = name.ToStdString(wxConvUTF8);
     wxString id =
         m_commands.contains(short_name) ? wxString::FromUTF8(m_commands[short_name].get<std::string>()) : name;
