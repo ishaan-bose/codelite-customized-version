@@ -704,7 +704,7 @@ void DebugAdapterClient::InitializeUI()
 
     if (!m_textView) {
         m_textView = new DAPTextView(m_mgr->GetMainNotebook());
-        m_mgr->GetMainNotebook()->AddPage(m_textView, _("Debug Adapter Client"), true);
+        m_mgr->AddEditorPage(m_textView, _("Debug Adapter Client"));
     }
 }
 

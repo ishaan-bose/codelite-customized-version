@@ -238,7 +238,7 @@ void AgentHost::ShowAgentTerminal(const AgentDescription& agent, const wxString&
     }
     m_manager->SavePoint(_("Before the AI started"));
     auto* page = new AgentHostPage(clGetManager()->GetMainNotebook());
-    clGetManager()->GetMainNotebook()->AddPage(page, agent.name, true);
+    clGetManager()->AddEditorPage(page, agent.name);
     page->StartAgentHost(AgentInfo{&agent, folder});
 }
 
