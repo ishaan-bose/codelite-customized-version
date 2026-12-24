@@ -40,6 +40,7 @@
 ## Editor
 
 - `set <option>=<value> ...`: change options. `set <option>` shows the value and what is possible
+- `code-font [size] [name]`: show or change the font of the code
 - `find <word>`: search options, commands, windows, actions and the documentation
 - `shortcut <command> [key|none]`: show the key of a command, or change it (asks)
 - `keymap [name]`: use the keys of another editor, for example VS Code (asks)

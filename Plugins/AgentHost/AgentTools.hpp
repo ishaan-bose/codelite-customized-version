@@ -46,7 +46,7 @@ private:
     };
     /// Something that takes longer than one answer: a build, a download, a run
     struct Job {
-        enum class Kind { kBuild, kProgram, kStep, kInspect, kLanguage } kind = Kind::kBuild;
+        enum class Kind { kBuild, kProgram, kStep, kInspect, kLanguage, kQuestion } kind = Kind::kBuild;
         Request request;     ///< who waits for the answer
         bool waiting = true; ///< somebody waits
         bool done = false;
@@ -60,6 +60,7 @@ private:
         wxString output;
         Reply reply;
         wxString what;  ///< kInspect: what to read from the debugger. kLanguage: the old name of a rename
+        int asked_by = 0; ///< kQuestion: the number of the request
         int number = 0; ///< kInspect: of the frame or the variable. kStep: how often the program had stopped before
     };
     struct DebugState {
@@ -76,6 +77,8 @@ private:
     void Answer(const Request& request, const Reply& reply);
     /// Ask the user, but not too often. False: No, or it was not possible (`why`)
     bool Ask(const Request& request, const struct AgentQuestion& question, wxString& why);
+    /// The answer of an action, also when the user needed long for a question
+    void AnswerAction(const Request& request, const std::optional<Reply>& reply);
     bool MayBother(wxString& why);
 
     // The actions. No result: the answer comes later
@@ -122,6 +125,7 @@ private:
     std::optional<Reply> DoShortcut(const Request& request);
     std::optional<Reply> DoKeymap(const Request& request);
     std::optional<Reply> DoPlugin(const Request& request);
+    std::optional<Reply> DoCodeFont(const Request& request);
     DebugState GetDebugState() const;
     void BindDebugger(bool bind);
     void OnClassicStopped(wxCommandEvent& event);

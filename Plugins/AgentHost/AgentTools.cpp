@@ -434,6 +434,7 @@ const std::map<wxString, AgentTools::Action>& AgentTools::GetActions()
         {"shortcut", &AgentTools::DoShortcut},
         {"keymap", &AgentTools::DoKeymap},
         {"plugin", &AgentTools::DoPlugin},
+        {"code-font", &AgentTools::DoCodeFont},
     };
     return actions;
 }
@@ -481,9 +482,36 @@ void AgentTools::OnRequest(wxThreadEvent& event)
     if (request.args[0] != "wait") {
         m_manager->Log("action", JoinFrom(request.args, 0).Left(300));
     }
-    if (const auto reply = (this->*action->second)(request)) {
-        Answer(request, *reply);
+    AnswerAction(request, (this->*action->second)(request));
+}
+
+void AgentTools::AnswerAction(const Request& request, const std::optional<Reply>& reply)
+{
+    const auto question = std::ranges::find_if(m_jobs, [&request](const auto& entry) {
+        const Job& job = entry.second;
+        return job.kind == Job::Kind::kQuestion && !job.done && job.asked_by == request.number &&
+               job.lock_id == request.lock_id;
+    });
+    if (question == m_jobs.end()) {
+        if (reply) {
+            Answer(request, *reply);
+        }
+        return;
     }
+    const int number = question->first;
+    if (reply) {
+        Finish(number, *reply);
+        return;
+    }
+    // Something else goes on after the yes, and answers the request. That is too late if it was answered already
+    if (question->second.request.number == request.number && question->second.waiting) {
+        m_jobs.erase(question);
+        return;
+    }
+    if (number != m_jobCount) {
+        m_jobs[m_jobCount].waiting = false;
+    }
+    Finish(number, {true, wxString("The user said yes. Get the result with: codelite-tools wait ") << m_jobCount});
 }
 
 void AgentTools::Answer(const Request& request, const Reply& reply)
@@ -515,6 +543,19 @@ bool AgentTools::Ask(const Request& request, const AgentQuestion& question, wxSt
     if (m_noes.count(question.code)) {
         why = "The user already said no to exactly this. Do not ask again. Explain in the chat what you need and why.";
         return false;
+    }
+    const bool has_job = std::ranges::any_of(m_jobs, [&request](const auto& entry) {
+        return entry.second.kind == Job::Kind::kQuestion && !entry.second.done &&
+               entry.second.asked_by == request.number && entry.second.lock_id == request.lock_id;
+    });
+    if (!has_job) {
+        // The user can need longer than the tool of the agent waits
+        Job job;
+        job.kind = Job::Kind::kQuestion;
+        job.request = request;
+        job.asked_by = request.number;
+        job.lock_id = request.lock_id;
+        AddJob(std::move(job));
     }
     m_asking = true;
     const bool yes = AskAgentQuestion(question);
@@ -603,7 +644,11 @@ void AgentTools::OnTimer(wxTimerEvent& event)
             AgentLocks::Get().Stop(job.lock_id);
         } else if (job.waiting && Now() - job.since > kAnswerMs) {
             job.waiting = false;
-            Answer(job.request, {true, wxString("Still running. Get the result with: codelite-tools wait ") << number});
+            const wxString text = job.kind == Job::Kind::kQuestion
+                                      ? "The user has not answered the question yet. Go on with other work, and look "
+                                        "once at the end: codelite-tools wait "
+                                      : "Still running. Get the result with: codelite-tools wait ";
+            Answer(job.request, {true, wxString(text) << number});
         }
     }
     for (const int number : not_started) {

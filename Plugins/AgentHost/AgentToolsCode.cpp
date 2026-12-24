@@ -1,8 +1,10 @@
 // The actions of codelite-tools for the debugger, the code and the parts of CodeLite that the user has to allow
 #include "AgentDialogs.hpp"
 #include "AgentTools.hpp"
+#include "ColoursAndFontsManager.h"
 #include "Debugger/debuggermanager.h"
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
+#include "FontUtils.hpp"
 #include "Keyboard/clCommandRunner.hpp"
 #include "Keyboard/clKeyboardManager.h"
 #include "LSP/LSPEvent.h"
@@ -21,6 +23,7 @@
 
 #include <algorithm>
 #include <wx/filename.h>
+#include <wx/fontenum.h>
 #include <wx/regex.h>
 #include <wx/tokenzr.h>
 #include <wx/xrc/xmlres.h>
@@ -762,6 +765,40 @@ std::optional<AgentTools::Reply> AgentTools::DoKeymap(const Request& request)
         return Reply{true, "The shortcuts are now those of " + preset};
     }
     return Reply{name.empty(), "now: " + keyboard->GetActiveKeymap() + ", possible: " + names};
+}
+
+std::optional<AgentTools::Reply> AgentTools::DoCodeFont(const Request& request)
+{
+    auto& colours = ColoursAndFontsManager::Get();
+    wxFont font = colours.GetGlobalFont();
+    if (!font.IsOk()) {
+        font = FontUtils::GetDefaultMonospacedFont();
+    }
+    constexpr long kMinSize = 6;
+    constexpr long kMaxSize = 40;
+    long size = 0;
+    const bool has_size = request.args.size() > 1 && request.args[1].ToLong(&size);
+    if (has_size && (size < kMinSize || size > kMaxSize)) {
+        return Refuse("The size must be from 6 to 40.");
+    }
+    const wxString name = JoinFrom(request.args, has_size ? 2 : 1);
+    if (!name.empty()) {
+        const wxArrayString names = wxFontEnumerator::GetFacenames(wxFONTENCODING_SYSTEM, true);
+        const int where = names.Index(name, false);
+        if (where == wxNOT_FOUND) {
+            return Refuse("There is no such font with a fixed width. Possible: " + wxJoin(names, ',', 0));
+        }
+        font.SetFaceName(names[where]);
+    }
+    if (has_size) {
+        font.SetPointSize(size);
+    }
+    const bool changed = has_size || !name.empty();
+    if (changed) {
+        colours.SetGlobalFont(font);
+        colours.Save();
+    }
+    return Reply{true, wxString(changed ? "Now: " : "") << font.GetFaceName() << " " << font.GetPointSize()};
 }
 
 std::optional<AgentTools::Reply> AgentTools::DoPlugin(const Request& request)
