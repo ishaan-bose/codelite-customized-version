@@ -163,12 +163,16 @@ std::vector<AgentPoints::Point> AgentPoints::List(const wxArrayString& folders)
     return points;
 }
 
-std::vector<AgentPoints::FileChange> AgentPoints::GetChanges(const wxArrayString& folders, const wxString& id)
+std::optional<std::vector<AgentPoints::FileChange>> AgentPoints::GetChanges(const wxArrayString& folders,
+                                                                            const wxString& id)
 {
     std::vector<FileChange> changes;
     for (size_t i = 0; i < folders.size(); ++i) {
         const json answer = RunPoint(PointCommand("changes", folders[i]), {GetPart(id, i).ToStdString()});
-        for (const json& entry : answer.is_array() ? answer : json::array()) {
+        if (!answer.is_array()) {
+            return std::nullopt;
+        }
+        for (const json& entry : answer) {
             changes.push_back({folders[i],
                                wxString::FromUTF8(entry.value("file", std::string())),
                                wxString::FromUTF8(entry.value("state", std::string()))});

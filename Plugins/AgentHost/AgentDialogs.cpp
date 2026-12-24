@@ -267,8 +267,8 @@ private:
     void ShowPoint()
     {
         const wxBusyCursor busy;
-        m_changes = GetId().empty() ? std::vector<AgentPoints::FileChange>()
-                                    : AgentPoints::GetChanges(m_project.folders, GetId());
+        const auto changes = AgentPoints::GetChanges(m_project.folders, GetId());
+        m_changes = changes.value_or(std::vector<AgentPoints::FileChange>());
         wxArrayString names;
         for (const auto& change : m_changes) {
             const wxString kind = change.state == "A" ? _("new") : change.state == "D" ? _("deleted") : _("changed");
@@ -277,7 +277,10 @@ private:
         m_files->Set(names);
         m_undo->Enable(!m_changes.empty());
         if (m_changes.empty()) {
-            SetDiff(m_points.empty() ? _("There is no safe point yet.") : _("Nothing changed since this safe point."));
+            SetDiff(m_points.empty() ? _("There is no safe point yet.")
+                    : !changes
+                        ? _("The changes could not be read. Look at the files yourself, for example with git diff.")
+                        : _("Nothing changed since this safe point."));
         } else {
             m_files->SetSelection(0);
             ShowFile();
@@ -338,6 +341,17 @@ private:
 
 bool ShowAgentChanges(bool must_check)
 {
+    if (must_check) {
+        // No window for nothing
+        const wxBusyCursor busy;
+        const AgentProject& project = AgentManager::Get()->GetProject();
+        const auto changes = AgentPoints::GetChanges(project.folders, project.last_point);
+        if (changes && changes->empty()) {
+            AgentManager::Get()->SetChecked();
+            clGetManager()->SetStatusMessage(_("The AI changed no files"), 5);
+            return true;
+        }
+    }
     ChangesDialog dialog(must_check || AgentManager::Get()->GetProject().unchecked);
     if (dialog.ShowModal() != wxID_OK) {
         return false;

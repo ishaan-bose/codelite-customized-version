@@ -3,6 +3,7 @@
 #include "cl_command_event.h"
 
 #include <future>
+#include <optional>
 #include <string>
 #include <vector>
 #include <wx/arrstr.h>
@@ -40,7 +41,8 @@ public:
 
     /// The newest first. Each has a copy of every folder
     static std::vector<Point> List(const wxArrayString& folders);
-    static std::vector<FileChange> GetChanges(const wxArrayString& folders, const wxString& id);
+    /// nullopt: the changes could not be read. That is not the same as "no changes"
+    static std::optional<std::vector<FileChange>> GetChanges(const wxArrayString& folders, const wxString& id);
     static wxString GetDiff(const wxArrayString& folders, const FileChange& change, const wxString& id);
     /// Bring all files back. The current files are kept in a safe point first. Returns the folders that failed
     static wxArrayString Restore(const wxArrayString& folders, const wxString& id);
