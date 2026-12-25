@@ -2,9 +2,11 @@
 
 #include "AsyncProcess/asyncprocess.h"
 #include "cl_command_event.h"
+#include "terminal_view.h"
 
 #include <wx/dialog.h>
 #include <wx/timer.h>
+#include <wx/weakref.h>
 
 class wxButton;
 class wxGauge;
@@ -37,6 +39,7 @@ private:
     void OnOutput(clProcessEvent& event);
     void OnTerminated(clProcessEvent& event);
     void OnTimer(wxTimerEvent& event);
+    void TypeCommand();
 
     State m_state = State::kReady;
     wxString m_command; // installs the missing programs of the system
@@ -54,4 +57,6 @@ private:
     wxButton* m_cancel = nullptr;
     IProcess* m_process = nullptr;
     wxTimer m_timer;
+    wxWeakRef<wxTerminalViewCtrl> m_new_terminal; // m_command is not written in it yet
+    int m_ticks_to_type = 0;
 };

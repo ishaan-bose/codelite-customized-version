@@ -262,7 +262,7 @@ void WelcomePage::AddNewProject(wxSizer* sizer)
                                   _("Recommended. F5 builds and starts it, and libraries are downloaded and set up "
                                     "for you."));
     text->SetForegroundColour(clTheme::Get(clThemeColour::kDimText));
-    text->Wrap(clTheme::Scale(300));
+    text->Wrap(text->GetCharWidth() * 40);
     sizer->Add(text, wxSizerFlags().Border(wxTOP | wxBOTTOM, padding));
 }
 

@@ -2640,13 +2640,13 @@ bool Manager::IsBuildInProgress() const
 
 void Manager::StopBuild()
 {
+    // Mark this build as 'interrupted'. A project folder stops its build in the event
+    clMainFrame::Get()->GetOutputPane()->GetBuildTab()->SetBuildInterrupted(true);
+
     clBuildEvent stopEvent(wxEVT_STOP_BUILD);
     if (EventNotifier::Get()->ProcessEvent(stopEvent)) {
         return;
     }
-
-    // Mark this build as 'interrupted'
-    clMainFrame::Get()->GetOutputPane()->GetBuildTab()->SetBuildInterrupted(true);
 
     if (m_shellProcess && m_shellProcess->IsBusy()) {
         m_shellProcess->Stop();
