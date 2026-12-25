@@ -14,6 +14,12 @@
 - `stop-build`: end your build
 - `wait <number>`: the result of something that takes long. The number comes from the first answer
 
+## Libraries of Xmake projects
+
+- `libraries find <words>`: search the list of C and C++ libraries, by name, by header or by what they do
+- `libraries installed`: the names and versions of the libraries that are installed
+- `add-library "<name>" "<reason>"`: open the Add Library window with this library selected. The user decides, you cannot install
+
 ## Run and debug
 
 - `run [command]`: start the program in the lock. Only if the user allowed it for this project

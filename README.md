@@ -154,9 +154,10 @@ A dense summary. Each title links to the full page. The keys are those of the de
   Run Configurations, logpoints, hit counts, values shown next to the code, Debug Console, breakpoints that you can drag.
 - **[Problems and language tools](docs/docs/fork/problems-and-language-tools.md)**: one Problems list for live, build and run
   errors. clangd starts and refreshes by itself. Extra C++ checks, and formatting with your `.clang-format`.
-- **[AI agents](docs/docs/AI/agent_host.md)** (Linux): Claude Code, Codex and OpenCode run in a lock (bubblewrap) that shows them only
+- **[AI agents](docs/docs/AI/agent_host.md)** (Linux), off until you switch them on with `AI` > `Use AI`: Claude Code, Codex and OpenCode run in a lock (bubblewrap) that shows them only
   your project and only their own AI company. They can build, read errors, help you debug, rename symbols, look up and change options. Downloads ask you each time.
-  Stop AI (`Ctrl+Alt+Shift+X`) ends everything, and changes can be undone. Needs `scripts/install-agent-tools.sh` once.
+  In Xmake projects they can look for libraries and suggest one, and you decide.
+  Force Stop (`Ctrl+Alt+Shift+X`) ends everything, and changes can be undone. Needs `scripts/install-agent-tools.sh` once.
 - **[Python](docs/docs/fork/python.md)**: one button installs completion, type checks, quick fixes and formatting. Virtual
   environments are found automatically.
 - **[Keyboard](docs/docs/fork/keyboard.md)**: VS Code, Visual Studio, CLion and CodeLite Classic keymaps, several shortcuts for one

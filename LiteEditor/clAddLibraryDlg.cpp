@@ -96,14 +96,14 @@ wxStaticText* NewLink(wxWindow* parent, const wxString& address)
 }
 } // namespace
 
-void clAddLibraryDlg::Open(wxWindow* parent, const wxString& header)
+void clAddLibraryDlg::Open(wxWindow* parent, const wxString& header, const wxString& suggestion)
 {
     if (!the_dialog) {
         the_dialog = new clAddLibraryDlg(parent);
     }
     // While a library is installed, the window shows that
     if (the_dialog->m_state == State::kChoose || the_dialog->m_state == State::kDone) {
-        the_dialog->ShowHeader(header);
+        the_dialog->ShowHeader(header, suggestion);
     }
     the_dialog->Show();
     the_dialog->Raise();
@@ -234,14 +234,18 @@ wxWindow* clAddLibraryDlg::CreateInstallPage(wxWindow* parent)
     return m_install_page;
 }
 
-void clAddLibraryDlg::ShowHeader(const wxString& header)
+void clAddLibraryDlg::ShowHeader(const wxString& header, const wxString& suggestion)
 {
     SetState(State::kChoose, "");
     m_header = header;
-    m_library = nullptr;
+    // UpdateList() keeps the library that is selected
+    const auto& libraries = m_catalog.GetLibraries();
+    const auto library = std::ranges::find(libraries, suggestion.ToStdString(wxConvUTF8), &clCppLibrary::name);
+    m_library = library == libraries.end() ? nullptr : &*library;
+    SetTitle(m_library ? _("Add Library (suggested by the AI)") : _("Add Library"));
     m_version.clear();
     m_linking = clXmakeFile::Linking::kDefault;
-    m_search->ChangeValue(header);
+    m_search->ChangeValue(m_library ? suggestion : header);
     ReadProject();
     UpdateList();
     m_search->SetFocus();

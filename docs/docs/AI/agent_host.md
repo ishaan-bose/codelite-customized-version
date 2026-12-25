@@ -1,10 +1,12 @@
-# Agent Host: Claude Code, Codex and OpenCode
+# AI agents: Claude Code, Codex and OpenCode
 
-The Agent Host plugin runs a coding agent in a CodeLite tab, next to your code. On Linux the agent runs in a **lock**: it sees
+CodeLite (its Agent Host plugin) runs a coding agent in a CodeLite tab, next to your code. On Linux the agent runs in a **lock**: it sees
 only the folders that you permit, and it reaches only its own AI company. It gets a small tool, `codelite-tools`, to build, to
 read errors and to change editor options.
 
-If you do not use AI, nothing changes: no lock, no question, no extra program.
+**AI is off until you switch it on** with `AI` > `Use AI`. Until then there is no lock, no question, no message and no extra program, and
+the other entries of the `AI` menu are grey. This is also so after an update from a version without this switch: projects where you used
+AI before keep their settings, and use them again when you switch AI on.
 
 !!! Note
     This version of the plugin is for **Linux**, and for projects on your own computer. Projects on another computer (SSH) are
@@ -35,13 +37,13 @@ CodeLite finds these programs by itself, also in `~/.local/bin`, `~/.opencode/bi
 agent shows which one it found. Fill in `Executable` only to use another one. Each agent starts with its own login; only OpenCode
 starts with an OpenRouter key.
 
-**3. A key, if you do not use the login of the agent.** `Tools` > `Additional` > `Agent Host` > `Settings...`. Choose the
+**3. A key, if you do not use the login of the agent.** `AI` > `AI Settings...`. Choose the
 `AI account` on the page of the agent, and enter the key and the model. The key goes to the password store of your desktop, not into
 a file.
 
 ## Start
 
-Press ++ctrl+shift+c++, or the button at the bottom of the left bar.
+Switch AI on once: `AI` > `Use AI`. Then press ++ctrl+shift+c++, or the button at the bottom of the left bar.
 
 1. If no project is open, CodeLite asks for the folder of your project.
 2. Choose the agent.
@@ -68,7 +70,7 @@ When something is not possible, the agent knows how *you* can do it and explains
 
 The agent also knows this CodeLite: at each start it gets a list of all options, menus and keys, and the pages of the documentation.
 So you can ask it where something is, or "make the editor look like X". Its instructions tell it to do only what you asked for, and to
-ask before big changes and before it deletes files. You can tell it in the chat to delete without asking. This is only an instruction: a weak model may do more. `Stop AI` and undo always work.
+ask before big changes and before it deletes files. You can tell it in the chat to delete without asking. This is only an instruction: a weak model may do more. `Force Stop` and undo always work.
 
 Questions wait for you. If you answer late, the agent gets the answer later and can go on.
 
@@ -78,38 +80,51 @@ When the agent starts the debugger, the debugger and the program run in the lock
 newer, and works for C, C++ and Rust. For Python, open the file and press ++f5++ yourself: then the agent can step and read the variables.
 Your own debugger (++f5++) works as before.
 
+In an [Xmake project](../fork/cpp-projects.md) the agent sees the targets and the missing libraries, searches the list of libraries, and
+sees which ones are installed (names and versions only). To add one, it opens the `Add Library` window with the library selected. It cannot
+install anything: you decide in the window. It cannot change the selection while the window is open.
+
 The builds that the agent starts have no internet, unless you tick `With internet` in the project settings.
 
-## Stop AI
+## Force Stop
 
-++ctrl+alt+shift+x++, the first button above the agent, or `Stop AI` in every question. It ends all agents and every program that they
+++ctrl+alt+shift+x++, the first button above the agent, or `Force Stop` in every question. It ends all agents and every program that they
 started, at once. The files stay as they are. Then you can choose:
 
 - `Continue`: the same conversation. The agent is told that it was stopped
 - `New Conversation`
 - `Show or Undo Changes...`
 
-If the agent changed files, CodeLite shows you the changes before something of the project starts again.
+If files changed since the last safe point, CodeLite shows them before something of the project starts again. The list does not say who
+changed a file: it can be the agent, you, or a build.
 
 Closing CodeLite, and even a crash of CodeLite, ends the agents too.
 
+## Switch AI off
+
+- `AI` > `Use AI in This Project`: only for the open project. It is the same as the check box `AI is on for this project` in the
+  `Project AI Settings`.
+- `AI` > `Use AI`: for everything.
+
+If an agent is running, CodeLite asks first, and then ends it.
+
 ## Changes and undo
 
-CodeLite saves a safe point of the permitted folders before the agent starts, before its tasks and while it works. `Show Changes of the
-AI...` compares the files with a safe point and can bring them all back. The state before the undo is saved too.
+CodeLite saves a safe point of the permitted folders before the agent starts, before its tasks and while it works. `Show Changes...`
+compares the files with a safe point and can bring them all back. The state before the undo is saved too.
 
 Folders that a build or a package manager can make again (for example `node_modules`) and very large files are not in a safe point.
 
 ## Project AI Settings
 
-`Tools` > `Additional` > `Agent Host` > `Project AI Settings...`
+`AI` > `Project AI Settings...`
 
 | Setting | Meaning |
 |---|---|
-| `AI is on for this project` | Off: no agent, no lock and no question in this project |
+| `AI is on for this project` | Off: no agent, no lock and no question in this project. The same as `AI` > `Use AI in This Project` |
 | `Permitted folders` | The agent can do everything in them. Do not keep passwords there |
 | `Shared read-only` | Libraries and tools outside of the project |
-| `Allow run` | The AI can start your program. Stop AI switches this off again |
+| `Allow run` | The AI can start your program. Force Stop switches this off again |
 | `With internet` | For what the AI runs and builds |
 | `Secrets` | Tokens for your program, as environment variables. The AI sees only the names. A ticked secret is also given to the program when the AI runs it |
 | `Build in the lock` | Your own builds also see only the project. On by default, because a build file can contain commands of the AI |
@@ -160,7 +175,7 @@ Please read this part. The lock stops the usual accidents and simple attacks, no
 | Message or problem | What to do |
 |---|---|
 | A tool is missing, or `bubblewrap` is not allowed | Run `scripts/install-agent-tools.sh` again |
-| `... was not found` | Install the agent. If it is in an unusual folder, choose the program in `Settings...` |
-| `There is no key for ...` | Enter it in `Settings...`, on the page of the agent |
+| `... was not found` | Install the agent. If it is in an unusual folder, choose the program in `AI Settings...` |
+| `There is no key for ...` | Enter it in `AI Settings...`, on the page of the agent |
 | The agent ends at once | Its last words are shown in the tab. Often the key or the name of the model is wrong |
 | A library outside of the project is not found | Add its folder to `Shared read-only` |

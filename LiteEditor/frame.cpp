@@ -640,6 +640,7 @@ EVT_MENU(XRCID("wxID_REPORT_BUG"), clMainFrame::OnReportIssue)
 EVT_MENU(XRCID("check_for_update"), clMainFrame::OnCheckForUpdate)
 EVT_MENU(XRCID("reset_codelite"), clMainFrame::OnResetCodeLite)
 EVT_MENU(XRCID("add_library"), clMainFrame::OnAddLibrary)
+EVT_MENU(XRCID("suggest_library"), clMainFrame::OnAddLibrary)
 EVT_MENU(XRCID("run_setup_wizard"), clMainFrame::OnRunSetupWizard)
 
 //-----------------------------------------------------------------
@@ -5369,6 +5370,11 @@ void clMainFrame::OnResetCodeLite(wxCommandEvent& e)
 
 void clMainFrame::OnAddLibrary(wxCommandEvent& e)
 {
+    if (e.GetId() == XRCID("suggest_library")) {
+        // From the AI plugin: the name of a library
+        clAddLibraryDlg::Open(this, wxEmptyString, e.GetString());
+        return;
+    }
     // The text is a missing header. The entry in the Build menu sends none
     clAddLibraryDlg::Open(this, e.GetString());
 }

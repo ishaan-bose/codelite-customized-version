@@ -13,6 +13,7 @@ The menu bar has ten menus. They have the order and the names that VS Code and V
 | Build | `Add Library...`, build, clean, compile, configurations |
 | Run | Run and debug, steps, breakpoints, Run Configurations, debug windows |
 | Tools | `Set Up Xmake...`, and the plugins Git, Source Code Formatter, Language Server and Remoty. The other plugins are in `Additional` |
+| AI | `Use AI` (off at first, the other entries are grey until then), `Use AI in This Project`, starting an agent, `Force Stop`, changes, and settings. See [AI agents](../AI/agent_host.md) |
 | Help | Shortcuts, setup wizard, Reset CodeLite, About |
 
 A **Settings** button is at the right end of the menu bar (on Linux. On other systems it is in the main toolbar).
