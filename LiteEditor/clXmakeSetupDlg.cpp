@@ -6,6 +6,7 @@
 #include "Xmake/clXmake.hpp"
 #include "Xmake/clXmakeProject.hpp"
 #include "event_notifier.h"
+#include "fileutils.h"
 #include "globals.h"
 #include "imanager.h"
 #include "terminal_view.h"
@@ -13,6 +14,7 @@
 
 #include <vector>
 #include <wx/button.h>
+#include <wx/filename.h>
 #include <wx/gauge.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
@@ -29,6 +31,7 @@ const char* const kUrl = "https://github.com/xmake-io/xmake/releases/download/v%
 const char* const kSha256 = "b995cc16378bc826661537e1caed2d5b9c25d10581370e80086670b85d6b71ed";
 
 const char* const kInstallScript = R"sh(
+rm -f "$0"
 set -e
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -271,8 +274,13 @@ void clXmakeSetupDlg::OnInstall(wxCommandEvent& event)
         return;
     }
     const wxString url = wxString::Format(kUrl, clXmake::kVersion, clXmake::kVersion);
-    m_process = ::CreateAsyncProcess(
-        this, std::vector<wxString>{"/bin/sh", "-c", kInstallScript, "sh", url, kSha256}, IProcessCreateDefault);
+    m_is_stopped = false;
+    // CreateAsyncProcess() changes the line breaks of its arguments, so the script is a file. It deletes itself
+    const wxString script = wxFileName::CreateTempFileName("codelite-xmake-setup");
+    if (!script.empty() && FileUtils::WriteFileContent(wxFileName(script), kInstallScript)) {
+        m_process =
+            ::CreateAsyncProcess(this, std::vector<wxString>{"/bin/sh", script, url, kSha256}, IProcessCreateDefault);
+    }
     SetState(m_process ? State::kRunning : State::kFailed);
 }
 
@@ -294,7 +302,7 @@ void clXmakeSetupDlg::OnTerminated(clProcessEvent& event)
     }
     wxDELETE(m_process);
     if (clXmake::FindProgram().empty()) {
-        SetState(State::kFailed);
+        SetState(m_is_stopped ? State::kReady : State::kFailed);
         m_log->ShowPosition(m_log->GetLastPosition());
         return;
     }
@@ -341,6 +349,7 @@ void clXmakeSetupDlg::OnCancel(wxCommandEvent& event)
     wxUnusedVar(event);
     if (m_process) {
         // The script deletes its files
+        m_is_stopped = true;
         m_process->Terminate();
         return;
     }

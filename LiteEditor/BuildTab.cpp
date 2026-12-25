@@ -1,6 +1,7 @@
 #include "BuildTab.hpp"
 
 #include "StringUtils.h"
+#include "Xmake/clXmakeProject.hpp"
 #include "build_settings_config.h"
 #include "clStrings.h"
 #include "clWorkspaceManager.h"
@@ -76,7 +77,7 @@ void BuildTab::OnBuildStarted(clBuildEvent& e)
         m_activeCompiler = std::make_shared<Compiler>(nullptr, Compiler::kRegexGNU);
     }
     m_viewStc->Initialise(m_activeCompiler, m_buildTabSettings.IsSkipWarnings(), e.GetProjectName());
-    if (!has_toolchain && clWorkspaceManager::Get().IsWorkspaceOpened()) {
+    if (!has_toolchain && clWorkspaceManager::Get().IsWorkspaceOpened() && !clXmakeProject::Get().HasBuildCommand()) {
         clDEBUG() << "Compiler not selected in the workspace build settings or not available" << endl;
 
         // toolchain not selected in build configuration or unavailable

@@ -42,7 +42,7 @@ wxString GetFreeName(const wxString& location)
 wxString GetDescription(const wxString& type)
 {
     static const std::map<wxString, wxString> descriptions = {
-        {"C++", _("The own project format of CodeLite, with makefiles")},
+        {"C++", _("CodeLite's own project format, with makefiles")},
         {"File System Workspace", _("Any folder, with your own build commands. For example CMake")},
         {"Rust", _("A Cargo project")},
         {"Docker", _("Containers")},
@@ -79,13 +79,15 @@ clNewProjectDlg::clNewProjectDlg(wxWindow* parent, const wxArrayString& types, b
     title->Add(m_xmake, wxSizerFlags().CenterVertical());
     title->Add(badge, wxSizerFlags().CenterVertical().Border(wxLEFT, 8));
     sizer->Add(title, wxSizerFlags().Border(wxLEFT | wxRIGHT | wxTOP, 16));
+    sizer->AddSpacer(clTheme::Scale(4));
     sizer->Add(add_text(this,
                         _("Ready to run: press F5 to build and start it.\n"
                           "Thousands of libraries: name one, and it is downloaded and set up for you.\n"
                           "Code completion works at once. The same project also builds on Windows and macOS.")),
-               wxSizerFlags().Border(wxLEFT | wxRIGHT | wxTOP, 8).Border(wxLEFT, 40));
+               wxSizerFlags().Border(wxLEFT, 40));
     m_fields = CreateFields();
-    sizer->Add(m_fields, wxSizerFlags().Expand().Border(wxLEFT, 40).Border(wxTOP, 8));
+    sizer->AddSpacer(clTheme::Scale(12));
+    sizer->Add(m_fields, wxSizerFlags().Expand().Border(wxLEFT, 40));
 
     sizer->Add(new wxStaticLine(this), wxSizerFlags().Expand().Border(wxALL, 16));
     sizer->Add(add_text(this, _("Other project types")), wxSizerFlags().Border(wxLEFT | wxBOTTOM, 16));
