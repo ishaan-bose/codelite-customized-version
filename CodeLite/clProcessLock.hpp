@@ -30,6 +30,10 @@ public:
     /// The folder that the builds of the user see as their home folder. Empty: the real one
     virtual wxString GetHomeOfBuilds() const = 0;
 
+    /// Folders in the home folder that the builds can read at their real place, but not change: the libraries that all
+    /// projects share
+    virtual wxArrayString GetLibraryFolders() const = 0;
+
     // The same, but safe to call when there is no lock
 
     static bool CanStart(Purpose purpose);
@@ -39,6 +43,9 @@ public:
     /// The AI can have written it, so it runs in the lock of the builds
     static wxString ExecuteOfProject(const wxString& command);
     static bool ApplyToShellCommand(wxString& command, const wxString& working_directory, wxString& why);
+
+    /// Do the builds of the open project run in a lock now?
+    static bool IsBuildLocked();
 
     /// The real place of a file that a build sees as `path`. Only files in the home folder can be somewhere else
     static wxString GetRealPath(const wxString& path);

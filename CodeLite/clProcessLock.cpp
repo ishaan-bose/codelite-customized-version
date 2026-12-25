@@ -38,8 +38,17 @@ wxString clProcessLock::GetRealPath(const wxString& path)
 {
     const wxString home = g_lock ? g_lock->GetHomeOfBuilds() : wxString();
     wxString rest;
-    return !home.empty() && path.StartsWith(::wxGetHomeDir() + "/", &rest) ? home + "/" + rest : path;
+    if (home.empty() || !path.StartsWith(::wxGetHomeDir() + "/", &rest)) {
+        return path;
+    }
+    const wxArrayString shared = g_lock->GetLibraryFolders();
+    const bool is_shared = std::any_of(shared.begin(), shared.end(), [&](const wxString& folder) {
+        return path == folder || path.StartsWith(folder + "/");
+    });
+    return is_shared ? path : home + "/" + rest;
 }
+
+bool clProcessLock::IsBuildLocked() { return g_lock != nullptr && !g_lock->GetHomeOfBuilds().empty(); }
 
 wxString clProcessLock::ExecuteOfProject(const wxString& command)
 {

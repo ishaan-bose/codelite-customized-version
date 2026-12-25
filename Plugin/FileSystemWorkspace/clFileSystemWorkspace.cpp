@@ -490,6 +490,7 @@ void clFileSystemWorkspace::DoClose()
         m_backtickCache.reset();
     }
 
+    m_nextBuildCommand.clear();
     wxDELETE(m_buildProcess);
     GetView()->UpdateConfigs({}, wxString());
 }
@@ -557,6 +558,16 @@ void clFileSystemWorkspace::OnBuildProcessTerminated(clProcessEvent& event)
     if (event.GetProcess() == m_buildProcess) {
         wxDELETE(m_buildProcess);
         DoPrintBuildMessage(event.GetOutput());
+
+        std::vector<wxString> next;
+        next.swap(m_nextBuildCommand);
+        if (!next.empty() && wxFileName::FileExists(m_prepareFolder + "/" + clXmake::kInstalledFile)) {
+            // For the user, both are one build
+            m_buildProcess = CreateBuildProcess(next);
+            if (m_buildProcess) {
+                return;
+            }
+        }
 
         clBuildEvent e(wxEVT_BUILD_PROCESS_ENDED);
         EventNotifier::Get()->AddPendingEvent(e);
@@ -758,6 +769,7 @@ void clFileSystemWorkspace::OnStopBuild(clBuildEvent& event)
 {
     CHECK_EVENT(event);
     clXmakeProject::Get().StopPreparing();
+    m_nextBuildCommand.clear();
     if (m_buildProcess) {
         m_buildProcess->Terminate();
     }
@@ -886,19 +898,35 @@ void clFileSystemWorkspace::DoBuild(const wxString& target)
     ReportBuildStarted();
 }
 
-bool clFileSystemWorkspace::StartBuild(const std::vector<wxString>& command)
+IProcess* clFileSystemWorkspace::CreateBuildProcess(const std::vector<wxString>& command)
+{
+    clEnvList_t envList = GetEnvList();
+    envList.push_back({"TERM", "xterm-256color"});
+    return ::CreateAsyncProcess(
+        this,
+        command,
+        IProcessCreateDefault | IProcessCreateWithHiddenConsole | IProcessRawOutput | IProcessBuildInLock,
+        GetDir(),
+        &envList);
+}
+
+bool clFileSystemWorkspace::StartBuild(const std::vector<wxString>& command,
+                                       const std::vector<wxString>& prepare,
+                                       const wxString& prepare_folder)
 {
     if (m_buildProcess || !GetConfig()) {
         return false;
     }
-    clEnvList_t envList = GetEnvList();
-    envList.push_back({"TERM", "xterm-256color"});
-    m_buildProcess = ::CreateAsyncProcess(this,
-                                          command,
-                                          IProcessCreateDefault | IProcessCreateWithHiddenConsole | IProcessRawOutput |
-                                              IProcessBuildInLock,
-                                          GetDir(),
-                                          &envList);
+    m_nextBuildCommand.clear();
+    if (prepare.empty()) {
+        m_buildProcess = CreateBuildProcess(command);
+    } else {
+        // Not in the lock of the AI. So nothing of the project is used here, also not its folder or its environment
+        m_nextBuildCommand = command;
+        m_prepareFolder = prepare_folder;
+        m_buildProcess = ::CreateAsyncProcess(
+            this, prepare, IProcessCreateDefault | IProcessCreateWithHiddenConsole | IProcessRawOutput, prepare_folder);
+    }
     ReportBuildStarted();
     return m_buildProcess != nullptr;
 }

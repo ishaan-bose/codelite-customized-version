@@ -14,6 +14,7 @@
 #include "globals.h"
 #include "imanager.h"
 
+#include <algorithm>
 #include <wx/filename.h>
 #include <wx/msgdlg.h>
 #include <wx/xrc/xmlres.h>
@@ -43,6 +44,10 @@ yes="$4"
 export XMAKE_STATS=n
 data=.codelite
 [ "$(id -u)" = 0 ] && export XMAKE_ROOT=y
+# The lock of the AI can only read the shared libraries. The few that CodeLite could not install there go into the folder
+# "build" of the project
+own=
+[ -n "$CODELITE_LOCK" ] && own=package.install_locally
 
 case "$action" in
 read)
@@ -53,7 +58,7 @@ read)
     mkdir -p "$data/xmake"
     [ -d .xmake ] && cp -r .xmake "$data/xmake/.xmake"
     export XMAKE_CONFIGDIR="$PWD/$data/xmake"
-    "$xmake" f -m "$mode" --require=n --policies=network.mode:private </dev/null || exit 1
+    "$xmake" f -m "$mode" --require=n --policies="network.mode:private${own:+,$own}" </dev/null || exit 1
     # A new file makes clangd read everything again, so replace it only when it is different
     "$xmake" project -k compile_commands --lsp=clangd "$data/xmake" </dev/null &&
         ! cmp -s "$data/xmake/compile_commands.json" compile_commands.json &&
@@ -68,7 +73,7 @@ build)
         yes="--require=y $yes"
     fi
     # Xmake writes "error: " before the first error of the compiler. Without it, a click on the line finds the file
-    { "$xmake" f -m "$mode" $yes </dev/null && "$xmake" build </dev/null && : >"$data/xmake-build-ok"; } 2>&1 |
+    { "$xmake" f -m "$mode" ${own:+--policies=$own} $yes </dev/null && "$xmake" build </dev/null && : >"$data/xmake-build-ok"; } 2>&1 |
         sed -u 's/^error: \([^:]*:[0-9][0-9]*:\)/\1/'
     [ -f "$data/xmake-build-ok" ]
     ;;
@@ -94,7 +99,22 @@ function main(outputfile)
         local options = extra and extra[require] or {}
         local package = project.required_package(options.alias or require:split("%s")[1])
         if not options.optional and not (package and package:enabled()) then
-            table.insert(info.missing, require)
+            -- "special": it is more than a name, a version and settings, so CodeLite can not install it by its name
+            local library = {text = require, configs = {}, special = false}
+            for name, value in pairs(options) do
+                if name == "configs" then
+                    for key, config in pairs(value) do
+                        if type(config) == "boolean" then
+                            library.configs[tostring(key)] = config
+                        else
+                            library.special = true
+                        end
+                    end
+                elseif name ~= "alias" and not (name == "system" and value == false) then
+                    library.special = true
+                end
+            end
+            table.insert(info.missing, library)
         end
     end
 
@@ -396,6 +416,8 @@ void clXmakeProject::StopPreparing()
 void clXmakeProject::StartBuild(const wxString& target)
 {
     wxString yes;
+    wxString prepare; // the folder of the install project
+    std::vector<wxString> prepare_command;
     if (target != "clean" && m_info && !m_info->missing.empty()) {
         // Xmake can not install packages of the system: this needs the password of the user
         wxString packages;
@@ -424,13 +446,26 @@ void clXmakeProject::StartBuild(const wxString& target)
             return;
         }
         const wxString missing = wxJoin(m_info->missing, '\n', 0);
-        if (m_accepted != GetFolder() + "\n" + missing) {
+        const bool is_locked = clProcessLock::IsBuildLocked();
+        const bool needs_vcpkg =
+            std::ranges::any_of(m_info->install_lines, [](const wxString& line) { return line.Contains("\"vcpkg::"); });
+        const wxString question = GetFolder() + "\n" + missing + "\n" + wxJoin(m_info->install_lines, '\n', 0);
+        if (m_accepted != question) {
             wxString text;
             text << _("The project uses libraries that are not on this computer yet:") << "\n\n"
                  << missing << "\n\n"
                  << _("Xmake can download them, with the libraries that they need, and build them. They go into the "
                       "folder .xmake in your home folder, no password is needed. The first time, Xmake also downloads "
                       "its list of libraries (about 45 MB). The first build can take some minutes.");
+            if (is_locked && needs_vcpkg && clXmake::FindVcpkg().empty()) {
+                text << " " << _("vcpkg, a second package manager, is downloaded too (about 90 MB).");
+            }
+            if (is_locked && !m_info->not_shared.empty()) {
+                text << "\n\n"
+                     << wxString::Format(_("The AI is on for this project, so these are installed only for it, in its "
+                                           "folder \"build\": %s"),
+                                         wxJoin(m_info->not_shared, ' ', 0));
+            }
             wxMessageDialog dialog(
                 EventNotifier::Get()->TopFrame(), text, _("Download libraries"), wxOK | wxCANCEL | wxCENTER);
             dialog.SetOKCancelLabels(_("Download and Build"), _("Cancel"));
@@ -441,7 +476,19 @@ void clXmakeProject::StartBuild(const wxString& target)
             if (!IsOpen()) {
                 return;
             }
-            m_accepted = GetFolder() + "\n" + missing;
+            m_accepted = question;
+        }
+        if (is_locked && !m_info->install_lines.empty()) {
+            const wxString vcpkg = clXmake::FindVcpkg();
+            prepare = clXmake::WriteInstallProject("build", m_info->install_lines);
+            prepare_command = clXmake::GetInstallCommand(
+                prepare,
+                !needs_vcpkg ? wxString() : (vcpkg.empty() ? clXmake::GetNewVcpkgFolder() : vcpkg),
+                clXmake::Install::kLibrariesOfBuild);
+            if (prepare.empty()) {
+                NotStarted();
+                return;
+            }
         }
         yes = "-y";
     }
@@ -461,7 +508,7 @@ void clXmakeProject::StartBuild(const wxString& target)
     // The script does this too, but the lock of the builds may not start it
     clRemoveFile(GetFolder() + "/.codelite/" + kBuildOkFile);
     m_is_building = true;
-    if (!clFileSystemWorkspace::Get().StartBuild(command)) {
+    if (!clFileSystemWorkspace::Get().StartBuild(command, prepare_command, prepare)) {
         NotStarted();
     }
 }

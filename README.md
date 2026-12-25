@@ -141,7 +141,7 @@ A dense summary. Each title links to the full page. The keys are those of the de
 
 - **[C++ projects with libraries](docs/docs/fork/cpp-projects.md)**: a new C++ project is one name and one click. `F5` builds and
   starts it, Xmake downloads the libraries, and completion works at once. CodeLite sets up Xmake after one question.
-- **[Add Library](docs/docs/fork/cpp-projects.md#add-a-library)**: search 2,222 C and C++ libraries, see what is downloaded and how big it is,
+- **[Add Library](docs/docs/fork/cpp-projects.md#add-a-library)**: search 2,177 C and C++ libraries, see what is downloaded and how big it is,
   and click. Or press `Alt+Enter` on an `#include` that is not found.
 - **[Completion and editing](docs/docs/fork/completion-and-editing.md)**: the list opens at the first letter, matches initials and
   parts of words, ranks better and shows the kind of each entry. Tab steps through the arguments, and the `#include` is added for you.

@@ -379,6 +379,8 @@ protected:
     void OnEditorConfigChanged(wxCommandEvent& event);
     /// Draw the unused names of the editor in grey
     void ShowUnusedCode(IEditor* editor);
+    /// Draw a wavy line under the errors and warnings of the editor
+    void UnderlineProblems(IEditor* editor);
     void OnShowQuickOutlineDlg(LSPEvent& event);
     void OnOulineViewSymbols(LSPEvent& event);
     void OnSemanticTokens(LSPEvent& event);

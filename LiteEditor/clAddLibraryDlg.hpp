@@ -16,6 +16,8 @@ class wxBoxSizer;
 class wxButton;
 class wxChoice;
 class wxDataViewEvent;
+class wxGauge;
+class wxPanel;
 class wxScrolledWindow;
 class wxSearchCtrl;
 class wxSimplebook;
@@ -67,6 +69,8 @@ private:
     void InstallSystemPackages();
     void AddAndInstall();
     void SetState(State state, const wxString& message);
+    /// The coloured line above the log: it worked, or it did not
+    void UpdateResult();
     bool WriteProjectFile(const std::string& text);
     std::optional<std::string> ReadProjectFile() const;
     void CloseTerminal();
@@ -102,7 +106,8 @@ private:
     bool m_show_advanced = false;
     clXmakeFile::Linking m_linking = clXmakeFile::Linking::kDefault;
     wxStaticText* m_new_lines = nullptr;
-    bool m_is_stopped = false; ///< by the user
+    bool m_is_own_copy = false; ///< not the copy that all projects share
+    bool m_is_stopped = false;  ///< by the user
     wxString m_version;
 
     // What is installed now
@@ -125,6 +130,9 @@ private:
     wxStaticText* m_install_title = nullptr;
     wxStaticText* m_install_text = nullptr;
     wxWindow* m_install_page = nullptr;
+    wxGauge* m_progress = nullptr;
+    wxPanel* m_result = nullptr;
+    wxStaticText* m_result_text = nullptr;
     wxTextCtrl* m_log = nullptr;
     TerminalHost* m_terminal = nullptr;
 

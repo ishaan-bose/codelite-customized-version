@@ -45,6 +45,7 @@
 #include "LSP/LSPManager.hpp"
 #include "RunDebugManager.h"
 #include "StringUtils.h"
+#include "Theme/clTheme.hpp"
 #include "attribute_style.h"
 #include "bookmark_manager.h"
 #include "buildtabsettingsdata.h"
@@ -1201,6 +1202,14 @@ void clEditor::SetProperties()
                            wxColour(wxColour::AlphaBlend(default_text.Red(), default_bg.Red(), kUnusedCodeOpacity),
                                     wxColour::AlphaBlend(default_text.Green(), default_bg.Green(), kUnusedCodeOpacity),
                                     wxColour::AlphaBlend(default_text.Blue(), default_bg.Blue(), kUnusedCodeOpacity)));
+
+    // The problems that the language server found
+    for (const auto& [indicator, colour] : {std::pair{INDICATOR_PROBLEM_WARNING, clThemeColour::kWarning},
+                                            std::pair{INDICATOR_PROBLEM_ERROR, clThemeColour::kError}}) {
+        IndicatorSetStyle(indicator, wxSTC_INDIC_SQUIGGLE);
+        IndicatorSetForeground(indicator, clTheme::Get(colour));
+        IndicatorSetUnder(indicator, true);
+    }
 
     IndicatorSetForeground(1, options->GetBookmarkBgColour(smt_find_bookmark - smt_FIRST_BMK_TYPE));
     IndicatorSetForeground(INDICATOR_WORD_HIGHLIGHT, highlight_colour);

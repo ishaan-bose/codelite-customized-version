@@ -16,7 +16,7 @@ These pages describe **everything that is different from base CodeLite**. "Base 
 
 | Page | What is in it |
 |---|---|
-| [C++ projects with libraries](cpp-projects.md) | New C++ projects with Xmake: ready to run, libraries are downloaded for you. `Add Library...` with 2,222 libraries |
+| [C++ projects with libraries](cpp-projects.md) | New C++ projects with Xmake: ready to run, libraries are downloaded for you. `Add Library...` with 2,177 libraries |
 | [Completion and editing](completion-and-editing.md) | Completion list, placeholders, automatic `#include`, multiple cursors, selection, go to definition |
 | [Editor view](editor-view.md) | Sticky scroll, bracket colours, inlay hints, grey unused code, symbol highlight, margins, peek, call hierarchy |
 | [Git changes and local history](git-and-history.md) | Change marks in the margin, revert, Source Control view, older versions of your files |

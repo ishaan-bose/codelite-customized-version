@@ -11,7 +11,7 @@ import time
 
 class Lock:
     def __init__(self, guard, project, command, *, kind="agent", network="none", hosts=(), home="", env=None,
-                 readonly=(), snapshots=(), heartbeat=True, cwd=None, writable=None, **popen):
+                 readonly=(), snapshots=(), own_folders=(), own_scratch=(), heartbeat=True, cwd=None, writable=None, **popen):
         self.runtime = tempfile.mkdtemp(prefix="cl-lock-")
         os.makedirs(self.runtime + "/in", mode=0o700, exist_ok=True)
         self.events = []
@@ -24,6 +24,7 @@ class Lock:
             "kind": kind, "command": command, "cwd": cwd or project, "writable": writable or [project],
             "readonly": list(readonly), "home": home, "env": env or {}, "network": network, "hosts": list(hosts),
             "runtime": self.runtime, "snapshots": list(snapshots),
+            "own_folders": list(own_folders), "own_scratch": list(own_scratch),
             "upstream_proxy": os.environ.get("CODELITE_TEST_UPSTREAM_PROXY", ""),
         }
         path = self.runtime + "/spec.json"
