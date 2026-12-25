@@ -21,7 +21,7 @@
 - `program-output [lines]`: what the last program printed, also one that the user started
 - `breakpoint <file>:<line> [on|off]`: add a breakpoint, or remove it with off
 - `breakpoints`: the list of the breakpoints
-- `debug`: start the debugger in the lock. Only if the user allowed you to run the project. Set a breakpoint first
+- `debug`: start the debugger in the lock, for C, C++ and Rust. For Python only the user can start it, with F5. Only if the user allowed you to run the project. Set a breakpoint first
 - `variables [number]`: the local variables while the program is stopped, or the parts of the one with this number. Secrets are shown as ***
 - `call-stack [number]`: the functions that are running now, or choose one of them. `variables` is then about that one
 - `threads`: the threads of the program

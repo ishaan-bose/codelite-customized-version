@@ -346,6 +346,11 @@ std::optional<AgentTools::Reply> AgentTools::DoDebug(const Request& request)
     if (state.running) {
         return Refuse("The debugger is already running.");
     }
+    auto& folder = clFileSystemWorkspace::Get();
+    const auto config = folder.IsOpen() ? folder.GetSettings().GetSelectedConfig() : nullptr;
+    if (config && IsPython(config->GetExecutable())) {
+        return Refuse("This debugger is only for C, C++ and Rust. " + GetPythonHelp());
+    }
     clDebugEvent event(wxEVT_DBG_UI_START);
     event.SetDebuggerName("gdb-dap");
     event.SetInLock(true);
@@ -355,7 +360,7 @@ std::optional<AgentTools::Reply> AgentTools::DoDebug(const Request& request)
     }
     if (!GetDebugState().running) {
         return Refuse("The debugger did not start. Is there a program? See: codelite-tools status, and build first. " +
-                      event.GetString());
+                      event.GetString() + "\nIs it Python? " + GetPythonHelp());
     }
     return WaitForStop(request, state.stops, kDebuggerStartMs);
 }

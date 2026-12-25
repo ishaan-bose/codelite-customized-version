@@ -787,6 +787,20 @@ std::optional<AgentTools::Reply> AgentTools::DoEditor(const Request& request)
     return Reply{true, text.empty() ? wxString("No file of the project is open.") : text};
 }
 
+bool AgentTools::IsPython(const wxString& program)
+{
+    static const wxRegEx kPython("^python[0-9.]*$");
+    const wxString name = wxString(program).Trim().AfterLast('/');
+    return kPython.Matches(name) || name.EndsWith(".py");
+}
+
+wxString AgentTools::GetPythonHelp()
+{
+    return "Start a Python file with: codelite-tools run 'python3 <file>' (or .venv/bin/python). Only the user can "
+           "start the Python debugger: set a breakpoint, open the file with codelite-tools show <file>:<line>, and ask "
+           "the user to press F5. Then you can step and read the variables.";
+}
+
 std::optional<AgentTools::Reply> AgentTools::DoSetupProject(const Request& request)
 {
     const auto config = GetFolderConfig();
@@ -807,6 +821,9 @@ std::optional<AgentTools::Reply> AgentTools::DoSetupProject(const Request& reque
         }
         if (name == "build" || name == "clean") {
             targets[name] = value;
+        } else if (name == "program" && IsPython(value)) {
+            // F5 would start the C++ debugger for Python itself. Without a program, it debugs the open Python file
+            return Refuse("Not changed: Python needs no program here. " + GetPythonHelp());
         } else if (name == "program") {
             config->SetExecutable(ToProjectPath(value));
         } else if (name == "args") {
@@ -1107,7 +1124,8 @@ std::optional<AgentTools::Reply> AgentTools::DoRun(const Request& request)
         }
     }
     if (command.empty()) {
-        return Refuse("The project has no program yet. Set it: codelite-tools setup-project program=<path>");
+        return Refuse("The project has no program yet. Set it: codelite-tools setup-project program=<path>. For "
+                      "Python: codelite-tools run 'python3 <file>'");
     }
     return StartProgram(
         request, command, folder, project.run_internet, project.run_secrets, _("Program of the AI"), 10);

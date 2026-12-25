@@ -93,6 +93,9 @@ private:
     std::optional<Reply> DoBuildLog(const Request& request);
     std::optional<Reply> DoStopBuild(const Request& request);
     std::optional<Reply> DoBuildType(const Request& request);
+    /// The debugger that the AI can start does not know Python
+    static bool IsPython(const wxString& program);
+    static wxString GetPythonHelp();
     std::optional<Reply> DoSetupProject(const Request& request);
     std::optional<Reply> DoRun(const Request& request);
     std::optional<Reply> DoStopRun(const Request& request);

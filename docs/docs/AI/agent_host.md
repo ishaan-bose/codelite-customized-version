@@ -70,7 +70,8 @@ Questions wait for you. If you answer late, the agent gets the answer later and 
 In a CodeLite workspace (a `.workspace` file with C++ projects), the agent also adds its new files to the project, so that they are built.
 
 When the agent starts the debugger, the debugger and the program run in the lock. This needs `gdb-dap`, which is part of GDB 14 and
-newer. Your own debugger (++f5++) works as before.
+newer, and works for C, C++ and Rust. For Python, open the file and press ++f5++ yourself: then the agent can step and read the variables.
+Your own debugger (++f5++) works as before.
 
 The builds that the agent starts have no internet, unless you tick `With internet` in the project settings.
 
