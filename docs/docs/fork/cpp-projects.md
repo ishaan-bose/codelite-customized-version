@@ -105,6 +105,9 @@ To remove a library, delete its lines from `xmake.lua`. The downloaded files sta
 The list is a plain text file. Put own entries in `~/.codelite/cpp-libraries.json`. The format is described in
 `Runtime/cpp-libraries/README.md`.
 
+A library that starts with `apt::` is a package of Ubuntu and needs your password. CodeLite shows the command for it. Run it in a terminal and
+build again.
+
 ## Open a project
 
 `File` > `Open Folder...` on a folder with an `xmake.lua` opens it as a project. If another project is open, CodeLite asks first.
