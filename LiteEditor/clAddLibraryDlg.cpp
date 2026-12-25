@@ -824,7 +824,7 @@ void clAddLibraryDlg::InstallSystemPackages()
     m_log->Hide();
     SetState(State::kSystemPackages,
              _("First some packages from Ubuntu. The command is ready in the terminal below: press Enter there, type "
-               "your password, and press Enter once more when it asks. CodeLite goes on by itself."));
+               "your password, and press Enter once more if it asks. CodeLite goes on by itself."));
     m_system_timer.Start(kSystemCheckInterval);
     m_terminal->CallAfter(&TerminalHost::SetFocus);
 }
@@ -910,7 +910,7 @@ void clAddLibraryDlg::OnDone(clCommandEvent& event)
             message << " " << wxString::Format(_("Use it with #include <%s>"), ToWx(m_job_library.headers[0]));
         }
         if (m_log->IsEmpty()) {
-            m_log->AppendText(_("Nothing had to be downloaded: it is already on this computer."));
+            m_log->AppendText(_("Everything that it needs is on this computer."));
         }
         SetState(State::kDone, message);
         clXmakeProject::Get().Update();
