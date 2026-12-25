@@ -92,6 +92,7 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
 - Stop did nothing while the Python debugger was starting. The window was blocked during this time.
 - `Enable All` and `Disable All Breakpoints` did nothing in a session.
 - Base: two lines of gdb output could be joined, so the debugger hung at the start or lost a logpoint line.
+- Base: a breakpoint on the line of `main()` or on its `{` did nothing. The program ran past it.
 - Base: with "raise CodeLite" off, the program was seen as running after a breakpoint.
 - Base: a fast second command in the Debug Console lost the first answer.
 - Two files with the same name shared one Run tab. Special characters in folder names broke the `cd` command.
