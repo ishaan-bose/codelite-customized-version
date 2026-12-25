@@ -20,3 +20,5 @@ menu	Tools > Agent Host > Launch Kiro Cli	Removed: Kiro is not supported any mor
 menu	Tools > Agent Host > Launch OpenCode	AI agents: OpenCode is started like the other agents
 menu	Help > Check for Updates...	Removed on purpose: a new base CodeLite would replace this one
 setting	Not installed	Settings > Code: the status text of the Python tools, it depends on the computer
+code-entry	Agent Host	The AI menu
+code-entry	Stop AI	AI > Force Stop
