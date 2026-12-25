@@ -2446,7 +2446,11 @@ void clMainFrame::ShowNewProjectWindow(bool select_other_type)
         GetMainBook()->OpenFile(new_project.GetSourceFile());
         if (clXmake::FindProgram().empty()) {
             // The project needs it, so do not wait until the first build
-            CallAfter([this]() { clXmakeSetupDlg::Open(this); });
+            CallAfter([this]() {
+                // The window says the same as the message about the missing Xmake
+                GetMessageBar()->Dismiss();
+                clXmakeSetupDlg::Open(this);
+            });
         }
         return;
     }

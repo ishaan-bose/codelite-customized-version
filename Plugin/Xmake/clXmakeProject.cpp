@@ -62,7 +62,10 @@ read)
     ;;
 build)
     rm -f "$data/xmake-build-ok"
-    "$xmake" f -m "$mode" $yes </dev/null && "$xmake" build </dev/null && : >"$data/xmake-build-ok"
+    # Xmake writes "error: " before the first error of the compiler. Without it, a click on the line finds the file
+    { "$xmake" f -m "$mode" $yes </dev/null && "$xmake" build </dev/null && : >"$data/xmake-build-ok"; } 2>&1 |
+        sed -u 's/^error: \([^:]*:[0-9][0-9]*:\)/\1/'
+    [ -f "$data/xmake-build-ok" ]
     ;;
 clean)
     rm -f "$data/xmake-build-ok"

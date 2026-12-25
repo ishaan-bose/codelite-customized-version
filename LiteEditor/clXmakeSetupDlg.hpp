@@ -41,6 +41,7 @@ private:
     State m_state = State::kReady;
     wxString m_command; // installs the missing programs of the system
     bool m_can_install = false;
+    bool m_is_stopped = false;
     wxStaticText* m_text = nullptr;
     wxStaticText* m_missing = nullptr;
     wxTextCtrl* m_commandText = nullptr;
