@@ -45,7 +45,7 @@ an own program or an own `build` command is used in the place of Xmake.
 
 ## Add a library
 
-`Build` > `Add Library...` finds and installs a library. The list has 2,222 C and C++ libraries. CodeLite can install 2,038 of
+`Build` > `Add Library...` finds and installs a library. The list has 2,222 C and C++ libraries. CodeLite can install 2,036 of
 them by itself.
 
 1. Type a name, a header (`fmt/format.h`) or what you need (`json`, `sound`, `window`).
