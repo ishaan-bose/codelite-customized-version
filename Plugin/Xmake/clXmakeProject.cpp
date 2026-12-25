@@ -397,6 +397,32 @@ void clXmakeProject::StartBuild(const wxString& target)
 {
     wxString yes;
     if (target != "clean" && m_info && !m_info->missing.empty()) {
+        // Xmake can not install packages of the system: this needs the password of the user
+        wxString packages;
+        for (const wxString& require : m_info->missing) {
+            wxString name;
+            if (require.StartsWith("apt::", &name) && !name.StartsWith("-")) { // never an option for sudo apt
+                packages << " " << clProcessLock::Quote(name.BeforeFirst(' '));
+            }
+        }
+        if (!packages.empty()) {
+            const wxString command = "sudo apt install" + packages;
+            wxMessageDialog dialog(
+                EventNotifier::Get()->TopFrame(),
+                _("The project uses packages of the system that are not installed yet. They need your "
+                  "password, so run this command in a terminal, and then build again:") +
+                    "\n\n" + command,
+                _("Install packages"),
+                wxOK | wxCANCEL | wxCENTER);
+            dialog.SetOKCancelLabels(_("Copy the Command"), _("Cancel"));
+            if (dialog.ShowModal() == wxID_OK) {
+                ::CopyToClipboard(command);
+            }
+            // They can be installed when the user builds again
+            m_is_stale = true;
+            NotStarted();
+            return;
+        }
         const wxString missing = wxJoin(m_info->missing, '\n', 0);
         if (m_accepted != GetFolder() + "\n" + missing) {
             wxString text;

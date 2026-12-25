@@ -59,6 +59,9 @@ target("MyProject")
 At the next build CodeLite shows which libraries are missing, and asks before anything is downloaded. They go into the folder
 `.xmake` in your home folder. The first time, Xmake also downloads its list of libraries (about 45 MB).
 
+A library that starts with `apt::` is a package of Ubuntu and needs your password. CodeLite shows the command for it. Run it in a terminal and
+build again.
+
 ## Open a project
 
 `File` > `Open Folder...` on a folder with an `xmake.lua` opens it as a project. If another project is open, CodeLite asks first.
