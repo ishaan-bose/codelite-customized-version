@@ -139,6 +139,8 @@ Detailed guides from the CodeLite project are also available for each supported 
 
 A dense summary. Each title links to the full page. The keys are those of the default VS Code keymap.
 
+- **[C++ projects with libraries](docs/docs/fork/cpp-projects.md)**: a new C++ project is one name and one click. `F5` builds and
+  starts it, Xmake downloads the libraries, and completion works at once. CodeLite sets up Xmake after one question.
 - **[Completion and editing](docs/docs/fork/completion-and-editing.md)**: the list opens at the first letter, matches initials and
   parts of words, ranks better and shows the kind of each entry. Tab steps through the arguments, and the `#include` is added for you.
   Multiple cursors with Ctrl+Click and `Ctrl+D`, expand selection, go to definition with Alt+Click.

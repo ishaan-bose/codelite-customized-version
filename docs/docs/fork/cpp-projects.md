@@ -1,0 +1,108 @@
+# C++ projects with libraries (Xmake)
+
+This is the recommended way to start a C or C++ project on this fork. [Xmake](https://xmake.io) builds the project and
+downloads its libraries. All other project types still work as before, see [below](#other-project-types).
+
+## Make a project
+
+1. Click **New C++ Project** on the Welcome page, or use `File` > `New C++ Project...`.
+2. Give it a name and click `Create`.
+3. Press ++f5++.
+
+The first time, CodeLite offers to [set up Xmake](#set-up-xmake).
+
+The new folder has these files:
+
+| File | What it is |
+|---|---|
+| `xmake.lua` | The settings of the project |
+| `src/main.cpp` | Your first file. For C it is `src/main.c` |
+| `.gitignore` | Keeps the files that Xmake makes out of git |
+
+A project name can have spaces. The program then gets `-` in their place: `My Game` makes `My-Game`.
+
+## Work with a project
+
+| You do | What happens |
+|---|---|
+| ++f5++ | Saves, builds, and starts the program in the debugger |
+| ++ctrl+f5++ | Saves, builds, and runs the program in the Terminal panel |
+| ++f7++ | Only builds |
+| Click the green arrow next to `main()`, then `Run` or `Debug` | The same as the keys, for the whole project |
+| Choose `Debug` or `Release` in the list above the files | The next build uses it |
+| Add a new `.cpp` file in `src` | It is a part of the program at the next build, also in a folder inside `src` |
+| Change and save `xmake.lua` | Completion follows by itself |
+
+- When the build has errors, the program does not start. The errors are in the Build tab and in Problems.
+- When a project makes several programs, ++f5++ starts the one that the open file belongs to. If it belongs to none, the
+  first one starts.
+- The program starts in the folder of the project. So `data.txt` in your code is the file next to `xmake.lua`.
+- A new `.cpp` file outside `src` is not built. A message tells you so.
+- To start the open file alone, choose `Current file` in `Run` > `Run Configurations...`.
+
+There is nothing to fill in. If you want something else, open the workspace settings (++ctrl+alt+comma++, then `General`):
+an own program or an own `build` command is used in the place of Xmake.
+
+## Libraries
+
+Add one line for the library, and one line in the target:
+
+```lua
+add_requires("fmt")
+
+target("MyProject")
+    set_kind("binary")
+    add_files("src/**.cpp")
+    add_packages("fmt")
+```
+
+At the next build CodeLite shows which libraries are missing, and asks before anything is downloaded. They go into the folder
+`.xmake` in your home folder. The first time, Xmake also downloads its list of libraries (about 45 MB).
+
+A library that starts with `apt::` is a package of Ubuntu and needs your password. CodeLite shows the command for it. Run it in a terminal and
+build again.
+
+## Open a project
+
+`File` > `Open Folder...` on a folder with an `xmake.lua` opens it as a project. If another project is open, CodeLite asks first.
+
+Reading an `xmake.lua` runs the code in it. So for a project that you did not make in CodeLite, a message asks first
+(`Read It`). Completion knows the settings of the project after that. A build is also a yes. Opening a project never
+downloads or installs anything.
+
+Projects with CMake, makefiles or another build system are never changed.
+
+## Set up Xmake
+
+`Tools` > `Set Up Xmake...` shows what will happen and waits for your click. Then it:
+
+1. downloads Xmake 3.1.3 from its page on GitHub (3.4 MB) and checks that it is the right file,
+2. builds it on your computer, in about one minute,
+3. puts it into `~/.local` (16 MB).
+
+This needs no password. An older Xmake of your system stays as it is, and CodeLite uses the new one. The `xmake` of Ubuntu 24.04
+(2.8.7) is too old for CodeLite.
+
+If a compiler, `git` or another program of the system is missing, the window shows the command that installs it.
+`Write It in a Terminal` writes the command in a terminal, and **you** press ++enter++. CodeLite never runs `sudo` by itself.
+
+To remove Xmake, delete `~/.local/bin/xmake`, `~/.local/bin/xrepo`, `~/.local/share/xmake` and `~/.xmake`.
+
+## Files that CodeLite writes in the project
+
+| File | What it is |
+|---|---|
+| `compile_commands.json` | For completion. Xmake makes it, CodeLite keeps it up to date |
+| `<name>.workspace` | The CodeLite settings of the folder |
+| `.codelite/` | Open tabs, and a copy of the Xmake settings that CodeLite uses to read the project |
+
+## With an AI agent
+
+When the AI is switched on for a project, your builds run in the [lock](../AI/agent_host.md). Xmake works there too. The lock keeps its own copy of
+the libraries, so CodeLite can ask to download a library again that you already have. The AI itself can not download libraries: build once
+yourself after you add one.
+
+## Other project types
+
+The window of `New C++ Project...` also has the list of the other types: C++ workspace, File System
+Workspace (for example for CMake), Rust and the others. They work as before.

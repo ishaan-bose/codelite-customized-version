@@ -34,6 +34,8 @@
 class DataViewTypeHelper;
 class clLinkButton;
 class wxChoice;
+class wxPanel;
+class wxSizer;
 
 enum class WorkspaceSource {
     BUILTIN,
@@ -64,6 +66,9 @@ protected:
     void OnCloseButtonClicked(wxCommandEvent& event) override;
     /// The left side: the first steps, the look and the keyboard. The right side: the list of the base class
     void CreateContent();
+    /// The large button for a new C++ project, and what is good about it
+    void AddNewProject(wxSizer* sizer);
+    void AddBeginnerQuestion(wxSizer* sizer);
     void UpdateColours();
     void UpdateChoices();
     void OnShortcutsUpdated(clCommandEvent& event);
@@ -84,7 +89,8 @@ protected:
     void OnThemeChanged(clCommandEvent& e);
 
     wxPanel* m_content = nullptr;
-    clLinkButton* m_firstLink = nullptr;
+    wxWindow* m_newProject = nullptr;
+    wxPanel* m_question = nullptr; // "New to C++?", until it is answered
     wxChoice* m_coloursChoice = nullptr;
     wxChoice* m_keyboardChoice = nullptr;
     std::vector<WelcomePageItemData> m_items;

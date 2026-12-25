@@ -14,6 +14,7 @@
 #include "RunDebug/InlineValuesView.hpp"
 #include "RunDebug/ShellText.hpp"
 #include "StringUtils.h"
+#include "Xmake/clXmakeProject.hpp"
 #include "bookmark_manager.h"
 #include "breakpointsmgr.h"
 #include "build_settings_config.h"
@@ -670,16 +671,33 @@ void RunDebugManager::OnRunIconClicked(clEditorEvent& event)
 // Commands
 // ---------------------------------------------------------------------------
 
+bool RunDebugManager::StartProjectOfFile(const char* command)
+{
+    // Without the other files and the libraries of the project, this file does not build
+    const clEditor* editor = GetActiveEditor();
+    if (!editor || m_use_current_file || !clXmakeProject::Get().HasProgram() ||
+        !clXmakeProject::Get().HasSource(editor->GetFileName().GetFullPath())) {
+        return false;
+    }
+    wxCommandEvent event(wxEVT_MENU, wxXmlResource::GetXRCID(command));
+    clMainFrame::Get()->GetEventHandler()->AddPendingEvent(event);
+    return true;
+}
+
 void RunDebugManager::OnRunFile(wxCommandEvent& event)
 {
     wxUnusedVar(event);
-    DoStart(GetActiveEditor(), Action::RUN);
+    if (!StartProjectOfFile("execute_no_debug")) {
+        DoStart(GetActiveEditor(), Action::RUN);
+    }
 }
 
 void RunDebugManager::OnDebugFile(wxCommandEvent& event)
 {
     wxUnusedVar(event);
-    DoStart(GetActiveEditor(), Action::DEBUG);
+    if (!StartProjectOfFile("start_debugger")) {
+        DoStart(GetActiveEditor(), Action::DEBUG);
+    }
 }
 
 void RunDebugManager::OnRunConfigurations(wxCommandEvent& event)

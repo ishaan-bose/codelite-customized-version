@@ -12,7 +12,7 @@ The menu bar has ten menus. They have the order and the names that VS Code and V
 | Code | Quick fix, rename, refactor, generate, format, completion |
 | Build | Build, clean, compile, configurations |
 | Run | Run and debug, steps, breakpoints, Run Configurations, debug windows |
-| Tools | Plugins: Git, Source Code Formatter, Language Server and Remoty. The other plugins are in `Additional` |
+| Tools | `Set Up Xmake...`, and the plugins Git, Source Code Formatter, Language Server and Remoty. The other plugins are in `Additional` |
 | Help | Shortcuts, setup wizard, Reset CodeLite, About |
 
 A **Settings** button is at the right end of the menu bar (on Linux. On other systems it is in the main toolbar).

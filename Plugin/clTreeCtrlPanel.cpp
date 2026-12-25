@@ -161,6 +161,8 @@ void clTreeCtrlPanel::OnContextMenu(wxDataViewEvent& event)
         GetTreeCtrl()->UnselectAll();
         GetTreeCtrl()->Select(item);
     }
+    // "New File" and others use the current item. The right button does not change it
+    GetTreeCtrl()->SetCurrentItem(item);
     DoContextMenu(item);
 }
 

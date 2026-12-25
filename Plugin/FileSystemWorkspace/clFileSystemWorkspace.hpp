@@ -94,6 +94,8 @@ protected:
     void DoCreate(const wxString& path, const wxString& name, bool loadIfExists);
     void RestoreSession();
     void DoBuild(const wxString& target);
+    /// Tell the others that `m_buildProcess` started, or that it could not start
+    void ReportBuildStarted();
     clFileSystemWorkspaceConfig::Ptr_t GetConfig() const;
     /**
      * @brief return the remote path of a local file, or std::nullopt if the file should not be synced to the
@@ -181,6 +183,8 @@ public:
     /// Did the user set the program to run, or the command to build? In a folder that was only opened, both are empty
     bool HasExecutable() const;
     bool HasBuildCommand() const;
+    /// Run this command as the build. False: it did not start
+    bool StartBuild(const std::vector<wxString>& command);
 
     const std::vector<wxFileName>& GetFiles() const { return m_files.GetFiles(); }
 

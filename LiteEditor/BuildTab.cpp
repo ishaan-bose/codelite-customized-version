@@ -1,6 +1,7 @@
 #include "BuildTab.hpp"
 
 #include "StringUtils.h"
+#include "Xmake/clXmakeProject.hpp"
 #include "build_settings_config.h"
 #include "clStrings.h"
 #include "clWorkspaceManager.h"
@@ -39,6 +40,8 @@ void BuildTab::OnBuildStarted(clBuildEvent& e)
 {
     e.Skip();
     m_buildInProgress = true;
+    m_buildInterrupted = false;
+    m_buildFailed = false;
     m_currentRootDir.clear();
     m_currentProjectName.clear();
 
@@ -76,7 +79,7 @@ void BuildTab::OnBuildStarted(clBuildEvent& e)
         m_activeCompiler = std::make_shared<Compiler>(nullptr, Compiler::kRegexGNU);
     }
     m_viewStc->Initialise(m_activeCompiler, m_buildTabSettings.IsSkipWarnings(), e.GetProjectName());
-    if (!has_toolchain && clWorkspaceManager::Get().IsWorkspaceOpened()) {
+    if (!has_toolchain && clWorkspaceManager::Get().IsWorkspaceOpened() && !clXmakeProject::Get().HasBuildCommand()) {
         clDEBUG() << "Compiler not selected in the workspace build settings or not available" << endl;
 
         // toolchain not selected in build configuration or unavailable
@@ -120,6 +123,7 @@ void BuildTab::OnBuildEnded(clBuildEvent& e)
     m_buildInProgress = false;
     ProcessBuffer(true);
 
+    m_buildFailed = clXmakeProject::Get().IsBuildFailed();
     wxString text = CreateSummaryLine();
     m_buffer.swap(text);
     ProcessBuffer(true);
@@ -160,6 +164,7 @@ void BuildTab::Cleanup()
     ClearView();
     m_activeCompiler = nullptr;
     m_buildInterrupted = false;
+    m_buildFailed = false;
     m_currentProjectName.clear();
 }
 
@@ -230,6 +235,9 @@ wxString BuildTab::CreateSummaryLine()
         if (m_viewStc->GetErrorCount()) {
             text = _("==== build ended with ");
             text << WrapLineInColour(_("errors"), AnsiColours::Red(), true);
+        } else if (m_buildFailed) {
+            text = _("==== build ");
+            text << WrapLineInColour(_("failed"), AnsiColours::Red(), true);
         } else if (m_viewStc->GetWarnCount()) {
             text = _("=== build ended with ");
             text << WrapLineInColour(_("warnings"), AnsiColours::Yellow(), true);

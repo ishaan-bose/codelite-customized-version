@@ -16,6 +16,7 @@ These pages describe **everything that is different from base CodeLite**. "Base 
 
 | Page | What is in it |
 |---|---|
+| [C++ projects with libraries](cpp-projects.md) | New C++ projects with Xmake: ready to run, libraries are downloaded for you |
 | [Completion and editing](completion-and-editing.md) | Completion list, placeholders, automatic `#include`, multiple cursors, selection, go to definition |
 | [Editor view](editor-view.md) | Sticky scroll, bracket colours, inlay hints, grey unused code, symbol highlight, margins, peek, call hierarchy |
 | [Git changes and local history](git-and-history.md) | Change marks in the margin, revert, Source Control view, older versions of your files |
@@ -40,6 +41,7 @@ These pages describe **everything that is different from base CodeLite**. "Base 
 |---|---|---|
 | First start | The language server plugin is off, so completion is only a word list | Language server, Smart Completion, Git, debugger and formatter plugins are switched on once |
 | Completion | Needs more typing, inserts plain text | Opens at the first letter, matches initials, fills in arguments, adds `#include` |
+| A new C++ project | Choose a workspace, a project type, a compiler and a debugger | One window: a name and `Create`, then ++f5++. Xmake downloads the libraries |
 | One source file | Needs a project, or the Quick Debug window | ++f5++ and ++ctrl+f5++ work on the open file |
 | Git | A Git view | Also marks in the margin while you type, with revert |
 | Undo after a mistake | Undo while the file is open | Also a local history of each save, also for deleted files |
