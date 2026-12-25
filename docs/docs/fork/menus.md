@@ -1,17 +1,18 @@
 # Menus
 
-The menu bar has ten menus. They have the order and the names that VS Code and Visual Studio users expect.
+The menu bar has eleven menus. They have the order and the names that VS Code and Visual Studio users expect.
 
 | Menu | What is in it |
 |---|---|
 | File | New, open, recent files, workspaces and projects, save, **Local History**, **Preferences**, close, reopen |
-| Edit | Undo, clipboard, find and replace, comments, `Line` and `Text` commands |
+| Edit | Undo, clipboard, find and replace. Comments, `Line` and `Text` are in `Additional` |
 | Selection | Everything about selections and multiple cursors |
-| View | Command Palette, side bar views, panels, `Appearance`, `Folding`, word wrap, split, layout |
+| View | Command Palette, side bar views, panels, `Appearance`, split, layout. Word wrap and `Folding` are in `Additional` |
 | Go | Back and forward, files, symbols, definition, references, peek, call hierarchy, problems, changes, bookmarks, tabs |
 | Code | Quick fix, rename, refactor, generate, format, completion |
 | Build | `Add Library...`, build, clean, compile, configurations |
-| Run | Run and debug, steps, breakpoints, Run Configurations, debug windows |
+| Run | Run the project or the current file, stop the program, Run Configurations |
+| Debug | Start and stop debugging, steps, breakpoints, `Debug Windows` |
 | Tools | `Set Up Xmake...`, and the plugins Git, Source Code Formatter, Language Server and Remoty. The other plugins are in `Additional` |
 | Help | Shortcuts, setup wizard, Reset CodeLite, About |
 
@@ -38,9 +39,11 @@ An entry is hidden when it cannot work, for example the language server commands
 | **Plugins** menu | `Tools`. Most plugins are in `Tools` > `Additional` |
 | Plugins that only have settings | `Tools` > `Additional` > `Plugin Settings` |
 | **PHP** menu | `Tools` > `Additional` > `PHP` |
-| **Debugger** menu | `Run` |
-| Debugger > Attach, Core dump, Quick Debug, Jump to line, Instruction steps | `Run` > `Additional` |
-| Debugger > GDB Windows | `Run` > `Debug Windows` |
+| **Debugger** menu | `Debug` |
+| Debugger > Attach, Core dump, Quick Debug, Jump to line, Instruction steps | `Debug` > `Additional` |
+| Debugger > GDB Windows | `Debug` > `Debug Windows` |
+| Edit > comments, line and text commands | `Edit` > `Additional` |
+| View > Word Wrap, folding | `View` > `Additional` |
 | **Search** menu: find and replace | `Edit`, and `Edit` > `More Find Commands` |
 | Search > Go To, Bookmarks, Find Resource, Find Symbol, Quick Outline | `Go` |
 | Search > Goto Anything | `View` > `Command Palette...` |
@@ -71,7 +74,8 @@ An entry is hidden when it cannot work, for example the language server commands
 - `Go`: Go to Symbol in Workspace, Peek Definition, Peek References, Show Call Hierarchy, Previous Problem, Next and
   Previous Change
 - `Code`: Format Selection
-- `Run`: Run Current File, Debug Current File, Run Configurations, Logpoint, Hit Count
+- `Run`: Run Current File, Run Configurations
+- `Debug`: Debug Current File, Logpoint, Hit Count
 
 `Split Editor` moves the current tab to a new group, so it needs two open tabs.
 

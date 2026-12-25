@@ -49,7 +49,7 @@ These pages describe **everything that is different from base CodeLite**. "Base 
 | AI agents | Run with all your rights, in a terminal tab | Run in a lock with only your project, with tools for CodeLite, Stop AI and undo |
 | Python | You set up a language server yourself | One button installs everything |
 | Shortcuts | One key for each command | Several keys, two-step keys, four keymaps |
-| Menus | File, Edit, View, Search, Build, Debugger, Plugins, Settings, Help | File, Edit, Selection, View, Go, Code, Build, Run, Tools, Help |
+| Menus | File, Edit, View, Search, Build, Debugger, Plugins, Settings, Help | File, Edit, Selection, View, Go, Code, Build, Run, Debug, Tools, Help |
 | Colours | Editor theme only, the window follows the desktop | One scheme for the whole program, or separate schemes for the app and the code |
 | Zoom | Only the code | The whole program, 80% to 200% |
 | Find | A small floating window | A bar in the editor, and a Search view in the side bar |
@@ -69,7 +69,7 @@ These are the things that can surprise you if you know base CodeLite:
 - The folding margin is on.
 - Dragging a breakpoint moves it. Base CodeLite needed ++shift++.
 - With no workspace open, ++f5++ debugs the open C, C++ or Python file. It opened the Quick Debug window before. That
-  window is still in `Run` > `Additional`.
+  window is still in `Debug` > `Additional`.
 - New users start with UTF-8, and with "case sensitive" and "whole word" off in the search.
 - The columns in the status bar count from 1, not from 0.
 - The minimum number of letters for the completion list is 1. A saved value of 3 (the old default) is changed once.

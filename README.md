@@ -161,7 +161,7 @@ A dense summary. Each title links to the full page. The keys are those of the de
   environments are found automatically.
 - **[Keyboard](docs/docs/fork/keyboard.md)**: VS Code, Visual Studio, CLion and CodeLite Classic keymaps, several shortcuts for one
   command, and two-step shortcuts.
-- **[Menus](docs/docs/fork/menus.md)**: File, Edit, Selection, View, Go, Code, Build, Run, Tools, Help. Rare entries are under
+- **[Menus](docs/docs/fork/menus.md)**: File, Edit, Selection, View, Go, Code, Build, Run, Debug, Tools, Help. Rare entries are under
   `Additional`, and nothing is lost.
 - **[Search and Command Palette](docs/docs/fork/search-and-palette.md)**: a find bar in the editor, a Search view in the side
   bar, and a palette for all commands, files, symbols and settings (`Ctrl+Shift+P`).

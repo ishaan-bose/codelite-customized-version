@@ -1123,7 +1123,7 @@ void clMainFrame::AddKeyboardAccelerators()
                          {"add_multi_impl", _("Implement all Un-implemented Functions...")},
                          {"refactor_menu", _("Show the Refactor Menu")},
                          {"generate_menu", _("Show the Generate Menu")}});
-    mgr->AddAccelerator(_("Run"),
+    mgr->AddAccelerator(_("Debug"),
                         {{"start_debugger", _("Start / Continue Debugging"), "F5"},
                          {"restart_debugger", _("Restart Debugger"), "Ctrl-Shift-F5"},
                          {"attach_debugger", _("Attach to process...")},

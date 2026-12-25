@@ -30,7 +30,7 @@ Open a C, C++ or Python file and press:
 | A C++ workspace, and the file is a Python file or has a `main` function, but is in no project | The open file |
 | `Current file` is chosen in Run Configurations | The open file |
 
-`Run` > `Run Current File` and `Run` > `Debug Current File` always use the open file. Only a file that belongs to an open
+`Run` > `Run Current File` and `Debug` > `Debug Current File` always use the open file. Only a file that belongs to an open
 Xmake project starts the project: without the other files and the libraries it would not build.
 
 ### The program of a folder
@@ -74,7 +74,7 @@ or folder that is renamed in CodeLite.
   `}}` for real braces. Its mark is a rounded box, not a circle.
 - **Hit count**: stops only from that hit on. `5` skips the first 4 hits.
 - Breakpoints with a condition or a hit count are a red circle with a plus.
-- The commands are in the right-click menu of the margin and in `Run` > `Breakpoints`.
+- The commands are in the right-click menu of the margin and in `Debug` > `Breakpoints`.
 - Breakpoints are saved also when no workspace is open. They follow added lines and renamed files.
 - You can add, change, switch off and remove all kinds of breakpoints **during** a Python session.
 

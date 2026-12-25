@@ -251,7 +251,7 @@ void clBootstrapWizard::OnFinish(wxWizardEvent& event)
 
 void clBootstrapWizard::OnCancelWizard(wxCommandEvent& event)
 {
-    ::wxMessageBox(_("You can always run this setup wizard from the menu:\nHelp -> Run the Setup Wizard"),
+    ::wxMessageBox(_("You can always run this setup wizard from the menu:\nHelp > Setup Wizard..."),
                    "CodeLite",
                    wxOK | wxCENTER | wxICON_INFORMATION,
                    this);
