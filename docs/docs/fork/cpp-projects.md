@@ -100,5 +100,5 @@ the agent, or stop the agent first.
 
 ## Other project types
 
-`Other project types...` on the Welcome page and `File` > `Workspace` > `New Workspace...` show the list: C++ workspace, File System
+The window of `New C++ Project...` also has the list of the other types: C++ workspace, File System
 Workspace (for example for CMake), Rust and the others. They work as before.
