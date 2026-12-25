@@ -141,9 +141,14 @@ To remove Xmake, delete `~/.local/bin/xmake`, `~/.local/bin/xrepo`, `~/.local/sh
 
 ## With an AI agent
 
-When the AI is switched on for a project, your builds run in the [lock](../AI/agent_host.md). Xmake works there too. The lock keeps its own copy of
-the libraries, so CodeLite can ask to download a library again that you already have. The AI itself can not download libraries: build once
-yourself after you add one.
+When the AI is switched on for a project, your builds and `Add Library...` run in the [lock](../AI/agent_host.md). The lock keeps its own
+copy of the libraries, in `~/.codelite/agent/homes`. So a library that another project already has is downloaded again. The AI
+itself can not download libraries: add them yourself.
+
+The lock can read which Ubuntu packages are installed (`/var/lib/dpkg`), because Xmake asks for that.
+
+If you chose `Shared` for a library under `Advanced`, a program that starts outside of the lock may not find its `.so` file. Keep
+the recommended choice in such a project.
 
 ## Other project types
 

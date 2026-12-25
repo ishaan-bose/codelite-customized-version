@@ -34,6 +34,13 @@ bool clProcessLock::Apply(wxArrayString& args, const wxString& working_directory
     return g_lock == nullptr || g_lock->Wrap(args, working_directory, purpose, why);
 }
 
+wxString clProcessLock::GetRealPath(const wxString& path)
+{
+    const wxString home = g_lock ? g_lock->GetHomeOfBuilds() : wxString();
+    wxString rest;
+    return !home.empty() && path.StartsWith(::wxGetHomeDir() + "/", &rest) ? home + "/" + rest : path;
+}
+
 wxString clProcessLock::ExecuteOfProject(const wxString& command)
 {
     if (g_lock == nullptr) {

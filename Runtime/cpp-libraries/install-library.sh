@@ -35,6 +35,9 @@ if [ "$vcpkg" != "-" ]; then
   export VCPKG_ROOT=$vcpkg
 fi
 
+# Xmake remembers where it found a library. That can be old, or outside of the lock of the AI
+rm -f .xmake/*/*/cache/detect
+
 echo "@@step install"
 log=$(mktemp)
 "$xmake" require --yes | tee "$log"

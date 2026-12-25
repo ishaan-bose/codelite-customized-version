@@ -286,6 +286,16 @@ std::map<wxString, wxString> AgentManager::GetRunEnvironment() const
     return result;
 }
 
+wxString AgentManager::GetRunHome() const
+{
+    return AgentProject::MakeDataFolder("homes") + "/run-" + AgentProject::GetKey(m_project.folder);
+}
+
+wxString AgentManager::GetHomeOfBuilds() const
+{
+    return IsOn() && !m_project.folders.empty() && m_project.build_in_lock ? GetRunHome() : wxString();
+}
+
 AgentLocks::Spec AgentManager::MakeRunSpec(const wxString& label, const wxString& folder) const
 {
     AgentLocks::Spec spec;
@@ -304,9 +314,16 @@ AgentLocks::Spec AgentManager::MakeRunSpec(const wxString& label, const wxString
         if (data.StartsWith(wxGetHomeDir() + "/") && wxDirExists(data)) {
             AddOnce(spec.shared, data);
         }
+        // Xmake asks dpkg for the files of an Ubuntu package like "apt::libcaca-dev". The names of the packages are no
+        // secret in the lock: /usr/share/doc shows them too
+        for (const wxString path : {"/var/lib/dpkg/info", "/var/lib/dpkg/status"}) {
+            if (wxFileName::Exists(path)) {
+                AddOnce(spec.shared, path);
+            }
+        }
     }
     // A home folder that is kept, or each build would fill its caches again
-    spec.home = AgentProject::MakeDataFolder("homes") + "/run-" + AgentProject::GetKey(m_project.folder);
+    spec.home = GetRunHome();
     spec.env = GetRunEnvironment();
     return spec;
 }

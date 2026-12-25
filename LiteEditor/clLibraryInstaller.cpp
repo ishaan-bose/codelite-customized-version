@@ -1,6 +1,7 @@
 #include "clLibraryInstaller.hpp"
 
 #include "AsyncProcess/processreaderthread.h"
+#include "clProcessLock.hpp"
 #include "cl_standard_paths.h"
 #include "fileutils.h"
 
@@ -45,22 +46,25 @@ wxString clLibraryInstaller::GetScript(const wxString& name) { return GetFolder(
 wxString clLibraryInstaller::GetVcpkgFolder()
 {
     const auto is_vcpkg = [](const wxString& folder) {
-        return !folder.empty() && wxFileName::IsFileExecutable(folder + "/vcpkg");
+        return !folder.empty() && wxFileName::IsFileExecutable(clProcessLock::GetRealPath(folder + "/vcpkg"));
     };
 
     // The setting that "xmake global --vcpkg=..." writes
     wxString text;
-    const wxFileName config{wxGetHomeDir() + "/.xmake", "xmake.conf"};
+    const wxFileName config{clProcessLock::GetRealPath(wxGetHomeDir() + "/.xmake/xmake.conf")};
     if (config.FileExists() && FileUtils::ReadFileContent(config, text)) {
         const wxRegEx setting{"vcpkg = \"([^\"]+)\""};
         if (setting.Matches(text) && is_vcpkg(setting.GetMatch(text, 1))) {
             return setting.GetMatch(text, 1);
         }
     }
-    if (wxString folder; ::wxGetEnv("VCPKG_ROOT", &folder) && is_vcpkg(folder)) {
+    const wxString own_folder = wxGetHomeDir() + "/.local/share/vcpkg";
+    // The lock of the AI does not show other folders to the build
+    const bool is_locked = clProcessLock::GetRealPath(own_folder) != own_folder;
+    if (wxString folder; !is_locked && ::wxGetEnv("VCPKG_ROOT", &folder) && is_vcpkg(folder)) {
         return folder;
     }
-    return wxGetHomeDir() + "/.local/share/vcpkg";
+    return own_folder;
 }
 
 wxString clLibraryInstaller::GetSystemInstallCommand(const std::vector<std::string>& packages)
@@ -106,7 +110,8 @@ void clLibraryInstaller::Install(const Job& job)
                                         job.xmake,
                                         job.vcpkg.empty() ? wxString("-") : job.vcpkg,
                                         job.write_compile_commands ? "completion" : "-"};
-    m_install = ::CreateAsyncProcess(this, command, kProcessFlags, job.project);
+    // The next build must find the libraries, so they are installed in the place where it looks
+    m_install = ::CreateAsyncProcess(this, command, kProcessFlags | IProcessBuildInLock, job.project);
     if (!m_install) {
         Send(wxEVT_LIBRARY_INSTALL_DONE);
     }

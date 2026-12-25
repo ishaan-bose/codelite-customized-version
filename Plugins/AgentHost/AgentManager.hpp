@@ -85,10 +85,12 @@ public:
     // clProcessLock
     bool MayStart(Purpose purpose) override;
     bool Wrap(wxArrayString& args, const wxString& working_directory, Purpose purpose, wxString& why) override;
+    wxString GetHomeOfBuilds() const override;
     /// The program of the active project of a CodeLite workspace, as a command for a shell
     static wxString GetProjectProgram(wxString& folder);
 
 private:
+    wxString GetRunHome() const;
     AgentLocks::Spec MakeRunSpec(const wxString& label, const wxString& folder) const;
     /// The variables that the user or CodeLite set for this program
     std::map<wxString, wxString> GetRunEnvironment() const;

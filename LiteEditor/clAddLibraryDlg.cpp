@@ -5,6 +5,7 @@
 #include "Theme/clTheme.hpp"
 #include "Xmake/clXmake.hpp"
 #include "Xmake/clXmakeProject.hpp"
+#include "clProcessLock.hpp"
 #include "clThemedListCtrl.h"
 #include "cl_standard_paths.h"
 #include "event_notifier.h"
@@ -68,10 +69,10 @@ wxString FormatSize(double mb)
 bool IsInstalled(const std::string& package, const wxString& vcpkg)
 {
     if (package.starts_with("vcpkg::")) {
-        return wxDirExists(vcpkg + "/installed/x64-linux/share/" + ToWx(package.substr(7)));
+        return wxDirExists(clProcessLock::GetRealPath(vcpkg + "/installed/x64-linux/share/" + ToWx(package.substr(7))));
     }
-    const wxString folder =
-        wxGetHomeDir() + "/.xmake/packages/" + wxString(wxTolower(wxUniChar(package[0]))) + "/" + ToWx(package);
+    const wxString folder = clProcessLock::GetRealPath(
+        wxGetHomeDir() + "/.xmake/packages/" + wxString(wxTolower(wxUniChar(package[0]))) + "/" + ToWx(package));
     return wxDirExists(folder) && !wxDir::FindFirst(folder, "manifest.txt").empty();
 }
 
@@ -577,10 +578,11 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
         }
     }
     if (source != clCppLibrary::Source::kSystem) {
-        if (!wxDirExists(wxGetHomeDir() + "/.xmake/repositories/xmake-repo")) {
+        if (!wxDirExists(clProcessLock::GetRealPath(wxGetHomeDir() + "/.xmake/repositories/xmake-repo"))) {
             add_download(_("The package list of Xmake (only once)"), "github.com", 45);
         }
-        if (source == clCppLibrary::Source::kVcpkg && !wxFileName::IsFileExecutable(vcpkg + "/vcpkg")) {
+        if (source == clCppLibrary::Source::kVcpkg &&
+            !wxFileName::IsFileExecutable(clProcessLock::GetRealPath(vcpkg + "/vcpkg"))) {
             // The program with its recipes, and the CMake that it downloads for itself
             add_download(_("vcpkg, the second package manager (only once)"), "github.com", 90);
         }
@@ -599,6 +601,22 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
         is_first = false;
     }
     sizer->Add(grid, wxSizerFlags().Border(wxTOP, Scale(4)));
+
+    // Xmake installs all libraries of the project, for example when it comes from another computer
+    std::vector<std::string> others;
+    const clXmakeFile file{m_project_text};
+    for (const auto& library : m_catalog.GetLibraries()) {
+        if (library.package != m_library->package && library.install == clCppLibrary::Install::kAuto &&
+            library.GetSource() != clCppLibrary::Source::kSystem && file.HasRequires(library) &&
+            !IsInstalled(library.package, vcpkg) && std::ranges::find(others, library.GetAlias()) == others.end()) {
+            others.push_back(library.GetAlias());
+        }
+    }
+    if (!others.empty()) {
+        AddText(sizer,
+                wxString::Format(
+                    _("Your project also uses %s. If they are missing, they are downloaded too."), Join(others)));
+    }
 
     if (is_download) {
         wxString text;
@@ -624,6 +642,13 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
                         "~/.xmake and ~/.local/share/vcpkg in your home folder.")
                     : _("Most libraries are built on your computer, which can take some minutes. They go into the "
                         "hidden folder ~/.xmake in your home folder."),
+                true);
+        }
+        if (source != clCppLibrary::Source::kSystem && clProcessLock::GetRealPath(vcpkg) != vcpkg) {
+            AddText(
+                sizer,
+                _("The AI is on for this project, so its libraries are kept apart from those of your other projects: "
+                  "~/.xmake and ~/.local are then folders in ~/.codelite/agent/homes."),
                 true);
         }
         if (needs_password) {
