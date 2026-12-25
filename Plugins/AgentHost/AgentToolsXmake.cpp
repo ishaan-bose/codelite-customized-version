@@ -4,6 +4,7 @@
 #include "../../AgentGuard/Rules.hpp"
 #include "AgentLibraries.hpp"
 #include "AgentTools.hpp"
+#include "Xmake/clXmake.hpp"
 #include "Xmake/clXmakeProject.hpp"
 #include "clLibraryCatalog.hpp"
 #include "clProcessLock.hpp"
@@ -13,10 +14,7 @@
 #include "imanager.h"
 
 #include <algorithm>
-#include <wx/ffile.h>
-#include <wx/filename.h>
 #include <wx/frame.h>
-#include <wx/regex.h>
 #include <wx/utils.h>
 #include <wx/xrc/xmlres.h>
 
@@ -36,19 +34,6 @@ const clLibraryCatalog& GetCatalog()
         return result;
     }();
     return catalog;
-}
-
-/// The vcpkg that Xmake uses
-wxString GetVcpkgFolder()
-{
-    const wxString config = clProcessLock::GetRealPath(wxGetHomeDir() + "/.xmake/xmake.conf");
-    wxString text;
-    const wxRegEx setting{"vcpkg = \"([^\"]+)\""};
-    if (wxFFile file;
-        wxFileName::FileExists(config) && file.Open(config) && file.ReadAll(&text) && setting.Matches(text)) {
-        return clProcessLock::GetRealPath(setting.GetMatch(text, 1));
-    }
-    return clProcessLock::GetRealPath(wxGetHomeDir() + "/.local/share/vcpkg");
 }
 
 struct Installed {
@@ -77,7 +62,7 @@ struct Installed {
 
 Installed ReadInstalled()
 {
-    const wxString vcpkg = GetVcpkgFolder() + "/installed/vcpkg/";
+    const wxString vcpkg = clXmake::FindVcpkg() + "/installed/vcpkg/";
     Installed result;
     result.xmake = AgentLibraries::ReadXmake(ToPath(clProcessLock::GetRealPath(wxGetHomeDir() + "/.xmake/packages")));
     result.vcpkg = AgentLibraries::ReadStatusFile(ToPath(vcpkg + "status"));
