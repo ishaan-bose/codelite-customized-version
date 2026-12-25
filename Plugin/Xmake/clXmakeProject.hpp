@@ -29,6 +29,9 @@ public:
     bool HasBuildCommand() const;
     bool HasProgram() const;
 
+    /// The targets and the missing libraries. Empty: the project was not read yet
+    const std::optional<clXmake::Info>& GetInfo() const { return m_info; }
+
     /// The program to start. Empty: it is not known, or the project has only libraries
     wxString GetProgram() const;
 

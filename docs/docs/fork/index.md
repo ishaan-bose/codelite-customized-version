@@ -22,10 +22,10 @@ These pages describe **everything that is different from base CodeLite**. "Base 
 | [Git changes and local history](git-and-history.md) | Change marks in the margin, revert, Source Control view, older versions of your files |
 | [Run and debug](run-and-debug.md) | Run one file without a project, Run Configurations, logpoints, hit counts, inline values, Debug Console |
 | [Problems and language tools](problems-and-language-tools.md) | Problems tab, clangd switches, automatic clangd refresh, `.clang-format`, language server rules |
-| [AI agents](../AI/agent_host.md) | Claude Code, Codex and OpenCode in a lock, Stop AI, undo, what the AI can and cannot do (Linux) |
+| [AI agents](../AI/agent_host.md) | Claude Code, Codex and OpenCode in a lock, off until you switch it on, Force Stop, undo, what the AI can and cannot do (Linux) |
 | [Python](python.md) | Completion, checks, quick fixes, formatting and virtual environments with one click |
 | [Keyboard shortcuts](keyboard.md) | Four keymaps, two-step shortcuts, full table of keys |
-| [Menus](menus.md) | The ten menus, where the old entries are, right-click menus |
+| [Menus](menus.md) | The twelve menus, where the old entries are, right-click menus |
 | [Search and Command Palette](search-and-palette.md) | Find bar, Search view, replace in files, Command Palette |
 | [Colours, zoom and look](look.md) | 49 colour schemes, whole-app zoom, icons, fonts |
 | [Tabs, side bar and panels](tabs-and-panels.md) | Preview and pinned tabs, drag to split, file list, bottom panel, status bar, Welcome page |
@@ -46,10 +46,10 @@ These pages describe **everything that is different from base CodeLite**. "Base 
 | Git | A Git view | Also marks in the margin while you type, with revert |
 | Undo after a mistake | Undo while the file is open | Also a local history of each save, also for deleted files |
 | Errors | In the text and in the build log | Also one Problems list for live, build and run errors |
-| AI agents | Run with all your rights, in a terminal tab | Run in a lock with only your project, with tools for CodeLite, Stop AI and undo |
+| AI agents | Run with all your rights, in a terminal tab | Run in a lock with only your project, with tools for CodeLite, Force Stop and undo. Off until you switch it on in the `AI` menu |
 | Python | You set up a language server yourself | One button installs everything |
 | Shortcuts | One key for each command | Several keys, two-step keys, four keymaps |
-| Menus | File, Edit, View, Search, Build, Debugger, Plugins, Settings, Help | File, Edit, Selection, View, Go, Code, Build, Run, Debug, Tools, Help |
+| Menus | File, Edit, View, Search, Build, Debugger, Plugins, Settings, Help | File, Edit, Selection, View, Go, Code, Build, Run, Debug, Tools, AI, Help |
 | Colours | Editor theme only, the window follows the desktop | One scheme for the whole program, or separate schemes for the app and the code |
 | Zoom | Only the code | The whole program, 80% to 200% |
 | Find | A small floating window | A bar in the editor, and a Search view in the side bar |

@@ -28,8 +28,9 @@ class wxTextCtrl;
 class clAddLibraryDlg : public wxDialog
 {
 public:
-    /// Show the window. `header` is the missing header, for example "fmt/core.h", or empty
-    static void Open(wxWindow* parent, const wxString& header);
+    /// Show the window. `header` is the missing header, for example "fmt/core.h", or empty.
+    /// `suggestion` is the name of a library that the AI proposes, or empty. It is only selected: the user decides
+    static void Open(wxWindow* parent, const wxString& header, const wxString& suggestion = wxEmptyString);
 
 private:
     explicit clAddLibraryDlg(wxWindow* parent);
@@ -37,7 +38,7 @@ private:
 
     enum class State { kChoose, kSystemPackages, kInstalling, kDone, kFailed };
 
-    void ShowHeader(const wxString& header);
+    void ShowHeader(const wxString& header, const wxString& suggestion);
     wxWindow* CreateChoosePage(wxWindow* parent);
     wxWindow* CreateInstallPage(wxWindow* parent);
 

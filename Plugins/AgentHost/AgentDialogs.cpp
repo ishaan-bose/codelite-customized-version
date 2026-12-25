@@ -98,7 +98,7 @@ bool AskAgentQuestion(const AgentQuestion& question)
     code->SetMinSize(wxSize(clTheme::Scale(kTextWidth), clTheme::Scale(140)));
     sizer->Add(code, wxSizerFlags(1).Expand().Border(wxLEFT | wxRIGHT | wxTOP, 10));
 
-    auto* stop = new wxButton(&dialog, wxID_ANY, _("Stop AI"));
+    auto* stop = new wxButton(&dialog, wxID_ANY, _("Force Stop"));
     auto* no = new wxButton(&dialog, wxID_CANCEL, _("No"));
     auto* yes = new wxButton(&dialog, wxID_OK, question.yes);
     auto* buttons = new wxBoxSizer(wxHORIZONTAL);
@@ -129,14 +129,23 @@ bool AskAgentQuestion(const AgentQuestion& question)
     return answer && !stopped;
 }
 
+bool AskEndAgents(wxWindow* parent)
+{
+    return !AgentManager::Get()->IsAgentRunning() ||
+           wxMessageBox(_("An AI agent is running. End it, and switch AI off?"),
+                        "CodeLite",
+                        wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION,
+                        parent) == wxYES;
+}
+
 AgentProject::StartMode AskHowToStart(const AgentProject& project)
 {
-    wxDialog dialog(GetFrame(), wxID_ANY, _("Run the program that the AI changed"));
+    wxDialog dialog(GetFrame(), wxID_ANY, _("Run a program that the AI may have changed"));
     auto* sizer = new wxBoxSizer(wxVERTICAL);
     dialog.SetSizer(sizer);
     sizer->Add(NewText(&dialog,
-                       _("An AI agent worked on this project. How do you want to start the program? CodeLite "
-                         "remembers it for this project.")),
+                       _("You started an AI agent in this project, so it may have changed the program. How do you "
+                         "want to start it? CodeLite remembers your choice for this project.")),
                Row());
     auto* normal =
         new wxRadioButton(&dialog, wxID_ANY, _("Run normally"), wxDefaultPosition, wxDefaultSize, wxRB_GROUP);
@@ -292,7 +301,7 @@ public:
     explicit ChangesDialog(bool must_check)
         : wxDialog(GetFrame(),
                    wxID_ANY,
-                   _("Changes of the AI"),
+                   _("Changes Since a Safe Point"),
                    wxDefaultPosition,
                    wxDefaultSize,
                    wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER | wxMAXIMIZE_BOX,
@@ -303,11 +312,14 @@ public:
         auto* sizer = new wxBoxSizer(wxVERTICAL);
         SetSizer(sizer);
         if (must_check) {
-            sizer->Add(NewText(this,
-                               _("You stopped the AI. Look at what it changed before something of this project starts "
-                                 "again. A build file or a script could do something that you do not want."),
-                               800),
-                       Row());
+            sizer->Add(
+                NewText(this,
+                        _("You stopped the AI, and it may have changed files. Look at the changes before something "
+                          "of this project starts again. Some of them can be your own, or come from a build. A build "
+                          "file or a script "
+                          "could do something that you do not want."),
+                        800),
+                Row());
         }
         m_choice = new wxChoice(this, wxID_ANY);
         for (const auto& point : m_points) {
@@ -442,7 +454,7 @@ bool ShowAgentChanges(bool must_check)
         const auto changes = AgentPoints::GetChanges(project.folders, project.last_point);
         if (changes && changes->empty()) {
             AgentManager::Get()->SetChecked();
-            clGetManager()->SetStatusMessage(_("The AI changed no files"), 5);
+            clGetManager()->SetStatusMessage(_("No files were changed"), 5);
             return true;
         }
     }
@@ -590,9 +602,10 @@ private:
 
     void AddRunPart()
     {
-        AddTitle(_("Let the AI run this project"),
-                 _("The AI writes the code and also starts it. A wrong or tricked AI could do harm with that: change "
-                   "files in this project, and send them out if you allow internet. Stop AI switches this off again."));
+        AddTitle(
+            _("Let the AI run this project"),
+            _("The AI writes the code and also starts it. A wrong or tricked AI could do harm with that: change "
+              "files in this project, and send them out if you allow internet. Force Stop switches this off again."));
         m_run = new wxCheckBox(m_page, wxID_ANY, _("Allow run"));
         m_run->SetValue(m_project.run_allowed);
         m_internet = new wxCheckBox(m_page, wxID_ANY, _("With internet (also for the builds of the AI)"));
@@ -688,6 +701,9 @@ private:
             wxMessageBox(_("Add the folder of the project first."), "CodeLite", wxICON_WARNING | wxOK, this);
             return;
         }
+        if (!enabled && !AskEndAgents(this)) {
+            return;
+        }
         if (m_run != nullptr) {
             m_project.run_allowed = m_run->GetValue();
             m_project.run_internet = m_run->GetValue() && m_internet->GetValue();
@@ -717,10 +733,11 @@ private:
 };
 } // namespace
 
-bool ShowAgentProject(bool first_time)
+bool ShowAgentProject(bool first_time, bool switch_on)
 {
     auto* manager = AgentManager::Get();
     AgentProject project = manager->GetProject();
+    project.enabled = project.enabled || switch_on;
     if (project.folders.empty()) {
         // A suggestion. The user can change it
         std::string why;
@@ -737,7 +754,7 @@ bool ShowAgentProject(bool first_time)
     if (dialog.ShowModal() != wxID_OK) {
         return false;
     }
-    // Something can have changed while the window was open, for example Stop AI
+    // Something can have changed while the window was open, for example Force Stop
     AgentProject result = dialog.GetProject();
     result.unchecked = manager->GetProject().unchecked;
     result.worked = manager->GetProject().worked;

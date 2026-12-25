@@ -98,6 +98,8 @@ public:
         return m_actions.find(tool_id)->second;
     }
 
+    void RemoveActionButtonData(int tool_id) { m_actions.erase(tool_id); }
+
     void SetActionButtonData(int tool_id, ActionButtonData action_data)
     {
         m_actions.erase(tool_id);
@@ -153,6 +155,7 @@ public:
                          const wxString& action_name,
                          ActionButtonCallbackPtr func);
     void UpdateActionButtonTooltip(const wxString& action_name);
+    void RemoveActionButton(const wxString& action_name);
 
     /// Move page identified by `label` to a new position
     void MovePageToIndex(const wxString& label, int new_pos);

@@ -33,6 +33,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <vector>
 
 class wxCustomStatusBarFieldText;
 
@@ -47,7 +48,7 @@ public:
     //--------------------------------------------
     void CreateToolBar(clToolBarGeneric* toolbar) override;
     /**
-     * @brief Add plugin menu to the "Plugins" menu item in the menu bar
+     * @brief Add the "AI" menu to the menu bar, before "Help". It is not a part of the menu of the plugins
      */
     void CreatePluginMenu(wxMenu* pluginsMenu) override;
 
@@ -57,6 +58,11 @@ public:
     void UnPlug() override;
 
 protected:
+    void OnUseAI(wxCommandEvent& event);
+    /// The same as the check box in the Project AI Settings
+    void OnUseAIInProject(wxCommandEvent& event);
+    /// While AI is off, only the entry that switches it on can be used
+    void OnMenuUI(wxUpdateUIEvent& event);
     void OnSettings(wxCommandEvent& event);
     void OnLaunchAgent(wxCommandEvent& event);
     void OnStopAI(wxCommandEvent& event);
@@ -76,9 +82,13 @@ protected:
     /// The page of the running agent in the main book, or nullptr if it is not running
     AgentHostPage* FindPage(const AgentDescription& agent) const;
     void ShowRunSign();
+    /// The button in the side bar is only there while AI is on
+    void ShowSideBarButton();
 
     std::unique_ptr<AgentManager> m_manager;
     std::unique_ptr<AgentTools> m_tools;
     std::shared_ptr<std::function<void()>> m_showAgentsDialog;
+    bool m_hasSideBarButton = false;
+    std::vector<int> m_menuIds;
     std::shared_ptr<wxCustomStatusBarFieldText> m_runSign; ///< only while the AI may start programs
 };

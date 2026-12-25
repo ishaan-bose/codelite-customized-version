@@ -144,6 +144,10 @@ To remove Xmake, delete `~/.local/bin/xmake`, `~/.local/bin/xrepo`, `~/.local/sh
 
 ## With an AI agent
 
+An agent can build and run an Xmake project, search the list of libraries, and see the names and versions of the libraries that are
+installed (no folders). It cannot install one. It can open `Add Library` with a library selected: the title then says `suggested by the AI`,
+and you decide.
+
 When the AI is switched on for a project, your builds and `Add Library...` run in the [lock](../AI/agent_host.md). The lock keeps its own
 copy of the libraries, in `~/.codelite/agent/homes`. So a library that another project already has is downloaded again. The AI
 itself can not download libraries: add them yourself.

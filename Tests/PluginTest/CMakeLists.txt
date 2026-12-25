@@ -6,6 +6,8 @@ include("${wxWidgets_USE_FILE}")
 file(GLOB_RECURSE SRC "*.cpp")
 # ReviewLoop (Agent Host) is a pure class that has no GUI: the tests build it from its source
 list(APPEND SRC "${CL_SRC_ROOT}/Plugins/AgentHost/ReviewLoop.cpp")
+# The same for the list of installed libraries
+list(APPEND SRC "${CL_SRC_ROOT}/Plugins/AgentHost/AgentLibraries.cpp")
 # The same for the rules of the lock for AI agents (Linux only)
 if(UNIX AND NOT APPLE)
   list(APPEND SRC "${CL_SRC_ROOT}/AgentGuard/Rules.cpp")

@@ -1,6 +1,6 @@
 # Menus
 
-The menu bar has eleven menus. They have the order and the names that VS Code and Visual Studio users expect.
+The menu bar has twelve menus. They have the order and the names that VS Code and Visual Studio users expect.
 
 | Menu | What is in it |
 |---|---|
@@ -14,6 +14,7 @@ The menu bar has eleven menus. They have the order and the names that VS Code an
 | Run | Run the project or the current file, stop the program, Run Configurations |
 | Debug | Start and stop debugging, steps, breakpoints, `Debug Windows` |
 | Tools | `Set Up Xmake...`, and the plugins Git, Source Code Formatter, Language Server and Remoty. The other plugins are in `Additional` |
+| AI | `Use AI` (off at first, the other entries are grey until then), `Use AI in This Project`, starting an agent, `Force Stop`, changes, and settings. See [AI agents](../AI/agent_host.md) |
 | Help | Shortcuts, setup wizard, Reset CodeLite, About |
 
 A **Settings** button is at the right end of the menu bar (on Linux. On other systems it is in the main toolbar).

@@ -426,6 +426,8 @@ const std::map<wxString, AgentTools::Action>& AgentTools::GetActions()
         {"help", &AgentTools::DoHelp},
         {"show-window", &AgentTools::DoShowWindow},
         {"request-folder", &AgentTools::DoRequestFolder},
+        {"libraries", &AgentTools::DoLibraries},
+        {"add-library", &AgentTools::DoAddLibrary},
         {"wait", &AgentTools::DoWait},
         {"variables", &AgentTools::DoInspect},
         {"call-stack", &AgentTools::DoInspect},
@@ -537,6 +539,20 @@ bool AgentTools::MayBother(wxString& why)
         why = "The user said no several times. Do not ask again now. Tell the user in the chat what you need and why.";
         return false;
     }
+    return true;
+}
+
+bool AgentTools::MayOpenWindow(wxString& why)
+{
+    if (!MayBother(why)) {
+        return false;
+    }
+    std::erase_if(m_windows, [](long long when) { return Now() - when > kQuietMs; });
+    if (m_windows.size() >= kMaxWindows) {
+        why = "You opened several windows already. Tell the user where it is instead.";
+        return false;
+    }
+    m_windows.push_back(Now());
     return true;
 }
 
@@ -738,9 +754,7 @@ std::optional<AgentTools::Reply> AgentTools::DoStatus(const Request& request)
                  << (command.empty() ? wxString("(not set, use: codelite-tools setup-project)") : command) << "\n";
         }
         if (clXmakeProject::Get().HasBuildCommand()) {
-            text << "This is an Xmake project (xmake.lua). CodeLite builds, cleans and runs it by itself where a "
-                    "command is not set, so do not set one. New files in the folders that xmake.lua names are found "
-                    "by themselves\n";
+            text << GetXmakeStatus();
         }
         text << "program: "
              << (config->GetExecutable().empty() ? clXmakeProject::Get().GetProgram() : config->GetExecutable()) << " "
@@ -831,7 +845,11 @@ std::optional<AgentTools::Reply> AgentTools::DoSetupProject(const Request& reque
         if (!request.args[i].Contains("=") || value.Contains("\n")) {
             return Refuse("Not understood: " + request.args[i]);
         }
-        if (name == "build" || name == "clean") {
+        if ((name == "build" || name == "clean") && !value.empty() && clXmakeProject::Get().HasBuildCommand()) {
+            return Refuse(
+                "Not changed: this is an Xmake project, CodeLite builds it without a command. The settings of "
+                "the build are in xmake.lua, see: codelite-tools help xmake");
+        } else if (name == "build" || name == "clean") {
             targets[name] = value;
         } else if (name == "program" && IsPython(value)) {
             // F5 would start the C++ debugger for Python itself. Without a program, it debugs the open Python file
@@ -974,7 +992,8 @@ void AgentTools::OnBuildNotStarted(clBuildEvent& event)
         Finish(m_buildJob,
                {false,
                 "The build did not start. Xmake is not set up, a library of the project is not downloaded yet, or the "
-                "user said no. Only the user can do this: ask them to choose Build in CodeLite.\n"});
+                "user said no. Only the user can do this: ask them to choose Build in CodeLite. See also: "
+                "codelite-tools status, codelite-tools help xmake\n"});
     }
 }
 
@@ -1627,14 +1646,9 @@ std::optional<AgentTools::Reply> AgentTools::DoShowWindow(const Request& request
                       "rest, the user clicks the gear above the list of the files.");
     }
     wxString why;
-    if (!MayBother(why)) {
+    if (!MayOpenWindow(why)) {
         return Refuse(why);
     }
-    std::erase_if(m_windows, [](long long when) { return Now() - when > kQuietMs; });
-    if (m_windows.size() >= kMaxWindows) {
-        return Refuse("You opened several windows already. Tell the user where it is instead.");
-    }
-    m_windows.push_back(Now());
     if (!window->second.empty()) {
         // Later: many of these windows wait for the user, and the agent has to get its answer before
         CallAfter([this, id = window->second]() {

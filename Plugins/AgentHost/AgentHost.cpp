@@ -21,6 +21,9 @@ namespace
 {
 // The resource ID of the "Launch an AI Agent..." menu item: the tooltip of the side bar button shows its shortcut
 const char* kLaunchAgentAction = "launch_agent";
+const char* kUseAI = "agent_use_ai";
+const char* kUseAIInProject = "agent_use_ai_in_project";
+const char* kForceStop = "agent_stop_ai";
 const wxString kAgentWorkingDirectory = "WorkingDirectory";
 const wxString kAgentHostLastAgent = "LastAgentName";
 const wxString kCategoryAgentHost = "AgentHost";
@@ -49,8 +52,7 @@ AgentHost::AgentHost(IManager* manager)
     , m_tools(std::make_unique<AgentTools>(m_manager.get()))
 {
     m_showAgentsDialog = std::make_shared<std::function<void()>>([this]() { CallAfter(&AgentHost::ShowAgentsDialog); });
-    m_mgr->GetLeftSideBarCtrl()->AddActionButton(
-        "claude-code", _("Launch an AI Agent for the Current Workspace"), kLaunchAgentAction, m_showAgentsDialog);
+    ShowSideBarButton();
     EventNotifier::Get()->Bind(wxEVT_KEYBOARD_SHORTCUTS_UPDATED, &AgentHost::OnShortcutsUpdated, this);
     EventNotifier::Get()->Bind(wxEVT_AGENT_ACTIVITY, &AgentHost::OnActivity, this);
     EventNotifier::Get()->Bind(wxEVT_AGENT_PROJECT_CHANGED, &AgentHost::OnProjectChanged, this);
@@ -58,6 +60,9 @@ AgentHost::AgentHost(IManager* manager)
 
 AgentHost::~AgentHost()
 {
+    for (const int id : m_menuIds) {
+        wxTheApp->Unbind(wxEVT_UPDATE_UI, &AgentHost::OnMenuUI, this, id);
+    }
     EventNotifier::Get()->Unbind(wxEVT_KEYBOARD_SHORTCUTS_UPDATED, &AgentHost::OnShortcutsUpdated, this);
     EventNotifier::Get()->Unbind(wxEVT_AGENT_ACTIVITY, &AgentHost::OnActivity, this);
     EventNotifier::Get()->Unbind(wxEVT_AGENT_PROJECT_CHANGED, &AgentHost::OnProjectChanged, this);
@@ -67,11 +72,29 @@ void AgentHost::CreateToolBar(clToolBarGeneric* toolbar) { wxUnusedVar(toolbar);
 
 void AgentHost::CreatePluginMenu(wxMenu* pluginsMenu)
 {
+    wxUnusedVar(pluginsMenu);
     wxMenu* menu = new wxMenu();
-    const auto add = [&](const wxString& id, const wxString& label, const wxString& shortcut, const wxString& help) {
-        menu->Append(wxXmlResource::GetXRCID(id), shortcut.empty() ? label : label + "\t" + shortcut, help);
-        clKeyboardManager::Get()->AddAccelerator(id, _("Agent Host"), label, shortcut);
+    const auto add = [&](const wxString& id,
+                         const wxString& label,
+                         const wxString& shortcut,
+                         const wxString& help,
+                         wxItemKind kind = wxITEM_NORMAL) {
+        const int number = wxXmlResource::GetXRCID(id);
+        menu->Append(number, shortcut.empty() ? label : label + "\t" + shortcut, help, kind);
+        clKeyboardManager::Get()->AddAccelerator(id, _("AI"), label, shortcut);
+        wxTheApp->Bind(wxEVT_UPDATE_UI, &AgentHost::OnMenuUI, this, number);
+        m_menuIds.push_back(number);
     };
+
+    add(kUseAI, _("Use AI"), wxEmptyString, _("Switch everything about AI on or off"), wxITEM_CHECK);
+    menu->Bind(wxEVT_MENU, &AgentHost::OnUseAI, this, XRCID(kUseAI));
+    add(kUseAIInProject,
+        _("Use AI in This Project"),
+        wxEmptyString,
+        _("Switch AI on or off for the open project"),
+        wxITEM_CHECK);
+    menu->Bind(wxEVT_MENU, &AgentHost::OnUseAIInProject, this, XRCID(kUseAIInProject));
+    menu->AppendSeparator();
 
     add(kLaunchAgentAction,
         _("Launch an AI Agent..."),
@@ -87,12 +110,9 @@ void AgentHost::CreatePluginMenu(wxMenu* pluginsMenu)
             wxEVT_MENU, [this, &agent](wxCommandEvent&) { ShowAgentTerminal(agent); }, wxXmlResource::GetXRCID(id));
     }
     menu->AppendSeparator();
-    add("agent_stop_ai", _("Stop AI"), "Ctrl-Alt-Shift-X", _("End all AI agents and everything that they started"));
-    menu->Bind(wxEVT_MENU, &AgentHost::OnStopAI, this, XRCID("agent_stop_ai"));
-    add("agent_show_changes",
-        _("Show Changes of the AI..."),
-        wxEmptyString,
-        _("What changed since a safe point, and undo it"));
+    add(kForceStop, _("Force Stop"), "Ctrl-Alt-Shift-X", _("End all AI agents and everything that they started"));
+    menu->Bind(wxEVT_MENU, &AgentHost::OnStopAI, this, XRCID(kForceStop));
+    add("agent_show_changes", _("Show Changes..."), wxEmptyString, _("What changed since a safe point, and undo it"));
     menu->Bind(wxEVT_MENU, &AgentHost::OnShowChanges, this, XRCID("agent_show_changes"));
     add("agent_project_settings",
         _("Project AI Settings..."),
@@ -100,9 +120,15 @@ void AgentHost::CreatePluginMenu(wxMenu* pluginsMenu)
         _("What the AI may do in this project: folders, run, secrets"));
     menu->Bind(wxEVT_MENU, &AgentHost::OnProjectSettings, this, XRCID("agent_project_settings"));
     menu->AppendSeparator();
-    add("agent_host_settings", _("Settings..."), wxEmptyString, _("The agents and their keys"));
+    add("agent_host_settings", _("AI Settings..."), wxEmptyString, _("The agents and their keys"));
     menu->Bind(wxEVT_MENU, &AgentHost::OnSettings, this, XRCID("agent_host_settings"));
-    pluginsMenu->Append(wxID_ANY, _("Agent Host"), menu);
+
+    wxMenuBar* bar = clGetManager()->GetMenuBar();
+    size_t where = 0;
+    while (where < bar->GetMenuCount() && bar->GetMenu(where)->FindItem(XRCID("run_setup_wizard")) == nullptr) {
+        ++where;
+    }
+    bar->Insert(where, menu, _("&AI"));
 
     // The button was created before the shortcut was known
     if (auto sidebar = m_mgr->GetLeftSideBarCtrl()) {
@@ -149,7 +175,7 @@ bool AgentHost::OpenProject()
 
 void AgentHost::ShowAgentsDialog()
 {
-    if (!OpenProject()) {
+    if (!m_manager->IsAiOn() || !OpenProject()) {
         return;
     }
     wxString why;
@@ -211,9 +237,7 @@ void AgentHost::ShowAgentTerminal(const AgentDescription& agent, const wxString&
     }
     if (!IsInstalled(agent)) {
         warn(wxString::Format(
-            _("%s was not found. Install it, or choose the program in Tools > Additional > Agent Host > "
-              "Settings."),
-            agent.name));
+            _("%s was not found. Install it, or choose the program in AI > AI Settings."), agent.name));
         return;
     }
     if (!AgentLocks::Get().IsReady(why)) {
@@ -235,9 +259,8 @@ void AgentHost::ShowAgentTerminal(const AgentDescription& agent, const wxString&
     // The folder comes from a file of the project, which an agent can change
     wxString folder = m_manager->GetProject().folders[0];
     if (!workingDirectory.empty() && !m_manager->ResolveInside(workingDirectory, {}, folder)) {
-        warn(_("The AI may not work in this folder. Add it first: Tools > Additional > Agent Host > Project AI "
-               "Settings.") +
-             "\n\n" + workingDirectory);
+        warn(_("The AI may not work in this folder. Add it first: AI > Project AI Settings.") + "\n\n" +
+             workingDirectory);
         return;
     }
     m_manager->SavePoint(_("Before the AI started"));
@@ -289,7 +312,10 @@ void AgentHost::OnShowChanges(wxCommandEvent& event)
 {
     wxUnusedVar(event);
     if (!m_manager->IsOn()) {
-        wxMessageBox(_("AI is not used in this project."), "CodeLite", wxICON_INFORMATION | wxOK);
+        wxMessageBox(
+            _("AI is off for this project. The changes are shown while it is on: AI > Use AI in This Project."),
+            "CodeLite",
+            wxICON_INFORMATION | wxOK);
         return;
     }
     ShowAgentChanges(false);
@@ -329,6 +355,75 @@ void AgentHost::OnProjectChanged(clCommandEvent& event)
 {
     event.Skip();
     ShowRunSign();
+    ShowSideBarButton();
+}
+
+void AgentHost::ShowSideBarButton()
+{
+    auto* sidebar = m_mgr->GetLeftSideBarCtrl();
+    if (sidebar == nullptr || m_manager->IsAiOn() == m_hasSideBarButton) {
+        return;
+    }
+    m_hasSideBarButton = m_manager->IsAiOn();
+    if (m_hasSideBarButton) {
+        sidebar->AddActionButton(
+            "claude-code", _("Launch an AI Agent for the Current Workspace"), kLaunchAgentAction, m_showAgentsDialog);
+    } else {
+        sidebar->RemoveActionButton(kLaunchAgentAction);
+    }
+}
+
+void AgentHost::OnMenuUI(wxUpdateUIEvent& event)
+{
+    if (!m_manager) {
+        return; // CodeLite is closing
+    }
+    const bool on = m_manager->IsAiOn();
+    if (event.GetId() == XRCID(kUseAI)) {
+        event.Check(on);
+    } else if (event.GetId() == XRCID(kUseAIInProject)) {
+        wxString why;
+        event.Enable(on && m_manager->CanUse(why));
+        event.Check(m_manager->IsOn());
+    } else if (event.GetId() == XRCID(kForceStop)) {
+        event.Enable(on || m_manager->IsAgentRunning());
+    } else {
+        event.Enable(on);
+    }
+}
+
+void AgentHost::OnUseAI(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    const bool on = !m_manager->IsAiOn();
+    if (!on && !AskEndAgents(EventNotifier::Get()->TopFrame())) {
+        return;
+    }
+    m_manager->SetAiOn(on);
+    clGetManager()->SetStatusMessage(
+        on ? _("AI is on. Start an agent with AI > Launch an AI Agent") : _("AI is off"), 10);
+}
+
+void AgentHost::OnUseAIInProject(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    wxString why;
+    if (!m_manager->IsAiOn() || !m_manager->CanUse(why)) {
+        return;
+    }
+    AgentProject project = m_manager->GetProject();
+    const bool on = !project.enabled;
+    if (on && project.folders.empty()) {
+        ShowAgentProject(false, true); // the user has to see first which folders the AI gets
+        return;
+    }
+    if (!on && !AskEndAgents(EventNotifier::Get()->TopFrame())) {
+        return;
+    }
+    project = m_manager->GetProject(); // it can have changed while the question was open
+    project.enabled = on;
+    m_manager->SetProject(project);
+    clGetManager()->SetStatusMessage(on ? _("AI is on for this project") : _("AI is off for this project"), 5);
 }
 
 void AgentHost::ShowRunSign()
@@ -344,8 +439,7 @@ void AgentHost::ShowRunSign()
         m_runSign = std::make_shared<wxCustomStatusBarFieldText>(bar, bar->GetTextExtent(text).x + bar->FromDIP(20));
         bar->AddField(m_runSign);
         m_runSign->SetText(text);
-        m_runSign->SetTooltip(
-            _("You allowed this in Tools > Additional > Agent Host > Project AI Settings. Stop AI ends it"));
+        m_runSign->SetTooltip(_("You allowed this in AI > Project AI Settings. Force Stop ends it"));
     } else {
         for (size_t i = 0; i < bar->GetFieldsCount(); ++i) {
             if (bar->GetField(i) == m_runSign) {

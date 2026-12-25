@@ -291,7 +291,7 @@ void AgentHostPage::OnTerminalTerminated(clCommandEvent& event)
     CHECK_CAN_HANDLE_EVENT(event);
     CHECK_PTR_RET(GetTerminal());
     if (m_stopped) {
-        return; // Stop AI: OnAgentStopped() shows what the user can do now
+        return; // Force Stop: OnAgentStopped() shows what the user can do now
     }
 
     if (wxGetUTCTimeMillis().GetValue() - m_startTime < kStartMs) {
@@ -600,8 +600,8 @@ void AgentHostPage::OnContextMenu(wxContextMenuEvent& event)
 
 void AgentHostPage::RestartAgentHost(AgentManager::Conversation conversation)
 {
-    // After Stop AI: first the user looks at the changes
-    if (AgentManager::Get()->GetProject().unchecked && !ShowAgentChanges(true)) {
+    // After Force Stop: first the user looks at the changes
+    if (AgentManager::Get()->IsOn() && AgentManager::Get()->GetProject().unchecked && !ShowAgentChanges(true)) {
         return;
     }
     wxString why;
@@ -741,7 +741,7 @@ void AgentHostPage::BuildToolbar()
     // they have no shortcut.
     clAuiToolBarArt::AddTool(m_auibar,
                              XRCID(kToolStop),
-                             _("Stop AI"),
+                             _("Force Stop"),
                              icons->LoadBitmap("stop"),
                              WithShortcut(_("End all AI agents and everything that they started"), "agent_stop_ai"));
     clAuiToolBarArt::AddTool(
@@ -750,7 +750,7 @@ void AgentHostPage::BuildToolbar()
                              XRCID(kToolChanges),
                              _("Show Changes"),
                              icons->LoadBitmap("diff"),
-                             WithShortcut(_("What the AI changed, and undo it"), "agent_show_changes"));
+                             WithShortcut(_("What changed since a safe point, and undo it"), "agent_show_changes"));
     // A drop-down button: both the button and its arrow open the menu to pick the agent of the review
     clAuiToolBarArt::AddTool(m_auibar,
                              XRCID(kToolReviewBuddy),
