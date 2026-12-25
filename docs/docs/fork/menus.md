@@ -10,7 +10,7 @@ The menu bar has ten menus. They have the order and the names that VS Code and V
 | View | Command Palette, side bar views, panels, `Appearance`, `Folding`, word wrap, split, layout |
 | Go | Back and forward, files, symbols, definition, references, peek, call hierarchy, problems, changes, bookmarks, tabs |
 | Code | Quick fix, rename, refactor, generate, format, completion |
-| Build | Build, clean, compile, configurations |
+| Build | `Add Library...`, build, clean, compile, configurations |
 | Run | Run and debug, steps, breakpoints, Run Configurations, debug windows |
 | Tools | `Set Up Xmake...`, and the plugins Git, Source Code Formatter, Language Server and Remoty. The other plugins are in `Additional` |
 | Help | Shortcuts, setup wizard, Reset CodeLite, About |

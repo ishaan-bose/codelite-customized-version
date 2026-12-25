@@ -62,6 +62,7 @@
 #include "build_custom_targets_menu_manager.h"
 #include "build_settings_config.h"
 #include "clAboutDialog.h"
+#include "clAddLibraryDlg.hpp"
 #include "clBootstrapWizard.h"
 #include "clCustomiseToolBarDlg.h"
 #include "clEditorBar.h"
@@ -638,6 +639,7 @@ EVT_MENU(wxID_ABOUT, clMainFrame::OnAbout)
 EVT_MENU(XRCID("wxID_REPORT_BUG"), clMainFrame::OnReportIssue)
 EVT_MENU(XRCID("check_for_update"), clMainFrame::OnCheckForUpdate)
 EVT_MENU(XRCID("reset_codelite"), clMainFrame::OnResetCodeLite)
+EVT_MENU(XRCID("add_library"), clMainFrame::OnAddLibrary)
 EVT_MENU(XRCID("run_setup_wizard"), clMainFrame::OnRunSetupWizard)
 
 //-----------------------------------------------------------------
@@ -1092,7 +1094,8 @@ void clMainFrame::AddKeyboardAccelerators()
 {
     clKeyboardManager* mgr = clKeyboardManager::Get();
     mgr->AddAccelerator(_("Build"),
-                        {{"configuration_manager", _("Configuration Manager...")},
+                        {{"add_library", _("Add Library...")},
+                         {"configuration_manager", _("Configuration Manager...")},
                          {"batch_build", _("Batch Build...")},
                          {"execute_no_debug", _("Run Without Debugging"), "Ctrl-F5"},
                          {"stop_executed_program", _("Stop")},
@@ -5362,6 +5365,12 @@ void clMainFrame::OnResetCodeLite(wxCommandEvent& e)
         // The user cancelled the question about unsaved files
         CodeLiteApp::SetRestartCodeLite(false);
     }
+}
+
+void clMainFrame::OnAddLibrary(wxCommandEvent& e)
+{
+    // The text is a missing header. The entry in the Build menu sends none
+    clAddLibraryDlg::Open(this, e.GetString());
 }
 
 void clMainFrame::OnCheckForUpdate(wxCommandEvent& e)

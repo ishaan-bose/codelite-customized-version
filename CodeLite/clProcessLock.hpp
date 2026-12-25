@@ -27,6 +27,9 @@ public:
     /// process is the one that the program should get. False: it must not start, and `why` is one sentence.
     virtual bool Wrap(wxArrayString& args, const wxString& working_directory, Purpose purpose, wxString& why) = 0;
 
+    /// The folder that the builds of the user see as their home folder. Empty: the real one
+    virtual wxString GetHomeOfBuilds() const = 0;
+
     // The same, but safe to call when there is no lock
 
     static bool CanStart(Purpose purpose);
@@ -36,6 +39,9 @@ public:
     /// The AI can have written it, so it runs in the lock of the builds
     static wxString ExecuteOfProject(const wxString& command);
     static bool ApplyToShellCommand(wxString& command, const wxString& working_directory, wxString& why);
+
+    /// The real place of a file that a build sees as `path`. Only files in the home folder can be somewhere else
+    static wxString GetRealPath(const wxString& path);
 
     /// `arg` as one word for a POSIX shell
     static wxString Quote(const wxString& arg);

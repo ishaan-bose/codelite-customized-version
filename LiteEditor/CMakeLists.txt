@@ -551,6 +551,7 @@ if(NOT APPLE)
                   ${CL_SRC_ROOT}/Runtime/lexers
                   ${CL_SRC_ROOT}/Runtime/templates
                   ${CL_SRC_ROOT}/Runtime/rc
+                  ${CL_SRC_ROOT}/Runtime/cpp-libraries
                   ${CL_SRC_ROOT}/Runtime/plugins/resources
         DESTINATION ${CL_RESOURCES_DIR}
         USE_SOURCE_PERMISSIONS

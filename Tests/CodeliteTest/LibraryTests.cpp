@@ -1,0 +1,181 @@
+#include "clLibraryCatalog.hpp"
+#include "clXmakeFile.hpp"
+
+#include <algorithm>
+#include <doctest.h>
+#include <filesystem>
+#include <fstream>
+#include <set>
+
+namespace
+{
+clCppLibrary Make(const std::string& package)
+{
+    clCppLibrary library;
+    library.name = package;
+    library.package = package;
+    library.install = clCppLibrary::Install::kAuto;
+    return library;
+}
+
+const std::string kProject = R"(add_rules("mode.debug", "mode.release")
+set_languages("c++20")
+
+target("app")
+    set_kind("binary")
+    add_files("src/*.cpp")
+)";
+
+const std::filesystem::path kData = std::filesystem::path{CL_SOURCE_DIR} / "Runtime/cpp-libraries";
+} // namespace
+
+TEST_CASE("xmake.lua: add a library")
+{
+    const clXmakeFile file{kProject};
+    REQUIRE(file.GetTargets() == std::vector<std::string>{"app"});
+    const auto text = file.AddLibrary("app", Make("fmt"), {});
+    REQUIRE(text);
+    CHECK(*text == R"(add_rules("mode.debug", "mode.release")
+set_languages("c++20")
+add_requires("fmt")
+
+target("app")
+    set_kind("binary")
+    add_files("src/*.cpp")
+    add_packages("fmt")
+)");
+
+    const clXmakeFile second{*text};
+    CHECK(second.HasLibrary("app", Make("fmt")));
+    CHECK(second.HasRequires(Make("fmt")));
+    CHECK_FALSE(second.HasLibrary("app", Make("zlib")));
+    // Adding it again changes nothing
+    CHECK(second.AddLibrary("app", Make("fmt"), {}) == *text);
+
+    const auto more = second.AddLibrary("app", Make("vcpkg::muparser"), {});
+    REQUIRE(more);
+    CHECK(more->find("add_requires(\"fmt\")\nadd_requires(\"vcpkg::muparser\", {alias = \"muparser\"})\n") !=
+          std::string::npos);
+    CHECK(more->find("    add_packages(\"fmt\")\n    add_packages(\"muparser\")\n") != std::string::npos);
+}
+
+TEST_CASE("xmake.lua: options of a library")
+{
+    auto library = Make("sfml");
+    CHECK(clXmakeFile::GetLines(library, {"2.6.x", clXmakeFile::Linking::kShared}).requires_line ==
+          "add_requires(\"sfml 2.6.x\", {configs = {shared = true}})");
+    // A version that would break the file is ignored
+    CHECK(clXmakeFile::GetLines(library, {"1\")", {}}).requires_line == "add_requires(\"sfml\")");
+    library = Make("gtk4");
+    library.system_copy = true;
+    CHECK(clXmakeFile::GetLines(library, {}).requires_line == "add_requires(\"gtk4\", {system = true})");
+    library = Make("apt::libi2c-dev");
+    library.links = {"i2c"};
+    const auto lines = clXmakeFile::GetLines(library, {});
+    CHECK(lines.requires_line == "add_requires(\"apt::libi2c-dev\", {alias = \"libi2c-dev\"})");
+    CHECK(lines.target_lines == std::vector<std::string>{"add_packages(\"libi2c-dev\")", "add_syslinks(\"i2c\")"});
+}
+
+TEST_CASE("xmake.lua: other ways to write it")
+{
+    SUBCASE("two targets, comments, blocks and Windows line ends")
+    {
+        const std::string text = "-- target(\"no\")\r\n--[[ target(\"no2\") ]]\r\ntarget(\"lib\")\r\n"
+                                 "  add_files(\"lib/*.cpp\",\r\n    \"more/*.cpp\") -- all of them\r\n"
+                                 "  if is_plat(\"linux\") then\r\n    add_packages(\"zlib\")\r\n  end\r\n"
+                                 "target_end()\r\ntarget('app')\r\n  add_files('main.cpp')\r\n  add_deps('lib')";
+        const clXmakeFile file{text};
+        CHECK(file.GetTargets() == std::vector<std::string>{"lib", "app"});
+        CHECK(file.HasLibrary("lib", Make("zlib")));
+        const auto lib = file.AddLibrary("lib", Make("fmt"), {});
+        REQUIRE(lib);
+        CHECK(lib->starts_with("add_requires(\"fmt\")\r\n-- target"));
+        CHECK(lib->find("\"more/*.cpp\") -- all of them\r\n  add_packages(\"fmt\")\r\n  if") != std::string::npos);
+        const auto app = file.AddLibrary("app", Make("fmt"), {});
+        REQUIRE(app);
+        CHECK(app->ends_with("  add_files('main.cpp')\r\n  add_packages(\"fmt\")\r\n  add_deps('lib')"));
+    }
+    SUBCASE("settings of an option are not the settings of the file")
+    {
+        const clXmakeFile file{"option(\"x\")\n    set_default(true)\ntarget(\"a\")\n    set_kind(\"binary\")\n"};
+        const auto text = file.AddLibrary("a", Make("fmt"), {});
+        REQUIRE(text);
+        CHECK(text->starts_with("add_requires(\"fmt\")\noption"));
+        CHECK(text->find("target(\"a\")\n    add_packages(\"fmt\")\n") != std::string::npos);
+    }
+    SUBCASE("not changed when it is not clear")
+    {
+        for (const char* text : {"",
+                                 "set_languages(\"c++20\")\n",
+                                 "target(\"a\", function ()\n    add_files(\"x.cpp\")\nend)\n",
+                                 "target \"a\"\n",
+                                 "target(\"a\")\n    add_files(\"x.cpp\n",
+                                 "target(\"a\")\n    add_files(\"x.cpp\"\n"}) {
+            CAPTURE(text);
+            CHECK_FALSE(clXmakeFile{text}.AddLibrary("a", Make("fmt"), {}));
+        }
+    }
+    SUBCASE("only the lines for the target are missing")
+    {
+        const clXmakeFile file{"add_requires(\"fmt 11.x\", \"zlib\")\ntarget(\"a\")\n    add_files(\"x.cpp\")\n"};
+        CHECK(file.AddLibrary("a", Make("fmt"), {}) ==
+              "add_requires(\"fmt 11.x\", \"zlib\")\ntarget(\"a\")\n    add_files(\"x.cpp\")\n    "
+              "add_packages(\"fmt\")\n");
+    }
+}
+
+TEST_CASE("The list of the libraries")
+{
+    clLibraryCatalog catalog;
+    REQUIRE(catalog.Load(kData) == "");
+    const auto& libraries = catalog.GetLibraries();
+    CHECK(libraries.size() > 2000);
+
+    std::set<std::string> names;
+    for (const auto& library : libraries) {
+        CAPTURE(library.name);
+        CHECK(names.insert(library.name).second);
+        CHECK_FALSE(library.description.empty());
+        if (library.install == clCppLibrary::Install::kAuto) {
+            CHECK_FALSE(library.package.empty());
+            CHECK(library.only_for != "windows");
+            const bool is_system = library.GetSource() == clCppLibrary::Source::kSystem;
+            CHECK(is_system == catalog.GetDownloads(library).empty());
+            CHECK((!is_system || !library.system_packages.empty()));
+            CHECK(clXmakeFile{kProject}.AddLibrary("app", library, {}));
+        }
+    }
+
+    REQUIRE_FALSE(catalog.Search("fmt").empty());
+    CHECK(catalog.Search("fmt")[0]->package == "fmt");
+    CHECK(catalog.Search("json")[0]->name.find("nlohmann") != std::string::npos);
+    CHECK(catalog.Search("").size() == libraries.size());
+    CHECK(catalog.Search("no such library at all").empty());
+
+    REQUIRE_FALSE(catalog.FindByHeader("fmt/core.h").empty());
+    CHECK(catalog.FindByHeader("fmt/core.h")[0]->package == "fmt");
+    CHECK(catalog.FindByHeader("SFML/Nothing.hpp")[0]->package == "sfml");
+    CHECK(catalog.FindByHeader("gtk/gtk.h").size() >= 2);
+    CHECK(catalog.FindByHeader("my_own_header.h").empty());
+}
+
+TEST_CASE("The user's own list of libraries")
+{
+    const auto file = std::filesystem::temp_directory_path() / "codelite-test-cpp-libraries.json";
+    clLibraryCatalog catalog;
+    {
+        std::ofstream{file} << R"([{"name": "fmt", "install": "auto", "package": "myfmt"},
+                                   {"name": "Mine", "headers": ["mine.h"], "install": "auto", "package": "mine"},
+                                   {"name": "Bad", "install": "auto", "package": "x; rm -rf ~"}])";
+    }
+    CHECK(catalog.Load(kData, file).find("Bad") != std::string::npos);
+    REQUIRE(catalog.FindByHeader("mine.h").size() == 1);
+    CHECK(catalog.GetDownloads(*catalog.FindByHeader("mine.h")[0]).at(0).mb < 0);
+    CHECK(std::ranges::none_of(catalog.GetLibraries(), [](const auto& library) { return library.name == "Bad"; }));
+    CHECK(catalog.Search("myfmt")[0]->name == "fmt");
+
+    std::ofstream{file} << "[{";
+    CHECK_FALSE(catalog.Load(kData, file).empty());
+    CHECK(catalog.GetLibraries().size() > 2000); // the list of CodeLite still works
+    std::filesystem::remove(file);
+}

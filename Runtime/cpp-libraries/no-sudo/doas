@@ -1,0 +1,4 @@
+#!/bin/sh
+# First in PATH while CodeLite installs a library: no build script may ask for the administrator password by itself.
+echo "CodeLite does not let a library use $(basename "$0"). Install the needed packages in a terminal instead." >&2
+exit 1

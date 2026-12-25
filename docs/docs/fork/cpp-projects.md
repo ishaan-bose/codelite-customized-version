@@ -43,9 +43,48 @@ A project name can have spaces. The program then gets `-` in their place: `My Ga
 There is nothing to fill in. If you want something else, open the workspace settings (++ctrl+alt+comma++, then `General`):
 an own program or an own `build` command is used in the place of Xmake.
 
-## Libraries
+## Add a library
 
-Add one line for the library, and one line in the target:
+`Build` > `Add Library...` finds and installs a library. The list has 2,222 C and C++ libraries. CodeLite can install 2,036 of
+them by itself.
+
+1. Type a name, a header (`fmt/format.h`) or what you need (`json`, `sound`, `window`).
+2. Choose a library. On the right you see what will be downloaded, from where, and about how big it is.
+3. Click `Install and Add`.
+
+CodeLite then writes the new lines into `xmake.lua`, installs the library, and completion knows its headers. Nothing is
+downloaded before the click. When the installation fails, `xmake.lua` gets its old text back.
+
+There are two faster ways when an `#include` line has a red underline because the file is not found:
+
+- Put the cursor on the line and press ++alt+enter++. If a list opens, choose `Add the library for <...>...`.
+- Right-click the line and choose `Add Library for "..."...`.
+
+Both open the window with the libraries that have this header. If there are several, for example GTK 3 and GTK 4 for `gtk/gtk.h`,
+you choose. This also works in a project that is not an Xmake project, but there you can only look.
+
+### Where the libraries come from
+
+| Source | Where it goes | What you do |
+|---|---|---|
+| Xmake | `~/.xmake` in your home folder | Nothing |
+| vcpkg, for libraries that Xmake does not have | `~/.local/share/vcpkg` and `~/.xmake` | Nothing. The first time CodeLite downloads vcpkg too (about 90 MB, shown in the list) |
+| Ubuntu packages | The whole computer | The window opens a terminal with the command `sudo apt install ...` in it. Press ++enter++, type your password, and press ++enter++ once more if it asks. CodeLite goes on by itself |
+
+CodeLite never runs `sudo` itself. Most libraries are built on your computer. A small one takes seconds, a very large one (VTK,
+OpenCV) can take an hour. Click `Hide` to go on with your work, a message tells you when it is ready. `Stop` ends it.
+
+### More choices
+
+- `Add to:` at the bottom chooses the program, when the project makes several.
+- `Advanced` has a field for the version, for example `2.6.x`, and the choice between static and shared. If you change nothing,
+  each library is used in the way it recommends.
+- `by hand` after a name means: CodeLite cannot install this one yet (for example CUDA or Qt). You can still add it yourself.
+- `built in` means: it is part of the compiler or of Linux, just include it.
+
+### Without the window
+
+Adding by hand works as always. For a library of Xmake, write one line for the library, and one line in the target:
 
 ```lua
 add_requires("fmt")
@@ -56,8 +95,15 @@ target("MyProject")
     add_packages("fmt")
 ```
 
-At the next build CodeLite shows which libraries are missing, and asks before anything is downloaded. They go into the folder
-`.xmake` in your home folder. The first time, Xmake also downloads its list of libraries (about 45 MB).
+At the next build CodeLite shows which libraries are missing, and asks before anything is downloaded. The first time, Xmake also
+downloads its list of libraries (about 45 MB).
+
+To remove a library, delete its lines from `xmake.lua`. The downloaded files stay in `~/.xmake` for other projects.
+
+### Your own entries
+
+The list is a plain text file. Put own entries in `~/.codelite/cpp-libraries.json`. The format is described in
+`Runtime/cpp-libraries/README.md`.
 
 A library that starts with `apt::` is a package of Ubuntu and needs your password. CodeLite shows the command for it. Run it in a terminal and
 build again.
@@ -98,9 +144,14 @@ To remove Xmake, delete `~/.local/bin/xmake`, `~/.local/bin/xrepo`, `~/.local/sh
 
 ## With an AI agent
 
-When the AI is switched on for a project, your builds run in the [lock](../AI/agent_host.md). Xmake works there too. The lock keeps its own copy of
-the libraries, so CodeLite can ask to download a library again that you already have. The AI itself can not download libraries: build once
-yourself after you add one.
+When the AI is switched on for a project, your builds and `Add Library...` run in the [lock](../AI/agent_host.md). The lock keeps its own
+copy of the libraries, in `~/.codelite/agent/homes`. So a library that another project already has is downloaded again. The AI
+itself can not download libraries: add them yourself.
+
+The lock can read which Ubuntu packages are installed (`/var/lib/dpkg`), because Xmake asks for that.
+
+If you chose `Shared` for a library under `Advanced`, a program that starts outside of the lock may not find its `.so` file. Keep
+the recommended choice in such a project.
 
 ## Other project types
 

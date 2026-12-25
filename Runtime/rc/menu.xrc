@@ -746,6 +746,9 @@
         <label>Build &amp;Workspace</label>
       </object>
       <object class="wxMenuItem" name="wxID_SEPARATOR"/>
+      <object class="wxMenuItem" name="add_library">
+        <label>Add &amp;Library...</label>
+      </object>
       <object class="wxMenuItem" name="configuration_manager">
         <label>Configuration &amp;Manager...</label>
       </object>

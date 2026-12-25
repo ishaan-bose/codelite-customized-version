@@ -171,6 +171,7 @@ const std::vector<std::string>& clStateReset::GetProjectData()
         "Remoty",                         // the workspaces on other computers
         "subversion",                     // the Subversion accounts, and what it knows about each project
         "templates",                      // the project templates that the user made
+        "cpp-libraries.json",             // the libraries that the user added to the Add Library window
         "config/run-configurations.json", // how to run single files
         "config/sftp-settings.conf",      // the accounts for projects on other computers
     };

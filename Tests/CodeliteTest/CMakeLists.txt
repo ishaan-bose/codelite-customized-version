@@ -10,6 +10,8 @@ if(WIN32)
 endif()
 add_executable(CodeliteTest ${SRC} ${RES_FILES})
 
+target_compile_definitions(CodeliteTest PRIVATE CL_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+
 target_link_libraries(CodeliteTest ${LINKER_OPTIONS} doctest libcodelite)
 
 if(MINGW)
