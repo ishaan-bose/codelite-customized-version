@@ -57,7 +57,7 @@ downloaded before the click. When the installation fails, `xmake.lua` gets its o
 
 There are two faster ways when an `#include` line has a red underline because the file is not found:
 
-- Put the cursor on the line, press ++alt+enter++ and choose `Add the library for <...>...`.
+- Put the cursor on the line and press ++alt+enter++. If a list opens, choose `Add the library for <...>...`.
 - Right-click the line and choose `Add Library for "..."...`.
 
 Both open the window with the libraries that have this header. If there are several, for example GTK 3 and GTK 4 for `gtk/gtk.h`,
@@ -69,10 +69,10 @@ you choose. This also works in a project that is not an Xmake project, but there
 |---|---|---|
 | Xmake | `~/.xmake` in your home folder | Nothing |
 | vcpkg, for libraries that Xmake does not have | `~/.local/share/vcpkg` and `~/.xmake` | Nothing. The first time CodeLite downloads vcpkg too (about 90 MB, shown in the list) |
-| Ubuntu packages | The whole computer | The window opens a terminal with the command `sudo apt install ...` in it. Press ++enter++ and type your password. CodeLite goes on by itself |
+| Ubuntu packages | The whole computer | The window opens a terminal with the command `sudo apt install ...` in it. Press ++enter++, type your password, and press ++enter++ once more when it asks. CodeLite goes on by itself |
 
 CodeLite never runs `sudo` itself. Most libraries are built on your computer. A small one takes seconds, a very large one (VTK,
-OpenCV) can take an hour. You can close the window meanwhile, the installation goes on. `Stop` ends it.
+OpenCV) can take an hour. Click `Hide` to go on with your work, a message tells you when it is ready. `Stop` ends it.
 
 ### More choices
 

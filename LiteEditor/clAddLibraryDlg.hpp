@@ -102,6 +102,7 @@ private:
     bool m_show_advanced = false;
     clXmakeFile::Linking m_linking = clXmakeFile::Linking::kDefault;
     wxStaticText* m_new_lines = nullptr;
+    bool m_is_stopped = false; ///< by the user
     wxString m_version;
 
     // What is installed now

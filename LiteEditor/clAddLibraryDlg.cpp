@@ -203,7 +203,8 @@ wxWindow* clAddLibraryDlg::CreateChoosePage(wxWindow* parent)
     m_list = new clThemedListCtrl(page);
     m_list->AppendTextColumn(_("Name"));
     m_list->AppendTextColumn(_("What it does"));
-    m_list->SetShowHeader(true);
+    // A short list cuts the titles of the columns, and the texts say enough
+    m_list->SetShowHeader(false);
     m_list->SetMinSize(ScaleSize(300, 300));
     parts->Add(m_list, wxSizerFlags(1).Expand().Border(wxRIGHT, 10));
 
@@ -881,6 +882,7 @@ void clAddLibraryDlg::AddAndInstall()
         clXmakeProject::Get().IsOpen() &&
         wxFileName::DirName(clFileSystemWorkspace::Get().GetDir()).SameAs(wxFileName::DirName(m_project));
     job.write_compile_commands = !is_open_project;
+    m_is_stopped = false;
     m_installer.Install(job);
 }
 
@@ -907,10 +909,16 @@ void clAddLibraryDlg::OnDone(clCommandEvent& event)
         } else if (!m_job_library.headers.empty()) {
             message << " " << wxString::Format(_("Use it with #include <%s>"), ToWx(m_job_library.headers[0]));
         }
+        if (m_log->IsEmpty()) {
+            m_log->AppendText(_("Nothing had to be downloaded: it is already on this computer."));
+        }
         SetState(State::kDone, message);
         clXmakeProject::Get().Update();
     } else {
-        message << wxString::Format(_("%s could not be installed. The reason is in the text below."), name) << " ";
+        message << (m_is_stopped
+                        ? _("Stopped.")
+                        : wxString::Format(_("%s could not be installed. The reason is in the text below."), name))
+                << " ";
         // Only when nobody changed the file in the meantime
         if (ReadProjectFile() == m_new_text && WriteProjectFile(m_old_text)) {
             message << _("Your xmake.lua is again as it was before.");
@@ -952,6 +960,7 @@ void clAddLibraryDlg::OnBack(wxCommandEvent& event)
     wxUnusedVar(event);
     if (m_state == State::kInstalling) {
         // The end of the process brings the rest, see OnDone()
+        m_is_stopped = true;
         m_installer.Stop();
         return;
     }
