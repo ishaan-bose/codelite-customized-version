@@ -24,6 +24,11 @@ std::optional<LSPEvent> LSP::RenameRequest::OnResponse(const LSP::ResponseMessag
     wxUnusedVar(owner);
     JSONItem result = response.Get("result");
     if (!result.isOk()) {
+        if (m_quiet) {
+            LSPEvent event{wxEVT_LSP_EDIT_FILES};
+            event.SetMessage("This cannot be renamed");
+            return event;
+        }
         return std::nullopt;
     }
     LOG_IF_TRACE { LSP_TRACE() << result.format(false) << endl; }
@@ -36,6 +41,9 @@ std::optional<LSPEvent> LSP::RenameRequest::OnResponse(const LSP::ResponseMessag
     event_edit_files.SetFileName(m_filename);
     event_edit_files.SetModificationCount(m_modificationCount);
     event_edit_files.SetChanges(modifications);
+    if (m_quiet) {
+        return event_edit_files;
+    }
     owner->AddPendingEvent(event_edit_files);
 
     LOG_IF_DEBUG
@@ -62,6 +70,12 @@ void LSP::RenameRequest::HandleError(const LSP::ResponseMessage& response, wxEvt
     // {"error":{"code":-32001,"message":"invalid name: conflict with the symbol in
     // C:/msys64/home/eran/devl/test_cpp/main.cpp:9:17"},"id":111,"jsonrpc":"2.0"}
     LSP::ResponseError errMsg(response.ToString());
+    if (m_quiet) {
+        LSPEvent event{wxEVT_LSP_EDIT_FILES};
+        event.SetMessage(errMsg.GetMessage());
+        InvokeResponseCallback(event);
+        return;
+    }
     // Not here: the server object called us, and it can be deleted while the message is open
     wxTheApp->CallAfter([message = wxString::Format(_("Rename symbol error:\n%s"), errMsg.GetMessage())]() {
         wxMessageBox(message, "CodeLite", wxICON_ERROR | wxCENTER);

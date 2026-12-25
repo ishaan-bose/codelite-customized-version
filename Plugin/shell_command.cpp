@@ -24,6 +24,8 @@
 //////////////////////////////////////////////////////////////////////////////
 #include "shell_command.h"
 
+#include "clProcessLock.hpp"
+
 #include "AsyncProcess/asyncprocess.h"
 #include "AsyncProcess/processreaderthread.h"
 #include "cl_command_event.h"
@@ -133,7 +135,7 @@ void ShellCommand::OnProcessTerminated(clProcessEvent& e)
 
 bool ShellCommand::StartProcess(const wxString& cmd, size_t create_flags)
 {
-    m_proc = ::CreateAsyncProcess(this, cmd, create_flags | IProcessRawOutput);
+    m_proc = ::CreateAsyncProcess(this, cmd, create_flags | IProcessRawOutput | IProcessBuildInLock);
     if (!m_proc) {
         return false;
     }

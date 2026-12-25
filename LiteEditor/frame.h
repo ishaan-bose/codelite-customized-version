@@ -384,6 +384,7 @@ protected:
     void OnAbout(wxCommandEvent& event);
     void OnReportIssue(wxCommandEvent& event);
     void OnCheckForUpdate(wxCommandEvent& e);
+    void OnResetCodeLite(wxCommandEvent& e);
     void OnRunSetupWizard(wxCommandEvent& e);
     void OnFileNew(wxCommandEvent& event);
     void OnFileOpen(wxCommandEvent& event);

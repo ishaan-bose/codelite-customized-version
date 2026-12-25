@@ -38,6 +38,34 @@ A result that arrives after you typed is not used. A message tells you, and you 
 
 Both are in `~/.codelite/config`.
 
+## Reset CodeLite
+
+Use this when something is broken and a restart does not help. `Help` > `Reset CodeLite...` has these choices:
+
+| Choice | What starts fresh | What stays |
+|---|---|---|
+| **Reset session** (try this first) | Window layout, open tabs, breakpoints and last workspace | All settings, themes and shortcuts |
+| **Reset everything** (asks a second time) | Also all settings, themes, shortcuts, compilers and plugins | Local history, run configurations, project templates, AI project settings, server accounts |
+| **Undo the last reset** | | Brings back what was there before |
+
+- Your code and your project files are never touched.
+- CodeLite first asks you to save your open files, then it restarts.
+- Nothing is deleted. The old files are in `~/.codelite/reset-backups`.
+- If you undo a reset, the state from before the undo is saved too, so you can go back again.
+
+If CodeLite does not start any more, use a terminal:
+
+```bash
+codelite --reset-session
+codelite --reset-everything
+codelite --reset-undo
+```
+
+## No check for new versions
+
+This fork never asks the CodeLite website for a new version, because the official version does not have the changes of this fork.
+The code for the check is still there, but it is switched off and has no address.
+
 ## Breakpoints
 
 They are kept when the debugger crashes, when CodeLite closes during a session, and when no workspace is open.

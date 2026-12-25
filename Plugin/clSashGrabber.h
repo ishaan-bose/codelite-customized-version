@@ -41,6 +41,9 @@ public:
     void Add(clSashOwner* owner);
     void Remove(clSashOwner* owner);
 
+    /// The dialog, frame or popup that has `win`
+    static const wxWindow* GetRoot(const wxWindow* win);
+
     /// How far (in pixels) from the border the mouse can be and still grab it
     static int GetTolerance(const wxWindow* win);
 
@@ -54,6 +57,10 @@ private:
     void ClearHover();
     /// Give the windows that got the resize cursor their own cursor back
     void ResetCursors();
+    /// Remember a window that shows the resize cursor
+    void AddCursorWindow(wxWindow* win);
+    /// Called when wxWidgets chooses the cursor of `win`: only the window under the mouse may have a temporary cursor
+    void SetCursorWindow(wxWindow* win);
     void WatchMouse();
     /// Called by the timer: is the mouse still near a border?
     void CheckMouse();
@@ -66,7 +73,9 @@ private:
     std::vector<clSashOwner*> m_owners;
     /// The window that got a mouse event from us, and should be told when the mouse leaves its border
     wxWeakRef<wxWindow> m_hoverWindow;
-    /// The windows that show the resize cursor because of us
+    /// The windows that show the resize cursor because of us, or because they own the border
     std::vector<wxWeakRef<wxWindow>> m_cursorWindows;
+    /// The last window that was asked for its cursor
+    wxWeakRef<wxWindow> m_cursorWindow;
     std::unique_ptr<Watcher> m_watcher;
 };

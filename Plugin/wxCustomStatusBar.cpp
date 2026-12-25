@@ -69,7 +69,9 @@ void wxCustomStatusBarSpacerField::Render(wxDC& dc, const wxRect& rect, wxCustom
 void wxCustomStatusBarFieldText::Render(wxDC& dc, const wxRect& rect, wxCustomStatusBarArt::Ptr_t art)
 {
     m_rect = rect;
-    wxSize textSize = dc.GetTextExtent(m_text);
+    wxString text;
+    DrawingUtils::TruncateText(m_text, rect.GetWidth() - 5, dc, text);
+    wxSize textSize = dc.GetTextExtent(text);
 
     // Center text
     wxCoord textY = (rect.GetHeight() - textSize.GetHeight()) / 2 + rect.y;
@@ -85,7 +87,7 @@ void wxCustomStatusBarFieldText::Render(wxDC& dc, const wxRect& rect, wxCustomSt
     art->DrawFieldSeparator(dc, rect);
 
     // Draw the text
-    art->DrawText(dc, textX, textY + 1, m_text);
+    art->DrawText(dc, textX, textY + 1, text);
 }
 
 namespace

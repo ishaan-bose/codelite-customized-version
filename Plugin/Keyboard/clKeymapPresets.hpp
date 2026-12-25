@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -9,6 +11,7 @@
 /// one (it is shown in the menus). A two-step shortcut is written with a space: "Ctrl-K Ctrl-S". An empty string
 /// removes the shortcut of the command.
 ///
+/// - The first shortcut must not be one that GNOME uses itself (see IsSystemShortcut()): CodeLite never gets it there
 /// - A command that is not in the table keeps the shortcut passed to AddAccelerator(), if the preset does not use it
 /// - A command that does not exist (yet) is ignored, but its shortcut is kept free. As soon as a command
 ///   with this ID is registered with AddAccelerator(), it gets the shortcut
@@ -23,6 +26,45 @@ struct Preset {
     const char* name;
     std::vector<Entry> entries;
 };
+
+/// GNOME (also the one of Ubuntu) uses these shortcuts itself, for example to move a window
+inline bool IsSystemShortcut(std::string shortcut)
+{
+    if (shortcut.rfind("RawCtrl-", 0) == 0) {
+        shortcut.erase(0, 3); // the same key on Linux
+    }
+    static const std::vector<std::string> shortcuts = {
+        "Alt-SPACE",
+        "Alt-TAB",
+        "Alt-F1",
+        "Alt-F2",
+        "Alt-F4",
+        "Alt-F5",
+        "Alt-F6",
+        "Alt-F7",
+        "Alt-F8",
+        "Alt-F10",
+        "Alt-Shift-F6",
+        "Alt-Shift-TAB",
+        "Ctrl-Alt-TAB",
+        "Ctrl-Alt-UP",
+        "Ctrl-Alt-DOWN",
+        "Ctrl-Alt-LEFT",
+        "Ctrl-Alt-RIGHT",
+        "Ctrl-Alt-D",
+        "Ctrl-Alt-T",
+        "Ctrl-Alt-DEL",
+        "Ctrl-Alt-Shift-UP",
+        "Ctrl-Alt-Shift-R",
+        "Ctrl-Alt-Shift-DOWN",
+        "Ctrl-Alt-Shift-LEFT",
+        "Ctrl-Alt-Shift-RIGHT",
+    };
+    // Linux itself uses Ctrl+Alt and a function key
+    return shortcut.rfind("Ctrl-Alt-F", 0) == 0 && shortcut.size() > 10
+               ? true
+               : std::find(shortcuts.begin(), shortcuts.end(), shortcut) != shortcuts.end();
+}
 
 inline const std::vector<Preset>& GetAll()
 {
@@ -46,8 +88,8 @@ inline const std::vector<Preset>& GetAll()
              {"id_forward", "Alt-RIGHT"},
              {"next_build_error", "F8"},
              {"previous_build_error", "Shift-F8"},
-             {"git_next_change", "Alt-F5"},
-             {"git_previous_change", "Alt-Shift-F5"},
+             {"git_next_change", "Alt-PGDN | Alt-F5"},
+             {"git_previous_change", "Alt-PGUP | Alt-Shift-F5"},
              {"toggle_bookmark", "Ctrl-K Ctrl-K"},
              {"next_bookmark", "Ctrl-K Ctrl-N"},
              {"previous_bookmark", "Ctrl-K Ctrl-P"},
@@ -66,8 +108,8 @@ inline const std::vector<Preset>& GetAll()
              {"ID_QUICK_ADD_NEXT", "Ctrl-D"},
              {"ID_QUICK_FIND_ALL", "Ctrl-Shift-L"},
              {"selection_to_multi_caret", "Alt-Shift-I"},
-             {"caret_add_above", "Ctrl-Alt-UP | Ctrl-Shift-UP"},
-             {"caret_add_below", "Ctrl-Alt-DOWN | Ctrl-Shift-DOWN"},
+             {"caret_add_above", "Ctrl-Shift-UP | Ctrl-Alt-UP"},
+             {"caret_add_below", "Ctrl-Shift-DOWN | Ctrl-Alt-DOWN"},
              {"expand_selection", "Alt-Shift-RIGHT"},
              {"shrink_selection", "Alt-Shift-LEFT"},
              {"select_line", "Ctrl-L"},
@@ -176,8 +218,8 @@ inline const std::vector<Preset>& GetAll()
              // Editing
              {"ID_QUICK_ADD_NEXT", "Alt-Shift-."},
              {"ID_QUICK_FIND_ALL", "Alt-Shift-;"},
-             {"caret_add_above", "Ctrl-Alt-UP"},
-             {"caret_add_below", "Ctrl-Alt-DOWN"},
+             {"caret_add_above", "Ctrl-Shift-UP | Ctrl-Alt-UP"},
+             {"caret_add_below", "Ctrl-Shift-DOWN | Ctrl-Alt-DOWN"},
              {"expand_selection", "Alt-Shift-="},
              {"shrink_selection", "Alt-Shift--"},
              {"wxID_DUPLICATE", "Ctrl-D"},
@@ -247,17 +289,17 @@ inline const std::vector<Preset>& GetAll()
              {"goto_definition", "Ctrl-B"},
              {"find_impl", "Ctrl-Alt-B"},
              {"peek_definition", "Ctrl-Shift-I"},
-             {"peek_references", "Ctrl-Alt-F7"},
+             {"peek_references", "Alt-Shift-F12 | Ctrl-Alt-F7"},
              {"call_hierarchy", "Ctrl-Alt-H"},
-             {"lsp_find_references", "Alt-F7"},
+             {"lsp_find_references", "Alt-Shift-F7 | Alt-F7"},
              {"project_properties", ""},
              {"swap_files", "Ctrl-Alt-HOME"},
-             {"id_backward", "Ctrl-Alt-LEFT"},
-             {"id_forward", "Ctrl-Alt-RIGHT"},
+             {"id_backward", "Alt-Shift-LEFT | Ctrl-Alt-LEFT"},
+             {"id_forward", "Alt-Shift-RIGHT | Ctrl-Alt-RIGHT"},
              {"next_build_error", "F2"},
              {"previous_build_error", "Shift-F2"},
-             {"git_next_change", "Ctrl-Alt-Shift-DOWN"},
-             {"git_previous_change", "Ctrl-Alt-Shift-UP"},
+             {"git_next_change", "Alt-PGDN | Ctrl-Alt-Shift-DOWN"},
+             {"git_previous_change", "Alt-PGUP | Ctrl-Alt-Shift-UP"},
              {"toggle_bookmark", "F11"},
              // Code
              {"lsp_code_actions", "Alt-ENTER"},
@@ -267,7 +309,7 @@ inline const std::vector<Preset>& GetAll()
              {"extract_function", "Ctrl-Alt-M"},
              {"extract_variable", "Ctrl-Alt-V"},
              {"format_source", "Ctrl-Alt-L"},
-             {"surround_with", "Ctrl-Alt-T"},
+             {"surround_with", "Ctrl-Alt-J | Ctrl-Alt-T"},
              {"insert_snippet", "Ctrl-J"},
              {"complete_statement", "Ctrl-Shift-ENTER"},
              {"complete_word", "Ctrl-SPACE"},
@@ -300,8 +342,8 @@ inline const std::vector<Preset>& GetAll()
              {"id_replace", "Ctrl-R"},
              {"find_in_files", "Ctrl-Shift-F"},
              {"replace_in_files", "Ctrl-Shift-R"},
-             {"next_fif_match", "Ctrl-Alt-DOWN"},
-             {"previous_fif_match", "Ctrl-Alt-UP"},
+             {"next_fif_match", "Ctrl-Shift-DOWN | Ctrl-Alt-DOWN"},
+             {"previous_fif_match", "Ctrl-Shift-UP | Ctrl-Alt-UP"},
              // Files and tabs
              {"close_file", "Ctrl-F4"},
              {"open_recent", "Ctrl-E"},
@@ -326,7 +368,7 @@ inline const std::vector<Preset>& GetAll()
              {"start_debugger", "F9"},
              {"stop_debugger", "Ctrl-F2"},
              {"restart_debugger", "Ctrl-F5"},
-             {"attach_debugger", "Ctrl-Alt-F5"},
+             {"attach_debugger", "Alt-Shift-F5 | Ctrl-Alt-F5"},
              {"insert_breakpoint", "Ctrl-F8"},
              {"dbg_next", "F8"},
              {"dbg_stepin", "F7"},

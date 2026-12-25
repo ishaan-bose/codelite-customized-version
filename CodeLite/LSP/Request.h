@@ -71,6 +71,10 @@ public:
     const wxString& GetServerName() const { return m_server_name; }
 
     void SetResponseCallback(ResponseCallback cb) { m_on_response_callback = std::move(cb); }
+    /// The answer goes only to the response callback: no window, no change and no list. An error is an event with a
+    /// message, see LSPEvent::GetMessage()
+    void SetQuiet(bool quiet) { m_quiet = quiet; }
+
     void InvokeResponseCallback(std::optional<LSPEvent> event)
     {
         if (!wxThread::IsMain() || !m_on_response_callback) {
@@ -82,6 +86,7 @@ public:
 protected:
     int m_id = wxNOT_FOUND;
     wxString m_server_name;
+    bool m_quiet = false;
     ResponseCallback m_on_response_callback{nullptr};
 };
 } // namespace LSP

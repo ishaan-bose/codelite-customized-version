@@ -11,11 +11,13 @@
 #include "cl_command_event.h"
 #include "codelite_exports.h"
 #include "compiler.h"
+#include "wxTerminalCtrl/clBuiltinTerminalPane.hpp"
 
 #include <optional>
 #include <unordered_map>
 #include <vector>
 #include <wx/arrstr.h>
+#include <wx/weakref.h>
 
 class clFileSystemWorkspaceView;
 
@@ -33,6 +35,7 @@ class WXDLLIMPEXP_SDK clFileSystemWorkspace : public LocalWorkspaceCommon
     std::unordered_map<int, wxString> m_buildTargetMenuIdToName;
     clDebuggerTerminalPOSIX m_debuggerTerminal;
     int m_execPID = wxNOT_FOUND;
+    wxWeakRef<TerminalHost> m_runTerminal; // the terminal of the last program
     clBacktickCache::ptr_t m_backtickCache;
     clShellHelper m_shell_helper;
     std::optional<int> m_indentWidth{std::nullopt};

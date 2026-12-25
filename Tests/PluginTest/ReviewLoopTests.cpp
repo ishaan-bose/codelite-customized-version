@@ -64,4 +64,25 @@ TEST_SUITE("ReviewLoop")
         CHECK(ReviewLoop::ParseVerdict("Looks fine to me") == ReviewLoop::Verdict::Unknown);
         CHECK(ReviewLoop::ParseVerdict(wxEmptyString) == ReviewLoop::Verdict::Unknown);
     }
+
+    TEST_CASE("A risk check reports the findings and does not ask for a fix")
+    {
+        ReviewLoop loop(kValidId);
+        loop.SetReportOnly();
+        loop.Start();
+        const auto actions = loop.OnMarkerFound("STATUS: FINDINGS\n- a risk");
+        REQUIRE(actions.size() == 1);
+        CHECK(actions[0].kind == ReviewLoop::Action::Kind::Finished);
+        CHECK(loop.GetState() == ReviewLoop::State::Reported);
+        CHECK_FALSE(loop.IsActive());
+        CHECK(loop.Fail("late").empty());
+    }
+
+    TEST_CASE("A normal review with findings asks for a fix")
+    {
+        ReviewLoop loop(kValidId);
+        loop.Start();
+        CHECK_FALSE(loop.OnMarkerFound("STATUS: FINDINGS\n- a bug").empty());
+        CHECK(loop.GetState() == ReviewLoop::State::Fixing);
+    }
 }

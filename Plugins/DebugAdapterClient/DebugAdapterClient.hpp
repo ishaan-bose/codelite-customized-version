@@ -40,7 +40,10 @@
 #include "dap/DAPEvent.hpp"
 #include "plugin.h"
 
+#include <map>
 #include <memory>
+#include <optional>
+#include <set>
 #include <wx/msgqueue.h>
 #include <wx/stopwatch.h>
 #include <wx/timer.h>
@@ -106,6 +109,20 @@ class DebugAdapterClient : public IPlugin
     std::unique_ptr<dap::TcpTransport> m_connecting; // set while we wait for the dap server to listen
     wxTimer m_connect_timer;
     wxStopWatch m_connect_time;
+
+    /// What is known since the program stopped, for wxEVT_DBG_INSPECT. The numbers are the ones of the debugger
+    struct Inspected {
+        std::vector<dap::Thread> threads;
+        std::vector<dap::StackFrame> frames;
+        std::vector<dap::Scope> scopes;
+        std::map<int, std::vector<dap::Variable>> variables; // by the number of the parent
+        std::set<int> asked;
+        int frame = wxNOT_FOUND; // the owner of the scopes
+        bool has_threads = false;
+        bool has_scopes = false;
+    } m_inspected;
+    int m_stop_count = 0;
+    wxString m_program_output; // the end of it
 
     /// ------------------------------------
     /// UI elements
@@ -187,6 +204,11 @@ protected:
     void OnDebugStop(clDebugEvent& event);
     void OnDebugIsRunning(clDebugEvent& event);
     void OnDebugCanInteract(clDebugEvent& event);
+    void OnDebugInspect(clDebugEvent& event);
+    std::optional<wxString> InspectCallStack(int number);
+    std::optional<wxString> InspectVariables(int number);
+    /// The text of the children of `number`, or nothing: it was asked for
+    std::optional<wxString> InspectChildren(int number, const wxString& indent);
     void OnDebugStepIn(clDebugEvent& event);
     void OnDebugStepOut(clDebugEvent& event);
     void OnToggleInterrupt(clDebugEvent& event);

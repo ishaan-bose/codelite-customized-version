@@ -60,6 +60,7 @@ wxString ReviewLoop::Describe() const
                                 m_slow ? _(" (for a long time)") : wxString{});
     case State::Done:
     case State::LimitReached:
+    case State::Reported:
     case State::Stalled:
         return m_message;
     case State::Stopped:
@@ -128,10 +129,17 @@ std::vector<ReviewLoop::Action> ReviewLoop::OnMarkerFound(const wxString& conten
                           "missing or empty"));
         }
         if (ParseVerdict(content) == Verdict::Clean) {
-            auto actions = Finish(State::Done, wxString::Format(_("Review is clean after %d round(s)"), m_round));
+            auto actions = Finish(State::Done,
+                                  m_reportOnly ? wxString(_("The reviewer saw no risks. This is not a guarantee"))
+                                               : wxString::Format(_("Review is clean after %d round(s)"), m_round));
             // The reviewer runs in this folder, so its owner deletes it after the pane closes.
             actions.push_back({Action::Kind::RemoveFolder, Folder(), wxEmptyString});
             return actions;
+        }
+        if (m_reportOnly) {
+            return Finish(State::Reported,
+                          _("The reviewer found possible risks. Read them before you build or run the project. "
+                            "Nothing was changed"));
         }
         // "Findings" and "Unknown" both go to the main agent: a review that forgot
         // its STATUS line still has something to say, and the round limit stops a
@@ -173,7 +181,8 @@ std::vector<ReviewLoop::Action> ReviewLoop::Fail(const wxString& why)
 {
     // A late failure (a remote write that ends after the user pressed Stop) must
     // not bring an ended loop back.
-    if (m_state == State::Stopped || m_state == State::Done || m_state == State::LimitReached) {
+    if (m_state == State::Stopped || m_state == State::Done || m_state == State::LimitReached ||
+        m_state == State::Reported) {
         return {};
     }
     if (IsActive()) {

@@ -1,0 +1,52 @@
+{
+  "id": "opencode",
+  "name": "OpenCode",
+  "icon": "opencode",
+  "program": "opencode",
+  "program_folders": ["~/.opencode/bin"],
+  "args": ["--auto"],
+  "continue_args": ["--continue"],
+  "prompt_args": ["--prompt"],
+  "env": {
+    "OPENCODE_DISABLE_AUTOUPDATE": "1",
+    "OPENCODE_DISABLE_MODELS_FETCH": "1",
+    "OPENCODE_DISABLE_LSP_DOWNLOAD": "1"
+  },
+  "text_files": { ".config/opencode/AGENTS.md": "{start-text}" },
+  "providers": [
+    {
+      "id": "openrouter",
+      "name": "OpenRouter (key)",
+      "hosts": ["openrouter.ai"],
+      "env": { "OPENROUTER_API_KEY": "{key}" },
+      "args": ["-m", "openrouter/{model}"]
+    },
+    {
+      "id": "anthropic",
+      "name": "Anthropic (key)",
+      "hosts": ["api.anthropic.com"],
+      "env": { "ANTHROPIC_API_KEY": "{key}" },
+      "args": ["-m", "anthropic/{model}"]
+    },
+    {
+      "id": "openai",
+      "name": "OpenAI (key)",
+      "hosts": ["api.openai.com"],
+      "env": { "OPENAI_API_KEY": "{key}" },
+      "args": ["-m", "openai/{model}"]
+    },
+    {
+      "id": "deepseek",
+      "name": "DeepSeek (key)",
+      "hosts": ["api.deepseek.com"],
+      "env": { "DEEPSEEK_API_KEY": "{key}" },
+      "args": ["-m", "deepseek/{model}"]
+    },
+    {
+      "id": "",
+      "name": "OpenCode Zen (its own login)",
+      "hosts": ["opencode.ai"],
+      "args": ["-m", "{model}"]
+    }
+  ]
+}

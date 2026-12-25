@@ -141,9 +141,14 @@ public:
      */
     void FolderDropped(const wxArrayString& folders);
 
+    /// Destroy this window, but not while its context menu is open: "Close Workspace" is in that menu, and wxWidgets
+    /// still uses the window when the menu command returns
+    void DestroyAfterMenu();
+
 protected:
     void OnItemExpanding(wxTreeEvent& e);
     virtual void OnPopupMenu(wxTreeEvent& event);
+    void ShowItemMenu(wxTreeEvent& event);
     virtual void OnItemActivated(wxTreeEvent& event);
     void OnLeftDown(wxMouseEvent& event);
     void OnLeftUp(wxMouseEvent& event);
@@ -233,6 +238,9 @@ protected:
     FilewViewTreeItemData* ItemData(const wxTreeItemId& item) const;
 
 private:
+    int m_openMenus = 0;
+    bool m_destroyRequested = false;
+
     // Build project node
     void BuildProjectNode(const wxString& projectName);
     void DoClear();

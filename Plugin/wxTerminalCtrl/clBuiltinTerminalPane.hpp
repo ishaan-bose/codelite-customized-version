@@ -20,6 +20,7 @@
 #include <wx/choice.h>
 #include <wx/panel.h>
 #include <wx/thread.h>
+#include <wx/timer.h>
 
 class wxTerminalViewCtrl;
 class TabStatusIcon;
@@ -196,6 +197,13 @@ protected:
     void OnWorkspaceLoaded(clWorkspaceEvent& event);
     void OnInitDone(wxCommandEvent& e);
     void OnPageChanged(wxBookCtrlEvent& event);
+    /// A new terminal gets the keyboard
+    void OnFocusTimer(wxTimerEvent& event);
+    /// The text of a tab, and its tooltip
+    void SetTabTitle(int index, const wxString& title);
+    /// The mouse wheel over the tabs scrolls them
+    void BindTabWheel();
+    void OnTabWheel(wxMouseEvent& event);
     void OnLinkClicked(wxTerminalEvent& event);
     void OnTerminalBell(wxTerminalEvent& event);
     void OnProgramStatus(wxTerminalEvent& event);
@@ -257,6 +265,8 @@ private:
     /// Create a theme from the content of an Alacritty theme (TOML) file. `name` is used for logging only
     static std::optional<wxTerminalTheme> FromTOML(const wxString& name, const wxString& content);
     wxAuiToolBar* m_toolbar = nullptr;
+    wxTimer m_focusTimer;
+    int m_focusTries = 0;
     wxAuiNotebook* m_book = nullptr;
     wxString m_themeName; // empty: the colours of the program
     std::vector<std::pair<EventFilterCallbackToken, wxEventType>> m_tokens;

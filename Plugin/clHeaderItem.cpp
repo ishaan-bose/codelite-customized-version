@@ -2,6 +2,7 @@
 
 #include "clScrolledPanel.h"
 #include "clSystemSettings.h"
+#include "drawingutils.h"
 
 #include <wx/dc.h>
 #include <wx/headercol.h>
@@ -32,7 +33,9 @@ void clHeaderItem::Render(wxDC& dc, const clColours& colours, int flags)
 
     dc.SetTextForeground(flags & kHeaderNative ? clSystemSettings::GetColour(wxSYS_COLOUR_WINDOWTEXT)
                                                : colours.GetItemTextColour());
-    dc.DrawText(GetLabel(), wxPoint(m_rect.GetX() + X_SPACER, textY));
+    wxString label;
+    DrawingUtils::TruncateText(GetLabel(), m_rect.GetWidth() - 2 * X_SPACER, dc, label);
+    dc.DrawText(label, wxPoint(m_rect.GetX() + X_SPACER, textY));
 }
 
 void clHeaderItem::SetWidthValue(int width)

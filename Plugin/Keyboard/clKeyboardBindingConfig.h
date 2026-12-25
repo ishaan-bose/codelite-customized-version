@@ -36,6 +36,7 @@ class WXDLLIMPEXP_SDK clKeyboardBindingConfig
     MenuItemDataMap_t m_bindings;
     wxString m_keymap;
     bool m_isOldVersion = false;
+    bool m_isBeforeSystemShortcuts = false;
 
 public:
     clKeyboardBindingConfig() = default;
@@ -51,6 +52,8 @@ public:
     /// Return true if the loaded file was saved before the shortcuts had an active keymap, and before a command could
     /// have more than one shortcut
     bool IsOldVersion() const { return m_isOldVersion; }
+    /// Was the file saved before the keymaps got other shortcuts for the ones that GNOME uses itself?
+    bool IsBeforeSystemShortcuts() const { return m_isBeforeSystemShortcuts; }
 
     void MigrateOldResourceID(wxString& resourceID) const;
 

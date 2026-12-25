@@ -67,6 +67,9 @@ std::optional<LSPEvent> LSP::WorkspaceSymbolRequest::OnResponse(const LSP::Respo
     int size = result.arraySize();
     if (size == 0) {
         LSPEvent symbols_event{wxEVT_LSP_WORKSPACE_SYMBOLS};
+        if (m_quiet) {
+            return symbols_event;
+        }
         owner->QueueEvent(symbols_event.Clone());
         return std::nullopt;
     }
@@ -85,6 +88,8 @@ std::optional<LSPEvent> LSP::WorkspaceSymbolRequest::OnResponse(const LSP::Respo
     }
 
     LOG_IF_TRACE { LSP_TRACE() << symbols_event.GetSymbolsInformation() << endl; }
-    EventNotifier::Get()->QueueEvent(symbols_event.Clone());
+    if (!m_quiet) {
+        EventNotifier::Get()->QueueEvent(symbols_event.Clone());
+    }
     return symbols_event;
 }

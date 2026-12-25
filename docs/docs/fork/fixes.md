@@ -9,6 +9,7 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
 - Base: the search never ended when a regular expression matched an empty text.
 - The first letter on the last line of a saved file could freeze the program.
 - The program crashed on a zoom or colour change after a workspace was closed.
+- Base: `Close Workspace` and `Reload Workspace` in the right-click menu of the Workspace view could crash the program.
 - The Search tab froze the window for more than a minute with 20,000 files.
 - A tab with an open peek view could crash when it was closed.
 - Base: the help next to the completion list could crash with a wrong index.
@@ -76,6 +77,9 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
 
 ## Debugger and terminal
 
+- ++f5++ and ++ctrl+f5++ in a folder did nothing, without a message, when the `Program` of the workspace was wrong or had a space
+  in its path. Now it runs, or a message says what is wrong.
+- The first program that opened the Terminal panel did not get the keyboard, so you could not type into it.
 - A terminal closed at once when the folder of the workspace did not exist any more.
 - Debugging stopped with a message about a missing terminal program. `xterm` is not needed now.
 - ++f5++ on a Python file could start the C++ project.
@@ -92,11 +96,16 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
 - Base: a fast second command in the Debug Console lost the first answer.
 - Two files with the same name shared one Run tab. Special characters in folder names broke the `cd` command.
 - A middle click on a terminal tab could close the wrong one.
+- The long name of a terminal was drawn over the next tab. With many terminals, the last tabs could not be reached.
 - Old line arrows stayed after fast steps.
 - Debug windows could stay empty.
+- Base: after a step, the Variables view of a debug adapter could show the registers of the processor under Locals.
+- Variables that the debugger cannot read now show a message and not an empty list.
 
 ## Keyboard, search and menus
 
+- Base: an open menu or drop-down list stayed on the screen, over the other program, after a change to another window.
+- Some commands only had a key that GNOME uses itself, for example ++alt+f7++ for Active Project Settings. Each has a free key now.
 - Shortcuts for the code changed the file while you typed in another field.
 - Shortcuts and the palette ran commands that were grey in the menu.
 - After ++ctrl+k++ and a click, the next letter was lost or ran a command.
@@ -117,7 +126,10 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
 
 ## Mouse and panels
 
+- The pale breakpoint circle under the mouse can only be on one line at a time.
 - The two-way arrow stayed after the mouse left a border, and on the buttons of the find bar.
+- The two-way arrow could also stay over the file list and other parts of the window after a click in the editor.
+- A border behind a dialog or a popup changed the mouse pointer, and could take the click.
 - Base: a right-click on an inactive tab and `Close` closed the **active** file.
 - After a drag over a closed folder, the folder was moved and not the file.
 - In a file list that was scrolled to the right, a click did not open the file.
@@ -132,6 +144,9 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
 ## Settings, colours and layout
 
 - The mouse wheel on the Welcome page could replace all shortcuts.
+- `New File` and `Open File...` on the Welcome page did nothing.
+- Long texts in table columns, table headers, the status bar and the path bar are shortened in the middle. They cannot cover the
+  text beside them.
 - A new interface font was lost when the window was closed.
 - `Reset Layout` with a hidden side bar left an empty area. Hidden side bars had cut icons after a zoom.
 - Base: the layout had two names for the same file, so sizes could be lost at exit.
@@ -141,6 +156,7 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
 - Leaving Zen Mode after a restart showed an empty side bar. The right side bar forgot its state and width.
 - The Settings button did not close an open menu.
 - Base: impossible numbers were accepted.
+- ++escape++ did not close the workspace settings of a folder.
 - Text dialogs did not have the keyboard, so letters went into the code. On GNOME their lower part was cut.
 - On Wayland the Command Palette shrank and no picture followed a drag. The program uses X11 now.
 - ++escape++ did nothing after `Apply`.
@@ -148,7 +164,18 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
   settings, and the "Recent folders" title is gone when its list is empty.
 - Long names in the settings are not cut.
 
+## AI agents and what was found while testing them
+
+- The Command Palette did nothing for commands that a plugin handles in its own menu, for example those of Agent Host.
+- Base: build output with letters that are not ASCII, such as the quotes of gcc, lost whole parts of an error message.
+- The agents were not found when they are in `~/.local/bin`, `~/.opencode/bin` or a folder of npm.
+- The login of an agent could not open the browser, and a click on a link in the tab of the agent did nothing.
+- A page that opened while the Welcome page was visible stayed behind it.
+- `Check for Risks` of Review Buddy did not tell you when it found something and the agent removed it.
+
 ## Known problems that are still open
+
+- AI agents do not work for projects on another computer (SSH). The limits of the lock are in [AI agents](../AI/agent_host.md).
 
 - The window title can keep the name of the previous file after a click on a file that is already open.
 - Saving a UTF-16 file can damage it (base).

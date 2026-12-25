@@ -395,8 +395,13 @@ wxWindow* GetFocusOf(wxDialog* dialog)
         }
     }
 #endif
-    // A plain panel can have the focus by mistake, but gets no keys
-    if (!focus || focus == dialog || focus->GetClassInfo() == wxCLASSINFO(wxPanel) ||
+    // A panel with fields, the pages of a book and a field on a hidden page can have the focus by mistake, but get
+    // no keys
+    const auto is_only_a_box = [](const wxWindow* window) {
+        const bool is_box = window->IsKindOf(wxCLASSINFO(wxPanel)) || window->IsKindOf(wxCLASSINFO(wxBookCtrlBase));
+        return window->GetClassInfo() == wxCLASSINFO(wxPanel) || (is_box && !window->GetChildren().empty());
+    };
+    if (!focus || focus == dialog || is_only_a_box(focus) || !focus->IsShownOnScreen() || !focus->IsEnabled() ||
         wxGetTopLevelParent(focus) != dialog) {
         return nullptr;
     }

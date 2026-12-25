@@ -689,8 +689,15 @@ void clRowEntry::Render(wxWindow* win, wxDC& dc, const clColours& c, int row_ind
             cell.SetCheckboxRect(wxRect()); // clear the checkbox rect
         }
 
+        // With several columns, the content of a cell must stay inside it. A tree without columns scrolls to the side
+        const bool keep_in_cell = m_tree->GetHeader() && m_tree->GetHeader()->size() > 1;
+
         // Draw the bitmap
         if (bitmapIndex != wxNOT_FOUND) {
+            clClipperHelper clipper(dc);
+            if (keep_in_cell) {
+                clipper.Clip(cellRect);
+            }
             const wxBitmap& bmp = m_tree->GetBitmap(bitmapIndex);
             if (bmp.IsOk()) {
                 textXOffset += IsListItem() ? 0 : X_SPACER;
@@ -713,10 +720,17 @@ void clRowEntry::Render(wxWindow* win, wxDC& dc, const clColours& c, int row_ind
             clipper.Clip(clip_rect);
 
             wxString text_to_render = GetTextForRendering(cell.GetValueString());
+            const int text_indent = i == 0 ? itemIndent : clHeaderItem::X_SPACER;
+            if (keep_in_cell) {
+                wxString fixed_text;
+                DrawingUtils::TruncateText(
+                    text_to_render, clip_rect.GetRight() - X_SPACER - textXOffset - text_indent, dc, fixed_text);
+                text_to_render.swap(fixed_text);
+            }
             wxRect textRect(dc.GetTextExtent(text_to_render));
             textRect = textRect.CenterIn(rowRect, wxVERTICAL);
             int textY = textRect.GetY();
-            int textX = (i == 0 ? itemIndent : clHeaderItem::X_SPACER) + textXOffset;
+            int textX = text_indent + textXOffset;
             RenderText(win, dc, colours, text_to_render, textX, textY, i);
             textXOffset += textRect.GetWidth();
             textXOffset += X_SPACER;
@@ -727,6 +741,9 @@ void clRowEntry::Render(wxWindow* win, wxDC& dc, const clColours& c, int row_ind
         if (cell.HasButton()) {
             // draw the drop down arrow. Make it aligned to the right
             textXOffset += X_SPACER;
+            if (keep_in_cell) {
+                textXOffset = std::min(textXOffset, cellRect.GetRight() - rowRect.GetHeight());
+            }
             wxRect button_rect(textXOffset, rowRect.GetY(), rowRect.GetHeight(), rowRect.GetHeight());
             button_rect = button_rect.CenterIn(rowRect, wxVERTICAL);
             // Draw a button with the unicode symbol in it

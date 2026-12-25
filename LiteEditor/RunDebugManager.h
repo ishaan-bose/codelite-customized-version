@@ -16,9 +16,6 @@ class clEditor;
 
 /// Sent (with ProcessEvent) by an editor when its "run" icon is clicked. GetFileName() and GetLineNumber() are set
 wxDECLARE_EVENT(wxEVT_EDITOR_RUN_ICON_CLICKED, clEditorEvent);
-/// Sent to EventNotifier when the program that was started prints something. GetString() has the last lines of its
-/// terminal. It is empty when a new program starts
-wxDECLARE_EVENT(wxEVT_RUN_OUTPUT_CHANGED, clCommandEvent);
 
 /// Builds, runs and debugs the current C, C++ or Python file, without a project. Also owns the "run" icon next to
 /// main() and the commands that were added for the debugger

@@ -91,7 +91,7 @@ is under `Additional`.
 
 ### System
 
-Web search address (A), check for new versions, clear or show the Output tab before a program starts, log file (A), clear the
+Web search address (A), clear or show the Output tab before a program starts, log file (A), clear the
 history, ask again the questions that you answered with "Do not show again".
 
 ### More Settings

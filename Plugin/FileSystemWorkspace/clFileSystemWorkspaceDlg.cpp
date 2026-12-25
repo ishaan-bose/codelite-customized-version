@@ -36,7 +36,8 @@ clFileSystemWorkspaceDlg::clFileSystemWorkspaceDlg(wxWindow* parent, clFileSyste
     }
 
     if (!selConf.empty()) {
-        CallAfter(&clFileSystemWorkspaceDlg::SelectConfig, selConf);
+        // Before the dialog is shown: a later change takes the keyboard away from it, and Escape does nothing
+        SelectConfig(selConf);
     }
 
     ::clSetSmallDialogBestSizeAndPosition(*this);

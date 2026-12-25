@@ -208,13 +208,16 @@ void TerminalHost::ShowEnded(const wxString& shellCommand)
 clBuiltinTerminalPane::clBuiltinTerminalPane(wxWindow* parent, wxWindowID id)
     : wxPanel(parent, id)
 {
+    m_focusTimer.SetOwner(this);
+    Bind(wxEVT_TIMER, &clBuiltinTerminalPane::OnFocusTimer, this, m_focusTimer.GetId());
+
     SetSizer(new wxBoxSizer(wxVERTICAL));
     m_book = new wxAuiNotebook(
         this,
         wxID_ANY,
         wxDefaultPosition,
         wxDefaultSize,
-        wxAUI_NB_TAB_MOVE | wxAUI_NB_TAB_FIXED_WIDTH | wxAUI_NB_TAB_SPLIT | wxAUI_NB_CLOSE_ON_ALL_TABS);
+        wxAUI_NB_TAB_MOVE | wxAUI_NB_SCROLL_BUTTONS | wxAUI_NB_TAB_SPLIT | wxAUI_NB_CLOSE_ON_ALL_TABS);
 
     // Close the hovered tab
     m_book->Bind(wxEVT_AUINOTEBOOK_TAB_MIDDLE_UP, [this](wxAuiNotebookEvent& event) {
@@ -340,7 +343,7 @@ void clBuiltinTerminalPane::BindTerminalEvents(TerminalHost* host, const wxStrin
         }
         int index = FindTerminalPage(m_book, host);
         if (index != wxNOT_FOUND) {
-            m_book->SetPageText(index, new_title);
+            SetTabTitle(index, new_title);
         } else {
             // Translate and re-fire the event.
             clCommandEvent evt{wxEVT_BUILTIN_TERMINAL_TITLE_CHANGED};
@@ -669,9 +672,30 @@ TerminalHost* clBuiltinTerminalPane::AddTerminal(const wxString& shellCmd,
     if (!host) {
         return nullptr;
     }
-    m_book->AddPage(host, tabTitle.empty() ? shellCmd : tabTitle, true);
+    const wxString title = tabTitle.empty() ? shellCmd : tabTitle;
+    m_book->AddPage(host, title, true);
+    SetTabTitle(m_book->FindPage(host), title);
+    BindTabWheel();
     clGetManager()->ShowOutputPane(TERMINAL_TAB);
+    m_focusTries = 0;
+    m_focusTimer.StartOnce(50);
     return host;
+}
+
+void clBuiltinTerminalPane::OnFocusTimer(wxTimerEvent& event)
+{
+    wxUnusedVar(event);
+    // When the panel was hidden, the focus goes to several places while it opens. Set it again at the end, or the user
+    // types an answer to the program and nothing receives it
+    constexpr int kMaxTries = 5;
+    auto* host = GetActiveTerminal();
+    if (host == nullptr || ++m_focusTries > kMaxTries) {
+        return;
+    }
+    if (host->IsShownOnScreen() && !host->GetCtrl()->HasFocus()) {
+        host->GetCtrl()->SetFocus();
+    }
+    m_focusTimer.StartOnce(50);
 }
 
 void clBuiltinTerminalPane::PromptForNewTerminal()
@@ -688,9 +712,54 @@ void clBuiltinTerminalPane::OnNew(wxCommandEvent& event)
     PromptForNewTerminal();
 }
 
+void clBuiltinTerminalPane::SetTabTitle(int index, const wxString& title)
+{
+    // A long title is made shorter on the tab
+    m_book->SetPageToolTip(index, title);
+    if (m_book->GetPageText(index) == title) {
+        return;
+    }
+    m_book->SetPageText(index, title);
+#if wxCHECK_VERSION(3, 3, 0)
+    if (index == m_book->GetSelection()) {
+        // The tab may be wider now, and its X must not go behind the scroll buttons
+        wxWindow* page = m_book->GetPage(index);
+        for (wxAuiTabCtrl* tabs : m_book->GetAllTabCtrls()) {
+            if (const int where = tabs->GetIdxFromWindow(page); where != wxNOT_FOUND) {
+                tabs->MakeTabVisible(where, tabs);
+            }
+        }
+    }
+#endif
+}
+
+void clBuiltinTerminalPane::BindTabWheel()
+{
+#if wxCHECK_VERSION(3, 3, 0)
+    for (wxAuiTabCtrl* tabs : m_book->GetAllTabCtrls()) {
+        tabs->Unbind(wxEVT_MOUSEWHEEL, &clBuiltinTerminalPane::OnTabWheel, this);
+        tabs->Bind(wxEVT_MOUSEWHEEL, &clBuiltinTerminalPane::OnTabWheel, this);
+    }
+#endif
+}
+
+void clBuiltinTerminalPane::OnTabWheel(wxMouseEvent& event)
+{
+#if wxCHECK_VERSION(3, 3, 0)
+    auto* tabs = dynamic_cast<wxAuiTabCtrl*>(event.GetEventObject());
+    if (tabs && event.GetWheelRotation() != 0) {
+        clAuiBook::ScrollTabs(tabs, (event.GetWheelRotation() < 0) == (event.GetWheelAxis() == wxMOUSE_WHEEL_VERTICAL));
+    }
+#else
+    event.Skip();
+#endif
+}
+
 void clBuiltinTerminalPane::OnPageChanged(wxBookCtrlEvent& event)
 {
     event.Skip();
+    // A tab that was moved to a side is in a new tab bar
+    BindTabWheel();
     // Find the terminal when the focus is set: another tab may be selected by then, and the focus would select this one
     // again. For example, a new "Debug" tab replaces the old one
     CallAfter([this]() {

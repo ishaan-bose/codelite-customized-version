@@ -11,6 +11,8 @@
   a side it **splits** the editor, in the middle it moves the tab to this group. ++escape++ cancels.
 - **Reopen a closed tab** with ++ctrl+shift+t++.
 - Two files with the same name also show their folder, in grey.
+- A very long name is shortened in the middle, for example `another_really…he_test.cpp`. Move the mouse over the tab to see
+  all of it. The same is true for the tabs of the terminals.
 - A dot means that the file has changes. `(deleted)` means that the file is not on the disk any more.
 - The close button is larger. A click just beside it selects the tab and never closes it.
 - A right-click selects the tab first, so `Close` closes the right file.
@@ -44,6 +46,7 @@
 - `...` lists all tabs. `...` > `Always Show` chooses the ones that you always want to see.
 - The button with two arrows makes the panel as large as the window, and back. A double click on its tab bar does the same.
 - `X` closes it. ++ctrl+j++ shows and hides it.
+- With many terminals, arrows at the right of their tabs scroll them. The mouse wheel over the tabs does the same.
 - When you open another pane while the panel is large, the other parts of the window come back.
 
 ## Sizes

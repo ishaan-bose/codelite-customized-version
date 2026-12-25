@@ -1,148 +1,166 @@
-# Agent Host: Claude Code, Kiro CLI, OpenCode & Codex
+# Agent Host: Claude Code, Codex and OpenCode
 
-**Claude Code: since CodeLite 18.5.0. Kiro CLI, OpenCode, Codex and the Agent Host name: since CodeLite 19.0.0.**
+The Agent Host plugin runs a coding agent in a CodeLite tab, next to your code. On Linux the agent runs in a **lock**: it sees
+only the folders that you permit, and it reaches only its own AI company. It gets a small tool, `codelite-tools`, to build, to
+read errors and to change editor options.
 
-The Agent Host plugin runs an existing coding agent inside a dedicated CodeLite tab, so you can work with it right next to your
-editor instead of switching to an external terminal. Four agents are supported:
-
-- [Claude Code](https://claude.com/product/claude-code)
-- [Kiro CLI](https://kiro.dev)
-- [OpenCode](https://opencode.ai)
-- [Codex](https://openai.com/codex/)
-
-The tab is a regular CodeLite terminal. File paths, symbols and URLs that the agent prints can be opened directly inside the IDE.
-Each agent type keeps its own page, so you can run them at the same time.
-
-## Enabling the Plugin
-
-Agent Host is provided by a plugin. To use it, open `Tools` &#8594; `Manage Plugins...` and make sure that the `AgentHost`
-plugin is checked. If you used the **Claude Code** plugin before, it was renamed to Agent Host and stays enabled after you
-upgrade.
-
-## Requirements
-
-The plugin does not bundle the agents. It launches their command line tools, which you must install separately:
-
-| Agent | Executable |
-|-------|------------|
-| Claude Code | `claude` (see [claude.com/product/claude-code](https://claude.com/product/claude-code)) |
-| Kiro CLI | `kiro-cli` (see [kiro.dev](https://kiro.dev)) |
-| OpenCode | `opencode` (see [opencode.ai](https://opencode.ai)) |
-| Codex | `codex` (see [openai.com/codex](https://openai.com/codex/)) |
-
-A workspace must be open before you can launch an agent. The plugin uses the workspace root as the agent's working directory.
-
-## Launching an Agent
-
-There are two ways to start a session:
-
-- Click the agent button on the left side bar (the one with the terminal icon).
-- From the menu bar: `Tools` &#8594; `Agent Host` &#8594; `Launch an AI Agent...` (++ctrl+shift+c++).
-
-Both open a dialog that lists the agents. It suggests the agent that you used last, or the first one that is installed. Select
-an agent and click `OK`. There is no separate shortcut for each agent, but you can assign shortcuts in the `Keyboard Shortcuts`
-dialog.
-
-If a tab for that agent is already open, the action switches to it instead of starting a second session. When you click the
-tab, the focus moves to its terminal.
-
-Each time you launch an agent, the plugin tries to resume the most recent conversation for the workspace. If there is no
-previous conversation, it starts a fresh session automatically. When the agent process exits, its tab closes on its own.
-
-## Locating the Agent Executable
-
-By default, the plugin looks up `claude`, `kiro-cli`, `opencode` and `codex` on your `PATH`. If an executable is not on the `PATH`, or you want to
-use a specific build, set an explicit path:
-
-- `Tools` &#8594; `Agent Host` &#8594; `Settings...`
-- Enter the full path to the executable of the agent (there is one field for each agent) and click `OK`.
-
-Leave a field empty to go back to resolving the executable from the `PATH`.
+If you do not use AI, nothing changes: no lock, no question, no extra program.
 
 !!! Note
-    On a **remote workspace** (opened via the [Remoty](../plugins/remoty.md) plugin over SSH/SFTP), the plugin always runs the agent
-    from the remote host's `PATH`. The configured local executable path is not used in that case.
+    This version of the plugin is for **Linux**, and for projects on your own computer. Projects on another computer (SSH) are
+    refused for now.
 
-## Clickable Terminal Output
+## Setup (Ubuntu)
 
-Inside the agent tab, Ctrl+Left-Click (Cmd+Left-Click on macOS) any word or path that the agent prints to open it inside
-CodeLite, without leaving the terminal:
+**1. The safety tools.** Run this once, in the folder with the source code of CodeLite. It asks for your password, because it
+installs packages:
 
-- **File paths**: opened in the CodeLite editor. Relative paths are resolved against the workspace.
-- **Directories**: opened in your system's file explorer.
-- **Executables**: launched with the system's default handler.
-- **Plain URLs**: opened in your default web browser.
-- Anything else, for example a class or symbol name, is looked up through the **Open Resource** dialog. You can jump straight
-  to its definition even when the agent did not print a full file path.
+```bash
+scripts/install-agent-tools.sh
+```
 
-## Toolbar
+It installs `bubblewrap`, `socat`, `git`, `libsecret-tools` and Go, builds the internet gate
+([Smokescreen](https://github.com/stripe/smokescreen), in a fixed version), and allows `bubblewrap` in AppArmor if Ubuntu blocks
+it. Without these tools no agent starts.
 
-The toolbar above the terminal has these buttons:
+**2. An agent.** You need at least one:
 
-- `Restart`: restarts the agent.
-- `Run Review Buddy`: a drop-down button. Click it (or its arrow) to pick the agent of the review (`Claude Code`,
-  `Kiro CLI` or `Codex`). While a review exists, it opens the menu to manage it instead. See below.
-- `Copy`: copies the text selected in the terminal. If nothing is selected, it copies the text the agent copied itself (see
-  below). It is disabled when there is neither.
-- `Paste`: pastes the clipboard text into the terminal.
-- `Find In Files`: opens the **Find In Files** dialog with the selected text.
-- `Open Resource`: opens the **Open Resource** dialog with the selected text.
+| Agent | Command | Accounts that CodeLite knows |
+|---|---|---|
+| [Claude Code](https://claude.com/product/claude-code) | `claude` | its own login, Anthropic key, OpenRouter key |
+| [Codex](https://openai.com/codex/) | `codex` | its own login (ChatGPT), OpenRouter key |
+| [OpenCode](https://opencode.ai) | `opencode` | OpenRouter, Anthropic, OpenAI or DeepSeek key, OpenCode Zen |
 
-The agent terminal has no right-click menu: all its actions are in the toolbar.
+CodeLite finds these programs by itself, also in `~/.local/bin`, `~/.opencode/bin` and the folders of npm. The settings page of the
+agent shows which one it found. Fill in `Executable` only to use another one. Each agent starts with its own login; only OpenCode
+starts with an OpenRouter key.
 
-The tooltip of a button shows the keyboard shortcut assigned to its command (if there is one), on its own line.
+**3. A key, if you do not use the login of the agent.** `Tools` > `Additional` > `Agent Host` > `Settings...`. Choose the
+`AI account` on the page of the agent, and enter the key and the model. The key goes to the password store of your desktop, not into
+a file.
 
-`Find In Files` and `Open Resource` are disabled when nothing is selected. The selection is the text you selected with the
-mouse. If the agent uses the mouse itself (for example inside `tmux`), it is the text the agent copied (it must send it with the
-`OSC 52` terminal sequence). Only the first line is used. The two dialogs also use this text when you open them with their
-keyboard shortcuts while the agent terminal has the focus.
+## Start
 
-## Keyboard Shortcuts
+Press ++ctrl+shift+c++, or the button at the bottom of the left bar.
 
-The shortcuts of the main window (for example ++f6++, which toggles the terminal view) also work while the agent terminal has
-the focus.
+1. If no project is open, CodeLite asks for the folder of your project.
+2. Choose the agent.
+3. The first time in a project, a yellow warning says what can still go wrong. The AI starts only if you accept the risk.
+4. Then a window shows which folders the agent gets. Press `Start the Agent`.
+
+The next start continues the last conversation. Claude Code asks once for each folder if you trust it, with `No, exit` selected.
+Press ++up++ and then ++enter++.
+
+The agent shows "bypass permissions on" or something similar. This is on purpose: its own questions are off, because the lock
+protects you, and not the agent itself.
+
+## What the agent can do
+
+| | |
+|---|---|
+| **Freely** | Read, change and delete files in the permitted folders. Build. Read errors. Find and rename symbols with the language server. Set breakpoints. Change harmless editor options (about 140), such as the theme, the font of the code or the inlay hints. Use panels, tabs, bookmarks and other harmless menu commands, and open windows for you. While *you* debug: step, continue, pause, and read the variables, the call stack and the threads |
+| **After your yes** | Change a keyboard shortcut or the keymap, switch a plugin on or off, choose another compiler or debugger for the project, and a few options such as the terminal program or the local history |
+| **After your yes, each time** | One command with internet, for example to download a package. You see the whole command, and also the text of a script that it uses |
+| **Only if you allow it in the project** | Start your program, also in the debugger (`Allow run`), with internet, and with the secrets that you tick |
+| **Never** | See your other files, use `sudo`, change `.git` (so it cannot commit or push), give the debugger a command or an expression, change its own limits, or change environment variables |
+
+When something is not possible, the agent knows how *you* can do it and explains the steps.
+
+The agent also knows this CodeLite: at each start it gets a list of all options, menus and keys, and the pages of the documentation.
+So you can ask it where something is, or "make the editor look like X". Its instructions tell it to do only what you asked for, and to
+ask before big changes and before it deletes files. You can tell it in the chat to delete without asking. This is only an instruction: a weak model may do more. `Stop AI` and undo always work.
+
+Questions wait for you. If you answer late, the agent gets the answer later and can go on.
+
+In a CodeLite workspace (a `.workspace` file with C++ projects), the agent also adds its new files to the project, so that they are built.
+
+When the agent starts the debugger, the debugger and the program run in the lock. This needs `gdb-dap`, which is part of GDB 14 and
+newer, and works for C, C++ and Rust. For Python, open the file and press ++f5++ yourself: then the agent can step and read the variables.
+Your own debugger (++f5++) works as before.
+
+The builds that the agent starts have no internet, unless you tick `With internet` in the project settings.
+
+## Stop AI
+
+++ctrl+alt+shift+x++, the first button above the agent, or `Stop AI` in every question. It ends all agents and every program that they
+started, at once. The files stay as they are. Then you can choose:
+
+- `Continue`: the same conversation. The agent is told that it was stopped
+- `New Conversation`
+- `Show or Undo Changes...`
+
+If the agent changed files, CodeLite shows you the changes before something of the project starts again.
+
+Closing CodeLite, and even a crash of CodeLite, ends the agents too.
+
+## Changes and undo
+
+CodeLite saves a safe point of the permitted folders before the agent starts, before its tasks and while it works. `Show Changes of the
+AI...` compares the files with a safe point and can bring them all back. The state before the undo is saved too.
+
+Folders that a build or a package manager can make again (for example `node_modules`) and very large files are not in a safe point.
+
+## Project AI Settings
+
+`Tools` > `Additional` > `Agent Host` > `Project AI Settings...`
+
+| Setting | Meaning |
+|---|---|
+| `AI is on for this project` | Off: no agent, no lock and no question in this project |
+| `Permitted folders` | The agent can do everything in them. Do not keep passwords there |
+| `Shared read-only` | Libraries and tools outside of the project |
+| `Allow run` | The AI can start your program. Stop AI switches this off again |
+| `With internet` | For what the AI runs and builds |
+| `Secrets` | Tokens for your program, as environment variables. The AI sees only the names. A ticked secret is also given to the program when the AI runs it |
+| `Build in the lock` | Your own builds also see only the project. On by default, because a build file can contain commands of the AI |
+| `When I run the program` | Ask the first time, run normally, or run in the lock |
+
+When the start command of the project changes, CodeLite shows the old and the new one before it runs, also for ++f5++. The path of the
+debugger and the commands for the debugger in the project settings are part of it.
 
 ## Review Buddy
 
-**Review Buddy** starts a second agent (any of the supported agents) that reviews the work that is not pushed yet, in a pane next to
-the main agent. Start it from the `Run Review Buddy` button of the toolbar.
+The button with the magnifying glass above the agent starts a second agent in a pane next to it.
 
-- The two agents work in the same folder and talk to each other through files in `.agents/reviews/<id>/`. The reviewer writes
-  its comments, the main agent fixes them, and the reviewer checks again. This repeats until the review is clean, or for at most
-  5 rounds.
-- CodeLite types the requests into the terminals for you. It tells you when the review is finished, when the round limit is
-  reached (the last fixes are not reviewed in that case), or when an agent seems to wait for you for a long time. If you are not
-  looking at the page, you get a system notification.
-- While a review exists, the `Run Review Buddy` button opens a menu with `Resend`, `Stop`, `Open the Latest Review` and
-  `Close Review Buddy`.
-- It needs a working directory inside a git repository (a sub-folder or a worktree is fine). It works for remote workspaces too.
-  The `.agents/reviews/` folder is added to `.git/info/exclude`, so it does not show in `git status`.
+- `Review with ...`: it checks the work that is not pushed yet. The first agent fixes what it finds, for at most 5 rounds.
+- `Check for Risks with ...`: it looks only for things that could harm you, such as hidden downloads or code that sends files
+  away. It changes nothing. CodeLite opens the findings.
 
-Codex may require approval to write the review files under `.agents/reviews/`, because its workspace-write sandbox can
-protect `.agents`. Approve these writes when prompted; if approvals are disabled, the review may not be able to continue.
+Both need a git repository. The files are in `.agents/reviews/`.
 
-To pass extra command line arguments to the reviewer (for example, a custom agent), set them in `Tools` &#8594; `Agent Host`
-&#8594; `Settings...`, on the `Review Buddy` page. There is one field for each agent.
+## The tab
 
-## Agent Host on Remote Workspaces
+- A click on a web link opens it in your browser. CodeLite shows the full address and asks first. ++ctrl++ + click opens files and
+  folders that the agent prints.
+- When the agent wants to open a page itself, for example for the login of Claude Code, CodeLite asks in the same way. After the
+  login the page shows a code. Copy it into the tab of the agent.
+- The tab shows a spinner while the agent works, and a sign when it waits for you or is done.
+- `AI Activity` in the bottom panel lists what the agent asked CodeLite to do, and which addresses were refused. After a restart it
+  is in the `...` menu of the panel. `Always Show` in this menu keeps it.
+- The agent can put text on the clipboard only directly after you pressed a key or clicked in its tab.
+- The colours of Claude Code follow the dark or light colours of CodeLite. `/theme` in Claude Code changes that.
 
-When your workspace is a remote one (via the [Remoty](../plugins/remoty.md) plugin), the agent tab connects over the same SSH
-account and runs the agent on the remote host. Clicking a file path resolves it as a remote file, opened through the SFTP file
-cache, instead of looking for it on the local disk.
+## What it does not protect
 
-## Tab Behavior
+Please read this part. The lock stops the usual accidents and simple attacks, not everything.
 
-- The tab's title tracks the title that the agent reports for the current session.
-- The terminal's colors and font follow CodeLite's active editor theme, and update automatically if you switch themes while the
-  session is running.
-- The tab shows what the agent does: a spinner while it works, a pulse while it waits for you (**blocked**), and a check mark
-  when it is done. The last two are shown only when the tab is not selected, and they go away when you select it. The tab also
-  shows the spinner while its Review Buddy works.
-- When the agent is blocked and CodeLite is in the background, the taskbar button flashes (the Dock icon bounces on macOS).
-  Nothing is shown during a review, when the agent stops on purpose. When the agent is done, the `Git` view is refreshed, as the
-  agent may have changed files.
-- In the terminal settings, `Notify When Done` turns the tab icons and the attention request off, and `Show Progress Bar` shows or
-  hides the progress bar above the terminal.
+- **The text of your project goes to the AI company.** This includes every secret in a file of a permitted folder.
+- The agent can start programs in its own shell, also yours after it built it. This happens in the lock: without internet, without
+  your files and without your secrets. The instructions tell it not to do this, but a weak model may do it.
+- **Your own run and debug have all your rights**, unless you choose `Run in the lock`. Look at the changes first.
+- If you allow a download command, or run with internet, this command can also send files of the project away.
+- While you debug, the AI can read the variables of your program, so they can go to the AI company too.
+- The output of your program that the AI reads has the secrets hidden, but a program can print them in another form.
+- The agent process can see its own AI key.
+- The agent can see the names (not the contents) of other project folders in which you used it before.
+- The lock uses the Linux kernel. An unknown hole in the kernel or in `bubblewrap` would open it.
 
-**Tip:** you can keep several long-running agent sessions for different workspaces open in separate CodeLite windows. Each
-workspace gets its own tab.
+## If it does not start
+
+| Message or problem | What to do |
+|---|---|
+| A tool is missing, or `bubblewrap` is not allowed | Run `scripts/install-agent-tools.sh` again |
+| `... was not found` | Install the agent. If it is in an unusual folder, choose the program in `Settings...` |
+| `There is no key for ...` | Enter it in `Settings...`, on the page of the agent |
+| The agent ends at once | Its last words are shown in the tab. Often the key or the name of the model is wrong |
+| A library outside of the project is not found | Add its folder to `Shared read-only` |

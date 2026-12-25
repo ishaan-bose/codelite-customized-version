@@ -102,6 +102,7 @@ cd .build-release && sudo make install
 | The build stops with an error about a missing file or package | Repeat steps 1 and 3, then run `./build.sh --cmake` |
 | It still fails | Start again from zero: `./build.sh distclean`, then `./build.sh` |
 | `codelite` ends at once and shows nothing | Run the install step (5) again |
+| CodeLite starts but behaves wrongly, or does not start any more | `codelite --reset-session` (makes a backup) |
 | No completion in C or C++ | Check that `clangd --version` works, then restart CodeLite |
 | You want to remove it | `cd .build-release && sudo xargs rm -vf < install_manifest.txt` |
 
@@ -149,6 +150,9 @@ A dense summary. Each title links to the full page. The keys are those of the de
   Run Configurations, logpoints, hit counts, values shown next to the code, Debug Console, breakpoints that you can drag.
 - **[Problems and language tools](docs/docs/fork/problems-and-language-tools.md)**: one Problems list for live, build and run
   errors. clangd starts and refreshes by itself. Extra C++ checks, and formatting with your `.clang-format`.
+- **[AI agents](docs/docs/AI/agent_host.md)** (Linux): Claude Code, Codex and OpenCode run in a lock (bubblewrap) that shows them only
+  your project and only their own AI company. They can build, read errors, help you debug, rename symbols, look up and change options. Downloads ask you each time.
+  Stop AI (`Ctrl+Alt+Shift+X`) ends everything, and changes can be undone. Needs `scripts/install-agent-tools.sh` once.
 - **[Python](docs/docs/fork/python.md)**: one button installs completion, type checks, quick fixes and formatting. Virtual
   environments are found automatically.
 - **[Keyboard](docs/docs/fork/keyboard.md)**: VS Code, Visual Studio, CLion and CodeLite Classic keymaps, several shortcuts for one
@@ -165,6 +169,8 @@ A dense summary. Each title links to the full page. The keys are those of the de
 - **[Settings](docs/docs/fork/settings.md)**: one Settings window with a search box (`Ctrl+,`), and one style for all dialogs.
 - **[Files and safety](docs/docs/fork/files-and-safety.md)**: changes and deletions by other programs are noticed, nothing is
   overwritten without a question, and encodings are kept.
+- **[Reset](docs/docs/fork/files-and-safety.md#reset-codelite)**: `Help` > `Reset CodeLite...` starts fresh when something is broken, with a backup and undo.
+  Also from a terminal: `codelite --reset-session`.
 - **[Fixes](docs/docs/fork/fixes.md)**: a long list of fixed bugs, many of them also in base CodeLite, with the known open problems.
 - **[For developers](docs/docs/fork/developers.md)**: where the new code is, and the rules for changing it.
 

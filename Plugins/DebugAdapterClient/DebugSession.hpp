@@ -18,6 +18,7 @@ struct DebugSession {
     DapEntry dap_server;
     bool break_at_main = true;
     bool run_script = false; // debug one Python file, in a terminal
+    bool in_lock = false;    // an AI agent started it: the debugger and the program run in its lock
     int m_pid = wxNOT_FOUND; // when attaching to process, this holds the process ID
 
     void Clear()
@@ -31,6 +32,7 @@ struct DebugSession {
         dap_server = {};
         break_at_main = true;
         run_script = false;
+        in_lock = false;
         m_pid = wxNOT_FOUND;
     }
 

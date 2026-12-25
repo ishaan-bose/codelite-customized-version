@@ -26,7 +26,7 @@
 #include "compiler_command_line_parser.h"
 
 #include "StringUtils.h"
-#include "procutils.h"
+#include "clProcessLock.hpp"
 
 #include <wx/ffile.h>
 
@@ -67,7 +67,7 @@ CompilerCommandLineParser::CompilerCommandLineParser(const wxString& cmdline, co
                 opt.RemoveLast();
 
                 // Execute the command
-                wxString result = ProcUtils::SafeExecuteCommand(opt);
+                wxString result = clProcessLock::ExecuteOfProject(opt);
 
                 // Parse the result
                 CompilerCommandLineParser cclp(result, workingDirectory);

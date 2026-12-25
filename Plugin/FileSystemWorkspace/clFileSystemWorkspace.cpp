@@ -8,12 +8,16 @@
 #include "Keyboard/clKeyboardManager.h"
 #include "MovedPath.hpp"
 #include "NewFileSystemWorkspaceDialog.h"
+#include "Platform/Platform.hpp"
+#include "RunDebug/ShellText.hpp"
 #include "StringUtils.h"
 #include "build_settings_config.h"
+#include "clEnvironment.hpp"
 #include "clFileSystemEvent.h"
 #include "clFileSystemWorkspaceView.hpp"
 #include "clFilesCollector.h"
 #include "clPHPWorkspaceConverter.hpp"
+#include "clProcessLock.hpp"
 #include "clSFTPEvent.h"
 #include "clShellHelper.hpp"
 #include "clWorkspaceManager.h"
@@ -31,6 +35,7 @@
 #include "macromanager.h"
 #include "macros.h"
 #include "shell_command.h"
+#include "terminal_view.h"
 
 #include <thread>
 #include <wx/xrc/xmlres.h>
@@ -48,6 +53,54 @@
         }                  \
         event.Skip(false); \
     }
+
+namespace
+{
+/// Can this program start in this folder? If not, `why` has a message for the user
+bool CheckProgram(const wxString& exe, const wxString& wd, wxString& why)
+{
+    if (exe.empty()) {
+        why = _("This folder has no program to run.\n\nOpen a C, C++ or Python file and try again: CodeLite then runs "
+                "this file. Or enter your program in Workspace Settings > General > Program.");
+        return false;
+    }
+    if (!wxFileName::DirExists(wd)) {
+        why = wxString::Format(_("Cannot run the program: its working directory does not exist.\n\n%s\n\n"
+                                 "Change it in Workspace Settings > General > Working directory."),
+                               wd);
+        return false;
+    }
+
+    wxString path = exe;
+    if (exe.find_first_of(wxFileName::GetPathSeparators()) == wxString::npos) {
+        // Only a name, for example "python3" or "main"
+        if (ThePlatform->Which(exe)) {
+            return true;
+        }
+    }
+    wxFileName file(path);
+    if (!file.IsAbsolute()) {
+        file.MakeAbsolute(wd);
+    }
+    path = file.GetFullPath();
+#ifdef __WXMSW__
+    if (!wxFileName::FileExists(path) && file.GetExt().empty()) {
+        path << ".exe";
+    }
+#endif
+    const wxString help = _("Build the project first, or change it in Workspace Settings > General > Program. "
+                            "If Program is empty, CodeLite runs the file that is open in the editor.");
+    if (!wxFileName::FileExists(path)) {
+        why = wxString::Format(_("Cannot run the program: this file does not exist.\n\n%s\n\n%s"), path, help);
+        return false;
+    }
+    if (!wxFileName::IsFileExecutable(path)) {
+        why = wxString::Format(_("Cannot run the program: this file is not a program.\n\n%s\n\n%s"), path, help);
+        return false;
+    }
+    return true;
+}
+} // namespace
 
 wxDEFINE_EVENT(wxEVT_FS_SCAN_COMPLETED, clFileSystemEvent);
 wxDEFINE_EVENT(wxEVT_FS_NEW_WORKSPACE_FILE_CREATED, clFileSystemEvent);
@@ -519,7 +572,8 @@ void clFileSystemWorkspace::OnBuildProcessTerminated(clProcessEvent& event)
 void clFileSystemWorkspace::OnBuildProcessOutput(clProcessEvent& event)
 {
     if (event.GetProcess() == m_buildProcess) {
-        DoPrintBuildMessage(event.GetOutputRaw());
+        // The converted text: a conversion with the locale of the system can lose the whole text
+        DoPrintBuildMessage(event.GetOutput());
     }
 }
 
@@ -557,13 +611,63 @@ void clFileSystemWorkspace::OnExecute(clExecuteEvent& event)
     CHECK_EVENT(event);
     CHECK_ACTIVE_CONFIG();
 
-    if (m_execPID != wxNOT_FOUND) {
+    if (m_execPID != wxNOT_FOUND || !clProcessLock::CanStart(clProcessLock::Purpose::kRun)) {
         return;
     }
 
     wxString exe, args, wd;
     GetExecutable(exe, args, wd);
     clEnvList_t envList = GetEnvList();
+#ifndef __WXMSW__
+    // Run it in a tab of the "Terminal" pane, like the programs of a C++ workspace. An external terminal is not always
+    // installed, and nobody sees that it did not start
+    const clEnvironment env{&envList};
+    wxString why;
+    if (!CheckProgram(exe, wd, why)) {
+        ::clMessageBox(why, "CodeLite", wxICON_WARNING | wxCENTER);
+        return;
+    }
+    if (exe.find('/') == wxString::npos && wxFileName::IsFileExecutable(wxFileName(wd, exe).GetFullPath()) &&
+        !ThePlatform->Which(exe)) {
+        exe.Prepend("./");
+    }
+    wxString command =
+        wxString::FromUTF8(ShellText::BuildRunCommand({}, {exe.ToStdString(wxConvUTF8)}, args.ToStdString(wxConvUTF8)));
+    if (!clProcessLock::ApplyToShellCommand(command, wd, why)) {
+        ::clMessageBox(why, "CodeLite", wxICON_WARNING | wxCENTER);
+        return;
+    }
+
+    auto* terminals = clGetManager()->GetTerminalManager();
+    CHECK_PTR_RET(terminals);
+    // A new shell every time: the previous program could still wait for input
+    terminals->CloseTerminal(m_runTerminal.get());
+    m_runTerminal = terminals->AddTerminal(
+        terminals->GetDefaultShell(), wd, std::nullopt, _("Run: ") + wxFileName(exe).GetFullName());
+    if (!m_runTerminal) {
+        ::clMessageBox(_("Failed to start Terminal!"), "CodeLite", wxICON_WARNING | wxCENTER);
+        return;
+    }
+    m_runTerminal->GetCtrl()->SendCommand(command);
+    m_runTerminal->GetCtrl()->CallAfter(&wxWindow::SetFocus);
+#else
+    {
+        const clEnvironment env{&envList};
+        wxString why;
+        if (!CheckProgram(exe, wd, why)) {
+            ::clMessageBox(why, "CodeLite", wxICON_WARNING | wxCENTER);
+            return;
+        }
+        wxString command = StringUtils::WrapWithDoubleQuotes(exe) + " " + args;
+        const wxString before = command;
+        if (!clProcessLock::ApplyToShellCommand(command, wd, why)) {
+            ::clMessageBox(why, "CodeLite", wxICON_WARNING | wxCENTER);
+            return;
+        }
+        if (command != before) {
+            exe = command.BeforeFirst(' ', &args);
+        }
+    }
     clConsoleBase::Ptr_t console = clConsoleBase::GetTerminal();
     console->SetAutoTerminate(true);
     console->SetCommand(exe, args);
@@ -573,13 +677,16 @@ void clFileSystemWorkspace::OnExecute(clExecuteEvent& event)
     console->SetEnvironment(envList);
     console->SetTerminalNeeded(true);
 
-    if (console->Start()) {
-        m_execPID = console->GetPid();
+    if (!console->Start()) {
+        ::clMessageBox(_("Failed to start Terminal!"), "CodeLite", wxICON_WARNING | wxCENTER);
+        return;
     }
+    m_execPID = console->GetPid();
 
     // Notify about program execution
     clExecuteEvent startEvent(wxEVT_PROGRAM_STARTED);
     EventNotifier::Get()->AddPendingEvent(startEvent);
+#endif
 }
 
 clEnvList_t clFileSystemWorkspace::GetEnvList()
@@ -726,12 +833,12 @@ void clFileSystemWorkspace::DoBuild(const wxString& target)
         return;
     }
 
-    if (m_buildProcess) {
+    if (m_buildProcess || !clProcessLock::CanStart(clProcessLock::Purpose::kBuild)) {
         return;
     }
 
     m_shell_helper.Cleanup(); // clear any scripts generated earlier
-    size_t flags = IProcessCreateDefault | IProcessCreateWithHiddenConsole | IProcessRawOutput;
+    size_t flags = IProcessCreateDefault | IProcessCreateWithHiddenConsole | IProcessRawOutput | IProcessBuildInLock;
     // Check that the remote development is enabled AND remote build
     if (GetConfig()->IsRemoteTargetEnabled() && GetConfig()->IsRemoteBuild()) {
         flags |= IProcessCreateSSH;
@@ -1041,11 +1148,21 @@ void clFileSystemWorkspace::OnDebug(clDebugEvent& event)
     wxString exe, args, wd;
     GetExecutable(exe, args, wd);
 
+    if (!GetConfig()->GetDebuggerRemoteEnabled()) {
+        clEnvList_t envList = GetEnvList();
+        const clEnvironment env{&envList};
+        wxString why;
+        if (!CheckProgram(exe, wd, why)) {
+            ::clMessageBox(why, "CodeLite", wxICON_WARNING | wxCENTER);
+            return;
+        }
+    }
+
     const wxString& user_debugger = GetConfig()->GetDebuggerPath();
 
     // Start the debugger
     DebugSessionInfo session_info;
-    session_info.exeName = exe;
+    session_info.exeName = StringUtils::WrapWithDoubleQuotes(exe);
     session_info.cwd = wd;
     session_info.init_file_content = GetConfig()->GetDebuggerCommands();
     session_info.bpList = clGetManager()->GetBreakpoints();
@@ -1084,7 +1201,14 @@ void clFileSystemWorkspace::OnDebug(clDebugEvent& event)
     //    wxStringMap_t envmap;
     //    envmap.reserve(envlist.size());
     //    envmap.insert(envlist.begin(), envlist.end());
-    dbgr->Start(session_info, &envlist);
+    if (!dbgr->Start(session_info, &envlist)) {
+        m_debuggerTerminal.Clear();
+        ::clMessageBox(_("The debugger could not start. Is gdb installed? You can install it with:\n\n"
+                         "sudo apt install gdb"),
+                       "CodeLite",
+                       wxICON_WARNING | wxCENTER);
+        return;
+    }
 
     // Notify that debug session started
     // this will ensure that the debug layout is loaded
@@ -1155,6 +1279,8 @@ void clFileSystemWorkspace::GetExecutable(wxString& exe, wxString& args, wxStrin
     }
 
     exe = MacroManager::Instance()->Expand(exe, nullptr, wxEmptyString);
+    // The quotes are not needed around a path with a space, but people type them
+    exe = StringUtils::StripDoubleQuotes(exe.Trim().Trim(false));
     args = MacroManager::Instance()->Expand(args, nullptr, wxEmptyString);
     wd = MacroManager::Instance()->Expand(wd, nullptr, wxEmptyString);
 }

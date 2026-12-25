@@ -46,7 +46,10 @@ std::optional<LSPEvent> LSP::PeekLocationsRequest::OnResponse(const LSP::Respons
 void LSP::PeekLocationsRequest::HandleError(const LSP::ResponseMessage& response, wxEvtHandler* owner)
 {
     wxUnusedVar(response);
-    SendEvent({}, owner);
+    const LSPEvent event = SendEvent({}, owner);
+    if (m_quiet) {
+        InvokeResponseCallback(event);
+    }
 }
 
 LSPEvent LSP::PeekLocationsRequest::SendEvent(const std::vector<LSP::Location>& locations, wxEvtHandler* owner) const
@@ -57,6 +60,8 @@ LSPEvent LSP::PeekLocationsRequest::SendEvent(const std::vector<LSP::Location>& 
     event.SetLocation(LSP::Location{m_filepath, LSP::Range{m_position, m_position}});
     event.SetLocations(locations);
     event.SetInt(static_cast<int>(m_kind));
-    owner->AddPendingEvent(event);
+    if (!m_quiet) {
+        owner->AddPendingEvent(event);
+    }
     return event;
 }

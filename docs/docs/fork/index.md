@@ -9,7 +9,7 @@ These pages describe **everything that is different from base CodeLite**. "Base 
 - The target is **Linux**. The tests were done on Ubuntu. Windows and macOS builds were not tested.
 - The shortcuts in these pages are the ones of the default **VS Code** keymap. The other keymaps are in
   [Keyboard shortcuts](keyboard.md).
-- Nothing was removed on purpose. If an entry is not where it was, look in [Menus](menus.md), or type its name in the
+- Kiro CLI was removed from the AI agents. Nothing else was removed on purpose. If an entry is not where it was, look in [Menus](menus.md), or type its name in the
   Command Palette (++ctrl+shift+p++).
 
 ## The pages
@@ -21,6 +21,7 @@ These pages describe **everything that is different from base CodeLite**. "Base 
 | [Git changes and local history](git-and-history.md) | Change marks in the margin, revert, Source Control view, older versions of your files |
 | [Run and debug](run-and-debug.md) | Run one file without a project, Run Configurations, logpoints, hit counts, inline values, Debug Console |
 | [Problems and language tools](problems-and-language-tools.md) | Problems tab, clangd switches, automatic clangd refresh, `.clang-format`, language server rules |
+| [AI agents](../AI/agent_host.md) | Claude Code, Codex and OpenCode in a lock, Stop AI, undo, what the AI can and cannot do (Linux) |
 | [Python](python.md) | Completion, checks, quick fixes, formatting and virtual environments with one click |
 | [Keyboard shortcuts](keyboard.md) | Four keymaps, two-step shortcuts, full table of keys |
 | [Menus](menus.md) | The ten menus, where the old entries are, right-click menus |
@@ -43,6 +44,7 @@ These pages describe **everything that is different from base CodeLite**. "Base 
 | Git | A Git view | Also marks in the margin while you type, with revert |
 | Undo after a mistake | Undo while the file is open | Also a local history of each save, also for deleted files |
 | Errors | In the text and in the build log | Also one Problems list for live, build and run errors |
+| AI agents | Run with all your rights, in a terminal tab | Run in a lock with only your project, with tools for CodeLite, Stop AI and undo |
 | Python | You set up a language server yourself | One button installs everything |
 | Shortcuts | One key for each command | Several keys, two-step keys, four keymaps |
 | Menus | File, Edit, View, Search, Build, Debugger, Plugins, Settings, Help | File, Edit, Selection, View, Go, Code, Build, Run, Tools, Help |
@@ -50,6 +52,8 @@ These pages describe **everything that is different from base CodeLite**. "Base 
 | Zoom | Only the code | The whole program, 80% to 200% |
 | Find | A small floating window | A bar in the editor, and a Search view in the side bar |
 | Settings | Twelve tabs, no search | A page list with a search box |
+| When something is broken | Delete `~/.codelite` by hand | `Help` > `Reset CodeLite...`, with a backup and undo |
+| New versions | Asks the CodeLite website | Never asks, see [Files and safety](files-and-safety.md) |
 | Tabs | Normal tabs | Preview tabs, pinned tabs, drag to split |
 
 ## Defaults that changed

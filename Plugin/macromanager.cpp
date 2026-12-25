@@ -28,6 +28,7 @@
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "IWorkspace.h"
 #include "build_config.h"
+#include "clProcessLock.hpp"
 #include "clWorkspaceManager.h"
 #include "environmentconfig.h"
 #include "fileutils.h"
@@ -577,8 +578,8 @@ wxString ExpandAllVariables(const wxString& expression,
                 wxString expandedBacktick = DoExpandAllVariables(backtick, workspace, projectName, selConf, fileName);
 
                 // execute the backtick
-                wxArrayString output;
-                ProcUtils::SafeExecuteCommand(expandedBacktick, output);
+                wxArrayString output =
+                    ::wxStringTokenize(clProcessLock::ExecuteOfProject(expandedBacktick), "\n", wxTOKEN_STRTOK);
 
                 // concatenate the array into sAssign To:pace delimited string
                 backtick.Clear();

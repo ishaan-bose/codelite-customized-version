@@ -125,6 +125,21 @@ TEST_CASE("A shortcut must not take a key that is needed to type")
     }
 }
 
+TEST_CASE("The main shortcut of a keymap reaches CodeLite on GNOME")
+{
+    CHECK(KeymapPresets::IsSystemShortcut("Alt-F7"));
+    CHECK(KeymapPresets::IsSystemShortcut("Ctrl-Alt-F5"));
+    CHECK_FALSE(KeymapPresets::IsSystemShortcut("Ctrl-Alt-F"));
+    for (const auto& preset : KeymapPresets::GetAll()) {
+        for (const auto& entry : preset.entries) {
+            wxString main = wxString(entry.shortcuts).BeforeFirst('|');
+            main.Trim();
+            CHECK_MESSAGE(!KeymapPresets::IsSystemShortcut(main.ToStdString()),
+                          (std::string(preset.name) + " " + entry.resource_id));
+        }
+    }
+}
+
 TEST_CASE("The keymap presets only have shortcuts that can be used")
 {
     for (const auto& preset : KeymapPresets::GetAll()) {

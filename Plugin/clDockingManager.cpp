@@ -693,6 +693,11 @@ void clDockingManager::OnSashCaptureLost(wxMouseCaptureLostEvent& event)
 
 void clDockingManager::OnSashCursor(wxSetCursorEvent& event)
 {
+    auto* win = wxDynamicCast(event.GetEventObject(), wxWindow);
+    if (win && clSashGrabber::GetRoot(win) != clSashGrabber::GetRoot(m_frame)) {
+        // wxWidgets asks the parents of a dialog or of a popup too. The borders that are behind it do not count
+        return;
+    }
     const int orientation = m_drag.active ? (IsSideDock(m_drag.direction) ? wxVERTICAL : wxHORIZONTAL)
                                           : GetSashAt(wxPoint(event.GetX(), event.GetY()));
     if (orientation == 0) {

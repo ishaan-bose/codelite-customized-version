@@ -29,6 +29,7 @@
 #include "file_logger.h"
 #include "frame.h"
 #include "manager.h"
+#include "webupdatethread.h"
 
 #include <wx/msgdlg.h>
 
@@ -39,15 +40,17 @@ EditorSettingsMiscPanel::EditorSettingsMiscPanel(clPropertiesPage* page, Options
     AddProperty(_("Web search URL"), m_options->GetWebSearchPrefix(), UPDATE_TEXT_CB(SetWebSearchPrefix));
     Describe(_("The start of the address for Edit > Search Selection on the Web."), _("google internet"));
     MoveToAdditional();
-    AddHeader(_("Updates"));
-    AddProperty(_("Check for new version on startup"),
-                clConfig::Get().Read(kConfigCheckForNewVersion, true),
-                UPDATE_CLCONFIG_BOOL_CB(kConfigCheckForNewVersion));
-    Describe(wxEmptyString, _("update"));
-    AddProperty(_("Only prompt for stable releases"),
-                clConfig::Get().Read("PromptForNewReleaseOnly", false),
-                UPDATE_CLCONFIG_BOOL_CB("PromptForNewReleaseOnly"));
-    Describe(_("No messages about test versions."), _("update beta"));
+    if (WebUpdateJob::IsAvailable()) {
+        AddHeader(_("Updates"));
+        AddProperty(_("Check for new version on startup"),
+                    clConfig::Get().Read(kConfigCheckForNewVersion, true),
+                    UPDATE_CLCONFIG_BOOL_CB(kConfigCheckForNewVersion));
+        Describe(wxEmptyString, _("update"));
+        AddProperty(_("Only prompt for stable releases"),
+                    clConfig::Get().Read("PromptForNewReleaseOnly", false),
+                    UPDATE_CLCONFIG_BOOL_CB("PromptForNewReleaseOnly"));
+        Describe(_("No messages about test versions."), _("update beta"));
+    }
 
     AddHeader(_("Launch"));
     AddProperty(_("Clear output before launch"),

@@ -1,0 +1,36 @@
+{
+  "id": "codex",
+  "name": "Codex",
+  "icon": "codex",
+  "program": "codex",
+  "args": [
+    "--dangerously-bypass-approvals-and-sandbox",
+    "-c", "features.shell_snapshot=false",
+    "-c", "shell_environment_policy.exclude=[\"*API_KEY\"]"
+  ],
+  "continue_args": ["resume", "--last"],
+  "text_files": { ".codex/AGENTS.md": "{start-text}" },
+  "login_file": ".codex/auth.json",
+  "login_args": ["login", "--device-auth"],
+  "providers": [
+    {
+      "id": "",
+      "name": "Login of Codex (ChatGPT)",
+      "hosts": ["chatgpt.com", "auth.openai.com", "api.openai.com"],
+      "args": ["-m", "{model}"]
+    },
+    {
+      "id": "openrouter",
+      "name": "OpenRouter (key)",
+      "hosts": ["openrouter.ai"],
+      "env": { "OPENROUTER_API_KEY": "{key}" },
+      "args": [
+        "-c", "model_provider=\"openrouter\"",
+        "-c", "model_providers.openrouter.name=\"OpenRouter\"",
+        "-c", "model_providers.openrouter.base_url=\"https://openrouter.ai/api/v1\"",
+        "-c", "model_providers.openrouter.env_key=\"OPENROUTER_API_KEY\"",
+        "-m", "{model}"
+      ]
+    }
+  ]
+}

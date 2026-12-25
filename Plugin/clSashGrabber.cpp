@@ -3,10 +3,21 @@
 #include <algorithm>
 #include <wx/cursor.h>
 #include <wx/dataview.h>
+#include <wx/popupwin.h>
 #include <wx/utils.h>
 
 namespace
 {
+/// Show the cursor that `win` has from SetCursor(), and forget the one from a wxEVT_SET_CURSOR event
+void RestoreCursor(wxWindow* win)
+{
+    if (win && !win->IsBeingDeleted()) {
+#ifdef __WXGTK__
+        win->GTKUpdateCursor();
+#endif
+    }
+}
+
 constexpr int kToleranceDIP = 4;
 constexpr int kWatchInterval = 50;
 
@@ -30,6 +41,14 @@ clSashGrabber& clSashGrabber::Get()
     return grabber;
 }
 
+const wxWindow* clSashGrabber::GetRoot(const wxWindow* win)
+{
+    while (win && !win->IsTopLevel() && !dynamic_cast<const wxPopupWindow*>(win)) {
+        win = win->GetParent();
+    }
+    return win;
+}
+
 int clSashGrabber::GetTolerance(const wxWindow* win) { return wxWindow::FromDIP(kToleranceDIP, win); }
 
 void clSashGrabber::Add(clSashOwner* owner)
@@ -50,7 +69,8 @@ void clSashGrabber::Remove(clSashOwner* owner)
 
 clSashOwner* clSashGrabber::FindOwner(wxWindow* win, const wxPoint& screen_pt, int* orientation) const
 {
-    // The closest parent wins
+    // The closest parent wins. A border that is behind a dialog or a popup does not count
+    const wxWindow* root = GetRoot(win);
     for (wxWindow* w = win; w; w = w->GetParent()) {
         for (clSashOwner* owner : m_owners) {
             if (owner->GetSashWindow() != w) {
@@ -61,7 +81,7 @@ clSashOwner* clSashGrabber::FindOwner(wxWindow* win, const wxPoint& screen_pt, i
                 return owner;
             }
         }
-        if (w->IsTopLevel()) {
+        if (w == root) {
             break;
         }
     }
@@ -83,13 +103,27 @@ void clSashGrabber::ClearHover()
 void clSashGrabber::ResetCursors()
 {
     for (const auto& win : m_cursorWindows) {
-        if (win && !win->IsBeingDeleted()) {
-#ifdef __WXGTK__
-            win->GTKUpdateCursor();
-#endif
-        }
+        RestoreCursor(win.get());
     }
     m_cursorWindows.clear();
+}
+
+void clSashGrabber::AddCursorWindow(wxWindow* win)
+{
+    if (std::find(m_cursorWindows.begin(), m_cursorWindows.end(), win) == m_cursorWindows.end()) {
+        m_cursorWindows.push_back(win);
+    }
+}
+
+void clSashGrabber::SetCursorWindow(wxWindow* win)
+{
+    if (m_cursorWindow.get() == win) {
+        return;
+    }
+    // wxGTK gives a window its own cursor back when the mouse leaves it. But after a click, GTK sometimes does not tell
+    // that the mouse left. The windows inside would then show the cursor of the old window, until the next click
+    RestoreCursor(m_cursorWindow.get());
+    m_cursorWindow = win;
 }
 
 void clSashGrabber::WatchMouse()
@@ -169,6 +203,10 @@ int clSashGrabber::FilterEvent(wxEvent& event)
         screen_pt = GetScreenPosition(win, mouse_event);
     }
 
+    if (type == wxEVT_SET_CURSOR) {
+        SetCursorWindow(win);
+    }
+
     int orientation = 0;
     clSashOwner* owner = FindOwner(win, screen_pt, &orientation);
     if (!owner) {
@@ -183,7 +221,10 @@ int clSashGrabber::FilterEvent(wxEvent& event)
     wxWindow* owner_window = owner->GetSashWindow();
     if (owner_window == win) {
         // The owner handles its own events
-        if (type != wxEVT_SET_CURSOR) {
+        if (type == wxEVT_SET_CURSOR) {
+            // It gets the resize cursor too, and all the panes are inside it
+            AddCursorWindow(win);
+        } else {
             m_hoverWindow = win;
         }
         return Event_Skip;
@@ -193,9 +234,7 @@ int clSashGrabber::FilterEvent(wxEvent& event)
         // On GTK, this window keeps the cursor until it gets another mouse event, and the windows inside it that have
         // no cursor of their own show it too. When the mouse enters a pane, GTK sends an "enter" event to all the
         // windows around the mouse, but later only the innermost one gets events: so remember to give the cursor back
-        if (std::find(m_cursorWindows.begin(), m_cursorWindows.end(), win) == m_cursorWindows.end()) {
-            m_cursorWindows.push_back(win);
-        }
+        AddCursorWindow(win);
         static_cast<wxSetCursorEvent&>(event).SetCursor(
             wxCursor(orientation == wxVERTICAL ? wxCURSOR_SIZEWE : wxCURSOR_SIZENS));
         return Event_Processed;

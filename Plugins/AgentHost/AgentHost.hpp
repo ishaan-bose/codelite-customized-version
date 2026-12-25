@@ -26,11 +26,15 @@
 #pragma once
 
 #include "AgentHostPage.hpp"
+#include "AgentManager.hpp"
+#include "AgentTools.hpp"
 #include "plugin.h"
 
-#include <optional>
+#include <functional>
+#include <map>
+#include <memory>
 
-class wxTerminalEvent;
+class wxCustomStatusBarFieldText;
 
 class AgentHost : public IPlugin
 {
@@ -54,18 +58,27 @@ public:
 
 protected:
     void OnSettings(wxCommandEvent& event);
-    void ShowAgentTerminal(AgentType agent_type, const wxString& workingDirectory = wxEmptyString);
+    void OnLaunchAgent(wxCommandEvent& event);
+    void OnStopAI(wxCommandEvent& event);
+    void OnShowChanges(wxCommandEvent& event);
+    void OnProjectSettings(wxCommandEvent& event);
+    void OnActivity(clCommandEvent& event);
+    void OnProjectChanged(clCommandEvent& event);
     /// The keyboard shortcuts changed: show the new one in the tooltip of the side bar button
     void OnShortcutsUpdated(clCommandEvent& event);
-    void OnLaunchAgent(wxCommandEvent& event);
-    void OnShowClaudeCode(wxCommandEvent& event);
-    void OnShowCodex(wxCommandEvent& event);
-    void OnShowKiroCli(wxCommandEvent& event);
-    void OnShowOpenCode(wxCommandEvent& event);
+
+    void ShowAgentTerminal(const AgentDescription& agent, const wxString& workingDirectory = wxEmptyString);
     /// Ask the user which agent to launch. The suggested agent (the last one launched, or the first one installed) is
     /// selected.
+    /// Offer to open a project folder when nothing is open. False: there is still no project
+    bool OpenProject();
     void ShowAgentsDialog();
-    /// The page of the running agent `type` in the main book, or nullptr if it is not running
-    AgentHostPage* FindByType(AgentType type) const;
+    /// The page of the running agent in the main book, or nullptr if it is not running
+    AgentHostPage* FindPage(const AgentDescription& agent) const;
+    void ShowRunSign();
+
+    std::unique_ptr<AgentManager> m_manager;
+    std::unique_ptr<AgentTools> m_tools;
     std::shared_ptr<std::function<void()>> m_showAgentsDialog;
+    std::shared_ptr<wxCustomStatusBarFieldText> m_runSign; ///< only while the AI may start programs
 };

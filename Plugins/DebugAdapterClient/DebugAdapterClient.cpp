@@ -44,6 +44,7 @@
 #include "StringUtils.h"
 #include "bookmark_manager.h"
 #include "clIdleEventThrottler.hpp"
+#include "clProcessLock.hpp"
 #include "clResizableTooltip.h"
 #include "clStrings.h"
 #include "clWorkspaceManager.h"
@@ -194,6 +195,7 @@ DebugAdapterClient::DebugAdapterClient(IManager* manager)
     EventNotifier::Get()->Bind(wxEVT_DBG_UI_STOP, &DebugAdapterClient::OnDebugStop, this);
     EventNotifier::Get()->Bind(wxEVT_DBG_IS_RUNNING, &DebugAdapterClient::OnDebugIsRunning, this);
     EventNotifier::Get()->Bind(wxEVT_DBG_CAN_INTERACT, &DebugAdapterClient::OnDebugCanInteract, this);
+    EventNotifier::Get()->Bind(wxEVT_DBG_INSPECT, &DebugAdapterClient::OnDebugInspect, this);
     EventNotifier::Get()->Bind(wxEVT_DBG_UI_INTERRUPT, &DebugAdapterClient::OnToggleInterrupt, this);
     EventNotifier::Get()->Bind(wxEVT_BUILD_STARTING, &DebugAdapterClient::OnBuildStarting, this);
     EventNotifier::Get()->Bind(wxEVT_INIT_DONE, &DebugAdapterClient::OnInitDone, this);
@@ -267,6 +269,7 @@ void DebugAdapterClient::UnPlug()
     EventNotifier::Get()->Unbind(wxEVT_DBG_UI_STOP, &DebugAdapterClient::OnDebugStop, this);
     EventNotifier::Get()->Unbind(wxEVT_DBG_IS_RUNNING, &DebugAdapterClient::OnDebugIsRunning, this);
     EventNotifier::Get()->Unbind(wxEVT_DBG_CAN_INTERACT, &DebugAdapterClient::OnDebugCanInteract, this);
+    EventNotifier::Get()->Unbind(wxEVT_DBG_INSPECT, &DebugAdapterClient::OnDebugInspect, this);
     EventNotifier::Get()->Unbind(wxEVT_DBG_UI_STEP_IN, &DebugAdapterClient::OnDebugStepIn, this);
     EventNotifier::Get()->Unbind(wxEVT_DBG_UI_STEP_OUT, &DebugAdapterClient::OnDebugStepOut, this);
     EventNotifier::Get()->Unbind(wxEVT_DBG_UI_INTERRUPT, &DebugAdapterClient::OnToggleInterrupt, this);
@@ -536,9 +539,15 @@ void DebugAdapterClient::OnDebugStart(clDebugEvent& event)
 
     // start the debugger
     DAP_DEBUG() << "Initializing debugger for executable:" << exepath << endl;
+    if (event.IsInLock() && (!ssh_account.empty() || dap_server.GetConnectionString().CmpNoCase("stdio") != 0)) {
+        // Another connection would have to cross the wall of the lock
+        event.SetString("This debugger cannot run in the lock.");
+        return;
+    }
     if (!InitialiseSession(dap_server, exepath, args, working_directory, ssh_account, env)) {
         return;
     }
+    m_session.in_lock = event.IsInLock();
     StartAndConnectToDapServer();
 }
 
@@ -571,6 +580,142 @@ void DebugAdapterClient::OnDebugCanInteract(clDebugEvent& event)
 {
     CHECK_IS_DAP_CONNECTED();
     event.SetAnswer(m_client.IsConnected() && m_client.CanInteract());
+}
+
+void DebugAdapterClient::OnDebugInspect(clDebugEvent& event)
+{
+    const wxString what = event.GetString();
+    if (what == "output") {
+        if (m_program_output.empty()) {
+            event.Skip();
+            return;
+        }
+        event.SetAnswer(true);
+        event.SetString(m_program_output);
+        return;
+    }
+    CHECK_IS_DAP_CONNECTED();
+    const int number = event.GetInt();
+    event.SetInt(m_stop_count);
+    if (!m_client.CanInteract()) {
+        event.SetAnswer(false);
+        event.SetString("running");
+        return;
+    }
+    std::optional<wxString> text;
+    if (what == "threads") {
+        if (m_inspected.has_threads) {
+            text = wxString();
+            for (const auto& thread : m_inspected.threads) {
+                *text << thread.id << (thread.id == m_client.GetActiveThreadId() ? " (current) " : " ") << thread.name
+                      << "\n";
+            }
+        }
+    } else if (what == "call-stack") {
+        text = InspectCallStack(number);
+    } else if (what == "variables") {
+        text = InspectVariables(number);
+    }
+    event.SetAnswer(text.has_value());
+    event.SetString(text.value_or(wxString()));
+}
+
+std::optional<wxString> DebugAdapterClient::InspectCallStack(int number)
+{
+    if (m_inspected.frames.empty()) {
+        return std::nullopt;
+    }
+    if (number != wxNOT_FOUND) {
+        if (number < 0 || number >= static_cast<int>(m_inspected.frames.size())) {
+            return wxString("There is no such number. Use one of the call stack.");
+        }
+        const auto& frame = m_inspected.frames[number];
+        if (m_inspected.frame != frame.id) {
+            m_inspected.frame = frame.id;
+            m_inspected.has_scopes = false;
+            m_client.GetScopes(frame.id);
+            if (!frame.source.path.empty()) {
+                LoadFile(frame.source, frame.line - 1);
+            }
+        }
+    }
+    constexpr size_t kMaxFrames = 30;
+    wxString text;
+    for (size_t i = 0; i < m_inspected.frames.size() && i < kMaxFrames; ++i) {
+        const auto& frame = m_inspected.frames[i];
+        text << i << (frame.id == m_inspected.frame ? " (selected) " : " ") << frame.name;
+        if (!frame.source.path.empty()) {
+            text << " " << NormaliseReceivedPath(frame.source.path) << ":" << frame.line;
+        }
+        text << "\n";
+    }
+    if (m_inspected.frames.size() > kMaxFrames) {
+        text << "(" << m_inspected.frames.size() - kMaxFrames << " more)\n";
+    }
+    return text;
+}
+
+std::optional<wxString> DebugAdapterClient::InspectChildren(int number, const wxString& indent)
+{
+    // The server gives its numbers to variables that it already showed, so an unknown number is only an error
+    constexpr size_t kMaxVariables = 100;
+    const auto known = m_inspected.variables.find(number);
+    if (known == m_inspected.variables.end()) {
+        if (m_inspected.asked.insert(number).second) {
+            // The "console" context marks the answer as ours: the views do not use it
+            m_client.GetChildrenVariables(number, dap::EvaluateContext::REPL, kMaxVariables);
+        }
+        return std::nullopt;
+    }
+    wxString text;
+    for (const auto& variable : known->second) {
+        // "None": gdb has only the parts of it
+        const bool only_parts = variable.variablesReference > 0 && variable.value == "None";
+        text << indent << variable.name << " = " << (only_parts ? wxString() : variable.value.Left(300));
+        if (!variable.type.empty()) {
+            text << " (" << variable.type.Left(120) << ")";
+        }
+        if (variable.variablesReference > 0) {
+            text << " [parts: variables " << variable.variablesReference << "]";
+        }
+        text << "\n";
+    }
+    return text;
+}
+
+std::optional<wxString> DebugAdapterClient::InspectVariables(int number)
+{
+    if (number != wxNOT_FOUND) {
+        bool known = m_inspected.variables.contains(number);
+        for (const auto& [parent, children] : m_inspected.variables) {
+            known = known || std::ranges::any_of(children, [number](const dap::Variable& variable) {
+                        return variable.variablesReference == number;
+                    });
+        }
+        if (!known || number <= 0) {
+            return wxString("There is no such number now. The numbers change after each step: call variables again.");
+        }
+        const auto text = InspectChildren(number, {});
+        return text && text->empty() ? wxString("It has no parts.") : text;
+    }
+    if (!m_inspected.has_scopes) {
+        return std::nullopt;
+    }
+    wxString text;
+    bool complete = true;
+    for (const auto& scope : m_inspected.scopes) {
+        const wxString name = scope.name.Lower();
+        if (scope.variablesReference <= 0 || scope.expensive || name.Contains("register") || name.Contains("global")) {
+            continue;
+        }
+        const auto children = InspectChildren(scope.variablesReference, "  ");
+        complete = complete && children;
+        text << scope.name << ":\n" << children.value_or(wxString());
+    }
+    if (!complete) {
+        return std::nullopt;
+    }
+    return text.empty() ? wxString("There are no local variables here.") : text;
 }
 
 void DebugAdapterClient::OnDebugStepIn(clDebugEvent& event)
@@ -704,7 +849,7 @@ void DebugAdapterClient::InitializeUI()
 
     if (!m_textView) {
         m_textView = new DAPTextView(m_mgr->GetMainNotebook());
-        m_mgr->GetMainNotebook()->AddPage(m_textView, _("Debug Adapter Client"), true);
+        m_mgr->AddEditorPage(m_textView, _("Debug Adapter Client"));
     }
 }
 
@@ -987,6 +1132,14 @@ void DebugAdapterClient::OnDapLog(DAPEvent& event)
 
 void DebugAdapterClient::OnDapOutputEvent(DAPEvent& event)
 {
+    if (const auto* output = event.GetDapEvent()->As<dap::OutputEvent>();
+        output && output->category != "telemetry" && output->category != "console") {
+        constexpr size_t kMaxOutput = 100000;
+        m_program_output << output->output;
+        if (m_program_output.length() > kMaxOutput) {
+            m_program_output = m_program_output.Right(kMaxOutput / 2);
+        }
+    }
     if (GetOutputView()) {
         GetOutputView()->AddEvent(event.GetDapEvent()->As<dap::OutputEvent>());
     }
@@ -1040,7 +1193,12 @@ void DebugAdapterClient::OnDapInitializeResponse(DAPEvent& event)
         }
         launch_args.args = v;
         launch_args.cwd = m_session.working_directory;
-        launch_args.env = m_session.MakeEnvironment();
+        if (m_session.in_lock) {
+            // The lock has made the environment. Another one here would replace it, with all variables of the user
+            launch_args.env.format = dap::EnvFormat::NONE;
+        } else {
+            launch_args.env = m_session.MakeEnvironment();
+        }
         m_client.Launch(std::move(launch_args));
 
     } else {
@@ -1071,6 +1229,8 @@ void DebugAdapterClient::OnDapStoppedEvent(DAPEvent& event)
 {
     // raise CodeLite
     EventNotifier::Get()->TopFrame()->Raise();
+    m_inspected = {};
+    ++m_stop_count;
 
     // got stopped event
     if (m_session.need_to_set_breakpoints) {
@@ -1097,6 +1257,8 @@ void DebugAdapterClient::OnDapThreadsResponse(DAPEvent& event)
     auto response = event.GetDapResponse()->As<dap::ThreadsResponse>();
     CHECK_PTR_RET(response);
 
+    m_inspected.threads = response->threads;
+    m_inspected.has_threads = true;
     GetThreadsView()->UpdateThreads(m_client.GetActiveThreadId(), response);
 
     // get the frames for the active thread
@@ -1114,6 +1276,9 @@ void DebugAdapterClient::OnDapStackTraceResponse(DAPEvent& event)
     if (!response->stackFrames.empty()) {
         auto frame = response->stackFrames[0];
         LoadFile(frame.source, frame.line - 1);
+        m_inspected.frames = response->stackFrames;
+        m_inspected.frame = frame.id;
+        m_inspected.has_scopes = false;
 
         // ask the scopes for the first frame
         m_client.GetScopes(frame.id);
@@ -1131,6 +1296,9 @@ void DebugAdapterClient::OnDapScopesResponse(DAPEvent& event)
         return;
     }
     GetThreadsView()->UpdateScopes(response->refId, response);
+    m_inspected.frame = response->refId;
+    m_inspected.scopes = response->scopes;
+    m_inspected.has_scopes = true;
 
     // The first scope has the local variables. The "clipboard" context marks the answer as ours
     if (InlineValuesView::IsEnabled() && !response->scopes.empty()) {
@@ -1146,6 +1314,16 @@ void DebugAdapterClient::OnDapVariablesResponse(DAPEvent& event)
     CHECK_PTR_RET(response);
     CHECK_PTR_RET(GetThreadsView());
     switch (response->context) {
+    case dap::EvaluateContext::REPL:
+        m_inspected.variables[response->refId] = response->variables;
+        if (!response->success) {
+            // For example gdb 15 cannot show any local variable of a function that has a std::stringstream
+            dap::Variable error;
+            error.name = "(the debugger cannot show these variables)";
+            error.value = response->message;
+            m_inspected.variables[response->refId] = {error};
+        }
+        break;
     case dap::EvaluateContext::HOVER:
         if (m_tooltip) {
             m_tooltip->UpdateChildren(response->refId, response);
@@ -1233,7 +1411,9 @@ void DebugAdapterClient::OnDapRunInTerminal(DAPEvent& event)
     CHECK_PTR_RET(request);
 
     DAP_INFO() << "Received RunInTerminal request: " << request->arguments.args << endl;
-    int process_id = m_terminal_helper.RunProcess(request->arguments.args, wxEmptyString, {});
+    // The debugger is in the lock, so nothing that it asks for may start outside of it
+    int process_id =
+        m_session.in_lock ? wxNOT_FOUND : m_terminal_helper.RunProcess(request->arguments.args, wxEmptyString, {});
     // send the response back to the dap server
     auto response = m_client.MakeRequest<dap::RunInTerminalResponse>();
     DAP_INFO() << "RunInTerminal process ID:" << process_id << endl;
@@ -1366,12 +1546,25 @@ dap::Transport* DebugAdapterClient::StartStdioDap()
         // launch local process
         EnvSetter env; // apply CodeLite env variables
         auto env_list = ResolveEnvList(dap_server.GetEnvironment());
-        m_dap_server.reset(new DapProcess(::CreateAsyncProcess(
-            this,
-            command,
-            IProcessWrapInShell | IProcessStderrEvent | IProcessCreateWithHiddenConsole | IProcessNoPty,
-            wxEmptyString,
-            &env_list)));
+        if (m_session.in_lock) {
+            wxArrayString args = StringUtils::BuildArgv(command);
+            const wxArrayString before = args;
+            wxString why;
+            const bool ok =
+                clProcessLock::Apply(args, m_session.working_directory, clProcessLock::Purpose::kDebug, why);
+            // Without a change there is no lock
+            m_dap_server.reset(new DapProcess(
+                ok && args != before
+                    ? ::CreateAsyncProcess(this, args, IProcessStderrEvent | IProcessNoPty, wxEmptyString)
+                    : nullptr));
+        } else {
+            m_dap_server.reset(new DapProcess(::CreateAsyncProcess(
+                this,
+                command,
+                IProcessWrapInShell | IProcessStderrEvent | IProcessCreateWithHiddenConsole | IProcessNoPty,
+                wxEmptyString,
+                &env_list)));
+        }
     }
 
     transport->SetProcess(m_dap_server);
@@ -1499,6 +1692,9 @@ void DebugAdapterClient::StartSession(dap::Transport* transport)
     clDebugEvent cl_event{wxEVT_DEBUG_STARTED};
     cl_event.SetDebuggerName(m_session.dap_server.GetName());
     EventNotifier::Get()->AddPendingEvent(cl_event);
+
+    m_inspected = {};
+    m_program_output.clear();
 
     // construct new client with the transport
     m_client.SetTransport(transport);

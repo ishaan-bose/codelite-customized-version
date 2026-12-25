@@ -48,6 +48,7 @@
 #include "build_settings_config.h"
 #include "buildmanager.h"
 #include "clFileSystemEvent.h"
+#include "clProcessLock.hpp"
 #include "clProfileHandler.h"
 #include "clRemoteHost.hpp"
 #include "clSFTPManager.hpp"
@@ -1560,7 +1561,7 @@ bool Manager::IsProgramRunning() const { return m_programProcess; }
 void Manager::ExecuteNoDebug(const wxString& projectName)
 {
     // an instance is already running
-    if (IsProgramRunning()) {
+    if (IsProgramRunning() || !clProcessLock::CanStart(clProcessLock::Purpose::kRun)) {
         return;
     }
     wxString wd;
@@ -1627,6 +1628,10 @@ void Manager::ExecuteNoDebug(const wxString& projectName)
     }
 
     if (bldConf->IsGUIProgram()) {
+        if (wxString why; !clProcessLock::ApplyToShellCommand(execLine, wd, why)) {
+            wxMessageBox(why, "CodeLite", wxICON_WARNING | wxOK);
+            return;
+        }
         m_programProcess = ::CreateAsyncProcess(this, execLine, IProcessCreateDefault, wd, &env_list);
         if (m_programProcess) {
             // Notify about program execution
@@ -1655,6 +1660,11 @@ void Manager::ExecuteNoDebug(const wxString& projectName)
         wxString fullcmd = StringUtils::WrapWithDoubleQuotes(exeCmd->cmd);
         if (!exeCmd->cmdArgs.empty()) {
             fullcmd << " " << exeCmd->cmdArgs;
+        }
+
+        if (wxString why; !clProcessLock::ApplyToShellCommand(fullcmd, wd, why)) {
+            wxMessageBox(why, "CodeLite", wxICON_WARNING | wxOK);
+            return;
         }
 
         clDEBUG() << "Starting program inside a terminal:" << endl;
@@ -1811,6 +1821,9 @@ void Manager::DbgStart(long attachPid)
     long PID(-1);
 
     if (attachPid == -1) {
+        if (!clProcessLock::CanStart(clProcessLock::Purpose::kDebug)) {
+            return;
+        }
         // Start debugger ( when attachPid != -1 it means we are attaching to process )
         // Let the plugin know that we are about to start debugging
         clDebugEvent dbgEvent(wxEVT_DBG_UI_START);
@@ -2655,6 +2668,13 @@ void Manager::ProcessCommandQueue()
 
     if (qcmd.GetCheckBuildSuccess() && !IsBuildEndedSuccessfully()) {
         // build failed, remove command from the queue
+        return;
+    }
+
+    // The other kinds ask this by themselves
+    if (qcmd.GetKind() != QueueCommand::kExecuteNoDebug && qcmd.GetKind() != QueueCommand::kDebug &&
+        !clProcessLock::CanStart(clProcessLock::Purpose::kBuild)) {
+        m_buildQueue.clear();
         return;
     }
 

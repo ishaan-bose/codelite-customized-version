@@ -43,6 +43,15 @@ wxDEFINE_EVENT(wxEVT_CMD_VERSION_CHECK_ERROR, wxCommandEvent);
 namespace
 {
 const wxString CURRENT_CODELITE_VERSION = CODELITE_VERSION_STRING;
+
+// The server that is asked for new versions. Empty: the update check is switched off completely, and nothing in this
+// file opens a connection. This fork must never ask the server of the original CodeLite: its packages would replace the
+// fork. To switch the check on, enter the address of a server of this fork. It must have the file kUpdateFile, in the
+// format that CodeLiteVersion reads.
+const wxString kUpdateServer;  // for example "tcp://203.0.113.1:80"
+const std::string kUpdateHost; // for example "www.example.org"
+const std::string kUpdateFile = "/packages.json";
+const wxString kUpdatePage; // the page with the downloads, for example "https://www.example.org/download"
 } // namespace
 
 struct CodeLiteVersion {
@@ -129,8 +138,8 @@ void WebUpdateJob::ParseFile()
         if (v.IsNewer(os, codename, arch)) {
             clDEBUG() << "A new version of CodeLite found" << clEndl;
             wxCommandEvent event(wxEVT_CMD_NEW_VERSION_AVAILABLE);
-            event.SetClientData(new WebUpdateJobData(
-                "https://codelite.org/support.php", v.GetUrl(), CURRENT_CODELITE_VERSION, "", false, true));
+            event.SetClientData(
+                new WebUpdateJobData(kUpdatePage, v.GetUrl(), CURRENT_CODELITE_VERSION, "", false, true));
             m_parent->AddPendingEvent(event);
             return;
         }
@@ -185,8 +194,8 @@ void WebUpdateJob::GetPlatformDetails(wxString& os, wxString& codename, wxString
 void WebUpdateJob::OnConnected(clCommandEvent& e)
 {
     std::string message;
-    message.append("GET /packages.json HTTP/1.1\r\n");
-    message.append("Host: www.codelite.org\r\n");
+    message.append("GET " + kUpdateFile + " HTTP/1.1\r\n");
+    message.append("Host: " + kUpdateHost + "\r\n");
     message.append("\r\n");
     m_socket->Send(message);
 }
@@ -233,10 +242,14 @@ void WebUpdateJob::NotifyError(const wxString& errmsg)
     m_parent->AddPendingEvent(event);
 }
 
+bool WebUpdateJob::IsAvailable() { return !kUpdateServer.empty(); }
+
 void WebUpdateJob::Check()
 {
-    m_socket.reset(
-        new clAsyncSocket("tcp://79.143.189.67:80", kAsyncSocketBuffer | kAsyncSocketClient | kAsyncSocketNonBlocking));
+    if (!IsAvailable()) {
+        return;
+    }
+    m_socket.reset(new clAsyncSocket(kUpdateServer, kAsyncSocketBuffer | kAsyncSocketClient | kAsyncSocketNonBlocking));
     m_socket->Bind(wxEVT_ASYNC_SOCKET_CONNECTED, &WebUpdateJob::OnConnected, this);
     m_socket->Bind(wxEVT_ASYNC_SOCKET_CONNECTION_LOST, &WebUpdateJob::OnConnectionLost, this);
     m_socket->Bind(wxEVT_ASYNC_SOCKET_CONNECT_ERROR, &WebUpdateJob::OnConnectionError, this);

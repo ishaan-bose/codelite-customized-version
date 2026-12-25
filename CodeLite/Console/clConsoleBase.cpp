@@ -198,7 +198,7 @@ void clConsoleEnvironment::UnApply()
     }
     for (const auto& vt : m_oldEnvironment) {
         if (vt.second == "__no_such_env__") {
-            ::wxUnsetEnv(vt.second);
+            ::wxUnsetEnv(vt.first);
         } else {
             ::wxSetEnv(vt.first, vt.second);
         }

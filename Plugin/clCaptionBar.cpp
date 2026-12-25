@@ -168,14 +168,17 @@ void clCaptionBar::OnPaint(wxPaintEvent& e)
 
     // draw the text
     {
-        wxSize textSize = dc.GetTextExtent(GetCaption());
+        wxString caption;
+        DrawingUtils::TruncateText(
+            GetCaption(), rect.GetWidth() - total_buttons_width - FromDIP(SPACER) - xx, dc, caption);
+        wxSize textSize = dc.GetTextExtent(caption);
         int width = textSize.GetWidth();
         int height = textSize.GetHeight();
 
         wxRect bound_rect(xx, 0, width, height);
         bound_rect = bound_rect.CenterIn(rect, wxVERTICAL);
         bound_rect.SetX(bound_rect.GetX());
-        dc.DrawText(GetCaption(), bound_rect.GetTopLeft());
+        dc.DrawText(caption, bound_rect.GetTopLeft());
     }
     dc.DestroyClippingRegion();
 

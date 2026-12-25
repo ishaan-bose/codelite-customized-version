@@ -14,6 +14,8 @@
 | Breakpoints in debug adapter sessions | `Plugins/DebugAdapterClient/BreakpointsHelper`, `Plugin/Debugger/clBreakpointEvents` |
 | Problems tab | `LiteEditor/ProblemsTab`, `Plugin/Problems/` |
 | clangd settings and refresh | `Plugin/LSP/ClangdChecks`, `ClangdConfigWatcher.hpp`, `LSPManagerUpdates.cpp` |
+| AI agents: the lock | `AgentGuard/` (read its `README.md` first), `CodeLite/clProcessLock.hpp` |
+| AI agents: windows and tools | `Plugins/AgentHost/`. One file for each agent in `resources/agents/`, the allowed options and commands in `resources/settings.json` and `commands.json`, the help texts for the AI in `resources/help/`. An option with `? ` in front is changed only after a question. Everything that is not in these files is refused, and the reference file of the AI says "(user)". So add a new command or option there |
 | Python | `Plugin/LSP/PythonTools`, `Runtime/codelite-python-tools`, `LiteEditor/editorsettingspython` |
 | Keymaps and running commands | `Plugin/Keyboard/clKeymapPresets.hpp`, `clKeyboardManager`, `clCommandRunner`, `clMenuShortcutText` |
 | Command Palette | `Plugin/clCommandPalette`, `CodeLite/CommandMatcher`, `LiteEditor/PaletteSettings` |
@@ -50,6 +52,12 @@ Settings window is built in code).
 
 **Drags.** Use `clDragGuard`, so that the drag ends when the release of the button is lost.
 
+**Shortcuts.** The first key of a command must not be one that GNOME uses: see `IsSystemShortcut` in `clKeymapPresets.hpp`. A
+unit test checks it.
+
+**New files in `~/.codelite`.** Reset Everything moves all of them away, except the project data in
+`clStateReset::GetProjectData()`. Add a file there if it is about the projects of the user.
+
 **Painting.** Do not repaint or change titles directly in a "text changed" handler of the editor. Use `CallAfter`.
 
 ## Reserved numbers in the editor component
@@ -75,6 +83,8 @@ All are in `~/.codelite`.
 | `python-tools/` | basedpyright and ruff |
 | `clangd-config/clangd/config.yaml` | Written for clangd. Do not edit it |
 | `run/` | Programs that were built from single files |
+| `reset-backups/` | What `Reset CodeLite` moved away. `reset.json` in each folder says where everything belongs |
+| `agent/` | AI agents: a home folder for each agent, the limits of each project, safe points. Keys are not here but in the password store of the desktop |
 
 ## Tests
 
@@ -86,6 +96,7 @@ All are in `~/.codelite`.
 New unit tests are in `Tests/CodeliteTest` (completion, placeholders, palette, replace, call hierarchy) and `Tests/PluginTest`
 (editor view, local history, problems, Python, run and debug, automatic setup, keys and selection).
 
+- `AgentGuard/tests/` has a "rogue agent" that tries to leave the lock of the AI agents. Run it after each change in `AgentGuard/`.
 - `scripts/screen-test/` runs CodeLite on a virtual screen, sends keys and clicks, and takes pictures.
 - `scripts/reachability/` checks that no command, menu entry or setting became unreachable.
 

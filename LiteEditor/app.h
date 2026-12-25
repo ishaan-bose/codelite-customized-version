@@ -78,8 +78,13 @@ public:
 
     void ProcessCommandLineParams();
 
+    /// After a reset: what to tell the user. Empty: there was no reset
+    const wxString& GetResetMessage() const { return m_resetMessage; }
+
 private: // Methods
     bool CopySettings(const wxString& destDir, wxString& installPath);
+    /// --reset-session and the similar options. False: do not start CodeLite
+    bool HandleReset();
     bool IsSingleInstance(const wxCmdLineParser& parser);
     void DoCopyGdbPrinters();
     void MSWReadRegistry();
@@ -117,4 +122,5 @@ protected:
     static wxString m_restartCommand;
     static wxString m_restartWD;
     wxCmdLineParser m_parser;
+    wxString m_resetMessage;
 };

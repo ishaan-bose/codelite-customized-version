@@ -47,6 +47,10 @@ public:
 
     /// The name of the page and the name of each option, see clPropertiesPage::GetPropertyNames()
     std::vector<std::pair<wxString, wxString>> GetOptionNames() const;
+    /// All the settings with a value
+    std::vector<clSettingInfo> GetSettings() const;
+    /// Change settings and save them, without showing this window
+    void ChangeSettings(std::vector<clSettingsAccess::Change>& changes);
     /// Open the page that has this option, and select the option
     void ShowOption(const wxString& page, const wxString& name);
 

@@ -279,6 +279,14 @@ public:
     void SemanticTokens(IEditor* editor);
 
     /**
+     * @brief apply a workspace edit, in order. Stops at the first change that fails
+     * @param prompt ask the user before changing the files
+     * @param failure_reason set when the edit was not (fully) applied
+     * @return true when every change was applied
+     */
+    bool ApplyEdits(const LSP::WorkspaceEditChangeList& changes, bool prompt, wxString* failure_reason);
+
+    /**
      * @brief Sends a workspace symbols request to the appropriate language server.
      *
      * Retrieves the language server handling workspace files, verifies its existence,
@@ -287,6 +295,10 @@ public:
      * @param filter The filter string used to constrain the workspace symbols search.
      */
     void WorkspaceSymbols(const wxString& filter);
+
+    /// The same, but nothing is shown: `cb` gets the event `wxEVT_LSP_WORKSPACE_SYMBOLS`. Uses the server of any open
+    /// file. False: no server can do it now
+    bool FindSymbols(const wxString& filter, LSP::ResponseCallback cb);
 
     /**
      * @brief Initiates a lookup for the header file of the symbol under the caret in the given editor.
@@ -455,14 +467,6 @@ protected:
                             const std::vector<LSP::Diagnostic>& diags,
                             const wxArrayString& only = {});
     void ShowCodeActions();
-
-    /**
-     * @brief apply a workspace edit, in order. Stops at the first change that fails
-     * @param prompt ask the user before changing the files
-     * @param failure_reason set when the edit was not (fully) applied
-     * @return true when every change was applied
-     */
-    bool ApplyEdits(const LSP::WorkspaceEditChangeList& changes, bool prompt, wxString* failure_reason);
 
     /**
      * @brief find an editor either by local or remote path

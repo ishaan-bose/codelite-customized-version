@@ -79,9 +79,16 @@ private:
         int count = 0;       // x of the count
         int button = 0;      // x of the X
         int width = 0;
+        wxString text_label;        // the label, shortened when it is too long
+        wxString description_label; // the grey text, shortened when it is too long
         wxString count_text;
     };
-    Layout GetLayout(wxReadOnlyDC& dc, const wxAuiNotebookPage& page, const clTabState& state) const;
+    /// The tab gets shorter texts when it would be wider than `max_width`
+    Layout GetLayout(wxReadOnlyDC& dc, const wxAuiNotebookPage& page, const clTabState& state, int max_width) const;
+    /// Set the positions in `layout`, using its texts
+    void PlaceParts(wxReadOnlyDC& dc, const wxAuiNotebookPage& page, const clTabState& state, Layout& layout) const;
+    /// The largest width of a tab in `wnd`: a tab must fit into the tab bar, or its X can not be reached
+    int GetMaxTabWidth(const wxWindow* wnd) const;
     clTabState GetState(const wxAuiNotebookPage& page) const;
     static bool HasButton(const wxAuiNotebookPage& page);
     wxColour GetButtonColour(wxAuiButtonId button, wxAuiPaneButtonState state) const override;

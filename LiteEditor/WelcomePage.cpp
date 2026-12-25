@@ -166,9 +166,9 @@ void WelcomePage::CreateContent()
     };
 
     add_title(left, _("Start"));
-    m_firstLink = add_command("file_new", _("New File"), "wxID_NEW");
+    m_firstLink = add_command("file_new", _("New File"), "new_file");
     add_command("plus", _("New Workspace..."), "new_workspace");
-    add_command("file_open", _("Open File..."), "wxID_OPEN");
+    add_command("file_open", _("Open File..."), "open_file");
     add_command("folder-yellow-opened", _("Open Folder..."), "open_folder");
     add_command("workspace-button", _("Open Workspace..."), "switch_to_workspace");
 

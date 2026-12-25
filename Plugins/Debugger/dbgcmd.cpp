@@ -819,6 +819,10 @@ bool DbgCmdListThreads::ProcessOutput(const wxString& line)
     // Notify the observer
     e.m_updateReason = DBG_UR_LISTTHRAEDS;
     m_observer->DebuggerUpdate(e);
+
+    clCommandEvent evt(wxEVT_DEBUGGER_LIST_THREADS);
+    evt.SetClientObject(new DebuggerEventData(e));
+    EventNotifier::Get()->AddPendingEvent(evt);
     return true;
 }
 

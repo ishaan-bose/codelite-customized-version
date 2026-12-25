@@ -1,5 +1,6 @@
 #pragma once
 
+#include "clSettingsAccess.hpp"
 #include "cl_command_event.h"
 #include "codelite_exports.h"
 
@@ -135,6 +136,11 @@ public:
 
     /// The names of all the properties. A name is "header > label": the same label can be below two headers
     wxArrayString GetPropertyNames() const;
+
+    /// The rows with a value (no buttons), as text
+    std::vector<clSettingInfo> GetProperties() const;
+    /// Change the row with this name, as if the user did it. Returns the reason if the value is not possible
+    wxString SetProperty(const wxString& name, const wxString& value);
 
     /// Select the property with this name, and scroll to it. Returns false if it is not in this page
     bool ShowProperty(const wxString& name);
