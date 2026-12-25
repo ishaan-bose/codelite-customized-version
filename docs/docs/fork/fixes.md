@@ -173,6 +173,11 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
 - A page that opened while the Welcome page was visible stayed behind it.
 - `Check for Risks` of Review Buddy did not tell you when it found something and the agent removed it.
 
+## Projects and builds
+
+- Base: `New File` and `New Folder` in the right-click menu of a folder used the folder that was selected before, not the one that you clicked.
+- Base: in a project folder, `Stop Build` ended with "build completed successfully". Now it says that you cancelled it.
+
 ## Known problems that are still open
 
 - AI agents do not work for projects on another computer (SSH). The limits of the lock are in [AI agents](../AI/agent_host.md).

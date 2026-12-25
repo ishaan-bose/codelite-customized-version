@@ -5,7 +5,7 @@ downloads its libraries. All other project types still work as before, see [belo
 
 ## Make a project
 
-1. Click **New C++ Project** on the Welcome page, or use `File` > `Workspace` > `New C++ Project...`.
+1. Click **New C++ Project** on the Welcome page, or use `File` > `New C++ Project...`.
 2. Give it a name and click `Create`.
 3. Press ++f5++.
 
@@ -28,7 +28,7 @@ A project name can have spaces. The program then gets `-` in their place: `My Ga
 | ++f5++ | Saves, builds, and starts the program in the debugger |
 | ++ctrl+f5++ | Saves, builds, and runs the program in the Terminal panel |
 | ++f7++ | Only builds |
-| Click the green arrow next to `main()` | The same, for the whole project |
+| Click the green arrow next to `main()`, then `Run` or `Debug` | The same as the keys, for the whole project |
 | Choose `Debug` or `Release` in the list above the files | The next build uses it |
 | Add a new `.cpp` file in `src` | It is a part of the program at the next build, also in a folder inside `src` |
 | Change and save `xmake.lua` | Completion follows by itself |
