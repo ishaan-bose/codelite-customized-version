@@ -141,8 +141,9 @@ To remove Xmake, delete `~/.local/bin/xmake`, `~/.local/bin/xrepo`, `~/.local/sh
 
 ## With an AI agent
 
-In a project that an [AI agent](../AI/agent_host.md) works on, builds run in the lock, without the internet. So download new libraries before you start
-the agent, or stop the agent first.
+When the AI is switched on for a project, your builds run in the [lock](../AI/agent_host.md). Xmake works there too. The lock keeps its own copy of
+the libraries, so CodeLite can ask to download a library again that you already have. The AI itself can not download libraries: build once
+yourself after you add one.
 
 ## Other project types
 
