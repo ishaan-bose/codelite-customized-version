@@ -238,8 +238,15 @@ wxWindow* clAddLibraryDlg::CreateInstallPage(wxWindow* parent)
     m_result_text = new wxStaticText(m_result, wxID_ANY, "");
     m_result_text->SetFont(m_result_text->GetFont().Bold().Larger());
     m_result->GetSizer()->Add(m_result_text, wxSizerFlags().Expand().Border(wxALL, 8));
-    m_install_page->GetSizer()->Add(m_progress, wxSizerFlags().Expand().Border(wxBOTTOM, 8));
-    m_install_page->GetSizer()->Add(m_result, wxSizerFlags().Expand().Border(wxBOTTOM, 8));
+    // Both use the same space: otherwise the window grows a little with each installed library
+    auto* status = new wxBoxSizer(wxVERTICAL);
+    m_result_text->SetLabelText("X");
+    status->SetMinSize(-1, m_result->GetBestSize().y);
+    status->AddStretchSpacer();
+    status->Add(m_progress, wxSizerFlags().Expand());
+    status->AddStretchSpacer();
+    status->Add(m_result, wxSizerFlags().Expand());
+    m_install_page->GetSizer()->Add(status, wxSizerFlags().Expand().Border(wxBOTTOM, 8));
     m_install_page->GetSizer()->Add(m_log, wxSizerFlags(1).Expand());
     return m_install_page;
 }
@@ -721,9 +728,9 @@ void clAddLibraryDlg::AddAdvanced(wxBoxSizer* sizer)
     add_label(_("Copy:"));
     wxArrayString copies;
     copies.Add(_("One for all your projects"));
-    copies.Add(_("An own one for this project"));
+    copies.Add(_("A separate one for this project"));
     auto* copy = new wxChoice(m_details, wxID_ANY, wxDefaultPosition, ScaleSize(230, -1), copies);
-    copy->SetToolTip(_("One copy for all saves time and space. An own one is downloaded and built again"));
+    copy->SetToolTip(_("One copy for all saves time and space. A separate one is downloaded and built again"));
     copy->SetSelection(m_is_own_copy ? 1 : 0);
     copy->Bind(wxEVT_CHOICE, [this](wxCommandEvent& event) {
         m_is_own_copy = event.GetSelection() == 1;

@@ -45,9 +45,12 @@ export XMAKE_STATS=n
 data=.codelite
 [ "$(id -u)" = 0 ] && export XMAKE_ROOT=y
 # The lock of the AI can only read the shared libraries. The few that CodeLite could not install there go into the folder
-# "build" of the project
-own=
-[ -n "$CODELITE_LOCK" ] && own=package.install_locally
+# "build" of the project. A file for all projects does this: Xmake would save the settings of "xmake f" and "xmake g" in the
+# project, where they would also change builds without the lock
+if [ -n "$CODELITE_LOCK" ]; then
+    mkdir -p "$HOME/.xmake" && echo 'set_policy("package.install_locally", true)' >"$HOME/.xmake/codelite-lock.lua"
+    export XMAKE_RCFILES="$HOME/.xmake/codelite-lock.lua${XMAKE_RCFILES:+:$XMAKE_RCFILES}"
+fi
 
 case "$action" in
 read)
@@ -58,7 +61,7 @@ read)
     mkdir -p "$data/xmake"
     [ -d .xmake ] && cp -r .xmake "$data/xmake/.xmake"
     export XMAKE_CONFIGDIR="$PWD/$data/xmake"
-    "$xmake" f -m "$mode" --require=n --policies="network.mode:private${own:+,$own}" </dev/null || exit 1
+    "$xmake" f -m "$mode" --require=n --policies="network.mode:private" </dev/null || exit 1
     # A new file makes clangd read everything again, so replace it only when it is different
     "$xmake" project -k compile_commands --lsp=clangd "$data/xmake" </dev/null &&
         ! cmp -s "$data/xmake/compile_commands.json" compile_commands.json &&
@@ -73,7 +76,7 @@ build)
         yes="--require=y $yes"
     fi
     # Xmake writes "error: " before the first error of the compiler. Without it, a click on the line finds the file
-    { "$xmake" f -m "$mode" ${own:+--policies=$own} $yes </dev/null && "$xmake" build </dev/null && : >"$data/xmake-build-ok"; } 2>&1 |
+    { "$xmake" f -m "$mode" $yes </dev/null && "$xmake" build </dev/null && : >"$data/xmake-build-ok"; } 2>&1 |
         sed -u 's/^error: \([^:]*:[0-9][0-9]*:\)/\1/'
     [ -f "$data/xmake-build-ok" ]
     ;;

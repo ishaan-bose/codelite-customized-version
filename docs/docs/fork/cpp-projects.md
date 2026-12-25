@@ -80,7 +80,7 @@ OpenCV) can take an hour. Click `Hide` to go on with your work, a message tells 
 - `Advanced` has a field for the version, for example `2.6.x`, and the choice between static and shared. If you change nothing,
   each library is used in the way it recommends.
 - `Copy:` in `Advanced`: all your projects share one copy of a library, so nothing is downloaded two times. Choose
-  `An own one for this project` only when you have a reason. It is downloaded and built again, and no other project uses it.
+  `A separate one for this project` only when you have a reason. It is downloaded and built again, and no other project uses it.
 - `by hand` after a name means: CodeLite cannot install this one yet (for example CUDA). You can still add it yourself.
 - Qt and libraries that need Qt are not in the list. CodeLite has no support for Qt projects.
 - `built in` means: it is part of the compiler or of Linux, just include it.
