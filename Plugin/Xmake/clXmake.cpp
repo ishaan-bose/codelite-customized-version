@@ -56,6 +56,7 @@ const char* const kGitIgnore = R"(# Made by Xmake and CodeLite, not a part of th
 .xmake/
 build/
 .codelite/
+.cache/
 compile_commands.json
 )";
 
