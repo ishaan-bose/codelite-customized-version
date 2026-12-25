@@ -39,6 +39,9 @@ extern void cl_expr_lex_clean();
 
 /*************************************************************************/
 
+/* The known shift/reduce conflict: a '(' after a name always starts the arguments of a function */
+%expect 1
+
 /* This group is used by the C/C++ language parser */
 %token  LE_AUTO            LE_DOUBLE          LE_INT             LE_STRUCT
 %token  LE_BREAK           LE_ELSE            LE_LONG            LE_SWITCH

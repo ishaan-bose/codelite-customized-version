@@ -234,11 +234,14 @@ bool Install(wxWindow* parent)
 
     wxString output;
     bool cancelled = false;
-    process->WaitForTerminate([&](const wxString& out, const wxString& err) {
+    const clStatus status = process->WaitForTerminate([&](const wxString& out, const wxString& err) {
         output << out << err;
         cancelled = !dialog.Pulse();
         return !cancelled;
     });
+    if (!status.ok()) {
+        clWARNING() << "Python tools:" << status.message() << endl;
+    }
     clSYSTEM() << "Python tools:" << output << endl;
 
     if (cancelled) {
