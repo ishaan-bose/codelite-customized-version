@@ -85,6 +85,7 @@ nav:
       - CodeLite v15.x - 16.0.0: release_notes/v16_0_0.md
   - This fork:
       - What is different: fork/index.md
+      - C++ projects with libraries: fork/cpp-projects.md
       - Completion and editing: fork/completion-and-editing.md
       - Editor view: fork/editor-view.md
       - Git changes and local history: fork/git-and-history.md

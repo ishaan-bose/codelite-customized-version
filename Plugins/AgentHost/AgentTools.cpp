@@ -12,6 +12,7 @@
 #include "LSP/LSPEvent.h"
 #include "Problems/RunErrors.hpp"
 #include "StringUtils.h"
+#include "Xmake/clXmakeProject.hpp"
 #include "build_settings_config.h"
 #include "clProcessLock.hpp"
 #include "clSettingsAccess.hpp"
@@ -371,6 +372,7 @@ AgentTools::AgentTools(AgentManager* manager)
     auto* notifier = EventNotifier::Get();
     notifier->Bind(wxEVT_BUILD_STARTED, &AgentTools::OnBuildStarted, this);
     notifier->Bind(wxEVT_BUILD_ENDED, &AgentTools::OnBuildEnded, this);
+    notifier->Bind(wxEVT_BUILD_NOT_STARTED, &AgentTools::OnBuildNotStarted, this);
     notifier->Bind(wxEVT_RUN_OUTPUT_CHANGED, &AgentTools::OnRunOutput, this);
     notifier->Bind(wxEVT_LSP_SET_DIAGNOSTICS, &AgentTools::OnDiagnostics, this);
     notifier->Bind(wxEVT_LSP_CLEAR_DIAGNOSTICS, &AgentTools::OnDiagnostics, this);
@@ -386,6 +388,7 @@ AgentTools::~AgentTools()
     auto* notifier = EventNotifier::Get();
     notifier->Unbind(wxEVT_BUILD_STARTED, &AgentTools::OnBuildStarted, this);
     notifier->Unbind(wxEVT_BUILD_ENDED, &AgentTools::OnBuildEnded, this);
+    notifier->Unbind(wxEVT_BUILD_NOT_STARTED, &AgentTools::OnBuildNotStarted, this);
     notifier->Unbind(wxEVT_RUN_OUTPUT_CHANGED, &AgentTools::OnRunOutput, this);
     notifier->Unbind(wxEVT_LSP_SET_DIAGNOSTICS, &AgentTools::OnDiagnostics, this);
     notifier->Unbind(wxEVT_LSP_CLEAR_DIAGNOSTICS, &AgentTools::OnDiagnostics, this);
@@ -734,7 +737,14 @@ std::optional<AgentTools::Reply> AgentTools::DoStatus(const Request& request)
             text << "target " << name << ": "
                  << (command.empty() ? wxString("(not set, use: codelite-tools setup-project)") : command) << "\n";
         }
-        text << "program: " << config->GetExecutable() << " " << config->GetArgs() << "\n";
+        if (clXmakeProject::Get().HasBuildCommand()) {
+            text << "This is an Xmake project (xmake.lua). CodeLite builds, cleans and runs it by itself where a "
+                    "command is not set, so do not set one. New files in the folders that xmake.lua names are found "
+                    "by themselves\n";
+        }
+        text << "program: "
+             << (config->GetExecutable().empty() ? clXmakeProject::Get().GetProgram() : config->GetExecutable()) << " "
+             << config->GetArgs() << "\n";
         text << "compiler: " << config->GetCompiler() << ", debugger: " << config->GetDebugger() << "\n";
     }
     if (clCxxWorkspaceST::Get()->IsOpen()) {
@@ -926,7 +936,7 @@ std::optional<AgentTools::Reply> AgentTools::DoBuild(const Request& request)
     if (const auto config = GetFolderConfig()) {
         const auto& targets = config->GetBuildTargets();
         const auto command = targets.find(clean ? "clean" : "build");
-        if (command == targets.end() || command->second.empty()) {
+        if ((command == targets.end() || command->second.empty()) && !clXmakeProject::Get().HasBuildCommand()) {
             const wxString folder = clFileSystemWorkspace::Get().GetDir();
             wxString example = "build=\"...\" clean=\"...\" program=...";
             if (wxFileName::FileExists(folder + "/Makefile")) {
@@ -954,6 +964,17 @@ void AgentTools::OnBuildStarted(clBuildEvent& event)
     event.Skip();
     if (m_buildJob != 0) {
         m_jobs[m_buildJob].started = true;
+    }
+}
+
+void AgentTools::OnBuildNotStarted(clBuildEvent& event)
+{
+    event.Skip();
+    if (m_buildJob != 0) {
+        Finish(m_buildJob,
+               {false,
+                "The build did not start. Xmake is not set up, a library of the project is not downloaded yet, or the "
+                "user said no. Only the user can do this: ask them to choose Build in CodeLite.\n"});
     }
 }
 

@@ -11,6 +11,7 @@
 #include "Platform/Platform.hpp"
 #include "RunDebug/ShellText.hpp"
 #include "StringUtils.h"
+#include "Xmake/clXmakeProject.hpp"
 #include "build_settings_config.h"
 #include "clEnvironment.hpp"
 #include "clFileSystemEvent.h"
@@ -734,7 +735,7 @@ void clFileSystemWorkspace::OnIsBuildInProgress(clBuildEvent& event)
 {
     CHECK_EVENT(event);
     CHECK_ACTIVE_CONFIG();
-    event.SetIsRunning(m_buildProcess != nullptr);
+    event.SetIsRunning(m_buildProcess != nullptr || clXmakeProject::Get().IsPreparingBuild());
 }
 
 void clFileSystemWorkspace::OnIsProgramRunning(clExecuteEvent& event)
@@ -756,6 +757,7 @@ void clFileSystemWorkspace::OnStopExecute(clExecuteEvent& event)
 void clFileSystemWorkspace::OnStopBuild(clBuildEvent& event)
 {
     CHECK_EVENT(event);
+    clXmakeProject::Get().StopPreparing();
     if (m_buildProcess) {
         m_buildProcess->Terminate();
     }
@@ -828,6 +830,15 @@ void clFileSystemWorkspace::DoBuild(const wxString& target)
     }
 
     wxString cmd = GetTargetCommand(target);
+    if (cmd.IsEmpty() && (target == "build" || target == "clean") && clXmakeProject::Get().HasBuildCommand()) {
+        if (m_buildProcess || !clProcessLock::CanStart(clProcessLock::Purpose::kBuild)) {
+            clBuildEvent not_started(wxEVT_BUILD_NOT_STARTED);
+            EventNotifier::Get()->AddPendingEvent(not_started);
+            return;
+        }
+        clXmakeProject::Get().Build(target);
+        return;
+    }
     if (cmd.IsEmpty()) {
         ::clMessageBox(_("Don't know how to run '") + target + "'", "CodeLite", wxICON_WARNING | wxCENTER);
         return;
@@ -872,6 +883,28 @@ void clFileSystemWorkspace::DoBuild(const wxString& target)
     }
 
     m_buildProcess = ::CreateAsyncProcess(this, cmd, flags, wd, &envList, ssh_account);
+    ReportBuildStarted();
+}
+
+bool clFileSystemWorkspace::StartBuild(const std::vector<wxString>& command)
+{
+    if (m_buildProcess || !GetConfig()) {
+        return false;
+    }
+    clEnvList_t envList = GetEnvList();
+    envList.push_back({"TERM", "xterm-256color"});
+    m_buildProcess = ::CreateAsyncProcess(this,
+                                          command,
+                                          IProcessCreateDefault | IProcessCreateWithHiddenConsole | IProcessRawOutput |
+                                              IProcessBuildInLock,
+                                          GetDir(),
+                                          &envList);
+    ReportBuildStarted();
+    return m_buildProcess != nullptr;
+}
+
+void clFileSystemWorkspace::ReportBuildStarted()
+{
     if (!m_buildProcess) {
         clBuildEvent e(wxEVT_BUILD_PROCESS_ENDED);
         EventNotifier::Get()->AddPendingEvent(e);
@@ -949,6 +982,12 @@ void clFileSystemWorkspace::DoCreate(const wxString& path, const wxString& name,
         // Check if we detect a:
         // CMakeLists.txt file, if we do, prompt the user to add some custom commands
         CheckForCMakeLists();
+
+        if (clXmake::IsProject(GetDir()) && !GetSettings().GetConfig("Release")) {
+            // Xmake has these two ways to build. The list above the files chooses one
+            GetSettings().AddConfig("Release", "Debug");
+            Save(false);
+        }
 
         // let the plugins know that we just created a new workspace file and we
         // are about to load it
@@ -1242,7 +1281,7 @@ void clFileSystemWorkspace::OnDebug(clDebugEvent& event)
 bool clFileSystemWorkspace::HasExecutable() const
 {
     const auto config = GetConfig();
-    return config && !config->GetExecutable().empty();
+    return config && (!config->GetExecutable().empty() || clXmakeProject::Get().HasProgram());
 }
 
 bool clFileSystemWorkspace::HasBuildCommand() const
@@ -1253,7 +1292,7 @@ bool clFileSystemWorkspace::HasBuildCommand() const
     }
     const auto& targets = config->GetBuildTargets();
     const auto iter = targets.find("build");
-    return iter != targets.end() && !iter->second.empty();
+    return (iter != targets.end() && !iter->second.empty()) || clXmakeProject::Get().HasBuildCommand();
 }
 
 void clFileSystemWorkspace::GetExecutable(wxString& exe, wxString& args, wxString& wd)
@@ -1281,6 +1320,9 @@ void clFileSystemWorkspace::GetExecutable(wxString& exe, wxString& args, wxStrin
     exe = MacroManager::Instance()->Expand(exe, nullptr, wxEmptyString);
     // The quotes are not needed around a path with a space, but people type them
     exe = StringUtils::StripDoubleQuotes(exe.Trim().Trim(false));
+    if (clXmakeProject::Get().HasProgram()) {
+        exe = clXmakeProject::Get().GetProgram();
+    }
     args = MacroManager::Instance()->Expand(args, nullptr, wxEmptyString);
     wd = MacroManager::Instance()->Expand(wd, nullptr, wxEmptyString);
 }
@@ -1349,7 +1391,8 @@ wxString clFileSystemWorkspace::GetCompileFlags()
 void clFileSystemWorkspace::UpdateCompileFlagsFile(const wxString& old_flags)
 {
     const wxString new_flags = GetCompileFlags();
-    if (new_flags.empty() || new_flags == old_flags) {
+    // Xmake writes compile_commands.json
+    if (new_flags.empty() || new_flags == old_flags || clXmakeProject::Get().HasBuildCommand()) {
         return;
     }
 
@@ -1576,13 +1619,18 @@ std::optional<IWorkspace::CommandResult> clFileSystemWorkspace::GetCommand(bool 
 {
     wxUnusedVar(for_debug);
     auto config = m_settings.GetSelectedConfig();
-    if (config == nullptr || config->GetExecutable().empty()) {
+    if (config == nullptr) {
+        return std::nullopt;
+    }
+    const wxString executable =
+        clXmakeProject::Get().HasProgram() ? clXmakeProject::Get().GetProgram() : config->GetExecutable();
+    if (executable.empty()) {
         return std::nullopt;
     }
 
     IWorkspace::CommandResult result;
     result.working_directory = config->GetWorkingDirectory().empty() ? GetDir() : config->GetWorkingDirectory();
-    result.Add(config->GetExecutable());
+    result.Add(executable);
 
     auto command_args = StringUtils::BuildCommandArrayFromString(config->GetArgs());
     if (!command_args.empty()) {

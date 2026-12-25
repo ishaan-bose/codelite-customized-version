@@ -52,6 +52,7 @@
 #include "SwitchToWorkspaceDlg.h"
 #include "Theme/clTheme.hpp"
 #include "WelcomePage.h"
+#include "Xmake/clXmakeProject.hpp"
 #include "acceltabledlg.h"
 #include "advanced_settings.h"
 #include "app.h"
@@ -69,12 +70,14 @@
 #include "clInfoBar.h"
 #include "clLocaleManager.hpp"
 #include "clMenuBarButton.hpp"
+#include "clNewProjectDlg.hpp"
 #include "clSTCHelper.hpp"
-#include "clSingleChoiceDialog.h"
 #include "clStrings.h"
 #include "clToolBarButtonBase.h"
 #include "clProcessLock.hpp"
 #include "clWorkspaceManager.h"
+#include "clSingleChoiceDialog.h"
+#include "clXmakeSetupDlg.hpp"
 #include "cl_aui_dock_art.h"
 #include "cl_command_event.h"
 #include "cl_config.h"
@@ -473,6 +476,8 @@ EVT_UPDATE_UI(XRCID("web_search_selection"), clMainFrame::OnWebSearchSelectionUI
 EVT_MENU(XRCID("local_workspace_prefs"), clMainFrame::OnWorkspaceEditorPreferences)
 EVT_MENU(XRCID("local_workspace_settings"), clMainFrame::OnWorkspaceSettings)
 EVT_MENU(XRCID("new_workspace"), clMainFrame::OnProjectNewWorkspace)
+EVT_MENU(XRCID("new_cpp_project"), clMainFrame::OnNewCppProject)
+EVT_MENU(XRCID("setup_xmake"), clMainFrame::OnSetupXmake)
 EVT_UPDATE_UI(XRCID("new_workspace"), clMainFrame::OnNewWorkspaceUI)
 EVT_UPDATE_UI(XRCID("import_from_msvs"), clMainFrame::OnNewWorkspaceUI)
 EVT_MENU(XRCID("switch_to_workspace"), clMainFrame::OnSwitchWorkspace)
@@ -1307,7 +1312,9 @@ void clMainFrame::AddKeyboardAccelerators()
                          {"wxID_ZOOM_OUT", _("Zoom Out (code editor)")},
                          {"wxID_ZOOM_FIT", _("Reset Zoom (code editor)"), "Ctrl-0"}});
     mgr->AddAccelerator(_("Workspace"),
-                        {{"new_workspace", _("New Workspace...")},
+                        {{"new_cpp_project", _("New C++ Project...")},
+                         {"setup_xmake", _("Set Up Xmake...")},
+                         {"new_workspace", _("New Workspace...")},
                          {"switch_to_workspace", _("Open Workspace...")},
                          {"close_workspace", _("Close Workspace")},
                          {"reload_workspace", _("Reload Workspace")},
@@ -2406,24 +2413,47 @@ void clMainFrame::OnWorkspaceOpen(wxUpdateUIEvent& event)
 void clMainFrame::OnProjectNewWorkspace(wxCommandEvent& event)
 {
     // let the plugins handle this event first
-    wxArrayString options = clWorkspaceManager::Get().GetAllWorkspaces();
-    wxString selection;
-    if (options.size() == 1) {
-        // only C++ is available
-        selection = clCxxWorkspaceST::Get()->GetWorkspaceType();
-    } else {
-        clSingleChoiceDialog dlg(this, options, 0);
-        dlg.SetLabel(_("Select the workspace type:"));
-        if (dlg.ShowModal() == wxID_OK) {
-            selection = dlg.GetSelection();
-        }
-    }
+    wxUnusedVar(event);
+    ShowNewProjectWindow(true);
+}
 
-    if (selection.IsEmpty()) {
+void clMainFrame::OnNewCppProject(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    ShowNewProjectWindow(false);
+}
+
+void clMainFrame::OnSetupXmake(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    clXmakeSetupDlg::Open(this);
+}
+
+void clMainFrame::ShowNewProjectWindow(bool select_other_type)
+{
+    clNewProjectDlg new_project(this, clWorkspaceManager::Get().GetAllWorkspaces(), select_other_type);
+    if (new_project.ShowModal() != wxID_OK) {
         return;
     }
+    const wxString selection = new_project.GetOtherType();
+    if (selection.empty()) {
+        const wxString folder = new_project.GetFolder();
+        clXmakeProject::Trust(folder);
+        clFileSystemWorkspace::Get().New(folder);
+        GetMainBook()->OpenFile(new_project.GetSourceFile());
+        if (clXmake::FindProgram().empty()) {
+            // The project needs it, so do not wait until the first build
+            CallAfter([this]() { clXmakeSetupDlg::Open(this); });
+        }
+        return;
+    }
+
+    if (clWorkspaceManager::Get().IsWorkspaceOpened()) {
+        wxCommandEvent close(wxEVT_MENU, XRCID("close_workspace"));
+        close.SetEventObject(this);
+        GetEventHandler()->ProcessEvent(close);
+    }
     if (selection == clCxxWorkspaceST::Get()->GetWorkspaceType()) {
-        wxUnusedVar(event);
         NewWorkspaceDlg dlg(this);
         if (dlg.ShowModal() == wxID_OK) {
             wxString fullname = dlg.GetFilePath();
@@ -2702,6 +2732,18 @@ void clMainFrame::OnBuildEnded(clBuildEvent& event)
             ExecuteNoDebug(false);
         }
     } break;
+    case ePostBuildEndAction::kRunXmakeProject:
+    case ePostBuildEndAction::kDebugXmakeProject: {
+        // An old program is a surprise, so do not start it after errors. They are in the build output
+        const bool is_debug = m_postBuildEndAction == ePostBuildEndAction::kDebugXmakeProject;
+        if (!clXmakeProject::Get().IsLastBuildOk()) {
+            GetStatusBar()->SetMessage(_("The build has errors, so the program was not started"));
+        } else if (is_debug) {
+            StartDebugger();
+        } else {
+            ExecuteNoDebug(false);
+        }
+    } break;
     case ePostBuildEndAction::kRebuildProject:
         // Restart the build process only when the previous 'clean' command was succeeded
         if (ManagerST::Get()->IsBuildEndedSuccessfully()) {
@@ -2786,9 +2828,35 @@ void clMainFrame::OnBuildCustomTarget(wxCommandEvent& event)
     }
 }
 
+void clMainFrame::OnBuildNotStarted(clBuildEvent& event)
+{
+    event.Skip();
+    m_postBuildEndAction = ePostBuildEndAction::kNone;
+}
+
+bool clMainFrame::BuildAndStartXmakeProject(bool debug)
+{
+    if (!clXmakeProject::Get().HasBuildCommand() || !clXmakeProject::Get().HasProgram()) {
+        return false;
+    }
+    if (ManagerST::Get()->IsBuildInProgress()) {
+        GetStatusBar()->SetMessage(_("A build is already in progress"));
+        return true;
+    }
+    m_postBuildEndAction =
+        debug ? ePostBuildEndAction::kDebugXmakeProject : ePostBuildEndAction::kRunXmakeProject;
+    clBuildEvent build_event(wxEVT_BUILD_STARTING);
+    build_event.SetKind("build");
+    EventNotifier::Get()->ProcessEvent(build_event);
+    return true;
+}
+
 void clMainFrame::OnBuildAndRunProject(wxCommandEvent& event)
 {
     wxUnusedVar(event);
+    if (BuildAndStartXmakeProject(false)) {
+        return;
+    }
 
     // Let the plugins handle this first
     clBuildEvent buildEvent(wxEVT_BUILD_STARTING);
@@ -2993,7 +3061,7 @@ void clMainFrame::ExecuteNoDebug(bool promptToBuild)
 void clMainFrame::OnExecuteNoDebug(wxCommandEvent& event)
 {
     wxUnusedVar(event);
-    if (m_runDebugManager->Start(RunDebugManager::Action::RUN)) {
+    if (m_runDebugManager->Start(RunDebugManager::Action::RUN) || BuildAndStartXmakeProject(false)) {
         return;
     }
     ExecuteNoDebug(true);
@@ -3259,7 +3327,15 @@ void clMainFrame::OnImportMSVS(wxCommandEvent& e)
 void clMainFrame::OnDebug(wxCommandEvent& e)
 {
     wxUnusedVar(e);
+    if (!IsDebuggerRunning() && !m_runDebugManager->IsCurrentFileMode(RunDebugManager::Action::DEBUG) &&
+        BuildAndStartXmakeProject(true)) {
+        return;
+    }
+    StartDebugger();
+}
 
+void clMainFrame::StartDebugger()
+{
     bool isBuiltinDebuggerRunning =
         DebuggerMgr::Get().GetActiveDebugger() && DebuggerMgr::Get().GetActiveDebugger()->IsRunning();
 
@@ -3354,7 +3430,8 @@ void clMainFrame::OnDebug(wxCommandEvent& e)
         }
     } else if (!mgr->IsWorkspaceOpen()) {
         // Run the 'Quick Debug'
-        OnQuickDebug(e);
+        wxCommandEvent dummy;
+        OnQuickDebug(dummy);
     }
 }
 
@@ -3589,6 +3666,14 @@ void clMainFrame::CompleteInitialization()
 
     // Create a new file system workspace instance
     clFileSystemWorkspace::Get().Initialise();
+    clXmakeProject::Get().Initialise();
+    EventNotifier::Get()->Bind(wxEVT_BUILD_NOT_STARTED, &clMainFrame::OnBuildNotStarted, this);
+    GetMessageBar()->Bind(
+        wxEVT_BUTTON, [this](wxCommandEvent&) { clXmakeSetupDlg::Open(this); }, XRCID("setup_xmake"));
+    GetMessageBar()->Bind(
+        wxEVT_BUTTON,
+        [this](wxCommandEvent&) { clFileSystemWorkspace::Get().New(m_droppedXmakeFolder); },
+        XRCID("open_xmake_folder"));
 
     // Populate the list of core toolbars before we start loading
     // the plugins
@@ -5956,6 +6041,10 @@ void clMainFrame::OpenPaths(const wxArrayString& paths)
         if (wxFileName::DirExists(path)) {
             GetWorkspacePane()->GetFileExplorer()->OpenFolder(path);
             has_folder = true;
+            if (paths.size() == 1 && clXmake::IsProject(path)) {
+                OpenXmakeFolder(path);
+                return;
+            }
         } else {
             GetMainBook()->OpenFile(path);
         }
@@ -5964,6 +6053,24 @@ void clMainFrame::OpenPaths(const wxArrayString& paths)
     if (has_folder) {
         PluginManager::Get()->ShowManagementWindow(GetWorkspacePane()->GetFileExplorer()->GetCaption(), true);
     }
+}
+
+void clMainFrame::OpenXmakeFolder(const wxString& path)
+{
+    if (!clWorkspaceManager::Get().IsWorkspaceOpened()) {
+        clFileSystemWorkspace::Get().New(path);
+        return;
+    }
+    if (clFileSystemWorkspace::Get().IsOpen() &&
+        wxFileName(path, wxEmptyString).SameAs(wxFileName(clFileSystemWorkspace::Get().GetDir(), wxEmptyString))) {
+        return;
+    }
+    // Do not close the other project without a question
+    m_droppedXmakeFolder = path;
+    GetMessageBar()->DisplayMessage(
+        _("This folder is an Xmake project. Open it as your project, in the place of the one that is open now?"),
+        wxICON_INFORMATION,
+        {{XRCID("open_xmake_folder"), _("Open Project")}, {wxID_CLOSE, _("Not Now")}});
 }
 
 void clMainFrame::OnFileOpenFolder(wxCommandEvent& event)

@@ -162,6 +162,7 @@ private:
     void OnTimer(wxTimerEvent& event);
     void OnBuildStarted(clBuildEvent& event);
     void OnBuildEnded(clBuildEvent& event);
+    void OnBuildNotStarted(clBuildEvent& event);
     void OnProcessOutput(clProcessEvent& event);
     void OnProcessEnded(clProcessEvent& event);
     void OnLockEnded(clCommandEvent& event);

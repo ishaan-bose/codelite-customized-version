@@ -57,6 +57,8 @@ private:
 
     // commands
     void OnRunConfigurations(wxCommandEvent& event);
+    /// When this file is a part of the open Xmake project: run this command for the project
+    bool StartProjectOfFile(const char* command);
     void OnRunFile(wxCommandEvent& event);
     void OnDebugFile(wxCommandEvent& event);
     void OnLogpoint(wxCommandEvent& event);

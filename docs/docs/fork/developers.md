@@ -16,6 +16,7 @@
 | clangd settings and refresh | `Plugin/LSP/ClangdChecks`, `ClangdConfigWatcher.hpp`, `LSPManagerUpdates.cpp` |
 | AI agents: the lock | `AgentGuard/` (read its `README.md` first), `CodeLite/clProcessLock.hpp` |
 | AI agents: windows and tools | `Plugins/AgentHost/`. One file for each agent in `resources/agents/`, the allowed options and commands in `resources/settings.json` and `commands.json`, the help texts for the AI in `resources/help/`. An option with `? ` in front is changed only after a question. Everything that is not in these files is refused, and the reference file of the AI says "(user)". So add a new command or option there |
+| Xmake projects | `Plugin/Xmake/`: `clXmake` (files, no windows, with unit tests) and `clXmakeProject` (reads and builds the open project). `LiteEditor/clNewProjectDlg`, `LiteEditor/clXmakeSetupDlg` |
 | Python | `Plugin/LSP/PythonTools`, `Runtime/codelite-python-tools`, `LiteEditor/editorsettingspython` |
 | Keymaps and running commands | `Plugin/Keyboard/clKeymapPresets.hpp`, `clKeyboardManager`, `clCommandRunner`, `clMenuShortcutText` |
 | Command Palette | `Plugin/clCommandPalette`, `CodeLite/CommandMatcher`, `LiteEditor/PaletteSettings` |
@@ -42,6 +43,11 @@ Settings window is built in code).
 
 **Colours and sizes.** Never write a fixed colour or pixel size. Use `clTheme::Get(clThemeColour::...)`,
 `clTheme::Get(clThemeSize::...)` and `clTheme::Scale()`. Use `clSystemSettings::GetColour()`, not `wxSystemSettings`.
+
+**Xmake.** Read a project only with the script in `clXmakeProject.cpp`: it uses an own settings folder and no internet. Options
+such as `--policies=network.mode:private` stay in `.xmake` of the project when they are used there. Give each command
+`</dev/null`, or it can wait for an answer. A new version of Xmake needs a new `kVersion` in `clXmake.hpp` and a new checksum in
+`clXmakeSetupDlg.cpp`.
 
 **A new setting.** Use `AddProperty()`, then `Describe()` with a short text and search words, `SetRange()` for a number, and
 `MoveToAdditional()` for a rare one.

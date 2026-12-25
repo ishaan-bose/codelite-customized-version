@@ -32,6 +32,7 @@
 #include "bitmap_loader.h"
 #include "clStartPanel.hpp"
 #include "clSystemSettings.h"
+#include "cl_config.h"
 #include "drawingutils.h"
 #include "event_notifier.h"
 #include "fileextmanager.h"
@@ -42,6 +43,7 @@
 
 #include <algorithm>
 #include <wx/arrstr.h>
+#include <wx/button.h>
 #include <wx/choice.h>
 #include <wx/msgdlg.h>
 #include <wx/sizer.h>
@@ -58,6 +60,7 @@ constexpr unsigned kColAccount = 1;
 constexpr unsigned kColType = 2;
 constexpr unsigned kColPath = 3;
 const wxString kLocalHost = "localhost";
+const wxString kBeginnerAnswer = "welcome/new-to-cpp";
 
 /// Symbol shown before the account name: a house for this machine, a network symbol for a remote one
 wxString GetAccountSymbol(bool is_local) { return GetUnicodeSymbol(is_local ? IconType::kHouse : IconType::kNetwork); }
@@ -166,8 +169,10 @@ void WelcomePage::CreateContent()
     };
 
     add_title(left, _("Start"));
-    m_firstLink = add_command("file_new", _("New File"), "new_file");
-    add_command("plus", _("New Workspace..."), "new_workspace");
+    AddBeginnerQuestion(left);
+    AddNewProject(left);
+    add_command("plus", _("Other project types..."), "new_workspace");
+    add_command("file_new", _("New File"), "new_file");
     add_command("file_open", _("Open File..."), "open_file");
     add_command("folder-yellow-opened", _("Open Folder..."), "open_folder");
     add_command("workspace-button", _("Open Workspace..."), "switch_to_workspace");
@@ -208,6 +213,57 @@ void WelcomePage::CreateContent()
     GetSizer()->Add(m_content, wxSizerFlags(1).Expand());
     // The base class asks for a size that is too large for a small window
     SetMinClientSize(wxDefaultSize);
+}
+
+void WelcomePage::AddBeginnerQuestion(wxSizer* sizer)
+{
+    if (clConfig::Get().Read(kBeginnerAnswer, wxString()) != wxString()) {
+        return;
+    }
+    const int padding = clTheme::Get(clThemeSize::kPadding);
+    m_question = new wxPanel(m_content);
+    auto* row = new wxBoxSizer(wxHORIZONTAL);
+    auto* text = new wxStaticText(m_question, wxID_ANY, _("New to C++?"));
+    auto* yes = new wxButton(m_question, wxID_ANY, _("Yes, Help Me Start"));
+    auto* no = new wxButton(m_question, wxID_ANY, _("No"));
+    row->Add(text, wxSizerFlags().CenterVertical());
+    row->Add(yes, wxSizerFlags().CenterVertical().Border(wxLEFT, padding));
+    row->Add(no, wxSizerFlags().CenterVertical().Border(wxLEFT, padding));
+    m_question->SetSizer(row);
+    sizer->Add(m_question, wxSizerFlags().Border(wxBOTTOM, padding));
+
+    const auto answer = [this](const wxString& value) {
+        clConfig::Get().Write(kBeginnerAnswer, value);
+        // The button that was clicked is inside, so it can not be deleted now
+        m_question->Hide();
+        m_content->Layout();
+    };
+    yes->Bind(wxEVT_BUTTON, [answer](wxCommandEvent&) {
+        answer("yes");
+        clStartPanel::RunCommand("new_cpp_project");
+    });
+    no->Bind(wxEVT_BUTTON, [answer](wxCommandEvent&) { answer("no"); });
+}
+
+void WelcomePage::AddNewProject(wxSizer* sizer)
+{
+    const int padding = clTheme::Get(clThemeSize::kPadding);
+    auto* button = new wxButton(m_content, wxID_ANY, _("New C++ Project"));
+    button->SetFont(button->GetFont().Larger().Bold());
+    button->SetMinSize(wxSize(-1, clTheme::Scale(44)));
+    button->SetBackgroundColour(clTheme::Get(clThemeColour::kAccent));
+    button->SetForegroundColour(clTheme::Get(clThemeColour::kAccentText));
+    button->Bind(wxEVT_BUTTON, [](wxCommandEvent&) { clStartPanel::RunCommand("new_cpp_project"); });
+    m_newProject = button;
+    sizer->Add(button, wxSizerFlags().Expand());
+
+    auto* text = new wxStaticText(m_content,
+                                  wxID_ANY,
+                                  _("Recommended. F5 builds and starts it, and libraries are downloaded and set up "
+                                    "for you."));
+    text->SetForegroundColour(clTheme::Get(clThemeColour::kDimText));
+    text->Wrap(clTheme::Scale(300));
+    sizer->Add(text, wxSizerFlags().Border(wxTOP | wxBOTTOM, padding));
 }
 
 void WelcomePage::UpdateColours()
@@ -513,7 +569,7 @@ bool WelcomePage::Show(bool show)
 
 void WelcomePage::SelectSomething() { CallAfter(&WelcomePage::DoSomethingSomething); }
 
-void WelcomePage::DoSomethingSomething() { m_firstLink->SetFocus(); }
+void WelcomePage::DoSomethingSomething() { m_newProject->SetFocus(); }
 
 void WelcomePage::GrabFocus() { CallAfter(&WelcomePage::SetFocus); }
 

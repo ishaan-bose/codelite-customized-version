@@ -420,6 +420,14 @@ protected:
     void OnShowTabBar(wxCommandEvent& event);
     void OnShowTabBarUI(wxUpdateUIEvent& event);
     void OnProjectNewWorkspace(wxCommandEvent& event);
+    void OnNewCppProject(wxCommandEvent& event);
+    void OnSetupXmake(wxCommandEvent& event);
+    void ShowNewProjectWindow(bool select_other_type);
+    /// Open this folder as the project. Asks first when another one is open
+    void OpenXmakeFolder(const wxString& path);
+    /// Build the open Xmake project, and start the program when there are no errors. False: there is no such project
+    bool BuildAndStartXmakeProject(bool debug);
+    void OnBuildNotStarted(clBuildEvent& event);
     void OnProjectNewProject(wxCommandEvent& event);
     void OnReloadWorkspace(wxCommandEvent& event);
     void OnReloadWorkspaceUI(wxUpdateUIEvent& event);
@@ -492,6 +500,7 @@ protected:
     void OnShowDebuggerWindow(wxCommandEvent& e);
     void OnShowDebuggerWindowUI(wxUpdateUIEvent& e);
     void OnDebug(wxCommandEvent& e);
+    void StartDebugger();
     void OnDebugUI(wxUpdateUIEvent& e);
     void OnDebugRestart(wxCommandEvent& e);
     void OnDebugRestartUI(wxUpdateUIEvent& e);
@@ -626,7 +635,7 @@ protected:
     DECLARE_EVENT_TABLE()
 
 private:
-    enum class ePostBuildEndAction { kNone, kRunProject, kRebuildProject };
+    enum class ePostBuildEndAction { kNone, kRunProject, kRebuildProject, kRunXmakeProject, kDebugXmakeProject };
 
     // make our frame's constructor private
     clMainFrame(wxWindow* pParent,
@@ -691,6 +700,7 @@ private:
     TagsOptionsData m_tagsOptionsData;
     DebuggerPane* m_debuggerPane;
     ePostBuildEndAction m_postBuildEndAction{ePostBuildEndAction::kNone};
+    wxString m_droppedXmakeFolder;
     GeneralInfo m_frameGeneralInfo;
     std::map<int, std::pair<wxString, std::function<void()>>> m_panes;
     bool m_highlightWord{false};

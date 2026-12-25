@@ -83,6 +83,8 @@ The default title is `file - project - CodeLite`. Change it in `Settings` > `App
 
 ## Welcome page
 
-The page has the style of the app: start links, your recent files and workspaces, and lists to choose the **colours** and the
+The page has the style of the app: a large button for a [new C++ project](cpp-projects.md), start links, your recent files and workspaces, and lists to choose the **colours** and the
 **keymap**. The mouse wheel does not change these lists. CodeLite asks before a keymap replaces shortcuts that you made, and
 keeps a copy of them.
+
+On the first start it asks `New to C++?`. `Yes, Help Me Start` opens the window for a new project. The question does not come back.

@@ -65,6 +65,9 @@
       <object class="wxMenuItem" name="wxID_SEPARATOR"/>
       <object class="wxMenu" name="wxID_ANY">
         <label>&amp;Workspace</label>
+        <object class="wxMenuItem" name="new_cpp_project">
+          <label>New C++ Pro&amp;ject...</label>
+        </object>
         <object class="wxMenuItem" name="new_workspace">
           <label>&amp;New Workspace...</label>
         </object>
@@ -915,6 +918,9 @@
       <object class="wxMenuItem" name="manage_plugins">
         <label>&amp;Manage Plugins...</label>
       </object>
+      <object class="wxMenuItem" name="setup_xmake">
+        <label>Set Up &amp;Xmake...</label>
+      </object>
     </object>
     <object class="wxMenu" name="help_menu">
       <label>&amp;Help</label>
@@ -1169,6 +1175,9 @@
   <!-- Workspace View Context menu where there is no
          workspace opened -->
   <object class="wxMenu" name="file_view_empty">
+    <object class="wxMenuItem" name="new_cpp_project">
+      <label>New C++ project...</label>
+    </object>
     <object class="wxMenuItem" name="new_workspace">
       <label>Create new workspace...</label>
     </object>
