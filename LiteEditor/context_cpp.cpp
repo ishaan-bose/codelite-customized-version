@@ -368,6 +368,21 @@ void ContextCpp::AddMenuDynamicContent(wxMenu* menu)
             menu, menuItemText, wxCommandEventHandler(ContextCpp::OnContextOpenDocument), XRCID("open_include_file"));
         m_selectedWord = fileName;
 
+        const wxString header =
+            LSP::Manager::GetInstance().GetMissingHeader(rCtrl.GetFileName().GetFullPath(), rCtrl.GetCurrentLine());
+        if (!header.empty()) {
+            const int id = wxWindow::NewControlId();
+            menu->Prepend(id, wxString::Format(_("Add Library for \"%s\"..."), header));
+            menu->Bind(
+                wxEVT_MENU,
+                [header](wxCommandEvent&) {
+                    wxCommandEvent event{wxEVT_MENU, XRCID("add_library")};
+                    event.SetString(header);
+                    clMainFrame::Get()->GetEventHandler()->AddPendingEvent(event);
+                },
+                id);
+        }
+
     } else {
         int pos = rCtrl.GetCurrentPos();
         if (IsCommentOrString(pos)) {

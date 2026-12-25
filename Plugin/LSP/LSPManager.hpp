@@ -101,6 +101,9 @@ public:
     LanguageServerProtocol::Ptr_t GetServerForFileType(FileExtManager::FileType file_type);
     void ClearRestartCounters();
     static Manager& GetInstance();
+
+    /// The header that is missing in this line of the file (counted from 0), for example "fmt/core.h". Can be empty
+    wxString GetMissingHeader(const wxString& filepath, int line) const;
     void Initialise();
 
     //----------------------------
@@ -426,6 +429,8 @@ protected:
     void OnClangdTimer(wxTimerEvent& event);
     void OnAppActivated(wxActivateEvent& event);
     bool HasMissingInclude() const;
+    /// The header of a "file not found" problem, or an empty text
+    static wxString GetMissingHeader(const LSP::Diagnostic& diagnostic);
     void OnPeek(wxCommandEvent& event);
 
     /**
@@ -467,6 +472,8 @@ protected:
                             const std::vector<LSP::Diagnostic>& diags,
                             const wxArrayString& only = {});
     void ShowCodeActions();
+    /// Open the "Add Library" window for this header
+    void AddLibrary(const wxString& header);
 
     /**
      * @brief find an editor either by local or remote path
@@ -500,6 +507,7 @@ protected:
         wxUint64 modification_count = 0; // of the text that was sent
         wxStringSet_t servers;
         std::vector<std::pair<wxString, LSP::CodeAction>> actions; // server name, action
+        wxString missing_header;                                   // CodeLite can add its library
     };
     PendingCodeActions m_pendingCodeActions;
     /// The file of the code action that waits for its edit, and the modification count of its text

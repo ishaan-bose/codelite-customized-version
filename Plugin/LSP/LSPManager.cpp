@@ -11,9 +11,9 @@
 #include "LSPOutlineViewDlg.h"
 #include "LanguageServerConfig.h"
 #include "StringUtils.h"
-#include "clProcessLock.hpp"
 #include "clEditorBar.h"
 #include "clEditorStateLocker.h"
+#include "clProcessLock.hpp"
 #include "clSTCHelper.hpp"
 #include "clSelectSymbolDialog.h"
 #include "clWorkspaceManager.h"
@@ -2261,6 +2261,11 @@ void Manager::RequestCodeActions(IEditor* editor,
     m_pendingCodeActions = {};
     m_pendingCodeActions.path = editor->GetRemotePathOrLocal();
     m_pendingCodeActions.modification_count = editor->GetModificationCount();
+    for (const auto& diagnostic : diags) {
+        if (m_pendingCodeActions.missing_header.empty()) {
+            m_pendingCodeActions.missing_header = GetMissingHeader(diagnostic);
+        }
+    }
     for (const auto& server : GetServersForEditor(*editor)) {
         if (server->IsInitialized() && server->IsCodeActionSupported()) {
             m_pendingCodeActions.servers.insert(server->GetName());
@@ -2268,7 +2273,7 @@ void Manager::RequestCodeActions(IEditor* editor,
         }
     }
     if (m_pendingCodeActions.servers.empty()) {
-        clGetManager()->SetStatusMessage(_("No code actions available"), 3);
+        ShowCodeActions();
         return;
     }
     // do not wait forever for a server that hangs
@@ -2324,6 +2329,10 @@ void Manager::ShowCodeActions()
 
     // prompt the user
     auto& actions = pending.actions;
+    if (actions.empty() && !pending.missing_header.empty()) {
+        AddLibrary(pending.missing_header);
+        return;
+    }
     if (actions.empty()) {
         clGetManager()->SetStatusMessage(_("No code actions available"), 3);
         return;
@@ -2343,8 +2352,10 @@ void Manager::ShowCodeActions()
         return p.second.GetKind().StartsWith("source.") ? 1 : 0;
     });
 
+    // Not an action of a server, so it is not in the list of actions
+    const bool can_add_library = !pending.missing_header.empty();
     size_t selected = 0;
-    if (actions.size() > 1) {
+    if (actions.size() > 1 || can_add_library) {
         // multiple actions available, choose one
         wxArrayString choices;
         choices.reserve(actions.size());
@@ -2354,6 +2365,9 @@ void Manager::ShowCodeActions()
                 preferred = static_cast<int>(choices.size());
             }
             choices.Add(action.GetTitle());
+        }
+        if (can_add_library) {
+            choices.Add(wxString::Format(_("Add the library for <%s>..."), pending.missing_header));
         }
 
         // prompt the user to choose an action
@@ -2366,6 +2380,10 @@ void Manager::ShowCodeActions()
             return; // user hit cancel
         }
         selected = selection;
+        if (selected >= actions.size()) {
+            AddLibrary(pending.missing_header);
+            return;
+        }
     } else {
         wxRichMessageDialog dlg(wxTheApp->GetTopWindow(),
                                 _("A code action is available"),
@@ -2399,6 +2417,13 @@ void Manager::ShowCodeActions()
     }
 
     ApplyCodeAction(server_name, pending.path, action);
+}
+
+void Manager::AddLibrary(const wxString& header)
+{
+    wxCommandEvent event{wxEVT_MENU, XRCID("add_library")};
+    event.SetString(header);
+    EventNotifier::Get()->TopFrame()->GetEventHandler()->AddPendingEvent(event);
 }
 
 void Manager::OnCodeActionResolved(LSPEvent& event)

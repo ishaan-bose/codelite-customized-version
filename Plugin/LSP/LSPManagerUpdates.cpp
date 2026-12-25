@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <wx/dialog.h>
+#include <wx/regex.h>
 
 namespace LSP
 {
@@ -62,6 +63,29 @@ bool Manager::HasMissingInclude() const
             return diagnostic.GetMessage().Contains("file not found");
         });
     });
+}
+
+wxString Manager::GetMissingHeader(const LSP::Diagnostic& diagnostic)
+{
+    // clangd: 'fmt/core.h' file not found
+    static const wxRegEx message{"'([^']+)' file not found"};
+    const wxString text = diagnostic.GetMessage();
+    return message.Matches(text) ? message.GetMatch(text, 1) : wxString();
+}
+
+wxString Manager::GetMissingHeader(const wxString& filepath, int line) const
+{
+    auto iter = m_diagnostics.find(filepath);
+    if (iter != m_diagnostics.end()) {
+        for (const auto& diagnostic : iter->second) {
+            if (diagnostic.GetRange().GetStart().GetLine() == line) {
+                if (const wxString header = GetMissingHeader(diagnostic); !header.empty()) {
+                    return header;
+                }
+            }
+        }
+    }
+    return wxEmptyString;
 }
 
 void Manager::OnClangdTimer(wxTimerEvent& event)
