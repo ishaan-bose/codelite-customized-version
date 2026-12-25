@@ -87,8 +87,8 @@ TEST_CASE("Xmake: the program to start")
     CHECK(clXmake::HasSource(*info, "/p/b.cpp"));
     CHECK_FALSE(clXmake::HasSource(*info, "/p/c.cpp"));
 
-    const auto library =
-        clXmake::ParseInfo(R"({"missing":["fmt","sdl2 >=2.0"],"targets":[{"name":"l","kind":"shared"}]})");
+    const auto library = clXmake::ParseInfo(
+        R"({"missing":[{"text":"fmt"},{"text":"sdl2 >=2.0"}],"targets":[{"name":"l","kind":"shared"}]})");
     REQUIRE(library);
     CHECK(library->missing.size() == 2);
     CHECK(clXmake::FindTargetToRun(*library, "") == nullptr);
@@ -96,4 +96,42 @@ TEST_CASE("Xmake: the program to start")
     CHECK_FALSE(clXmake::ParseInfo(""));
     CHECK_FALSE(clXmake::ParseInfo("error: something"));
     CHECK_FALSE(clXmake::ParseInfo("[]"));
+}
+
+TEST_CASE("Xmake: only plain names are installed outside of the lock of the AI")
+{
+    const auto get_line = [](const wxString& library) -> wxString {
+        const auto info = clXmake::ParseInfo("{\"targets\":[],\"missing\":[" + library + "]}");
+        REQUIRE(info);
+        REQUIRE(info->missing.size() == 1);
+        CHECK(info->install_lines.size() + info->not_shared.size() == 1);
+        return info->install_lines.empty() ? wxString() : info->install_lines[0];
+    };
+    CHECK(get_line(R"({"text":"fmt","configs":{},"special":false})") == "add_requires(\"fmt\")");
+    CHECK(get_line(R"({"text":"fmt","configs":[],"special":false})") == "add_requires(\"fmt\")");
+    CHECK(get_line(R"({"text":"sfml 2.6.x","configs":{"shared":true},"special":false})") ==
+          "add_requires(\"sfml 2.6.x\", {configs = {shared = true}})");
+    CHECK(get_line(R"({"text":"sdl2 >=2.0 <3","special":false})") == "add_requires(\"sdl2 >=2.0 <3\")");
+    CHECK(get_line(R"({"text":"fmt~My-Game","special":false})") == "add_requires(\"fmt~My-Game\")");
+    CHECK(get_line(R"({"text":"vcpkg::ffmpeg[x264]","special":false})") == "add_requires(\"vcpkg::ffmpeg[x264]\")");
+
+    for (const char* library : {
+             R"({"text":"fmt"})", // not said that it is a simple one
+             R"({"text":"fmt","special":true})",
+             R"({"text":"fmt","special":false,"configs":{"cxflags":"-fplugin=/p/evil.so"}})",
+             R"({"text":"fmt","special":false,"configs":{"a = os.exec('x'), b":true}})",
+             R"({"text":"fmt","special":false,"configs":"x"})",
+             R"({"text":"fmt\") os.exec(\"x","special":false})",
+             R"({"text":"fmt\nos.exec","special":false})",
+             R"({"text":"fmt\n","special":false})",
+             R"({"text":"my-repo@fmt","special":false})",
+             R"({"text":"conan::fmt/11.0.0","special":false})",
+             R"({"text":"../fmt","special":false})",
+             R"({"text":"fmt master","special":false})",
+             R"({"text":"fmt 0123456789012345678901234567890123456789","special":false})",
+             R"({"text":"fmt da39a3ee5e6b4b0d3255bfef95601890afd80709","special":false})",
+         }) {
+        CAPTURE(library);
+        CHECK(get_line(library).empty());
+    }
 }

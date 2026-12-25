@@ -45,12 +45,12 @@ an own program or an own `build` command is used in the place of Xmake.
 
 ## Add a library
 
-`Build` > `Add Library...` finds and installs a library. The list has 2,222 C and C++ libraries. CodeLite can install 2,036 of
+`Build` > `Add Library...` finds and installs a library. The list has 2,177 C and C++ libraries. CodeLite can install 2,036 of
 them by itself.
 
 1. Type a name, a header (`fmt/format.h`) or what you need (`json`, `sound`, `window`).
 2. Choose a library. On the right you see what will be downloaded, from where, and about how big it is.
-3. Click `Install and Add`.
+3. Click `Install and Add`. A green line `Installed: ...` or a red line `Failed: ...` above the text tells you how it ended.
 
 CodeLite then writes the new lines into `xmake.lua`, installs the library, and completion knows its headers. Nothing is
 downloaded before the click. When the installation fails, `xmake.lua` gets its old text back.
@@ -79,7 +79,10 @@ OpenCV) can take an hour. Click `Hide` to go on with your work, a message tells 
 - `Add to:` at the bottom chooses the program, when the project makes several.
 - `Advanced` has a field for the version, for example `2.6.x`, and the choice between static and shared. If you change nothing,
   each library is used in the way it recommends.
-- `by hand` after a name means: CodeLite cannot install this one yet (for example CUDA or Qt). You can still add it yourself.
+- `Copy:` in `Advanced`: all your projects share one copy of a library, so nothing is downloaded two times. Choose
+  `A separate one for this project` only when you have a reason. It is downloaded and built again, and no other project uses it.
+- `by hand` after a name means: CodeLite cannot install this one yet (for example CUDA). You can still add it yourself.
+- Qt and libraries that need Qt are not in the list. CodeLite has no support for Qt projects.
 - `built in` means: it is part of the compiler or of Linux, just include it.
 
 ### Without the window
@@ -148,14 +151,18 @@ An agent can build and run an Xmake project, search the list of libraries, and s
 installed (no folders). It cannot install one. It can open `Add Library` with a library selected: the title then says `suggested by the AI`,
 and you decide.
 
-When the AI is switched on for a project, your builds and `Add Library...` run in the [lock](../AI/agent_host.md). The lock keeps its own
-copy of the libraries, in `~/.codelite/agent/homes`. So a library that another project already has is downloaded again. The AI
-itself can not download libraries: add them yourself.
+When the AI is switched on for a project, your builds run in the [lock](../AI/agent_host.md). The lock uses the same copy of the
+libraries as all your other projects, but it can only read them. So the AI and the build can not change or delete a library.
+
+- A library is only installed after your click: in `Add Library...`, or when a build asks because a library is missing.
+- This happens outside of the lock. CodeLite gives Xmake only the names, versions and on/off settings of the libraries, and never
+  runs the `xmake.lua` of the project there, because the AI can have changed it.
+- A library that needs more than that (for example, one that the project describes itself, or one with own compiler flags) is
+  installed in the lock, into the folder `build/.packages` of the project.
+- Copies that an older version of CodeLite downloaded for the lock are not used any more. You can delete the folders
+  `~/.codelite/agent/homes/run-*/.xmake`.
 
 The lock can read which Ubuntu packages are installed (`/var/lib/dpkg`), because Xmake asks for that.
-
-If you chose `Shared` for a library under `Advanced`, a program that starts outside of the lock may not find its `.so` file. Keep
-the recommended choice in such a project.
 
 ## Other project types
 

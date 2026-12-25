@@ -43,8 +43,15 @@ bool IsRootCall(const std::string& name)
     return std::ranges::find(names, name) != names.end();
 }
 
-/// "sfml 2.6.x" and "sfml" are the same package
-std::string WithoutVersion(const std::string& text) { return text.substr(0, text.find(' ')); }
+/// "sfml 2.6.x", "sfml~label" and "sfml" are the same package
+std::string WithoutVersion(const std::string& text) { return text.substr(0, text.find_first_of(" ~")); }
+
+/// Only the characters that a label of Xmake can have, for example "My-Game"
+std::string MakeLabel(std::string text)
+{
+    std::ranges::replace_if(text, [](char c) { return !IsNameChar(c) && c != '-'; }, '-');
+    return text;
+}
 
 bool IsVersionText(const std::string& text)
 {
@@ -234,14 +241,19 @@ bool clXmakeFile::HasRequires(const clCppLibrary& library) const
 clXmakeFile::Lines clXmakeFile::GetLines(const clCppLibrary& library, const Options& options)
 {
     const std::string alias = library.GetAlias();
+    const bool is_own_copy = !options.own_copy.empty() && library.GetSource() == clCppLibrary::Source::kXmake;
     std::string arguments = "\"" + library.package;
+    if (is_own_copy) {
+        // Xmake keeps the libraries with a label apart from the others
+        arguments += "~" + MakeLabel(options.own_copy);
+    }
     if (!options.version.empty() && IsVersionText(options.version)) {
         arguments += " " + options.version;
     }
     arguments += "\"";
 
     std::vector<std::string> extra;
-    if (alias != library.package) {
+    if (alias != library.package || is_own_copy) {
         extra.push_back("alias = \"" + alias + "\"");
     }
     if (library.system_copy) {

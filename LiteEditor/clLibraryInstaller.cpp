@@ -6,7 +6,6 @@
 #include "fileutils.h"
 
 #include <wx/filename.h>
-#include <wx/regex.h>
 #include <wx/tokenzr.h>
 #include <wx/utils.h>
 
@@ -45,26 +44,8 @@ wxString clLibraryInstaller::GetScript(const wxString& name) { return GetFolder(
 
 wxString clLibraryInstaller::GetVcpkgFolder()
 {
-    const auto is_vcpkg = [](const wxString& folder) {
-        return !folder.empty() && wxFileName::IsFileExecutable(clProcessLock::GetRealPath(folder + "/vcpkg"));
-    };
-
-    // The setting that "xmake global --vcpkg=..." writes
-    wxString text;
-    const wxFileName config{clProcessLock::GetRealPath(wxGetHomeDir() + "/.xmake/xmake.conf")};
-    if (config.FileExists() && FileUtils::ReadFileContent(config, text)) {
-        const wxRegEx setting{"vcpkg = \"([^\"]+)\""};
-        if (setting.Matches(text) && is_vcpkg(setting.GetMatch(text, 1))) {
-            return setting.GetMatch(text, 1);
-        }
-    }
-    const wxString own_folder = wxGetHomeDir() + "/.local/share/vcpkg";
-    // The lock of the AI does not show other folders to the build
-    const bool is_locked = clProcessLock::GetRealPath(own_folder) != own_folder;
-    if (wxString folder; !is_locked && ::wxGetEnv("VCPKG_ROOT", &folder) && is_vcpkg(folder)) {
-        return folder;
-    }
-    return own_folder;
+    const wxString folder = clXmake::FindVcpkg();
+    return folder.empty() ? clXmake::GetNewVcpkgFolder() : folder;
 }
 
 wxString clLibraryInstaller::GetSystemInstallCommand(const std::vector<std::string>& packages)
@@ -102,23 +83,42 @@ void clLibraryInstaller::Install(const Job& job)
     if (m_install) {
         return;
     }
-    m_is_ok = false;
     m_install_output.clear();
-    const std::vector<wxString> command{"/bin/bash",
-                                        GetScript("install-library.sh"),
-                                        job.project,
-                                        job.xmake,
-                                        job.vcpkg.empty() ? wxString("-") : job.vcpkg,
-                                        job.write_compile_commands ? "completion" : "-"};
-    // The next build must find the libraries, so they are installed in the place where it looks
-    m_install = ::CreateAsyncProcess(this, command, kProcessFlags | IProcessBuildInLock, job.project);
-    if (!m_install) {
+    m_completion_project.clear();
+    m_vcpkg = job.vcpkg;
+    bool is_started = false;
+    if (!clProcessLock::IsBuildLocked()) {
+        is_started = StartInstall(
+            job.project,
+            job.write_compile_commands ? clXmake::Install::kLibrariesAndCompletion : clXmake::Install::kLibraries,
+            0);
+    } else {
+        // The lock of the AI can only read the libraries. They are installed outside of it, without the xmake.lua of
+        // the project, because an AI can have written it
+        wxArrayString lines;
+        lines.Add(job.line);
+        const wxString folder = clXmake::WriteInstallProject("add-library", lines);
+        if (job.write_compile_commands) {
+            m_completion_project = job.project;
+        }
+        is_started = !folder.empty() && StartInstall(folder, clXmake::Install::kLibraries, 0);
+    }
+    if (!is_started) {
         Send(wxEVT_LIBRARY_INSTALL_DONE);
     }
 }
 
+bool clLibraryInstaller::StartInstall(const wxString& folder, clXmake::Install what, size_t flags)
+{
+    m_is_ok = false;
+    m_install =
+        ::CreateAsyncProcess(this, clXmake::GetInstallCommand(folder, m_vcpkg, what), kProcessFlags | flags, folder);
+    return m_install != nullptr;
+}
+
 void clLibraryInstaller::Stop()
 {
+    m_completion_project.clear();
     if (m_install) {
         // The compilers too: the script is the leader of a process group
         wxKill(m_install->GetPid(), wxSIGTERM, nullptr, wxKILL_CHILDREN);
@@ -144,6 +144,12 @@ void clLibraryInstaller::OnTerminated(clProcessEvent& event)
     } else if (process == m_install) {
         m_install = nullptr;
         ReadInstallLines(true);
+        wxString project;
+        project.swap(m_completion_project);
+        if (m_is_ok && !project.empty() && StartInstall(project, clXmake::Install::kCompletion, IProcessBuildInLock)) {
+            delete process;
+            return;
+        }
         Send(wxEVT_LIBRARY_INSTALL_DONE, wxEmptyString, m_is_ok ? 1 : 0);
     }
     delete process;

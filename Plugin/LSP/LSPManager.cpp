@@ -1783,6 +1783,7 @@ void Manager::OnSetDiagnostics(LSPEvent& event)
         editor->DelAllCompilerMarkers();
         m_diagnostics[editor->GetRemotePathOrLocal()] = event.GetDiagnostics();
         ShowUnusedCode(editor);
+        UnderlineProblems(editor);
 
         // The editor keeps one message for each line: the last one. So the errors come last
         std::vector<LSP::Diagnostic> diagnostics = event.GetDiagnostics();
@@ -1828,6 +1829,7 @@ void Manager::OnClearDiagnostics(LSPEvent& event)
         m_diagnostics.erase(editor->GetRemotePathOrLocal());
         RequestInlayHints(editor);
         ShowUnusedCode(editor);
+        UnderlineProblems(editor);
     }
 }
 
@@ -1839,6 +1841,7 @@ void Manager::ClearEditorsDiagnostics()
     for (IEditor* editor : editors) {
         editor->DelAllCompilerMarkers();
         ShowUnusedCode(editor);
+        UnderlineProblems(editor);
     }
 }
 
@@ -1871,6 +1874,39 @@ void Manager::ShowUnusedCode(IEditor* editor)
         if (end > start) {
             ctrl->IndicatorFillRange(start, end - start);
         }
+    }
+}
+
+void Manager::UnderlineProblems(IEditor* editor)
+{
+    auto ctrl = editor->GetCtrl();
+    for (int indicator : {INDICATOR_PROBLEM_WARNING, INDICATOR_PROBLEM_ERROR}) {
+        ctrl->SetIndicatorCurrent(indicator);
+        ctrl->IndicatorClearRange(0, ctrl->GetLength());
+    }
+
+    auto iter = m_diagnostics.find(editor->GetRemotePathOrLocal());
+    if (iter == m_diagnostics.end()) {
+        return;
+    }
+    for (const LSP::Diagnostic& diagnostic : iter->second) {
+        if (diagnostic.GetSeverity() == LSP::DiagnosticSeverity::Hint) {
+            continue;
+        }
+        int start = clSTCHelper::PositionFromLSP(ctrl, diagnostic.GetRange().GetStart());
+        int end = clSTCHelper::PositionFromLSP(ctrl, diagnostic.GetRange().GetEnd());
+        if (end <= start) {
+            // Only a place: take the word there, or the character before it, for example at the end of a line
+            end = ctrl->WordEndPosition(start, true);
+            if (end <= start) {
+                end = start;
+                start = ctrl->PositionBefore(start);
+            }
+        }
+        ctrl->SetIndicatorCurrent(diagnostic.GetSeverity() == LSP::DiagnosticSeverity::Error
+                                      ? INDICATOR_PROBLEM_ERROR
+                                      : INDICATOR_PROBLEM_WARNING);
+        ctrl->IndicatorFillRange(start, end - start);
     }
 }
 

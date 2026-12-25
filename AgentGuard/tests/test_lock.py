@@ -194,6 +194,29 @@ class LockTest(unittest.TestCase):
         self.assertIn("what-the-user-saw", text)
         self.assertNotIn("changed-later", text)
 
+    def test_shared_libraries_can_only_be_read(self):
+        """Xmake must write a note into each library. The lock takes the text, and the real file never changes"""
+        library = self.outside + "/packages/fmt"
+        os.makedirs(library)
+        for name in ("references.txt", "fmt.h"):
+            with open(f"{library}/{name}", "w") as f:
+                f.write("real")
+        notes = library + "/references.txt"
+        secret = self.outside + "/not-shared.txt"
+        with open(secret, "w") as f:
+            f.write("TOP-SECRET-FILE")
+        _, text = self.sh(f"cat {library}/fmt.h; [ -s {notes} ] || echo note-is-empty; echo changed > {notes}; "
+                          f"cat {notes}; echo changed > {library}/fmt.h; touch {library}/new; rm {notes}; cat {secret}",
+                          kind="run", own_folders=[self.outside + "/packages"], own_scratch=[notes, secret])
+        self.assertIn("real", text)
+        self.assertIn("note-is-empty", text)
+        self.assertIn("changed", text)
+        self.assertNotIn("TOP-SECRET-FILE", text)
+        self.assertEqual(sorted(os.listdir(library)), ["fmt.h", "references.txt"])
+        for name in ("references.txt", "fmt.h"):
+            with open(f"{library}/{name}") as f:
+                self.assertEqual(f.read(), "real")
+
     # --- internet --------------------------------------------------------------------------------------------------
 
     def curl(self, *urls):

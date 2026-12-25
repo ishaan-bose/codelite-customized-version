@@ -325,6 +325,19 @@ wxString AgentManager::GetHomeOfBuilds() const
     return IsOn() && !m_project.folders.empty() && m_project.build_in_lock ? GetRunHome() : wxString();
 }
 
+wxArrayString AgentManager::GetLibraryFolders() const
+{
+    // Outside of the lock only the user installs libraries there, see clXmake::GetInstallCommand()
+    wxArrayString folders = clXmake::GetSharedFolders();
+    if (const wxString vcpkg = clXmake::FindVcpkg(); !vcpkg.empty()) {
+        std::string why;
+        if (AgentRules::CheckFolder(ToPath(vcpkg), ToPath(wxGetHomeDir()), AgentRules::Share::kReadOnly, why)) {
+            folders.Add(vcpkg);
+        }
+    }
+    return folders;
+}
+
 AgentLocks::Spec AgentManager::MakeRunSpec(const wxString& label, const wxString& folder) const
 {
     AgentLocks::Spec spec;
@@ -333,8 +346,7 @@ AgentLocks::Spec AgentManager::MakeRunSpec(const wxString& label, const wxString
     spec.writable = m_project.folders;
     spec.shared = m_project.shared;
     if (clXmake::IsProject(m_project.folder)) {
-        // Not a part of the list of the user: Xmake can be installed after the AI was switched on. The libraries go in
-        // the home folder of the lock, so a build can not change those of other projects
+        // Not a part of the list of the user: Xmake can be installed after the AI was switched on
         const wxString program = clXmake::FindProgram();
         for (const wxString& path : GetProgramFolders(program)) {
             AddOnce(spec.shared, path);
@@ -343,6 +355,12 @@ AgentLocks::Spec AgentManager::MakeRunSpec(const wxString& label, const wxString
         if (data.StartsWith(wxGetHomeDir() + "/") && wxDirExists(data)) {
             AddOnce(spec.shared, data);
         }
+        // All projects share one copy of each library. The lock can only read it, so a build can not change the
+        // libraries of other projects. Xmake wants to write a note into each library that it uses
+        for (const wxString& path : GetLibraryFolders()) {
+            AddOnce(spec.own_folders, path);
+        }
+        spec.own_scratch = clXmake::GetNoteFiles();
         // Xmake asks dpkg for the files of an Ubuntu package like "apt::libcaca-dev". The names of the packages are no
         // secret in the lock: /usr/share/doc shows them too
         for (const wxString path : {"/var/lib/dpkg/info", "/var/lib/dpkg/status"}) {
@@ -354,6 +372,9 @@ AgentLocks::Spec AgentManager::MakeRunSpec(const wxString& label, const wxString
     // A home folder that is kept, or each build would fill its caches again
     spec.home = GetRunHome();
     spec.env = GetRunEnvironment();
+    if (const wxString vcpkg = clXmake::FindVcpkg(); spec.own_folders.Index(vcpkg) != wxNOT_FOUND) {
+        spec.env["VCPKG_ROOT"] = vcpkg;
+    }
     return spec;
 }
 

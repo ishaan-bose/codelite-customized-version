@@ -29,6 +29,8 @@ class WXDLLIMPEXP_SDK clFileSystemWorkspace : public LocalWorkspaceCommon
     bool m_showWelcomePage = false;
     bool m_dummy = true;
     IProcess* m_buildProcess = nullptr;
+    std::vector<wxString> m_nextBuildCommand; // starts when m_buildProcess, which installs libraries, has worked
+    wxString m_prepareFolder;
     clFileSystemWorkspaceSettings m_settings;
     clFileSystemWorkspaceView* m_view = nullptr;
     bool m_initialized = false;
@@ -96,6 +98,7 @@ protected:
     void DoBuild(const wxString& target);
     /// Tell the others that `m_buildProcess` started, or that it could not start
     void ReportBuildStarted();
+    IProcess* CreateBuildProcess(const std::vector<wxString>& command);
     clFileSystemWorkspaceConfig::Ptr_t GetConfig() const;
     /**
      * @brief return the remote path of a local file, or std::nullopt if the file should not be synced to the
@@ -184,7 +187,9 @@ public:
     bool HasExecutable() const;
     bool HasBuildCommand() const;
     /// Run this command as the build. False: it did not start
-    bool StartBuild(const std::vector<wxString>& command);
+    bool StartBuild(const std::vector<wxString>& command,
+                    const std::vector<wxString>& prepare = {},
+                    const wxString& prepare_folder = wxEmptyString);
 
     const std::vector<wxFileName>& GetFiles() const { return m_files.GetFiles(); }
 
