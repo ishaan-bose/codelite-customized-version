@@ -62,6 +62,11 @@ read)
     ;;
 build)
     rm -f "$data/xmake-build-ok"
+    # Xmake can remember libraries that were deleted since, or that the lock of the AI hides. Let it look again
+    if [ -n "$yes" ]; then
+        rm -f .xmake/*/*/cache/detect
+        yes="--require=y $yes"
+    fi
     # Xmake writes "error: " before the first error of the compiler. Without it, a click on the line finds the file
     { "$xmake" f -m "$mode" $yes </dev/null && "$xmake" build </dev/null && : >"$data/xmake-build-ok"; } 2>&1 |
         sed -u 's/^error: \([^:]*:[0-9][0-9]*:\)/\1/'
@@ -427,6 +432,8 @@ void clXmakeProject::StartBuild(const wxString& target)
     if (!yes.empty()) {
         command.push_back(yes);
     }
+    // The script does this too, but the lock of the builds may not start it
+    clRemoveFile(GetFolder() + "/.codelite/" + kBuildOkFile);
     m_is_building = true;
     if (!clFileSystemWorkspace::Get().StartBuild(command)) {
         NotStarted();

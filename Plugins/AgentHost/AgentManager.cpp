@@ -7,6 +7,7 @@
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "Platform/Platform.hpp"
 #include "StringUtils.h"
+#include "Xmake/clXmake.hpp"
 #include "clWorkspaceManager.h"
 #include "cl_config.h"
 #include "cl_standard_paths.h"
@@ -292,6 +293,18 @@ AgentLocks::Spec AgentManager::MakeRunSpec(const wxString& label, const wxString
     spec.folder = folder.empty() ? m_project.folders[0] : folder;
     spec.writable = m_project.folders;
     spec.shared = m_project.shared;
+    if (clXmake::IsProject(m_project.folder)) {
+        // Not a part of the list of the user: Xmake can be installed after the AI was switched on. The libraries go in
+        // the home folder of the lock, so a build can not change those of other projects
+        const wxString program = clXmake::FindProgram();
+        for (const wxString& path : GetProgramFolders(program)) {
+            AddOnce(spec.shared, path);
+        }
+        const wxString data = wxFileName(program).GetPath().BeforeLast('/') + "/share/xmake";
+        if (data.StartsWith(wxGetHomeDir() + "/") && wxDirExists(data)) {
+            AddOnce(spec.shared, data);
+        }
+    }
     // A home folder that is kept, or each build would fill its caches again
     spec.home = AgentProject::MakeDataFolder("homes") + "/run-" + AgentProject::GetKey(m_project.folder);
     spec.env = GetRunEnvironment();
