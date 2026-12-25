@@ -12,7 +12,9 @@
 
 namespace
 {
-constexpr int BINDING_VERSION = 101;
+constexpr int BINDING_VERSION = 102;
+/// Some commands only had a shortcut that GNOME uses itself
+constexpr int SYSTEM_SHORTCUTS_BINDING_VERSION = 101;
 /// One shortcut per command, and no active keymap
 constexpr int OLD_BINDING_VERSION = 100;
 } // namespace
@@ -28,6 +30,7 @@ clKeyboardBindingConfig& clKeyboardBindingConfig::Load()
     m_bindings.clear();
     m_keymap.clear();
     m_isOldVersion = false;
+    m_isBeforeSystemShortcuts = false;
     JSON root(fn);
     if (!root.isOk()) {
         return *this;
@@ -41,7 +44,8 @@ clKeyboardBindingConfig& clKeyboardBindingConfig::Load()
 
     auto version = root_item["version"].toInt();
     m_isOldVersion = version == OLD_BINDING_VERSION;
-    if (version != BINDING_VERSION && !m_isOldVersion) {
+    m_isBeforeSystemShortcuts = version == SYSTEM_SHORTCUTS_BINDING_VERSION;
+    if (version != BINDING_VERSION && !m_isOldVersion && !m_isBeforeSystemShortcuts) {
         // delete this file and return
         FileUtils::Deleter d{fn};
         return *this;

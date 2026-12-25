@@ -163,26 +163,120 @@ AgentProject::StartMode AskHowToStart(const AgentProject& project)
     return in_lock->GetValue() ? AgentProject::StartMode::kInLock : AgentProject::StartMode::kNormal;
 }
 
-void OpenAgentLink(const wxString& address)
+namespace
+{
+struct AskedLink {
+    wxString address;
+    bool open = false;
+    wxLongLong time = 0;
+};
+AskedLink& GetAskedLink()
+{
+    static AskedLink link;
+    return link;
+}
+} // namespace
+
+bool WasAgentLinkAsked(const wxString& address)
+{
+    constexpr int kMaxAge = 5000;
+    const AskedLink& link = GetAskedLink();
+    return link.address == address && (link.open || wxGetUTCTimeMillis() - link.time < kMaxAge);
+}
+
+bool AskAgentRisk()
+{
+    wxDialog dialog(GetFrame(),
+                    wxID_ANY,
+                    _("Use the AI at your own risk"),
+                    wxDefaultPosition,
+                    wxDefaultSize,
+                    wxDEFAULT_DIALOG_STYLE,
+                    "AgentRisk");
+    auto* sizer = new wxBoxSizer(wxVERTICAL);
+    dialog.SetSizer(sizer);
+
+    // Black on yellow, in every colour scheme: nobody should overlook it
+    auto* banner = new wxPanel(&dialog);
+    banner->SetBackgroundColour(wxColour("#FFD54A"));
+    auto* bannerSizer = new wxBoxSizer(wxVERTICAL);
+    banner->SetSizer(bannerSizer);
+    auto* title = NewText(banner, _("Use the AI at your own risk"));
+    title->SetFont(title->GetFont().Bold().Larger());
+    auto* text = NewText(banner,
+                         _("CodeLite's protection is only as good as this fork could make it, and things can still go "
+                           "wrong."));
+    for (auto* label : {title, text}) {
+        label->SetForegroundColour(*wxBLACK);
+        label->SetBackgroundColour(banner->GetBackgroundColour());
+        bannerSizer->Add(label, wxSizerFlags().Expand().Border(wxALL, 8));
+    }
+    sizer->Add(banner, wxSizerFlags().Expand().Border(wxALL, 10));
+
+    sizer->Add(NewText(&dialog, _("For example:")), Row());
+    for (const wxString& example :
+         {_("A program that the AI wrote can do harm when you run it."),
+          _("The files of your project, including any passwords in them, go to the AI company."),
+          _("A download that you allow could send your files to somebody else."),
+          _("The AI can delete or break files in the project. Keep a copy of what is important."),
+          _("A flaw in the lock or in Linux could let the AI out.")}) {
+        sizer->Add(NewText(&dialog, wxString::FromUTF8("\xE2\x80\xA2  ") + example), Row());
+    }
+    auto* end = NewText(&dialog, _("By continuing, you accept all risk."));
+    end->SetFont(end->GetFont().Bold());
+    sizer->Add(end, Row());
+    AddButtons(&dialog, _("I Accept the Risk"), _("Cancel"));
+    auto* cancel = dialog.FindWindow(wxID_CANCEL);
+    static_cast<wxButton*>(cancel)->SetDefault();
+    cancel->SetFocus();
+    dialog.Fit();
+    dialog.CentreOnParent();
+    return dialog.ShowModal() == wxID_OK;
+}
+
+bool MakeLinkQuestion(const wxString& address, AgentQuestion& question)
 {
     const wxURI uri(address);
     const wxString scheme = uri.GetScheme().Lower();
     if ((scheme != "http" && scheme != "https") || uri.GetServer().empty()) {
-        wxMessageBox(_("Only normal web addresses (http and https) can be opened from here."),
-                     "CodeLite",
-                     wxOK | wxICON_INFORMATION,
-                     GetFrame());
-        return;
+        return false;
     }
-    AgentQuestion question;
     question.title = _("You are leaving CodeLite");
     question.text = wxString::Format(
         _("Open this page in your browser? It is on %s. Read the whole address: a link can also carry data out."),
         MakeVisible(uri.GetServer(), false));
     question.code = address;
     question.yes = _("Open");
-    if (AskAgentQuestion(question)) {
-        ::wxLaunchDefaultBrowser(address);
+    return true;
+}
+
+void OpenBrowser(const wxString& address)
+{
+    if (!::wxLaunchDefaultBrowser(address)) {
+        ::CopyToClipboard(address);
+        wxMessageBox(_("Your browser could not be started. The address is in the clipboard now: open the browser and "
+                       "paste it there."),
+                     "CodeLite",
+                     wxOK | wxICON_WARNING,
+                     GetFrame());
+    }
+}
+
+void OpenAgentLink(const wxString& address)
+{
+    AgentQuestion question;
+    if (!MakeLinkQuestion(address, question)) {
+        wxMessageBox(_("Only normal web addresses (http and https) can be opened from here."),
+                     "CodeLite",
+                     wxOK | wxICON_INFORMATION,
+                     GetFrame());
+        return;
+    }
+    GetAskedLink() = {address, true, 0};
+    const bool yes = AskAgentQuestion(question);
+    GetAskedLink() = {address, false, wxGetUTCTimeMillis()};
+    if (yes) {
+        OpenBrowser(address);
     }
 }
 

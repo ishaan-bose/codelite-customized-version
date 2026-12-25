@@ -3854,14 +3854,12 @@ void clEditor::ShowHoverBreakpoint(int line)
     if (line == m_hoverBreakpointLine) {
         return;
     }
-    if (m_hoverBreakpointHandle != wxNOT_FOUND) {
-        MarkerDeleteHandle(m_hoverBreakpointHandle);
-        m_hoverBreakpointHandle = wxNOT_FOUND;
-    }
+    // Remove it from the whole file, not only from the last line: there must never be a second one
+    MarkerDeleteAll(smt_hover_breakpoint);
     m_hoverBreakpointLine = line;
     // A marker without a visible margin colours the whole line
     if (line != wxNOT_FOUND && GetMarginWidth(SYMBOLS_MARGIN_ID) > 0) {
-        m_hoverBreakpointHandle = MarkerAdd(line, smt_hover_breakpoint);
+        MarkerAdd(line, smt_hover_breakpoint);
     }
 }
 

@@ -1,5 +1,7 @@
 // codelite-tools: the helper that an AI agent runs inside its lock. It sends its arguments to CodeLite and prints the
 // answer. It decides nothing: CodeLite checks every request.
+//
+// It is also there with the name xdg-open: agents start this program to open a web page, for example for the login.
 
 #include "json.hpp"
 
@@ -14,10 +16,14 @@ using json = nlohmann::json;
 int main(int argc, char** argv)
 {
     json request{{"args", json::array()}};
+    const std::string name = argc > 0 ? argv[0] : "";
+    if (name.substr(name.rfind('/') + 1) == "xdg-open") {
+        request["args"].push_back("open-link");
+    }
     for (int i = 1; i < argc; ++i) {
         request["args"].push_back(argv[i]);
     }
-    if (argc < 2) {
+    if (request["args"].empty()) {
         request["args"].push_back("help");
     }
     char cwd[4096];

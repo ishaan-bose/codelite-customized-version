@@ -137,8 +137,6 @@
   "log-level": "Log > Log file verbosity",
   "single-instance": "? Startup > Allow only single instance",
   "terminal-program": "? Terminals > Choose your terminal",
-  "check-updates": "? Updates > Check for new version on startup",
-  "stable-updates-only": "? Updates > Only prompt for stable releases",
   "web-search-url": "? Web > Web search URL",
   "local-history": "? When a file is saved > Keep a local history of the files that I save"
 }

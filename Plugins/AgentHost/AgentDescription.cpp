@@ -1,5 +1,6 @@
 #include "AgentDescription.hpp"
 
+#include "Platform/Platform.hpp"
 #include "cl_config.h"
 #include "cl_standard_paths.h"
 #include "file_logger.h"
@@ -7,6 +8,8 @@
 #include <algorithm>
 #include <fstream>
 #include <wx/dir.h>
+#include <wx/filename.h>
+#include <wx/utils.h>
 
 using json = nlohmann::json;
 
@@ -64,6 +67,8 @@ AgentDescription Parse(const json& object)
     agent.json_defaults = GetFiles(object, "json_defaults");
     agent.login_file = GetString(object, "login_file");
     agent.login_args = GetList(object, "login_args");
+    agent.program_folders = GetList(object, "program_folders");
+    agent.manual_redirect = GetString(object, "manual_redirect");
     for (const json& entry : object.at("providers")) {
         AgentProvider provider;
         provider.id = GetString(entry, "id");
@@ -117,6 +122,81 @@ const AgentDescription* AgentDescription::Find(const wxString& id)
     const auto& agents = GetAll();
     const auto where = std::ranges::find(agents, id, &AgentDescription::id);
     return where == agents.end() ? nullptr : &*where;
+}
+
+namespace
+{
+bool IsProgram(const wxString& path) { return wxFileName::FileExists(path) && wxFileName::IsFileExecutable(path); }
+
+/// The folder that `npm install -g` uses, if the user changed it in ~/.npmrc
+wxString GetNpmPrefix()
+{
+    std::ifstream in((wxGetHomeDir() + "/.npmrc").ToStdString(wxConvUTF8));
+    for (std::string line; std::getline(in, line);) {
+        wxString value;
+        if (wxString::FromUTF8(line).Trim(false).StartsWith("prefix", &value) && value.Trim(false).StartsWith("=")) {
+            value = value.Mid(1).Trim().Trim(false);
+            value.Replace("\"", "");
+            value.Replace("${HOME}", wxGetHomeDir());
+            return value;
+        }
+    }
+    return {};
+}
+} // namespace
+
+wxString AgentDescription::FindInstalledProgram() const
+{
+    if (const auto found = ThePlatform->Which(program)) {
+        return *found;
+    }
+    wxArrayString folders = program_folders;
+    for (const char* folder : {"~/.local/bin",
+                               "~/bin",
+                               "~/.npm-global/bin",
+                               "~/.npm-packages/bin",
+                               "~/.volta/bin",
+                               "~/.bun/bin",
+                               "~/.local/share/pnpm",
+                               "~/.cargo/bin",
+                               "/usr/local/bin",
+                               "/snap/bin",
+                               "/home/linuxbrew/.linuxbrew/bin"}) {
+        folders.Add(folder);
+    }
+    if (const wxString prefix = GetNpmPrefix(); !prefix.empty()) {
+        folders.Add(prefix + "/bin");
+    }
+    for (wxString folder : folders) {
+        if (folder.StartsWith("~/")) {
+            folder = wxGetHomeDir() + folder.Mid(1);
+        }
+        if (IsProgram(folder + "/" + program)) {
+            return folder + "/" + program;
+        }
+    }
+
+    // nvm has a folder for each version of Node.js: take the newest one that has the program
+    wxString newest;
+    const wxString versions = wxGetHomeDir() + "/.nvm/versions/node";
+    if (wxDir dir; wxDir::Exists(versions) && dir.Open(versions)) {
+        wxString name;
+        wxString newest_name;
+        for (bool more = dir.GetFirst(&name, "v*", wxDIR_DIRS); more; more = dir.GetNext(&name)) {
+            const wxString path = versions + "/" + name + "/bin/" + program;
+            if (IsProgram(path) && (newest.empty() || wxCmpNatural(newest_name, name) < 0)) {
+                newest = path;
+                newest_name = name;
+            }
+        }
+    }
+    return newest;
+}
+
+wxString AgentDescription::FindProgram() const
+{
+    const wxString chosen = clConfig::Get().Read(Key("executable"), wxString());
+    return !chosen.empty() && IsProgram(chosen) ? chosen : FindInstalledProgram();
 }
 
 const AgentProvider& AgentDescription::GetProvider(const wxString& id) const

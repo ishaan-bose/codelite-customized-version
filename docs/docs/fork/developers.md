@@ -52,6 +52,12 @@ Settings window is built in code).
 
 **Drags.** Use `clDragGuard`, so that the drag ends when the release of the button is lost.
 
+**Shortcuts.** The first key of a command must not be one that GNOME uses: see `IsSystemShortcut` in `clKeymapPresets.hpp`. A
+unit test checks it.
+
+**New files in `~/.codelite`.** Reset Everything moves all of them away, except the project data in
+`clStateReset::GetProjectData()`. Add a file there if it is about the projects of the user.
+
 **Painting.** Do not repaint or change titles directly in a "text changed" handler of the editor. Use `CallAfter`.
 
 ## Reserved numbers in the editor component
@@ -77,6 +83,7 @@ All are in `~/.codelite`.
 | `python-tools/` | basedpyright and ruff |
 | `clangd-config/clangd/config.yaml` | Written for clangd. Do not edit it |
 | `run/` | Programs that were built from single files |
+| `reset-backups/` | What `Reset CodeLite` moved away. `reset.json` in each folder says where everything belongs |
 | `agent/` | AI agents: a home folder for each agent, the limits of each project, safe points. Keys are not here but in the password store of the desktop |
 
 ## Tests

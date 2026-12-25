@@ -25,11 +25,7 @@ const wxString kAgentWorkingDirectory = "WorkingDirectory";
 const wxString kAgentHostLastAgent = "LastAgentName";
 const wxString kCategoryAgentHost = "AgentHost";
 
-bool IsInstalled(const AgentDescription& agent)
-{
-    return !clConfig::Get().Read(agent.Key("executable"), wxString()).empty() ||
-           ThePlatform->Which(agent.program).has_value();
-}
+bool IsInstalled(const AgentDescription& agent) { return !agent.FindProgram().empty(); }
 } // namespace
 
 // Define the plugin entry point
@@ -223,6 +219,14 @@ void AgentHost::ShowAgentTerminal(const AgentDescription& agent, const wxString&
     if (!AgentLocks::Get().IsReady(why)) {
         warn(why);
         return;
+    }
+    if (!m_manager->GetProject().risk_accepted) {
+        if (!AskAgentRisk()) {
+            return;
+        }
+        AgentProject project = m_manager->GetProject();
+        project.risk_accepted = true;
+        m_manager->SetProject(project);
     }
     // The first time in this project, or AI is off: the user says which folders the AI gets
     if (!m_manager->IsOn() && !ShowAgentProject(true)) {

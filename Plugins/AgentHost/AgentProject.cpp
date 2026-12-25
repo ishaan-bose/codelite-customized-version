@@ -72,6 +72,7 @@ AgentProject AgentProject::Load(const wxString& folder)
     }
     try {
         project.enabled = object.value("enabled", false);
+        project.risk_accepted = object.value("risk_accepted", false);
         project.folders = ToList(object, "folders");
         project.shared = ToList(object, "shared");
         project.build_in_lock = object.value("build_in_lock", true);
@@ -104,6 +105,7 @@ bool AgentProject::Save() const
     json object;
     object["folder"] = folder.ToStdString(wxConvUTF8);
     object["enabled"] = enabled;
+    object["risk_accepted"] = risk_accepted;
     object["folders"] = ToJson(folders);
     object["shared"] = ToJson(shared);
     object["build_in_lock"] = build_in_lock;

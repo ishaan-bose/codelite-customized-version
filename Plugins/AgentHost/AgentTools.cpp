@@ -3,6 +3,7 @@
 #include "../../AgentGuard/Rules.hpp"
 #include "AgentDialogs.hpp"
 #include "AgentFiles.hpp"
+#include "AgentLinks.hpp"
 #include "AsyncProcess/processreaderthread.h"
 #include "Debugger/debuggermanager.h"
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
@@ -418,6 +419,7 @@ const std::map<wxString, AgentTools::Action>& AgentTools::GetActions()
         {"format", &AgentTools::DoFormat},
         {"download", &AgentTools::DoDownload},
         {"warn", &AgentTools::DoWarn},
+        {"open-link", &AgentTools::DoOpenLink},
         {"help", &AgentTools::DoHelp},
         {"show-window", &AgentTools::DoShowWindow},
         {"request-folder", &AgentTools::DoRequestFolder},
@@ -1541,6 +1543,33 @@ std::optional<AgentTools::Reply> AgentTools::DoWarn(const Request& request)
     }
     m_manager->Log("warning", text);
     return Reply{true, "The user sees it now, and again before the program starts."};
+}
+
+std::optional<AgentTools::Reply> AgentTools::DoOpenLink(const Request& request)
+{
+    const wxString shown = request.args.size() == 2 ? request.args[1] : wxString();
+    wxString address = shown;
+    const auto* lock = AgentLocks::Get().Find(request.lock_id);
+    for (const auto& agent : AgentDescription::GetAll()) {
+        if (lock != nullptr && lock->label == agent.name) {
+            address = wxString::FromUTF8(AgentLinks::FixLoginAddress(
+                address.ToStdString(wxConvUTF8), agent.manual_redirect.ToStdString(wxConvUTF8)));
+        }
+    }
+    AgentQuestion question;
+    if (!MakeLinkQuestion(address, question)) {
+        return Refuse("Use: codelite-tools open-link <address>. Only http and https are possible.");
+    }
+    if (WasAgentLinkAsked(address) || WasAgentLinkAsked(shown)) {
+        return Reply{true, "The user was already asked about this page."};
+    }
+    question.text.Prepend(_("The AI wants to open a page in your browser.") + " ");
+    wxString why;
+    if (!Ask(request, question, why)) {
+        return Refuse(why);
+    }
+    OpenBrowser(address);
+    return Reply{true, "The page is open in the browser of the user. You cannot see it."};
 }
 
 std::optional<AgentTools::Reply> AgentTools::DoHelp(const Request& request)

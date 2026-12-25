@@ -33,7 +33,16 @@ struct AgentDescription {
     std::map<wxString, nlohmann::json> json_defaults; ///< the same, but what the file already has wins
     wxString login_file;                              ///< when it is missing, login_args are started first
     wxArrayString login_args;
+    wxArrayString program_folders; ///< where its installer puts the program, for example "~/.opencode/bin"
+    wxString manual_redirect;      ///< see AgentLinks::FixLoginAddress()
     std::vector<AgentProvider> providers;
+
+    /// The program that the user chose in the settings. If there is none (or it is gone), the installed one.
+    /// Empty: it is not installed
+    wxString FindProgram() const;
+    /// The installed one: from PATH, or from one of the usual folders. Programs that are started from the desktop
+    /// often do not have the folders of the user in their PATH
+    wxString FindInstalledProgram() const;
 
     const AgentProvider& GetProvider(const wxString& id) const;
     /// The provider that the user chose in the settings

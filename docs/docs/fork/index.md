@@ -52,6 +52,8 @@ These pages describe **everything that is different from base CodeLite**. "Base 
 | Zoom | Only the code | The whole program, 80% to 200% |
 | Find | A small floating window | A bar in the editor, and a Search view in the side bar |
 | Settings | Twelve tabs, no search | A page list with a search box |
+| When something is broken | Delete `~/.codelite` by hand | `Help` > `Reset CodeLite...`, with a backup and undo |
+| New versions | Asks the CodeLite website | Never asks, see [Files and safety](files-and-safety.md) |
 | Tabs | Normal tabs | Preview tabs, pinned tabs, drag to split |
 
 ## Defaults that changed

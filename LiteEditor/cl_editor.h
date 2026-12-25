@@ -1200,7 +1200,6 @@ private:
 
     // The margins: what is shown only while the mouse is there
     int m_hoverBreakpointLine = wxNOT_FOUND;
-    int m_hoverBreakpointHandle = wxNOT_FOUND;
     bool m_foldArrowsOnHover = false;
     bool m_foldArrowsShown = false;
     bool m_changesMarginGrown = false;

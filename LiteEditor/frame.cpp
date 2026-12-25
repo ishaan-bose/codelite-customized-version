@@ -35,13 +35,16 @@
 #include "Debugger/debuggermanager.h"
 #include "FileManager.hpp"
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
+#include "FileSystemWorkspace/clFileSystemWorkspaceView.hpp"
 #include "FindBar.h"
 #include "Keyboard/clCommandRunner.hpp"
 #include "LSP/LSPManager.hpp"
 #include "Notebook.h"
 #include "NotebookNavigationDlg.h"
+#include "OpenMenus.hpp"
 #include "PaletteSettings.hpp"
 #include "SettingsAccess.hpp"
+#include "ResetDlg.hpp"
 #include "RunDebugManager.h"
 #include "Scripting/CodeLiteLUA.hpp"
 #include "SearchView.hpp"
@@ -629,6 +632,7 @@ EVT_MENU(XRCID("edit_lua_script"), clMainFrame::OnEditLuaScript)
 EVT_MENU(wxID_ABOUT, clMainFrame::OnAbout)
 EVT_MENU(XRCID("wxID_REPORT_BUG"), clMainFrame::OnReportIssue)
 EVT_MENU(XRCID("check_for_update"), clMainFrame::OnCheckForUpdate)
+EVT_MENU(XRCID("reset_codelite"), clMainFrame::OnResetCodeLite)
 EVT_MENU(XRCID("run_setup_wizard"), clMainFrame::OnRunSetupWizard)
 
 //-----------------------------------------------------------------
@@ -1195,7 +1199,8 @@ void clMainFrame::AddKeyboardAccelerators()
                          {"wxID_PRINT", _("Print..."), "Ctrl-P"},
                          {"wxID_PAGE_SETUP", _("Page Setup...")},
                          {"wxID_EXIT", _("Exit"), "Alt-X"}});
-    mgr->AddAccelerator(_("Help"), {{"wxID_ABOUT", _("About...")}});
+    mgr->AddAccelerator(_("Help"),
+                        {{"wxID_ABOUT", _("About...")}, {"reset_codelite", _("Reset CodeLite...")}});
     mgr->AddAccelerator(_("Tools"), {{"manage_plugins", _("Manage Plugins...")}});
     mgr->AddAccelerator(_("Search"),
                         {{"grep_current_file", _("Grep Selection in the Current File"), "Ctrl-Shift-G"},
@@ -1265,8 +1270,8 @@ void clMainFrame::AddKeyboardAccelerators()
                          {"fold_topmost_in_selection", _("Toggle All Topmost Folds in Selection")},
                          {"fold_all_in_selection", _("Toggle Every Fold in Selection")},
                          {"display_eol", _("Display EOL")},
-                         {"next_tab", _("Next tab"), "RawCtrl-Alt-RIGHT"},
-                         {"prev_tab", _("Previous tab"), "RawCtrl-Alt-LEFT"},
+                         {"next_tab", _("Next tab"), "Ctrl-PGDN", {"RawCtrl-Alt-RIGHT"}},
+                         {"prev_tab", _("Previous tab"), "Ctrl-PGUP", {"RawCtrl-Alt-LEFT"}},
                          {"split_editor", _("Split Editor")},
                          {"show_explorer_view", _("Explorer")},
                          {"show_search_view", _("Search")},
@@ -1280,7 +1285,7 @@ void clMainFrame::AddKeyboardAccelerators()
                          {"problems_pane", _("Problems")},
                          {"show_terminal_pane", _("Terminal"), "F6"},
                          {"workspace_pane", _("Side Bar"), "Ctrl-Alt-W"},
-                         {"debugger_pane", _("Run and Debug"), "Ctrl-Alt-D"},
+                         {"debugger_pane", _("Run and Debug"), "Alt-5", {"Ctrl-Alt-D"}},
                          {"show_nav_toolbar", _("Navigation Bar"), "RawCtrl-Alt-N"},
                          {"distraction_free_mode", _("Zen Mode"), "RawCtrl-M"},
 #ifdef __WXGTK__
@@ -1290,8 +1295,8 @@ void clMainFrame::AddKeyboardAccelerators()
                          {"show_minimap", _("Show MiniMap View"), "Alt-M"},
                          {"hide_tool_bar", _("Show Tool Bar"), "F1"}});
     mgr->AddAccelerator(_("View | Show Whitespace"),
-                        {{"whitespace_invisible", _("Invisible"), "Alt-F1"},
-                         {"whitespace_always", _("Show Always"), "Alt-F2"},
+                        {{"whitespace_invisible", _("Invisible"), "Alt-Shift-F1", {"Alt-F1"}},
+                         {"whitespace_always", _("Show Always"), "Alt-Shift-F2", {"Alt-F2"}},
                          {"whitespace_visible_after_indent", _("Visible After First Indent"), "Alt-F3"},
                          {"whitespace_indent_only", _("Indentation Only")}});
     mgr->AddAccelerator(_("View | Zoom"),
@@ -1309,7 +1314,7 @@ void clMainFrame::AddKeyboardAccelerators()
                          {"local_workspace_settings", _("Workspace Settings...")},
                          {"local_workspace_prefs", _("Workspace Editor Preferences...")},
                          {"import_from_msvs", _("Import other IDEs solution/workspace files...")},
-                         {"project_properties", _("Open Active Project Settings..."), "Alt-F7"},
+                         {"project_properties", _("Open Active Project Settings..."), "Ctrl-Alt-,", {"Alt-F7"}},
                          {"new_project", _("Create New Project")},
                          {"add_project", _("Add an Existing Project")}});
 }
@@ -1385,8 +1390,16 @@ void clMainFrame::CreateGUIControls()
     m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_PANE_BUTTON_SIZE, GetBestXButtonSize(this));
     m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_SASH_SIZE, 4);
 
+    CloseMenusWithTheirProgram();
+
     // add menu bar
     m_mainMenuBar = wxXmlResource::Get()->LoadMenuBar("main_menu");
+    if (!WebUpdateJob::IsAvailable()) {
+        wxMenu* help = nullptr;
+        if (m_mainMenuBar->FindItem(XRCID("check_for_update"), &help) && help) {
+            help->Destroy(XRCID("check_for_update"));
+        }
+    }
 
 #ifdef __WXMAC__
     // remove the "Show menu bar"
@@ -1812,6 +1825,9 @@ bool clMainFrame::StartSetupWizard(bool firstTime)
 
 void clMainFrame::Bootstrap()
 {
+    if (const wxString message = GetTheApp()->GetResetMessage(); !message.empty()) {
+        CallAfter([this, message]() { GetMessageBar()->DisplayMessage(message, wxICON_INFORMATION); });
+    }
     if (!clConfig::Get().Read(kConfigBootstrapCompleted, false)) {
         clConfig::Get().Write(kConfigBootstrapCompleted, true);
         if (StartSetupWizard(true)) {
@@ -3009,7 +3025,7 @@ void clMainFrame::OnTimer(wxTimerEvent& event)
         clLogMessage("Running under Cygwin environment");
     }
 
-    if (clConfig::Get().Read(kConfigCheckForNewVersion, true)) {
+    if (WebUpdateJob::IsAvailable() && clConfig::Get().Read(kConfigCheckForNewVersion, true)) {
         m_webUpdate = new WebUpdateJob(this, false, clConfig::Get().Read("PromptForNewReleaseOnly", false));
         m_webUpdate->Check();
     }
@@ -4577,7 +4593,7 @@ void clMainFrame::OnStartQuickDebug(clDebugEvent& e)
         // Start the debugger
         DebugSessionInfo si;
         si.debuggerPath = dbgname;
-        si.exeName = exepath;
+        si.exeName = StringUtils::WrapWithDoubleQuotes(exepath);
         si.cwd = wd;
         si.cmds = cmds;
         si.bpList = bpList;
@@ -4622,7 +4638,8 @@ void clMainFrame::OnDebugCoreDump(wxCommandEvent& e)
         if (dbgr && !dbgr->IsRunning()) {
 
             wxString debuggingcommand;
-            debuggingcommand << "-c " << dlg->GetCore() << " " << dlg->GetExe();
+            debuggingcommand << "-c " << StringUtils::WrapWithDoubleQuotes(dlg->GetCore()) << " "
+                             << StringUtils::WrapWithDoubleQuotes(dlg->GetExe());
             wxString wd = dlg->GetWorkingDirectory();
 
             // update the debugger information
@@ -5228,9 +5245,29 @@ void clMainFrame::OnFindResourceXXX(wxCommandEvent& e)
     }
 }
 
+void clMainFrame::OnResetCodeLite(wxCommandEvent& e)
+{
+    wxUnusedVar(e);
+    ResetDlg dialog(this);
+    if (dialog.ShowModal() != wxID_OK) {
+        return;
+    }
+    // The files can only be moved when nobody uses them: a new CodeLite does it, as soon as this one has ended
+    wxString command;
+    command << "\"" << clStandardPaths::Get().GetExecutablePath() << "\" --datadir=\""
+            << clStandardPaths::Get().GetUserDataDir() << "\" " << dialog.GetOption()
+            << " --after-exit=" << ::wxGetProcessId();
+    CodeLiteApp::SetRestartCommand(command, wxGetHomeDir());
+    CodeLiteApp::SetRestartCodeLite(true);
+    if (!Close()) {
+        // The user cancelled the question about unsaved files
+        CodeLiteApp::SetRestartCodeLite(false);
+    }
+}
+
 void clMainFrame::OnCheckForUpdate(wxCommandEvent& e)
 {
-    if (!m_webUpdate) {
+    if (!m_webUpdate && WebUpdateJob::IsAvailable()) {
         m_webUpdate = new WebUpdateJob(this, true, clConfig::Get().Read("PromptForNewReleaseOnly", false));
         m_webUpdate->Check();
     }
@@ -5239,6 +5276,11 @@ void clMainFrame::OnCheckForUpdate(wxCommandEvent& e)
 void clMainFrame::OnShowActiveProjectSettings(wxCommandEvent& e)
 {
     wxUnusedVar(e);
+    if (clFileSystemWorkspace::Get().IsOpen()) {
+        // A folder has no projects. Its settings are the ones of the workspace
+        clFileSystemWorkspace::Get().GetView()->ShowSettings();
+        return;
+    }
     if (!clCxxWorkspaceST::Get()->IsOpen()) {
         return;
     }
@@ -5250,7 +5292,8 @@ void clMainFrame::OnShowActiveProjectSettingsUI(wxUpdateUIEvent& e)
     CHECK_SHUTDOWN();
     wxArrayString projectList;
     clCxxWorkspaceST::Get()->GetProjectList(projectList);
-    e.Enable(ManagerST::Get()->IsWorkspaceOpen() && (projectList.IsEmpty() == false));
+    const bool is_folder = e.GetId() == XRCID("project_properties") && clFileSystemWorkspace::Get().IsOpen();
+    e.Enable(is_folder || (ManagerST::Get()->IsWorkspaceOpen() && !projectList.IsEmpty()));
 }
 
 void clMainFrame::StartTimer() { m_timer->Start(1000, true); }

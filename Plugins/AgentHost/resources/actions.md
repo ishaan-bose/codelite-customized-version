@@ -51,6 +51,7 @@
 
 - `download --why="<reason>" '<command>'`: (asks) one command with internet, for example packages or a repository
 - `request-folder "<reason>"`: open the window where the user can add a folder
+- `open-link <address>`: (asks) open a web page in the browser of the user. You cannot see it
 - `warn "<one sentence>"`: tell the user about a risk of the program. It never blocks
 - `help [topic]`: short steps for things that only the user can do
 - `show-window <topic>`: open a window for the user. Nothing is changed in it

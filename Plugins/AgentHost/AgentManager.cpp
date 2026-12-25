@@ -330,11 +330,8 @@ std::optional<wxArrayString> AgentManager::PrepareAgent(const AgentDescription& 
         why = _("AI is off for this project.");
         return std::nullopt;
     }
-    wxString program = clConfig::Get().Read(agent.Key("executable"), wxString());
+    const wxString program = agent.FindProgram();
     if (program.empty()) {
-        program = ThePlatform->Which(agent.program).value_or(wxString());
-    }
-    if (program.empty() || !wxFileName::IsFileExecutable(program)) {
         why = wxString::Format(
             _("%s was not found. Install it, or choose the program in Tools > Additional > Agent Host > Settings."),
             agent.name);
@@ -381,6 +378,8 @@ std::optional<wxArrayString> AgentManager::PrepareAgent(const AgentDescription& 
         }
     }
     spec.env["COLORTERM"] = "truecolor"; // our terminal can show all colours
+    // There is no browser in the lock. This one asks CodeLite, and CodeLite asks the user
+    spec.env["BROWSER"] = "/run/codelite-bin/xdg-open";
     spec.env["PATH"] = "/run/codelite-bin:" + wxFileName(program).GetPath() +
                        ":/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin";
 

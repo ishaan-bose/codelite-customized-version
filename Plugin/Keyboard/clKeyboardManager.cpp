@@ -466,6 +466,9 @@ void clKeyboardManager::Initialize()
 
     // Add the new commands. They get their shortcuts from the active keymap, unless they are already used
     const MenuItemDataMap_t keymap_accels = GetKeymapPresetAccelerators(m_keymap, {});
+    if (config.IsBeforeSystemShortcuts()) {
+        ReplaceSystemShortcuts(keymap_accels);
+    }
     const MenuItemDataMap_t saved_accels = m_accelTable;
     for (const auto& [resource_id, keymap_item] : keymap_accels) {
         auto iter = m_accelTable.find(resource_id);
@@ -511,9 +514,47 @@ void clKeyboardManager::Initialize()
     }
 }
 
+void clKeyboardManager::ReplaceSystemShortcuts(const MenuItemDataMap_t& keymap_accels)
+{
+    for (auto& [resource_id, item] : m_accelTable) {
+        const auto iter = keymap_accels.find(resource_id);
+        if (iter == keymap_accels.end()) {
+            continue;
+        }
+        const auto saved = item.GetShortcuts();
+        const auto wanted = iter->second.GetShortcuts();
+        // Only the shortcuts of the keymap itself: what the user chose stays as it is
+        const bool is_from_keymap = std::all_of(saved.begin(), saved.end(), [&](const auto& shortcut) {
+            return std::find(wanted.begin(), wanted.end(), shortcut) != wanted.end();
+        });
+        const bool has_system_shortcut = std::any_of(saved.begin(), saved.end(), [](const auto& shortcut) {
+            return KeymapPresets::IsSystemShortcut(shortcut.ToString().ToStdString());
+        });
+        if (!is_from_keymap || !has_system_shortcut) {
+            continue;
+        }
+
+        MenuItemData updated = item;
+        updated.SetShortcuts(wanted);
+        for (const auto& [other_id, other] : m_accelTable) {
+            if (other_id == resource_id) {
+                continue;
+            }
+            for (const auto& shortcut : other.GetShortcuts()) {
+                updated.RemoveClashingShortcuts(shortcut);
+            }
+        }
+        item = updated;
+    }
+}
+
 MenuItemDataMap_t clKeyboardManager::MigrateOldBindings(const MenuItemDataMap_t& old_bindings)
 {
     // The old file does not say which keymap it is based on. Find the closest one
+    const auto has_shortcut = [](const MenuItemData& item, const clKeyboardShortcut& shortcut) {
+        const auto shortcuts = item.GetShortcuts();
+        return std::find(shortcuts.begin(), shortcuts.end(), shortcut) != shortcuts.end();
+    };
     size_t best_score = 0;
     wxString best_preset;
     auto presets = GetKeymapPresets();
@@ -522,7 +563,7 @@ MenuItemDataMap_t clKeyboardManager::MigrateOldBindings(const MenuItemDataMap_t&
         size_t score = 0;
         for (const auto& [resource_id, item] : GetKeymapPresetAccelerators(preset, {})) {
             auto iter = old_bindings.find(resource_id);
-            if (iter != old_bindings.end() && iter->second.accel.IsOk() && item.accel == iter->second.accel) {
+            if (iter != old_bindings.end() && iter->second.accel.IsOk() && has_shortcut(item, iter->second.accel)) {
                 ++score;
             }
         }
@@ -561,8 +602,8 @@ MenuItemDataMap_t clKeyboardManager::MigrateOldBindings(const MenuItemDataMap_t&
 
         // An old file made from a preset has too many differences from the classic shortcuts, so there is no way to
         // tell what the user changed
-        const clKeyboardShortcut& classic = iter->second.accel;
-        if (!is_classic || old_item.accel == classic) {
+        const MenuItemData& classic = iter->second;
+        if (!is_classic || old_item.accel == classic.accel || has_shortcut(classic, old_item.accel)) {
             continue;
         }
 
@@ -572,8 +613,8 @@ MenuItemDataMap_t clKeyboardManager::MigrateOldBindings(const MenuItemDataMap_t&
         }
 
         // The shortcut was removed: by the user, or because another command took it
-        const bool is_taken = std::any_of(old_bindings.begin(), old_bindings.end(), [&classic](const auto& entry) {
-            return entry.second.accel == classic;
+        const bool is_taken = std::any_of(old_bindings.begin(), old_bindings.end(), [&](const auto& entry) {
+            return entry.second.accel.IsOk() && has_shortcut(classic, entry.second.accel);
         });
         if (!is_taken) {
             result[resource_id].SetShortcuts({});
@@ -713,6 +754,10 @@ void clKeyboardManager::AddAccelerator(const wxString& parentMenu, const std::ve
 {
     for (const AddAccelData& data : table) {
         AddAccelerator(data.m_resourceID, parentMenu, data.m_action, data.m_accel);
+        auto iter = m_defaultAccelTable.find(data.m_resourceID);
+        if (!m_initialized && iter != m_defaultAccelTable.end()) {
+            iter->second.more_accels = data.m_more_accels;
+        }
     }
 }
 

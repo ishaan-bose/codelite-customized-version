@@ -462,6 +462,27 @@ void FileViewTree::ShowWorkspaceContextMenu()
 
 void FileViewTree::OnPopupMenu(wxTreeEvent& event)
 {
+    ++m_openMenus;
+    ShowItemMenu(event);
+    --m_openMenus;
+    if (m_destroyRequested && m_openMenus == 0) {
+        // wxWidgets still has work to do with this window after this event
+        wxTheApp->CallAfter([this]() { Destroy(); });
+    }
+}
+
+void FileViewTree::DestroyAfterMenu()
+{
+    if (m_openMenus == 0) {
+        Destroy();
+        return;
+    }
+    Hide();
+    m_destroyRequested = true;
+}
+
+void FileViewTree::ShowItemMenu(wxTreeEvent& event)
+{
     if (event.GetItem().IsOk()) {
         wxTreeItemId item = event.GetItem();
         if (item.IsOk()) {

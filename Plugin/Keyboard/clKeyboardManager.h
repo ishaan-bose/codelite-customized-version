@@ -223,15 +223,20 @@ private:
      * @brief an internal struct used by the 2nd AddAccelerator() overload
      */
     struct AddAccelData {
-        AddAccelData(const wxString& resourceID, const wxString& action, const clKeyboardShortcut& accel = {})
+        AddAccelData(const wxString& resourceID,
+                     const wxString& action,
+                     const clKeyboardShortcut& accel = {},
+                     const clKeyboardShortcut::Vec_t& more_accels = {})
             : m_resourceID(resourceID)
             , m_action(action)
             , m_accel(accel)
+            , m_more_accels(more_accels)
         {
         }
         wxString m_resourceID;
         wxString m_action;
         clKeyboardShortcut m_accel;
+        clKeyboardShortcut::Vec_t m_more_accels;
     };
 
 protected:
@@ -242,6 +247,8 @@ protected:
     void DoUpdateMenu(wxMenu* menu, const MenuItemDataIntMap_t& accels, std::vector<wxAcceleratorEntry>& table);
     void DoUpdateFrame(wxFrame* frame, const MenuItemDataIntMap_t& accels);
     void DoUpdateChords(wxFrame* frame, const MenuItemDataIntMap_t& accels);
+    /// Give the commands whose saved shortcut never reaches CodeLite on GNOME the new shortcuts of the keymap
+    void ReplaceSystemShortcuts(const MenuItemDataMap_t& keymap_accels);
     void DoConvertToIntMap(const MenuItemDataMap_t& strMap, MenuItemDataIntMap_t& intMap);
     void DoFixMenuShortcuts(wxMenu* menu, const MenuItemDataIntMap_t& accels) const;
 

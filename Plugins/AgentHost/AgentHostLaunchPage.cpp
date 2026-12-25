@@ -13,6 +13,14 @@ AgentHostLaunchPage::AgentHostLaunchPage(wxWindow* parent, const AgentDescriptio
 {
     const auto read = [&agent](const wxString& name) { return clConfig::Get().Read(agent.Key(name), wxString()); };
     m_filePickerExecutable->SetPath(read("executable"));
+    const wxString found = agent.FindInstalledProgram();
+    m_filePickerExecutable->SetToolTip(
+        found.empty()
+            ? wxString::Format(_("%s was not found. Install it, or choose its program here"), agent.name)
+            : wxString::Format(_("Leave it empty: CodeLite finds %s by itself. Now it uses %s"), agent.name, found));
+    if (auto* text = dynamic_cast<wxTextCtrl*>(m_filePickerExecutable->GetTextCtrl())) {
+        text->SetHint(found.empty() ? _("Not found. Install it, or choose the program") : _("Found: ") + found);
+    }
     m_textCtrlArguments->SetValue(read("args"));
     m_textCtrlReviewBuddyArguments->SetValue(read("review-args"));
 

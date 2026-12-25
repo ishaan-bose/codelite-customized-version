@@ -208,6 +208,9 @@ void TerminalHost::ShowEnded(const wxString& shellCommand)
 clBuiltinTerminalPane::clBuiltinTerminalPane(wxWindow* parent, wxWindowID id)
     : wxPanel(parent, id)
 {
+    m_focusTimer.SetOwner(this);
+    Bind(wxEVT_TIMER, &clBuiltinTerminalPane::OnFocusTimer, this, m_focusTimer.GetId());
+
     SetSizer(new wxBoxSizer(wxVERTICAL));
     m_book = new wxAuiNotebook(
         this,
@@ -674,7 +677,25 @@ TerminalHost* clBuiltinTerminalPane::AddTerminal(const wxString& shellCmd,
     SetTabTitle(m_book->FindPage(host), title);
     BindTabWheel();
     clGetManager()->ShowOutputPane(TERMINAL_TAB);
+    m_focusTries = 0;
+    m_focusTimer.StartOnce(50);
     return host;
+}
+
+void clBuiltinTerminalPane::OnFocusTimer(wxTimerEvent& event)
+{
+    wxUnusedVar(event);
+    // When the panel was hidden, the focus goes to several places while it opens. Set it again at the end, or the user
+    // types an answer to the program and nothing receives it
+    constexpr int kMaxTries = 5;
+    auto* host = GetActiveTerminal();
+    if (host == nullptr || ++m_focusTries > kMaxTries) {
+        return;
+    }
+    if (host->IsShownOnScreen() && !host->GetCtrl()->HasFocus()) {
+        host->GetCtrl()->SetFocus();
+    }
+    m_focusTimer.StartOnce(50);
 }
 
 void clBuiltinTerminalPane::PromptForNewTerminal()

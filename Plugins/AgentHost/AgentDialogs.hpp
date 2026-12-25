@@ -27,5 +27,15 @@ bool ShowAgentChanges(bool must_check);
 /// What the AI may do in this project. `first_time`: before the first agent starts here. False: cancelled
 bool ShowAgentProject(bool first_time);
 
+/// Fill the question about a web page. False: this is not a normal web address
+bool MakeLinkQuestion(const wxString& address, AgentQuestion& question);
+/// Open a page after the user said yes. When there is no browser, the address goes to the clipboard
+void OpenBrowser(const wxString& address);
 /// Open a web page that an agent wrote, after a question that shows the real address
 void OpenAgentLink(const wxString& address);
+/// Is the user looking at the question about this address, or was it answered a moment ago? A click can reach both
+/// CodeLite and the agent, and the agent then asks for the same page
+bool WasAgentLinkAsked(const wxString& address);
+
+/// The warning about the risk, before the AI starts in a project for the first time. False: the user does not accept
+bool AskAgentRisk();

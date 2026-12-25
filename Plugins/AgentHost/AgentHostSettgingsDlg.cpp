@@ -10,6 +10,10 @@ AgentHostSettgingsDlg::AgentHostSettgingsDlg(wxWindow* parent)
     }
     GetSizer()->Fit(this);
     CentreOnParent();
+    // An empty field hides its hint while it has the focus, and the hint says which program CodeLite found
+    if (wxWindow* ok = FindWindow(wxID_OK)) {
+        ok->SetFocus();
+    }
 }
 
 void AgentHostSettgingsDlg::OnOK(wxCommandEvent& event)

@@ -31,6 +31,10 @@ it. Without these tools no agent starts.
 | [Codex](https://openai.com/codex/) | `codex` | its own login (ChatGPT), OpenRouter key |
 | [OpenCode](https://opencode.ai) | `opencode` | OpenRouter, Anthropic, OpenAI or DeepSeek key, OpenCode Zen |
 
+CodeLite finds these programs by itself, also in `~/.local/bin`, `~/.opencode/bin` and the folders of npm. The settings page of the
+agent shows which one it found. Fill in `Executable` only to use another one. Each agent starts with its own login; only OpenCode
+starts with an OpenRouter key.
+
 **3. A key, if you do not use the login of the agent.** `Tools` > `Additional` > `Agent Host` > `Settings...`. Choose the
 `AI account` on the page of the agent, and enter the key and the model. The key goes to the password store of your desktop, not into
 a file.
@@ -41,7 +45,8 @@ Press ++ctrl+shift+c++, or the button at the bottom of the left bar.
 
 1. If no project is open, CodeLite asks for the folder of your project.
 2. Choose the agent.
-3. The first time in a project, a window shows which folders the agent gets. Press `Start the Agent`.
+3. The first time in a project, a yellow warning says what can still go wrong. The AI starts only if you accept the risk.
+4. Then a window shows which folders the agent gets. Press `Start the Agent`.
 
 The next start continues the last conversation. Claude Code asks once for each folder if you trust it, with `No, exit` selected.
 Press ++up++ and then ++enter++.
@@ -63,7 +68,7 @@ When something is not possible, the agent knows how *you* can do it and explains
 
 The agent also knows this CodeLite: at each start it gets a list of all options, menus and keys, and the pages of the documentation.
 So you can ask it where something is, or "make the editor look like X". Its instructions tell it to do only what you asked for, and to
-ask before big changes. This is only an instruction: a weak model may do more. `Stop AI` and undo always work.
+ask before big changes and before it deletes files. You can tell it in the chat to delete without asking. This is only an instruction: a weak model may do more. `Stop AI` and undo always work.
 
 Questions wait for you. If you answer late, the agent gets the answer later and can go on.
 
@@ -125,7 +130,10 @@ Both need a git repository. The files are in `.agents/reviews/`.
 
 ## The tab
 
-- ++ctrl++ + click opens files and folders that the agent prints. For a web link, CodeLite shows the full address and asks.
+- A click on a web link opens it in your browser. CodeLite shows the full address and asks first. ++ctrl++ + click opens files and
+  folders that the agent prints.
+- When the agent wants to open a page itself, for example for the login of Claude Code, CodeLite asks in the same way. After the
+  login the page shows a code. Copy it into the tab of the agent.
 - The tab shows a spinner while the agent works, and a sign when it waits for you or is done.
 - `AI Activity` in the bottom panel lists what the agent asked CodeLite to do, and which addresses were refused. After a restart it
   is in the `...` menu of the panel. `Always Show` in this menu keeps it.
@@ -152,7 +160,7 @@ Please read this part. The lock stops the usual accidents and simple attacks, no
 | Message or problem | What to do |
 |---|---|
 | A tool is missing, or `bubblewrap` is not allowed | Run `scripts/install-agent-tools.sh` again |
-| `... was not found` | Install the agent, or choose the program in `Settings...` |
+| `... was not found` | Install the agent. If it is in an unusual folder, choose the program in `Settings...` |
 | `There is no key for ...` | Enter it in `Settings...`, on the page of the agent |
 | The agent ends at once | Its last words are shown in the tab. Often the key or the name of the model is wrong |
 | A library outside of the project is not found | Add its folder to `Shared read-only` |

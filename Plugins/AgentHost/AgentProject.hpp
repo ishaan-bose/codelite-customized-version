@@ -12,10 +12,11 @@ class AgentProject
 public:
     enum class StartMode { kAsk, kNormal, kInLock };
 
-    wxString folder;       ///< the folder of the workspace. It identifies the project
-    bool enabled = false;  ///< AI is on
-    wxArrayString folders; ///< permitted folders. The first one is where agents start
-    wxArrayString shared;  ///< other folders, read-only
+    wxString folder;            ///< the folder of the workspace. It identifies the project
+    bool enabled = false;       ///< AI is on
+    bool risk_accepted = false; ///< the user saw the warning about the risk
+    wxArrayString folders;      ///< permitted folders. The first one is where agents start
+    wxArrayString shared;       ///< other folders, read-only
 
     bool build_in_lock = true; ///< the builds of the user. Builds of the AI are always in the lock
     bool run_allowed = false;  ///< the AI may run the program

@@ -31,6 +31,12 @@ Open a C, C++ or Python file and press:
 
 `Run` > `Run Current File` and `Run` > `Debug Current File` always use the open file.
 
+### The program of a folder
+
+It is in the `Program` box of the workspace settings (++ctrl+alt+comma++, then `General`). The AI agent can also set it when it prepares your project.
+++ctrl+f5++ runs it in a `Run:` tab of the Terminal panel. If the program or its working directory does not exist, a message
+shows the path and what to do. To run the open file again, clear the `Program` box.
+
 ## The run icon
 
 A green arrow is next to `main()`, or next to `if __name__ == "__main__"` in Python. A click opens a menu with Run, Debug,
@@ -61,7 +67,7 @@ or folder that is renamed in CodeLite.
 
 ## Breakpoints
 
-- ++f9++ or a click in the margin adds or removes one. **Drag** it to move it, also while you debug.
+- ++f9++ or a click in the margin adds or removes one. A pale circle under the mouse shows where a click adds it. **Drag** it to move it, also while you debug.
 - **Logpoint**: prints a message and does not stop. Write expressions in braces, for example `i is {i}`. Use `{{` and
   `}}` for real braces. Its mark is a rounded box, not a circle.
 - **Hit count**: stops only from that hit on. `5` skips the first 4 hits.

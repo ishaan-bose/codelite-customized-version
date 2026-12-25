@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <iostream>
 #include <thread>
 #include <vector>
 
@@ -51,6 +52,7 @@
 #include "Theme/clDialogStyle.hpp"
 #include "Theme/clTheme.hpp"
 #include "autoversion.h"
+#include "clStateReset.hpp"
 #include "clSystemSettings.h"
 #include "cl_config.h"
 #include "conffilelocator.h"
@@ -365,6 +367,31 @@ static const wxCmdLineEntryDesc cmdLineDesc[] = {
      "Print the log to stdout and not to the log file",
      wxCMD_LINE_VAL_STRING,
      wxCMD_LINE_PARAM_OPTIONAL},
+    {wxCMD_LINE_SWITCH,
+     nullptr,
+     "reset-session",
+     "Something is broken: start with a fresh window layout, no open tabs, no breakpoints and no last workspace. The "
+     "settings stay. A backup is made",
+     wxCMD_LINE_VAL_STRING,
+     wxCMD_LINE_PARAM_OPTIONAL},
+    {wxCMD_LINE_SWITCH,
+     nullptr,
+     "reset-everything",
+     "The same, and also all settings, like a fresh installation. A backup is made",
+     wxCMD_LINE_VAL_STRING,
+     wxCMD_LINE_PARAM_OPTIONAL},
+    {wxCMD_LINE_SWITCH,
+     nullptr,
+     "reset-undo",
+     "Bring back what was there before the last reset",
+     wxCMD_LINE_VAL_STRING,
+     wxCMD_LINE_PARAM_OPTIONAL},
+    {wxCMD_LINE_OPTION,
+     nullptr,
+     "after-exit",
+     "Used by CodeLite itself: wait until the process with this number has ended, then reset",
+     wxCMD_LINE_VAL_NUMBER,
+     wxCMD_LINE_PARAM_OPTIONAL | wxCMD_LINE_HIDDEN},
     {wxCMD_LINE_PARAM,
      nullptr,
      nullptr,
@@ -578,6 +605,115 @@ void DeleteOldCrashDumps(const std::filesystem::path& dir, size_t keep)
 } // namespace
 #endif
 
+namespace
+{
+/// Is there another CodeLite of this user? It would write its state again when it ends
+bool IsAnotherCodeLiteRunning()
+{
+    bool found = false;
+#ifdef __WXGTK__
+    std::error_code ec;
+    const auto own_program = std::filesystem::read_symlink("/proc/self/exe", ec);
+    for (const auto& entry : std::filesystem::directory_iterator("/proc", ec)) {
+        const std::string name = entry.path().filename().string();
+        if (name.find_first_not_of("0123456789") != std::string::npos || name == std::to_string(getpid())) {
+            continue;
+        }
+        // The programs of other users cannot be read
+        std::error_code ignored;
+        found = found || std::filesystem::read_symlink(entry.path() / "exe", ignored) == own_program;
+    }
+#endif
+    return found;
+}
+
+bool AskInTerminal(const wxString& text)
+{
+    wxPrintf("%s\nType yes to continue: ", text);
+    fflush(stdout);
+    std::string answer;
+    std::getline(std::cin, answer);
+    return wxString(answer).Trim().Trim(false).Lower() == "yes";
+}
+} // namespace
+
+bool CodeLiteApp::HandleReset()
+{
+    const bool is_session = m_parser.Found("reset-session");
+    const bool is_everything = m_parser.Found("reset-everything");
+    const bool is_undo = m_parser.Found("reset-undo");
+    if (!is_session && !is_everything && !is_undo) {
+        return true;
+    }
+
+    // From Help > Reset CodeLite: the user answered the questions there. The old CodeLite is still closing
+    long pid = 0;
+    const bool from_window = m_parser.Found("after-exit", &pid);
+#ifndef __WXMSW__
+    for (int i = 0; from_window && i < 600 && kill(pid, 0) == 0; ++i) {
+        wxMilliSleep(50);
+    }
+#endif
+    const auto tell = [from_window](const wxString& text) {
+        if (from_window) {
+            ::wxMessageBox(text, "CodeLite", wxOK | wxICON_WARNING);
+        } else {
+            wxPrintf("%s\n", text);
+        }
+    };
+    if (IsAnotherCodeLiteRunning()) {
+        tell(_("Nothing was reset, because CodeLite is still running. Close it first. If it does not react, end it with "
+               "this command in a terminal: pkill -x codelite"));
+        return false;
+    }
+    if (!from_window) {
+        const wxString question =
+            is_undo      ? _("This brings back what was there before the last reset.")
+            : is_session ? _("This resets the window layout, the open tabs, the breakpoints and the last workspace. "
+                             "Settings and shortcuts stay. Your code is not touched, and a backup is made.")
+                         : _("This resets everything, like a fresh installation: also all settings, themes, shortcuts, "
+                             "compilers and plugins. Do it only when --reset-session did not help. Your code is not "
+                             "touched, and a backup is made.");
+        if (!AskInTerminal(question) || (is_everything && !AskInTerminal(_("Really reset all settings?")))) {
+            tell(_("Nothing was changed."));
+            return false;
+        }
+    }
+
+    clStateReset reset(clStandardPaths::Get().GetUserDataDir().ToStdString(wxConvUTF8));
+    std::optional<clStateReset::Result> result;
+    if (is_undo) {
+        result = reset.Restore();
+        if (!result) {
+            tell(_("There is no reset to undo."));
+            return from_window;
+        }
+    } else {
+        result = reset.Reset(is_session ? clStateReset::Level::kSession : clStateReset::Level::kEverything);
+    }
+
+    if (is_undo) {
+        m_resetMessage = _("The state from before the reset is back.");
+    } else if (result->backup.empty()) {
+        m_resetMessage = _("There was nothing to reset.");
+    } else {
+        m_resetMessage = wxString::Format(_("CodeLite was reset. The backup is in %s. To get the old state back: Help > "
+                                            "Reset CodeLite, or codelite --reset-undo in a terminal."),
+                                          wxString::FromUTF8(result->backup.string()));
+    }
+    if (!result->errors.empty()) {
+        m_resetMessage << "\n" << _("This could not be moved:");
+        for (const std::string& error : result->errors) {
+            m_resetMessage << "\n" << wxString::FromUTF8(error);
+        }
+    }
+    if (!from_window) {
+        tell(m_resetMessage);
+        return false;
+    }
+    return true;
+}
+
 bool CodeLiteApp::OnInit()
 {
 #if defined(__WXOSX__)
@@ -669,6 +805,11 @@ bool CodeLiteApp::OnInit()
             dd.Mkdir(wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL);
         }
         clStandardPaths::Get().SetUserDataDir(dd.GetFullPath());
+    }
+
+    // Before anything reads the settings
+    if (!HandleReset()) {
+        return false;
     }
 
     if (m_parser.Found(wxT("r"))) {

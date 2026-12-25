@@ -3,6 +3,7 @@
   "name": "OpenCode",
   "icon": "opencode",
   "program": "opencode",
+  "program_folders": ["~/.opencode/bin"],
   "args": ["--auto"],
   "continue_args": ["--continue"],
   "prompt_args": ["--prompt"],

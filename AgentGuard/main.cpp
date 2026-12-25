@@ -399,6 +399,10 @@ std::vector<std::string> LockOptions(const Spec& s, const std::string& emptyFold
     add({"--ro-bind", (fs::path(s.runtime) / "in").string(), "/run/codelite"});
     if (const fs::path tools = OwnFolder() / "codelite-tools"; access(tools.c_str(), X_OK) == 0) {
         add({"--dir", "/run/codelite-bin", "--ro-bind", tools.string(), "/run/codelite-bin/codelite-tools"});
+        if (s.kind == "agent") {
+            // There is no browser in the lock. With this name, the helper asks CodeLite to open the page
+            add({"--ro-bind", tools.string(), "/run/codelite-bin/xdg-open"});
+        }
     }
     add({"--chdir", s.cwd, "--remount-ro", "/run"});
     return o;

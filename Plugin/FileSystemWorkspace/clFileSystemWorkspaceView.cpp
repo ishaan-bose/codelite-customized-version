@@ -159,6 +159,12 @@ void clFileSystemWorkspaceView::OnCloseFolder(wxCommandEvent& event)
 
 void clFileSystemWorkspaceView::OnSettings(wxCommandEvent& event)
 {
+    wxUnusedVar(event);
+    ShowSettings();
+}
+
+void clFileSystemWorkspaceView::ShowSettings()
+{
     const wxString old_flags = clFileSystemWorkspace::Get().GetCompileFlags();
     clFileSystemWorkspaceDlg dlg(EventNotifier::Get()->TopFrame());
     if (dlg.ShowModal() != wxID_OK) {

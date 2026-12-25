@@ -334,7 +334,7 @@ void WorkspaceTab::OnWorkspaceClosed(clWorkspaceEvent& e)
     m_fileView->DeleteAllItems();
 
     m_splitterPageTreeView->GetSizer()->Detach(m_fileView);
-    m_fileView->Destroy();
+    m_fileView->DestroyAfterMenu();
 
     m_fileView = new FileViewTree(m_splitterPageTreeView,
                                   wxID_ANY,

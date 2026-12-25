@@ -107,6 +107,7 @@ private:
     std::optional<Reply> DoFormat(const Request& request);
     std::optional<Reply> DoDownload(const Request& request);
     std::optional<Reply> DoWarn(const Request& request);
+    std::optional<Reply> DoOpenLink(const Request& request);
     std::optional<Reply> DoHelp(const Request& request);
     std::optional<Reply> DoShowWindow(const Request& request);
     std::optional<Reply> DoRequestFolder(const Request& request);

@@ -459,7 +459,10 @@ void AgentHostPage::OnTerminalLink(clCommandEvent& event)
         event.Skip();
         return;
     }
-    OpenText(event.GetString());
+    // An address can be longer than a row, and the terminal knows only the part in the row
+    const auto* terminal = event.GetEventObject() == GetTerminal() ? m_agentTerminal : m_reviewAgentTerminal;
+    const wxString& address = terminal->GetPressedAddress();
+    OpenText(address.empty() ? event.GetString() : address);
 }
 
 void AgentHostPage::OpenText(const wxString& text)
@@ -639,7 +642,6 @@ void AgentHostPage::RestartAgentHost(AgentManager::Conversation conversation)
     if (m_endPanel != nullptr) {
         wxDELETE(m_endPanel);
     }
-    GetTerminal()->RegisterTextClickedFilter([](const std::string&) -> bool { return true; });
 
     GetSizer()->Layout();
     // Hook a custom context menu

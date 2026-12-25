@@ -19,7 +19,7 @@ This folder is the security part of the AI agents, for Linux. It has no windows 
 | `Rules.cpp` | Which folders can be permitted, which files are hidden, which addresses are valid |
 | `SafePoints.cpp` | Save, list, compare and restore |
 | `Process.cpp` | Starting programs |
-| `codelite-tools.cpp` | The small program in the lock that passes requests to CodeLite. It decides nothing |
+| `codelite-tools.cpp` | The small program in the lock that passes requests to CodeLite. It decides nothing. In the lock it is also called `xdg-open`: CodeLite shows the address and asks before it opens a page |
 | `tests/` | A "rogue agent" that tries to get out |
 
 ## Rules

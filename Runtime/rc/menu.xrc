@@ -925,6 +925,9 @@
       <object class="wxMenuItem" name="run_setup_wizard">
         <label>&amp;Setup Wizard...</label>
       </object>
+      <object class="wxMenuItem" name="reset_codelite">
+        <label>R&amp;eset CodeLite...</label>
+      </object>
       <object class="wxMenuItem" name="wxID_SEPARATOR"/>
       <object class="wxMenuItem" name="check_for_update">
         <label>Check for &amp;Updates...</label>

@@ -98,4 +98,6 @@ public:
     void ParseFile();
     bool IsUserRequest() const { return m_userRequest; }
     void Check();
+    /// False: this build has no server for updates, so there is no check at all. See kUpdateServer
+    static bool IsAvailable();
 };

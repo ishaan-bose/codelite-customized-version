@@ -48,6 +48,9 @@ protected:
     void DoAddIncludePathsToConfig(clFileSystemWorkspaceConfig::Ptr_t config, const wxArrayString& paths);
 
 public:
+    /// The settings of the workspace: program, build commands and so on
+    void ShowSettings();
+
     clFileSystemWorkspaceView(wxWindow* parent, const wxString& viewName);
     ~clFileSystemWorkspaceView() override;
     void UpdateConfigs(const wxArrayString& configs, const wxString& selectedConfig);
@@ -56,4 +59,3 @@ public:
 #if defined(__clang__) || defined(__GNUC__)
 #pragma GCC diagnostic pop
 #endif
-

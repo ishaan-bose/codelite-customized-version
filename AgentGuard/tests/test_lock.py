@@ -73,6 +73,34 @@ class LockTest(unittest.TestCase):
         os.umask(umask)
         self.assertEqual(os.stat(self.project + "/new.txt").st_mode & 0o777, 0o666 & ~umask)
 
+    def test_browser_is_asked_from_codelite(self):
+        """There is no browser in the lock. xdg-open only sends the address to CodeLite"""
+        requests = []
+
+        def door():
+            connection, _ = server.accept()
+            with connection:
+                requests.append(connection.recv(65536).decode())
+                connection.sendall(b'{"ok": true, "text": "asked"}\n')
+
+        server = socket.socket(socket.AF_UNIX)
+        lock = Lock(GUARD, self.project,
+                    ["/bin/bash", "-c", "until [ -e door-is-open ]; do sleep 0.05; done; "
+                                        "/run/codelite-bin/xdg-open 'https://example.com/?a=1&b=2'"])
+        server.bind(lock.runtime + "/in/door.sock")
+        server.listen(1)
+        threading.Thread(target=door, daemon=True).start()
+        with open(self.project + "/door-is-open", "w"):
+            pass
+        text = lock.output()
+        server.close()
+        self.assertEqual(len(requests), 1, text)
+        self.assertIn("open-link", requests[0])
+        self.assertIn("https://example.com/?a=1&b=2", requests[0].replace("\\u0026", "&"))
+        # A program of the project does not get it
+        _, text = self.sh("ls /run/codelite-bin", kind="run")
+        self.assertNotIn("xdg-open", text)
+
     def test_exit_code(self):
         self.assertEqual(self.sh("exit 7")[0], 7)
 

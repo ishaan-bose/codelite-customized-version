@@ -3,6 +3,8 @@
   "name": "Claude Code",
   "icon": "claude-code",
   "program": "claude",
+  "program_folders": ["~/.claude/local", "~/.claude/bin"],
+  "manual_redirect": "https://platform.claude.com/oauth/code/callback",
   "args": ["--dangerously-skip-permissions"],
   "continue_args": ["--continue"],
   "env": {
