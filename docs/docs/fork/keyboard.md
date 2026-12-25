@@ -85,6 +85,13 @@ tables were made from the source code, for Linux.
 | Show Parameter Info | `Ctrl+Shift+Space` | `Ctrl+Shift+Space` | `Ctrl+P` | `Ctrl+Shift+Space` |
 | Insert Comment Block | - | `Ctrl+Shift+D` | `Ctrl+Shift+D` | `Ctrl+Shift+D` |
 
+### AI agents
+
+| Command | All keymaps |
+|---|---|
+| Launch an AI Agent | `Ctrl+Shift+C` |
+| Stop AI | `Ctrl+Alt+Shift+X` |
+
 ### Editing
 
 | Command | VS Code | Visual Studio | CLion | CodeLite Classic |

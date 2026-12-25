@@ -436,6 +436,7 @@ class WXDLLIMPEXP_CL clDebugEvent : public clCommandEvent
     wxString m_alternateDebuggerPath; // Holds the path to an alternate debugger executable
     wxArrayString m_environment;      // wxEVT_QUICK_DEBUG: `NAME=value` items, for the debugged program
     bool m_breakAtMain = true;        // wxEVT_QUICK_DEBUG: stop at the first line of the program?
+    bool m_inLock = false; // wxEVT_DBG_UI_START: start the debugger in the lock of the AI agents, see clProcessLock
 
 public:
     // Special features not available by all the debuggers
@@ -466,6 +467,8 @@ public:
     const wxArrayString& GetEnvironment() const { return m_environment; }
     void SetBreakAtMain(bool breakAtMain) { this->m_breakAtMain = breakAtMain; }
     bool IsBreakAtMain() const { return m_breakAtMain; }
+    void SetInLock(bool inLock) { this->m_inLock = inLock; }
+    bool IsInLock() const { return m_inLock; }
     void SetIsSSHDebugging(bool isSSHDebugging) { this->m_isSSHDebugging = isSSHDebugging; }
     bool IsSSHDebugging() const { return m_isSSHDebugging; }
     void SetFeatures(size_t features) { m_features = features; }

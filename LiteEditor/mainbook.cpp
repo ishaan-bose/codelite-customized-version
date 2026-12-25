@@ -1066,6 +1066,9 @@ bool MainBook::SelectPage(wxWindow* win)
     }
 
     int index = PageIndexOf(win);
+    if (index != wxNOT_FOUND && m_welcomePage && m_welcomePage->IsShown()) {
+        ShowWelcomePage(false); // it covers all the tabs
+    }
     if (index != wxNOT_FOUND && m_book->GetSelection() != index) {
 #if !CL_USE_NATIVEBOOK
         m_book->ChangeSelection(index);

@@ -11,6 +11,7 @@
 #include "LSPOutlineViewDlg.h"
 #include "LanguageServerConfig.h"
 #include "StringUtils.h"
+#include "clProcessLock.hpp"
 #include "clEditorBar.h"
 #include "clEditorStateLocker.h"
 #include "clSTCHelper.hpp"
@@ -899,6 +900,23 @@ void Manager::WorkspaceSymbols(const wxString& filter)
     server->SendWorkspaceSymbolsRequest(filter);
 }
 
+bool Manager::FindSymbols(const wxString& filter, LSP::ResponseCallback cb)
+{
+    IEditor::List_t editors;
+    clGetManager()->GetAllEditors(editors);
+    if (IEditor* active = clGetManager()->GetActiveEditor()) {
+        editors.push_front(active);
+    }
+    for (IEditor* editor : editors) {
+        const auto server = GetServerForEditor(*editor);
+        if (server && server->RequestWorkspaceSymbols(filter, cb)) {
+            return true;
+        }
+    }
+    const auto server = GetServerForFileType(LanguageServerProtocol::workspace_file_type);
+    return server && server->RequestWorkspaceSymbols(filter, cb);
+}
+
 void Manager::FindHeaderFile(IEditor* editor)
 {
     CHECK_PTR_RET(editor);
@@ -1338,6 +1356,9 @@ void Manager::OnRestartNeeded(LSPEvent& event)
     if (auto server = GetServerByName(event.GetServerName()); !server || server->IsRunning()) {
         // The server was stopped or started again after this event was sent
         return;
+    }
+    if (!clProcessLock::CanStart(clProcessLock::Purpose::kLanguageServer)) {
+        return; // Not a crash: it may not run now, and it is started again later
     }
     auto iter = m_restartCounters.find(event.GetServerName());
     if (iter == m_restartCounters.end()) {

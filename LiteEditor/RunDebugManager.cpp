@@ -1,5 +1,7 @@
 #include "RunDebugManager.h"
 
+#include "Problems/RunErrors.hpp"
+
 #include "AsyncProcess/processreaderthread.h"
 #include "BreakpointsView.hpp"
 #include "Debugger/debuggermanager.h"
@@ -15,6 +17,7 @@
 #include "bookmark_manager.h"
 #include "breakpointsmgr.h"
 #include "build_settings_config.h"
+#include "clProcessLock.hpp"
 #include "clWorkspaceManager.h"
 #include "cl_editor.h"
 #include "cl_standard_paths.h"
@@ -39,7 +42,6 @@
 using Lang = SourceScan::Language;
 
 wxDEFINE_EVENT(wxEVT_EDITOR_RUN_ICON_CLICKED, clEditorEvent);
-wxDEFINE_EVENT(wxEVT_RUN_OUTPUT_CHANGED, clCommandEvent);
 
 namespace
 {
@@ -337,6 +339,12 @@ bool RunDebugManager::DoStart(clEditor* editor, Action action)
         SetStatusMessage(_("The debugger is already running"));
         return false;
     }
+    using Purpose = clProcessLock::Purpose;
+    if (!clProcessLock::CanStart(action == Action::BUILD   ? Purpose::kBuild
+                                 : action == Action::DEBUG ? Purpose::kDebug
+                                                           : Purpose::kRun)) {
+        return false;
+    }
     if (!editor->SaveFile()) {
         return false;
     }
@@ -401,7 +409,7 @@ bool RunDebugManager::DoStart(clEditor* editor, Action action)
     command.Add("-pthread");
 
     m_session = session;
-    m_process = ::CreateAsyncProcess(this, command, IProcessCreateDefault, wxFileName(session.filename).GetPath());
+    m_process = ::CreateAsyncProcess(this, command, IProcessCreateDefault | IProcessBuildInLock, wxFileName(session.filename).GetPath());
     if (!m_process) {
         ShowError(_("Could not start the compiler:\n") + command.Item(0));
         return false;
@@ -483,8 +491,12 @@ void RunDebugManager::DoRun()
         program = {m_session.executable.ToStdString(wxConvUTF8)};
     }
     const auto env = ShellText::ParseEnvironment(m_session.config.environment.ToStdString(wxConvUTF8));
-    const wxString command =
+    wxString command =
         wxString::FromUTF8(ShellText::BuildRunCommand(env, program, m_session.config.args.ToStdString(wxConvUTF8)));
+    if (wxString why; !clProcessLock::ApplyToShellCommand(command, GetWorkingDirectory(), why)) {
+        ShowError(why);
+        return;
+    }
 
     // One terminal for each file. A new shell every time: the previous program could still wait for input
     const wxFileName file(m_session.filename);

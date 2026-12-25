@@ -1,5 +1,6 @@
 #pragma once
 
+#include "cl_command_event.h"
 #include "codelite_exports.h"
 
 #include <string>
@@ -19,3 +20,6 @@ struct Error {
 
 WXDLLIMPEXP_SDK std::vector<Error> Parse(const std::string& text);
 } // namespace RunErrors
+
+/// The output of the program that the user runs changed. GetString() is the end of it. Sent to EventNotifier
+wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_RUN_OUTPUT_CHANGED, clCommandEvent);

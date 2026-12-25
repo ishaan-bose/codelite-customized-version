@@ -5,6 +5,8 @@
 #include <regex>
 #include <sstream>
 
+wxDEFINE_EVENT(wxEVT_RUN_OUTPUT_CHANGED, clCommandEvent);
+
 namespace RunErrors
 {
 namespace

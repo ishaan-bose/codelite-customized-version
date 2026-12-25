@@ -1,51 +1,25 @@
 #pragma once
 
+#include "AgentDescription.hpp"
 #include "AgentHostUI.hpp"
+#include "AgentManager.hpp"
 #include "cl_command_event.h"
 #include "macros.h"
-#include "ssh_account_info.h"
 #include "terminal_event.h"
 
-#include <chrono>
 #include <memory>
-#include <optional>
 #include <wx/infobar.h>
 #include <wx/splitter.h>
+#include <wx/timer.h>
 
 class AgentTerminal;
 class ReviewBuddy;
 class TabStatusIcon;
 class wxTerminalViewCtrl;
 
-enum class AgentType {
-    kClaudeCode,
-    kKiroCli,
-    kOpenCode,
-    kCodex,
-};
-
-wxString GetNameFromType(AgentType type);
-
-/// The executable of an agent and, for a remote workspace, the SSH account it runs on
-struct AgentExecutable {
-    wxString executable;
-    /// The user's extra arguments for the agent (from the settings). Shell text: the user does the quoting
-    wxString args;
-    std::optional<SSHAccountInfo> sshAccount;
-};
-
-/// Locate the executable of `agent_type` for the current workspace. In a remote workspace this is the name to find on
-/// the remote PATH. Returns `std::nullopt` if there is no workspace or the executable is not found (in which case a
-/// message box is shown when `warn` is true).
-std::optional<AgentExecutable> ResolveAgentExecutable(AgentType agent_type, bool warn = true);
-
 struct AgentInfo {
-    AgentType agent_type{AgentType::kClaudeCode};
-    wxString executable;
-    /// The user's extra arguments for the agent (from the settings). Shell text: the user does the quoting
-    wxString args;
+    const AgentDescription* agent = nullptr;
     wxString workingDirectory;
-    std::optional<SSHAccountInfo> sshAccount;
 };
 
 class AgentHostPage : public AgentHostPageBase
@@ -77,7 +51,7 @@ protected:
     /// Show `state` on our tab (see TabStatusIcon), but a spinner while the reviewer works.
     /// @param notify Show the icons that ask for the user (Blocked and Done)
     void UpdateTabIcon(wxTerminalProgramState state, bool notify);
-    /// Put the icon of the agent (Claude Code, Kiro or OpenCode) on our tab. The status icons (see UpdateTabIcon) are
+    /// Put the icon of the agent (for example Claude Code) on our tab. The status icons (see UpdateTabIcon) are
     /// shown over it, and it comes back when they go
     void UpdateAgentIcon();
     void OnContextMenu(wxContextMenuEvent& event);
@@ -85,7 +59,15 @@ protected:
     void OnOpenResourceShowing(clOpenResourceEvent& event);
     /// Open `text` as a URL, folder, file or symbol (same as clicking a link in the terminal)
     void OpenText(const wxString& text);
-    void RestartAgentHost();
+    /// Start the agent in a new lock
+    void RestartAgentHost(AgentManager::Conversation conversation);
+    /// The agent is not running: say why, and offer what can be done now
+    void ShowEndPanel(const wxString& text);
+    void OnAgentStopped(clCommandEvent& event);
+    void OnEndTimer(wxTimerEvent& event);
+    void OnActivity(clCommandEvent& event);
+    void OnToolStop(wxCommandEvent& event);
+    void OnToolChanges(wxCommandEvent& event);
     void OnShowTerminal(wxCommandEvent& event);
     void OnGrepWorkspace(wxCommandEvent& event);
     void OnGrepWorkspaceUI(wxUpdateUIEvent& event);
@@ -124,9 +106,9 @@ protected:
     /// Can a review buddy be launched from this page? If not, `whyNot` says why.
     bool CanHaveReviewBuddy(wxString& whyNot);
     bool HasGitRepo();
-    void LaunchReviewBuddy(AgentType reviewer);
+    void LaunchReviewBuddy(const AgentDescription* reviewer, bool risks);
     /// Starts the reviewer with `prompt` as its first message in `folder`, relative to the working directory.
-    wxTerminalViewCtrl* StartReviewer(AgentType reviewer, const wxString& prompt, const wxString& folder);
+    wxTerminalViewCtrl* StartReviewer(const AgentDescription& reviewer, const wxString& prompt, const wxString& folder);
     /// Destroys the reviewer's pane and terminal without changing focus or splitter state.
     void DestroyReviewPane();
     void CloseReviewBuddy();
@@ -143,6 +125,12 @@ private:
     // The panes of the splitter: each holds a terminal
     AgentTerminal* m_agentTerminal{nullptr};
     AgentTerminal* m_reviewAgentTerminal{nullptr};
+    wxPanel* m_endPanel{nullptr};
+    wxString m_lockId;       ///< of the main agent
+    wxString m_reviewLockId; ///< of the reviewer
+    long long m_startTime{0};
+    wxTimer m_endTimer;    ///< until the last words of the agent are here
+    bool m_stopped{false}; ///< by Stop AI
     std::unique_ptr<ReviewBuddy> m_review;
     // The icon on our tab: a spinner while the agent (or the reviewer) works, a pulse while the agent waits for the
     // user, a check mark when it is done. Created when the first status arrives, as the page must be in the book.
@@ -155,7 +143,4 @@ private:
     wxTerminalProgramState m_lastAgentState{wxTerminalProgramState::Clear};
     // The same for the reviewer (Clear when there is no reviewer)
     wxTerminalProgramState m_lastReviewState{wxTerminalProgramState::Clear};
-    // The result of the last "is this a git repository?" check of a remote working directory (cached, it is slow)
-    bool m_hasGit{false};
-    std::optional<std::chrono::steady_clock::time_point> m_lastGitCheck;
 };

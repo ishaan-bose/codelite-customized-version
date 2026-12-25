@@ -223,8 +223,14 @@ void GitChangeMarkers::LoadBase(IEditor* editor, int min_interval_ms)
 
     // "./" makes the path relative to the working directory, so we do not need the root of the repository
     const wxString& git = m_plugin->GetGitExecutable();
-    const std::vector<wxString> command{
-        git.empty() ? wxString("git") : git, "cat-file", "blob", "HEAD:./" + file.GetFullName()};
+    // Any folder of the project can hold files that look like a repository without ".git". Its settings can start
+    // programs, so git must not use it
+    const std::vector<wxString> command{git.empty() ? wxString("git") : git,
+                                        "-c",
+                                        "safe.bareRepository=explicit",
+                                        "cat-file",
+                                        "blob",
+                                        "HEAD:./" + file.GetFullName()};
     // Do not use a terminal: it can change the output
     IProcess* process = ::CreateAsyncProcess(
         this, command, IProcessCreateDefault | IProcessNoPty | IProcessRawOutput | IProcessStderrEvent, file.GetPath());

@@ -278,6 +278,36 @@ std::vector<std::pair<wxString, wxString>> PreferencesDialog::GetOptionNames() c
     return names;
 }
 
+std::vector<clSettingInfo> PreferencesDialog::GetSettings() const
+{
+    std::vector<clSettingInfo> settings;
+    for (const Page& page : m_pages) {
+        for (clSettingInfo& info : page.window->GetProperties()) {
+            info.page = page.name;
+            settings.push_back(std::move(info));
+        }
+    }
+    return settings;
+}
+
+void PreferencesDialog::ChangeSettings(std::vector<clSettingsAccess::Change>& changes)
+{
+    bool changed = false;
+    for (clSettingsAccess::Change& change : changes) {
+        change.error = _("There is no such setting");
+        for (const Page& page : m_pages) {
+            if (page.window->GetPropertyNames().Index(change.name) != wxNOT_FOUND) {
+                change.error = page.window->SetProperty(change.name, change.value);
+                changed = changed || change.error.empty();
+                break;
+            }
+        }
+    }
+    if (changed) {
+        DoSave();
+    }
+}
+
 void PreferencesDialog::ShowOption(const wxString& page, const wxString& name)
 {
     const auto where = std::ranges::find(m_pages, page, &Page::name);

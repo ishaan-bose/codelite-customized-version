@@ -28,6 +28,8 @@ class IProcess;
 
 #include "asyncprocess.h"
 
+#include "clProcessLock.hpp"
+
 #include "StringUtils.h"
 #include "clTempFile.hpp"
 #include "cl_command_event.h"
@@ -270,6 +272,18 @@ IProcess* CreateAsyncProcess(wxEvtHandler* parent,
     // needed on linux where fork does not require the extra quoting
     __FixArgs(c);
     // clDEBUG1() << "2: CreateAsyncProcess called with:" << c << endl;
+
+    if ((flags & IProcessBuildInLock) && !(flags & IProcessCreateSSH)) {
+        wxString why;
+        if (!clProcessLock::Apply(c, workingDir, clProcessLock::Purpose::kBuild, why)) {
+            c.clear();
+            c.Add("/bin/sh");
+            c.Add("-c");
+            c.Add("printf '%s\\n' \"$1\"; exit 1");
+            c.Add("sh");
+            c.Add(why);
+        }
+    }
 
 #ifdef __WXMSW__
     return WinProcessImpl::Execute(parent, c, flags, workingDir);

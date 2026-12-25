@@ -9,18 +9,21 @@
 
 #include <wx/sizer.h>
 
-AgentTerminal::AgentTerminal(wxWindow* parent,
-                             const std::optional<SSHAccountInfo>& sshAccount,
-                             const wxString& shellCommand)
+AgentTerminal::AgentTerminal(wxWindow* parent, const wxString& shellCommand)
     : wxPanel(parent)
 {
     SetSizer(new wxBoxSizer(wxVERTICAL));
     auto* manager = clGetManager()->GetTerminalManager();
     // The host is the parent of the terminal control: the control adds its progress bar to the sizer of the host,
     // above itself
-    m_terminal = manager->NewTerminalHost(this, shellCommand, wxEmptyString, sshAccount);
+    m_terminal = manager->NewTerminalHost(this, shellCommand, wxEmptyString, std::nullopt);
     if (m_terminal != nullptr) {
         GetSizer()->Add(m_terminal, wxSizerFlags(1).Expand());
+        if (auto* terminal = GetTerminal()) {
+            terminal->Bind(wxEVT_CHAR_HOOK, &AgentTerminal::OnUserInput, this);
+            terminal->Bind(wxEVT_LEFT_UP, &AgentTerminal::OnUserInput, this);
+            terminal->Bind(wxEVT_TERMINAL_APP_SELECTION_CHANGED, &AgentTerminal::OnAppSelectionChanged, this);
+        }
     }
     Layout();
 
@@ -40,6 +43,20 @@ wxTerminalViewCtrl* AgentTerminal::GetTerminal() const
 {
     CHECK_PTR_RET_NULL(m_terminal);
     return m_terminal->GetCtrl();
+}
+
+void AgentTerminal::OnUserInput(wxEvent& event)
+{
+    event.Skip();
+    m_last_input = wxGetUTCTimeMillis();
+}
+
+void AgentTerminal::OnAppSelectionChanged(wxTerminalEvent& event)
+{
+    // An agent may fill the clipboard only as the answer to something that the user just did (for example /copy, or a
+    // selection with the mouse). Else it could put a command there that the user pastes into another terminal
+    constexpr int kMaxAge = 2000;
+    event.Skip(wxGetUTCTimeMillis() - m_last_input <= kMaxAge);
 }
 
 void AgentTerminal::OnTerminalThemeChanged(clCommandEvent& event)

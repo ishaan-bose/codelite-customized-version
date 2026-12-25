@@ -59,6 +59,23 @@ bool IsBlocked(int command_id, const State& state)
     return clGetManager()->GetActiveEditor() || !book || !book->GetCurrentPage();
 }
 
+/// Like a click in the menu: some plugins handle their commands in their own menu, and not in the main window
+void Send(wxCommandEvent& event)
+{
+    wxFrame* frame = EventNotifier::Get()->TopFrame();
+    if (!frame || frame->GetEventHandler()->ProcessEvent(event)) {
+        return;
+    }
+    wxMenu* menu = nullptr;
+    wxMenuBar* menu_bar = clGetManager()->GetMenuBar();
+    if (!menu_bar || !menu_bar->FindItem(event.GetId(), &menu)) {
+        return;
+    }
+    while (menu && !menu->ProcessEventLocally(event)) {
+        menu = menu->GetParent();
+    }
+}
+
 /// The commands in these menus change the code, or start from the caret
 bool IsInEditMenu(const MenuItemData& command)
 {
@@ -107,7 +124,7 @@ bool Run(int command_id, std::optional<bool> checked)
     if (const auto is_on = state.checked.has_value() ? state.checked : checked; is_on.has_value()) {
         event.SetInt(*is_on ? 0 : 1);
     }
-    frame->GetEventHandler()->AddPendingEvent(event);
+    frame->CallAfter([event]() mutable { Send(event); });
     return true;
 }
 

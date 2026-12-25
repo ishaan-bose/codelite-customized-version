@@ -1,6 +1,9 @@
 add_subdirectory(AutoSave)
 add_subdirectory(CallGraph)
-add_subdirectory(AgentHost)
+if(UNIX AND NOT APPLE)
+  # The lock of the AI agents works only on Linux
+  add_subdirectory(AgentHost)
+endif()
 add_subdirectory(CodeFormatter)
 add_subdirectory(CodeLiteDiff)
 add_subdirectory(Copyright)

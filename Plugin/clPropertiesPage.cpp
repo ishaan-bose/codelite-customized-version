@@ -740,6 +740,104 @@ wxArrayString clPropertiesPage::GetPropertyNames() const
     return names;
 }
 
+std::vector<clSettingInfo> clPropertiesPage::GetProperties() const
+{
+    std::vector<clSettingInfo> result;
+    for (size_t line = 0; line < m_cells.size(); ++line) {
+        const clPropertiesCell& cell = *m_cells[line];
+        const LineData* data = nullptr;
+        if (cell.kind == LineKind::UNKNOWN || cell.kind == LineKind::BUTTON || !GetLineData(line, &data)) {
+            continue;
+        }
+        clSettingInfo info;
+        info.name = GetPropertyName(cell);
+        info.value = cell.text;
+        info.description = cell.description;
+        info.keywords = cell.keywords;
+        if (cell.kind == LineKind::CHECKBOX) {
+            info.value = cell.checked ? "on" : "off";
+            info.choices.Add("on");
+            info.choices.Add("off");
+        } else if (cell.kind == LineKind::CHOICE) {
+            data->value.GetAs(&info.choices);
+        } else if (cell.kind == LineKind::COLOUR) {
+            info.value = cell.colour.IsOk() ? cell.colour.GetAsString(wxC2S_HTML_SYNTAX) : wxString();
+        } else if (cell.kind == LineKind::INTEGER) {
+            info.is_number = true;
+            info.min = cell.min;
+            info.max = cell.max;
+        }
+        result.push_back(info);
+    }
+    return result;
+}
+
+wxString clPropertiesPage::SetProperty(const wxString& name, const wxString& value)
+{
+    const auto where = std::ranges::find_if(m_cells, [&](const auto& cell) { return GetPropertyName(*cell) == name; });
+    if (where == m_cells.end()) {
+        return _("There is no such setting");
+    }
+    const size_t line = where - m_cells.begin();
+    clPropertiesCell& cell = **where;
+    switch (cell.kind) {
+    case LineKind::CHECKBOX: {
+        if (value != "on" && value != "off") {
+            return _("Use on or off");
+        }
+        if (cell.checked != (value == "on")) {
+            cell.checked = value == "on";
+            m_view->RefreshLine(line);
+            UpdateLineData(line, LineKind::CHECKBOX, cell.checked, nullptr);
+            NotifyChange(line);
+            SetModified();
+        }
+        return {};
+    }
+    case LineKind::CHOICE: {
+        const LineData* data = nullptr;
+        wxArrayString choices;
+        if (!GetLineData(line, &data) || !data->value.GetAs(&choices)) {
+            return _("This can not be changed");
+        }
+        const auto choice =
+            std::ranges::find_if(choices, [&](const wxString& text) { return text.CmpNoCase(value) == 0; });
+        if (choice == choices.end()) {
+            return _("Possible values: ") + wxJoin(choices, ',', 0);
+        }
+        SetCellText(line, *choice);
+        Commit(line, wxAny(*choice));
+        SetModified();
+        return {};
+    }
+    case LineKind::INTEGER: {
+        long number = 0;
+        if (!value.ToCLong(&number) || number < cell.min || number > cell.max) {
+            return wxString::Format(_("Use a number from %ld to %ld"), cell.min, cell.max);
+        }
+        SetNumber(line, value);
+        return {};
+    }
+    case LineKind::TEXT_EDIT:
+        SetText(line, value);
+        return {};
+    case LineKind::COLOUR: {
+        const wxColour colour(value);
+        if (!colour.IsOk()) {
+            return _("Use a colour like #1e90ff");
+        }
+        cell.colour = colour;
+        m_view->RefreshLine(line);
+        UpdateLineData(line, LineKind::COLOUR, colour, nullptr);
+        NotifyChange(line);
+        SetModified();
+        return {};
+    }
+    default:
+        return _("This can not be changed");
+    }
+}
+
 bool clPropertiesPage::ShowProperty(const wxString& name)
 {
     for (size_t line = 0; line < m_cells.size(); ++line) {

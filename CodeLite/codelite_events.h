@@ -612,6 +612,11 @@ wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL,
 // Note: by avoid calling Skip() CodeLite will assume that the plugin is controlling the debug session
 // and it will use the event.IsAnswer() as the answer to the question to : CanDbgInteract()
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_DBG_CAN_INTERACT, clDebugEvent);
+// Read something from the debug session of a plugin, as text. SetString() is one of "call-stack", "threads", "variables"
+// and "output", SetInt() is a number from an earlier answer (or wxNOT_FOUND). A plugin that has a session does not call
+// Skip(). IsAnswer(): the text is in GetString(). Otherwise it is not known yet: ask again a moment later.
+// GetInt() is then how often the program stopped until now
+wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_DBG_INSPECT, clDebugEvent);
 // Provide a tooltip for the expression under the caret. user event.GetString() to get the expression
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_DBG_EXPR_TOOLTIP, clDebugEvent);
 

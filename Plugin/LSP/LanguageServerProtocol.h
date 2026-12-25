@@ -404,6 +404,14 @@ public:
     bool SendPeekRequest(IEditor& editor, LSP::PeekLocationsRequest::Kind kind);
 
     /**
+     * @brief find the references of the symbol at `pos`, or rename it. Nothing is shown and nothing is changed: `cb`
+     * gets the event `wxEVT_LSP_PEEK_LOCATIONS` or `wxEVT_LSP_EDIT_FILES`. Its message is the error, if there is one
+     * @return false when the request was not sent
+     */
+    bool RequestReferences(IEditor& editor, int pos, LSP::ResponseCallback cb);
+    bool RequestRename(IEditor& editor, int pos, const wxString& new_name, LSP::ResponseCallback cb);
+
+    /**
      * @brief find the function at the caret (`textDocument/prepareCallHierarchy`). The reply fires
      * `wxEVT_LSP_CALL_HIERARCHY_ITEMS` on the EventNotifier
      * @param token returned in the event
@@ -429,6 +437,8 @@ public:
      * @brief query the LSP for a list of workspace symbols that matches a query string
      */
     void SendWorkspaceSymbolsRequest(const wxString& query_string);
+    /// The same, but only `cb` gets the answer
+    bool RequestWorkspaceSymbols(const wxString& query_string, LSP::ResponseCallback cb);
 
     // helpers
     bool IsCapabilitySupported(const wxString& name) const;

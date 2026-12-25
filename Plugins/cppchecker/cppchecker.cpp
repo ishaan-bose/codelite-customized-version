@@ -220,7 +220,7 @@ wxString CppCheckPlugin::DoGetCommand()
 void CppCheckPlugin::OnCppCheckReadData(clProcessEvent& e)
 {
     e.Skip();
-    AddOutputLine(e.GetOutputRaw());
+    AddOutputLine(e.GetOutput());
 }
 
 void CppCheckPlugin::OnSettings(wxCommandEvent& event)

@@ -2,6 +2,7 @@
 
 #include "Keyboard/clKeyboardManager.h"
 #include "clPropertiesPage.hpp"
+#include "clSettingsAccess.hpp"
 #include "fileutils.h"
 #include "frame.h"
 #include "options_dlg2.h"
@@ -72,6 +73,13 @@ void AddSettings(Lines_t& lines, const wxWindow& parent)
 bool CommandDump::Write(const wxString& path)
 {
     Lines_t lines;
+
+    // The names that Plugins/AgentHost/resources/settings.json uses
+    if (const auto* access = clSettingsAccess::Get()) {
+        for (const auto& setting : access->List()) {
+            AddLine(lines, {"option", setting.name, setting.value});
+        }
+    }
 
     const wxMenuBar* menu_bar = clMainFrame::Get()->GetMainMenuBar();
     for (size_t i = 0; i < menu_bar->GetMenuCount(); ++i) {

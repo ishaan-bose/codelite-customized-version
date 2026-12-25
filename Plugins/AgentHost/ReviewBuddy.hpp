@@ -1,12 +1,13 @@
 #pragma once
 
 #include "ReviewLoop.hpp"
-#include "ssh_account_info.h"
+#include "cl_command_event.h"
 
 #include <chrono>
 #include <functional>
 #include <memory>
-#include <optional>
+#include <set>
+#include <vector>
 #include <wx/event.h>
 #include <wx/string.h>
 #include <wx/timer.h>
@@ -19,23 +20,17 @@ wxDECLARE_EVENT(wxEVT_REVIEW_BUDDY_CLOSE, wxCommandEvent);
 
 /// Runs a ReviewLoop for one AgentHostPage: the main agent's terminal plus the
 /// reviewer's terminal next to it. It writes the request files and checks every
-/// second (every few seconds over SSH) for the marker the loop waits for. The
+/// second for the marker the loop waits for. The
 /// first request goes to the reviewer on its command line, when the owner starts
 /// it (see LaunchFn); later requests, and those for the main agent, are typed
 /// into the running terminals. It never owns the terminals.
-///
-/// Remote files are read and written with clSFTPManager on the UI thread: that
-/// class is not safe to use from another thread. Its Await...() functions wait
-/// with std::future::get(): they do not run an event loop, so no event (timer,
-/// menu, CallAfter) is handled while one of them runs. Still, the owner should
-/// not destroy this object while IsBusy() is true: see AgentHostPage::CloseReviewBuddy().
 class ReviewBuddy : public wxEvtHandler
 {
 public:
     struct Target {
         wxString workingDir;
-        std::optional<SSHAccountInfo> sshAccount; // No value: the files are local
-        wxString sessionName;                     // For the notifications
+        wxString sessionName; // For the notifications
+        bool risks = false;   // Look for risks, not for the quality of the code
     };
 
     /// Starts the reviewer's agent with `prompt` as its first message in `folder`, relative to the working
@@ -68,9 +63,8 @@ public:
 
     /// "<dir>/<name>", with the one separator that the remote hosts use too.
     static wxString JoinPath(const wxString& dir, const wxString& name);
-    /// Is the working directory of `target` inside a git working tree (also a sub-folder of one, or a worktree)?
-    /// It asks git, on the target host. It can block (a process, or an SSH round trip).
-    static bool IsInsideGitRepo(const Target& target);
+    /// Is `folder` inside a git working tree (also a sub-folder of one, or a worktree)?
+    static bool IsInsideGitRepo(const wxString& folder);
 
     /// The user can act on the loop only when it has started.
     bool IsRunning() const;
@@ -100,6 +94,7 @@ private:
 
     void OnPoll(wxTimerEvent&);
     void OnEnterTimer(wxTimerEvent&);
+    void OnProgramStatus(clCommandEvent& event);
 
     void Execute(Actions actions);
     void PasteLine(wxTerminalViewCtrl* terminal, const wxString& line);
@@ -116,13 +111,9 @@ private:
     bool FileExists(const wxString& relPath) const;
     wxString ReadFile(const wxString& relPath) const;
     wxString FullPath(const wxString& relPath) const;
-    void AddIgnoreRule() const;
     void RemoveFolder(const wxString& relPath);
-    void RemoveLocalFolder(const wxString& relPath);
-    void RemoveRemoteFolder(const wxString& relPath);
 
     Target m_target;
-    bool m_remote;
     wxTerminalViewCtrl* m_main;
     wxTerminalViewCtrl* m_reviewer{nullptr}; // Null until the reviewer started
     LaunchFn m_launchReviewer;
@@ -136,6 +127,8 @@ private:
     wxTimer m_pollTimer;
     wxTimer m_enterTimer;
     wxTerminalViewCtrl* m_enterTarget{nullptr};
+    // The agents that wait for an answer of the user: no Enter is sent to them, it would be the answer
+    std::set<wxObject*> m_blocked;
     std::chrono::steady_clock::time_point m_lastProgress;
     int m_busyDepth{0};
     // The clean review folder is removed when this object is destroyed, after the reviewer pane has closed.
