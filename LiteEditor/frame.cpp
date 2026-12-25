@@ -2426,6 +2426,8 @@ void clMainFrame::OnNewCppProject(wxCommandEvent& event)
 void clMainFrame::OnSetupXmake(wxCommandEvent& event)
 {
     wxUnusedVar(event);
+    // The window says the same as the message about the missing Xmake
+    GetMessageBar()->Dismiss();
     clXmakeSetupDlg::Open(this);
 }
 
@@ -3673,10 +3675,18 @@ void clMainFrame::CompleteInitialization()
     clXmakeProject::Get().Initialise();
     EventNotifier::Get()->Bind(wxEVT_BUILD_NOT_STARTED, &clMainFrame::OnBuildNotStarted, this);
     GetMessageBar()->Bind(
-        wxEVT_BUTTON, [this](wxCommandEvent&) { clXmakeSetupDlg::Open(this); }, XRCID("setup_xmake"));
+        wxEVT_BUTTON,
+        [this](wxCommandEvent& event) {
+            event.Skip(); // this closes the message
+            clXmakeSetupDlg::Open(this);
+        },
+        XRCID("setup_xmake"));
     GetMessageBar()->Bind(
         wxEVT_BUTTON,
-        [this](wxCommandEvent&) { clFileSystemWorkspace::Get().New(m_droppedXmakeFolder); },
+        [this](wxCommandEvent& event) {
+            event.Skip();
+            clFileSystemWorkspace::Get().New(m_droppedXmakeFolder);
+        },
         XRCID("open_xmake_folder"));
 
     // Populate the list of core toolbars before we start loading

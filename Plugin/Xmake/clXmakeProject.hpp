@@ -39,6 +39,8 @@ public:
     void StopPreparing();
     /// Did the last build work? The text of the output does not always tell it
     bool IsLastBuildOk() const;
+    /// Only in the events at the end of a build: a build of this project ended, and it did not work
+    bool IsBuildFailed() const { return m_is_building && !IsLastBuildOk(); }
 
     /// Does this file belong to a target of the project?
     bool HasSource(const wxString& filename) const;
@@ -84,7 +86,8 @@ private:
     time_t m_read_time = 0; // the time of xmake.lua when it was read
     time_t m_compile_commands_time = 0;
     wxString m_waiting_target; // build this when the project was read
-    wxString m_accepted;       // the libraries that the user wanted to download
+    bool m_is_building = false;
+    wxString m_accepted; // the libraries that the user wanted to download
     wxArrayString m_new_files;
 };
 

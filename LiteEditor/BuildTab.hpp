@@ -23,7 +23,7 @@ public:
     // a synonym to ClearView()
     void Clear() { ClearView(); }
 
-    bool GetBuildEndedSuccessfully() const { return m_viewStc->GetErrorCount() == 0 && !m_buildInterrupted; }
+    bool GetBuildEndedSuccessfully() const { return m_viewStc->GetErrorCount() == 0 && !m_buildInterrupted && !m_buildFailed; }
     void SetBuildInterrupted(bool b) { m_buildInterrupted = b; }
     wxString GetBuildOutput() const;
     const std::map<size_t, std::shared_ptr<LineClientData>>& GetLineInfo() const { return m_viewStc->GetLineInfo(); }
@@ -52,6 +52,7 @@ private:
     wxStopWatch m_buffer_sw;
     CompilerPtr m_activeCompiler;
     bool m_buildInterrupted = false;
+    bool m_buildFailed = false; // it failed, but no line of the output is an error of a compiler
     wxString m_currentProjectName;
     wxString m_currentRootDir;
     BuildTabView* m_viewStc = nullptr;

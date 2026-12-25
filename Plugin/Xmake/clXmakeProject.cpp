@@ -427,6 +427,7 @@ void clXmakeProject::StartBuild(const wxString& target)
     if (!yes.empty()) {
         command.push_back(yes);
     }
+    m_is_building = true;
     if (!clFileSystemWorkspace::Get().StartBuild(command)) {
         NotStarted();
     }
@@ -487,7 +488,7 @@ void clXmakeProject::OnWorkspaceClosed(clWorkspaceEvent& event)
 
 void clXmakeProject::OnReadButton(wxCommandEvent& event)
 {
-    wxUnusedVar(event);
+    event.Skip(); // this closes the message
     if (IsOpen()) {
         Trust(GetFolder());
         Update();
@@ -542,6 +543,7 @@ void clXmakeProject::OnFilesChanged(clFileSystemEvent& event)
 void clXmakeProject::OnBuildEnded(clBuildEvent& event)
 {
     event.Skip();
+    m_is_building = false;
     // The libraries that were just downloaded are new for clangd, and the list of files can be too
     if (HasBuildCommand() && !m_process && !IsPreparingBuild()) {
         Update();

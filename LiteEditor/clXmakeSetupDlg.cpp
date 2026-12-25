@@ -259,7 +259,7 @@ void clXmakeSetupDlg::UpdateLayout()
     m_install->Show(m_state != State::kDone);
     m_install->Enable(m_can_install && m_state != State::kRunning);
 
-    const int width = clTheme::Scale(520);
+    const int width = GetCharWidth() * 66;
     m_text->Wrap(width);
     m_missing->Wrap(width);
     SetMinSize(wxDefaultSize);
@@ -311,9 +311,21 @@ void clXmakeSetupDlg::OnTerminated(clProcessEvent& event)
     EventNotifier::Get()->AddPendingEvent(done);
 }
 
+void clXmakeSetupDlg::TypeCommand()
+{
+    if (m_new_terminal) {
+        // Without Enter: the user decides
+        m_new_terminal->SendInput(m_command.ToStdString(wxConvUTF8));
+        m_new_terminal = nullptr;
+    }
+}
+
 void clXmakeSetupDlg::OnTimer(wxTimerEvent& event)
 {
     wxUnusedVar(event);
+    if (m_new_terminal && --m_ticks_to_type == 0) {
+        TypeCommand();
+    }
     if (m_state == State::kRunning) {
         m_gauge->Pulse();
     } else if (!m_missing->GetLabel().empty()) {
@@ -332,8 +344,10 @@ void clXmakeSetupDlg::OnTerminal(wxCommandEvent& event)
     terminals->CloseTerminalByTitle(kTerminalTitle);
     auto* terminal = terminals->AddTerminal(terminals->GetDefaultShell(), wxGetHomeDir(), std::nullopt, kTerminalTitle);
     if (terminal && terminal->GetCtrl()) {
-        // Without Enter: the user decides
-        terminal->GetCtrl()->SendInput(m_command.ToStdString(wxConvUTF8));
+        // The shell starts within about a second, and takes no text before that. See OnTimer()
+        m_new_terminal = terminal->GetCtrl();
+        m_timer.Start(kCheckIntervalMs);
+        m_ticks_to_type = 2;
         terminal->GetCtrl()->CallAfter(&wxWindow::SetFocus);
     }
 }
@@ -359,5 +373,6 @@ void clXmakeSetupDlg::OnCancel(wxCommandEvent& event)
 void clXmakeSetupDlg::OnClose(wxCloseEvent& event)
 {
     wxUnusedVar(event);
+    TypeCommand();
     Destroy();
 }
