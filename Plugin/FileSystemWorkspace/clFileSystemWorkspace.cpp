@@ -11,6 +11,7 @@
 #include "Platform/Platform.hpp"
 #include "RunDebug/ShellText.hpp"
 #include "StringUtils.h"
+#include "Rust/clCargoProject.hpp"
 #include "Xmake/clXmakeProject.hpp"
 #include "build_settings_config.h"
 #include "clEnvironment.hpp"
@@ -719,7 +720,7 @@ clEnvList_t clFileSystemWorkspace::GetEnvList()
     const wxString& compiler_name = GetConfig()->GetCompiler();
     if (!compiler_name.empty()) {
         auto cmp = BuildSettingsConfigST::Get()->GetCompiler(compiler_name);
-        auto paths = cmp->GetDefaultIncludePaths();
+        const wxArrayString paths = cmp ? cmp->GetDefaultIncludePaths() : wxArrayString();
         if (!paths.empty()) {
             wxString env_value;
             for (const auto& path : paths) {
@@ -746,7 +747,8 @@ void clFileSystemWorkspace::OnIsBuildInProgress(clBuildEvent& event)
 {
     CHECK_EVENT(event);
     CHECK_ACTIVE_CONFIG();
-    event.SetIsRunning(m_buildProcess != nullptr || clXmakeProject::Get().IsPreparingBuild());
+    event.SetIsRunning(m_buildProcess != nullptr || clXmakeProject::Get().IsPreparingBuild() ||
+                       clCargoProject::Get().IsPreparingBuild());
 }
 
 void clFileSystemWorkspace::OnIsProgramRunning(clExecuteEvent& event)
@@ -769,6 +771,7 @@ void clFileSystemWorkspace::OnStopBuild(clBuildEvent& event)
 {
     CHECK_EVENT(event);
     clXmakeProject::Get().StopPreparing();
+    clCargoProject::Get().StopPreparing();
     m_nextBuildCommand.clear();
     if (m_buildProcess) {
         m_buildProcess->Terminate();
@@ -842,13 +845,19 @@ void clFileSystemWorkspace::DoBuild(const wxString& target)
     }
 
     wxString cmd = GetTargetCommand(target);
-    if (cmd.IsEmpty() && (target == "build" || target == "clean") && clXmakeProject::Get().HasBuildCommand()) {
+    const bool is_xmake = (target == "build" || target == "clean") && clXmakeProject::Get().HasBuildCommand();
+    const bool is_cargo = clCargoProject::IsCommand(target) && clCargoProject::Get().HasBuildCommand();
+    if (cmd.IsEmpty() && (is_xmake || is_cargo)) {
         if (m_buildProcess || !clProcessLock::CanStart(clProcessLock::Purpose::kBuild)) {
             clBuildEvent not_started(wxEVT_BUILD_NOT_STARTED);
             EventNotifier::Get()->AddPendingEvent(not_started);
             return;
         }
-        clXmakeProject::Get().Build(target);
+        if (is_xmake) {
+            clXmakeProject::Get().Build(target);
+        } else {
+            clCargoProject::Get().Build(target);
+        }
         return;
     }
     if (cmd.IsEmpty()) {
@@ -1011,8 +1020,8 @@ void clFileSystemWorkspace::DoCreate(const wxString& path, const wxString& name,
         // CMakeLists.txt file, if we do, prompt the user to add some custom commands
         CheckForCMakeLists();
 
-        if (clXmake::IsProject(GetDir()) && !GetSettings().GetConfig("Release")) {
-            // Xmake has these two ways to build. The list above the files chooses one
+        if ((clXmake::IsProject(GetDir()) || clCargo::IsProject(GetDir())) && !GetSettings().GetConfig("Release")) {
+            // Xmake and Cargo have these two ways to build. The list above the files chooses one
             GetSettings().AddConfig("Release", "Debug");
             Save(false);
         }
@@ -1232,6 +1241,9 @@ void clFileSystemWorkspace::OnDebug(clDebugEvent& event)
     session_info.exeName = StringUtils::WrapWithDoubleQuotes(exe);
     session_info.cwd = wd;
     session_info.init_file_content = GetConfig()->GetDebuggerCommands();
+    if (clCargoProject::Get().IsOpen()) {
+        session_info.init_file_content.Prepend(clCargo::GetGdbCommands());
+    }
     session_info.bpList = clGetManager()->GetBreakpoints();
 
     // Start terminal (doesn't do anything under MSW)
@@ -1309,7 +1321,8 @@ void clFileSystemWorkspace::OnDebug(clDebugEvent& event)
 bool clFileSystemWorkspace::HasExecutable() const
 {
     const auto config = GetConfig();
-    return config && (!config->GetExecutable().empty() || clXmakeProject::Get().HasProgram());
+    return config && (!config->GetExecutable().empty() || clXmakeProject::Get().HasProgram() ||
+                      clCargoProject::Get().HasProgram());
 }
 
 bool clFileSystemWorkspace::HasBuildCommand() const
@@ -1320,7 +1333,8 @@ bool clFileSystemWorkspace::HasBuildCommand() const
     }
     const auto& targets = config->GetBuildTargets();
     const auto iter = targets.find("build");
-    return (iter != targets.end() && !iter->second.empty()) || clXmakeProject::Get().HasBuildCommand();
+    return (iter != targets.end() && !iter->second.empty()) || clXmakeProject::Get().HasBuildCommand() ||
+           clCargoProject::Get().HasBuildCommand();
 }
 
 void clFileSystemWorkspace::GetExecutable(wxString& exe, wxString& args, wxString& wd)
@@ -1350,6 +1364,9 @@ void clFileSystemWorkspace::GetExecutable(wxString& exe, wxString& args, wxStrin
     exe = StringUtils::StripDoubleQuotes(exe.Trim().Trim(false));
     if (clXmakeProject::Get().HasProgram()) {
         exe = clXmakeProject::Get().GetProgram();
+    } else if (clCargoProject::Get().HasProgram()) {
+        exe = clCargoProject::Get().GetProgram();
+        args = clCargoProject::Get().GetProgramArguments().value_or(args);
     }
     args = MacroManager::Instance()->Expand(args, nullptr, wxEmptyString);
     wd = MacroManager::Instance()->Expand(wd, nullptr, wxEmptyString);
@@ -1419,8 +1436,9 @@ wxString clFileSystemWorkspace::GetCompileFlags()
 void clFileSystemWorkspace::UpdateCompileFlagsFile(const wxString& old_flags)
 {
     const wxString new_flags = GetCompileFlags();
-    // Xmake writes compile_commands.json
-    if (new_flags.empty() || new_flags == old_flags || clXmakeProject::Get().HasBuildCommand()) {
+    // Xmake writes compile_commands.json, and Rust does not need it
+    if (new_flags.empty() || new_flags == old_flags || clXmakeProject::Get().HasBuildCommand() ||
+        clCargoProject::Get().IsOpen()) {
         return;
     }
 
@@ -1650,8 +1668,9 @@ std::optional<IWorkspace::CommandResult> clFileSystemWorkspace::GetCommand(bool 
     if (config == nullptr) {
         return std::nullopt;
     }
-    const wxString executable =
-        clXmakeProject::Get().HasProgram() ? clXmakeProject::Get().GetProgram() : config->GetExecutable();
+    const wxString executable = clXmakeProject::Get().HasProgram()   ? clXmakeProject::Get().GetProgram()
+                                : clCargoProject::Get().HasProgram() ? clCargoProject::Get().GetProgram()
+                                                                     : config->GetExecutable();
     if (executable.empty()) {
         return std::nullopt;
     }

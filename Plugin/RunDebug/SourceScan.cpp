@@ -127,6 +127,84 @@ std::string MaskPython(const std::string& text)
     return res;
 }
 
+/// `pos` is at a `'`. Return the position after a character such as 'x' or '\n', or `pos` for a lifetime such as 'a
+size_t SkipRustChar(const std::string& s, size_t pos)
+{
+    if (pos + 1 >= s.length()) {
+        return pos;
+    }
+    if (s[pos + 1] == '\\') {
+        return SkipQuoted(s, pos);
+    }
+    size_t end = pos + 2;
+    while (end < s.length() && (static_cast<unsigned char>(s[end]) & 0xC0) == 0x80) {
+        ++end; // the other bytes of the same character
+    }
+    return end < s.length() && s[end] == '\'' ? end + 1 : pos;
+}
+
+std::string MaskRust(const std::string& text)
+{
+    std::string res = text;
+    size_t i = 0;
+    while (i < text.length()) {
+        const char c = text[i];
+        const char next = i + 1 < text.length() ? text[i + 1] : '\0';
+        size_t end = i;
+        if (c == '/' && next == '/') {
+            end = std::min(text.find('\n', i), text.length());
+        } else if (c == '/' && next == '*') {
+            // these comments can contain others
+            int depth = 0;
+            for (end = i; end < text.length();) {
+                if (text.compare(end, 2, "/*") == 0) {
+                    ++depth;
+                    end += 2;
+                } else if (text.compare(end, 2, "*/") == 0) {
+                    end += 2;
+                    if (--depth == 0) {
+                        break;
+                    }
+                } else {
+                    ++end;
+                }
+            }
+        } else if (c == '"') {
+            // r"...", r#"..."#, br##"..."##
+            size_t before = i;
+            while (before > 0 && text[before - 1] == '#') {
+                --before;
+            }
+            const size_t hashes = i - before;
+            size_t word = before;
+            while (word > 0 && IsIdent(text[word - 1])) {
+                --word;
+            }
+            const std::string prefix = text.substr(word, before - word);
+            if (prefix == "r" || prefix == "br" || prefix == "cr") {
+                end = FindEnd(text, "\"" + std::string(hashes, '#'), i + 1);
+            } else {
+                // a string can have several lines
+                for (end = i + 1; end < text.length() && text[end] != '"'; ++end) {
+                    if (text[end] == '\\') {
+                        ++end;
+                    }
+                }
+                end = std::min(end + 1, text.length());
+            }
+        } else if (c == '\'') {
+            end = SkipRustChar(text, i);
+        }
+        if (end > i) {
+            Blank(res, i, end);
+            i = end;
+        } else {
+            ++i;
+        }
+    }
+    return res;
+}
+
 std::vector<std::string_view> SplitLines(const std::string& text)
 {
     std::vector<std::string_view> lines;
@@ -187,9 +265,12 @@ bool IsFunctionHeader(std::string_view header)
     return true;
 }
 
-/// The first line of the C / C++ function that contains `line`, or -1. `code` is masked
-int FindCxxFunctionStart(const std::string& code, int line)
+/// The first line of the C, C++ or Rust function that contains `line`, or -1. `code` is masked
+int FindFunctionStart(const std::string& code, Language lang, int line)
 {
+    const auto is_function = [lang](std::string_view header) {
+        return lang == Language::RUST ? HasWord(header, "fn") : IsFunctionHeader(header);
+    };
     struct Scope {
         bool is_function = false;
         int start_line = 0;
@@ -216,7 +297,7 @@ int FindCxxFunctionStart(const std::string& code, int line)
         if (c == '{') {
             std::string_view header{code};
             header = in_header ? header.substr(header_start, i - header_start) : std::string_view{};
-            scopes.push_back({IsFunctionHeader(header), in_header ? header_line : current_line, header_start});
+            scopes.push_back({is_function(header), in_header ? header_line : current_line, header_start});
             in_header = false;
         } else if (c == '}') {
             in_header = false;
@@ -386,6 +467,9 @@ Language GetLanguage(const std::string& filename)
     if (ext == "py") {
         return Language::PYTHON;
     }
+    if (ext == "rs") {
+        return Language::RUST;
+    }
     return Language::NONE;
 }
 
@@ -397,6 +481,8 @@ std::string MaskNonCode(const std::string& text, Language lang)
         return MaskCxx(text);
     case Language::PYTHON:
         return MaskPython(text);
+    case Language::RUST:
+        return MaskRust(text);
     case Language::NONE:
         break;
     }
@@ -453,6 +539,9 @@ int FindMainLine(const std::string& text, Language lang)
             if (before > 0 && code[before - 1] == ':') {
                 continue; // Foo::main
             }
+            if (lang == Language::RUST && (before < 2 || code.compare(before - 2, 2, "fn") != 0)) {
+                continue;
+            }
             int parens = 0;
             for (; pos < code.length(); ++pos) {
                 if (code[pos] == '(') {
@@ -472,6 +561,83 @@ int FindMainLine(const std::string& text, Language lang)
     return -1;
 }
 
+std::vector<Test> FindRustTests(const std::string& text)
+{
+    std::vector<Test> result;
+    if (text.find("test") == std::string::npos) {
+        return result;
+    }
+    const std::string code = MaskRust(text);
+    std::vector<std::string> modules; // one for each open `{`. Empty: not a module
+    std::string module;               // the name after the last `mod`
+    bool is_test = false;             // there was a test attribute before this place
+    int line = 0;
+    for (size_t i = 0; i < code.length(); ++i) {
+        const char c = code[i];
+        if (c == '\n') {
+            ++line;
+        } else if (c == '{') {
+            modules.push_back(module);
+            module.clear();
+            is_test = false;
+        } else if (c == '}') {
+            if (!modules.empty()) {
+                modules.pop_back();
+            }
+        } else if (c == ';') {
+            module.clear();
+            is_test = false;
+        } else if (c == '#' && i + 1 < code.length() && code[i + 1] == '[') {
+            size_t end = i + 1;
+            int depth = 0;
+            for (; end < code.length(); ++end) {
+                if (code[end] == '[') {
+                    ++depth;
+                } else if (code[end] == ']' && --depth == 0) {
+                    break;
+                }
+            }
+            // test, tokio::test(...), test_case(...), rstest. Not cfg(test)
+            std::string name = code.substr(i + 2, end - i - 2);
+            name = name.substr(0, name.find_first_of("( \t\r\n"));
+            const size_t colon = name.rfind(':');
+            name = colon == std::string::npos ? name : name.substr(colon + 1);
+            is_test = is_test || name == "test" || name == "test_case" || name == "rstest";
+            for (; i < end && i + 1 < code.length(); ++i) {
+                line += code[i] == '\n' ? 1 : 0;
+            }
+        } else if (IsIdentStart(c)) {
+            const auto read_word = [&]() {
+                const size_t start = i;
+                while (i < code.length() && IsIdent(code[i])) {
+                    ++i;
+                }
+                return code.substr(start, i - start);
+            };
+            const std::string word = read_word();
+            if (word == "mod" || word == "fn") {
+                while (i < code.length() && IsBlank(code[i])) {
+                    line += code[i] == '\n' ? 1 : 0;
+                    ++i;
+                }
+                const std::string name = read_word();
+                if (word == "mod") {
+                    module = name;
+                } else if (is_test && !name.empty()) {
+                    std::string path;
+                    for (const auto& item : modules) {
+                        path += item.empty() ? "" : item + "::";
+                    }
+                    result.push_back({line, path + name});
+                    is_test = false;
+                }
+            }
+            --i;
+        }
+    }
+    return result;
+}
+
 InlineValues_t GetInlineValues(const std::string& text, Language lang, int stop_line, const Variables_t& variables)
 {
     InlineValues_t result;
@@ -489,7 +655,7 @@ InlineValues_t GetInlineValues(const std::string& text, Language lang, int stop_
     if (lang == Language::PYTHON) {
         scope_lines = GetPythonScopeLines(lines, stop_line);
     } else {
-        int start = FindCxxFunctionStart(code, stop_line);
+        int start = FindFunctionStart(code, lang, stop_line);
         if (start < 0) {
             return result;
         }

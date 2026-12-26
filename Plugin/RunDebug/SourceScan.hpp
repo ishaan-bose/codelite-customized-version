@@ -10,7 +10,7 @@
 /// a language server or a workspace. All line numbers are 0 based
 namespace SourceScan
 {
-enum class Language { NONE, C, CXX, PYTHON };
+enum class Language { NONE, C, CXX, PYTHON, RUST };
 
 /// The language of a file, by its extension
 WXDLLIMPEXP_SDK Language GetLanguage(const std::string& filename);
@@ -19,9 +19,17 @@ WXDLLIMPEXP_SDK Language GetLanguage(const std::string& filename);
 /// spaces. The length and the line breaks do not change
 WXDLLIMPEXP_SDK std::string MaskNonCode(const std::string& text, Language lang);
 
-/// Return the line of the program entry point: `main` for C and C++, `if __name__ == "__main__"` for Python.
+/// Return the line of the program entry point: `main` for C, C++ and Rust, `if __name__ == "__main__"` for Python.
 /// -1 when there is none
 WXDLLIMPEXP_SDK int FindMainLine(const std::string& text, Language lang);
+
+/// A test function of Rust
+struct Test {
+    int line = 0;     // of its name
+    std::string name; // with the modules of this file, for example "tests::it_works"
+};
+/// The functions with `#[test]`, or with a similar attribute such as `#[tokio::test]`
+WXDLLIMPEXP_SDK std::vector<Test> FindRustTests(const std::string& text);
 
 /// Variables, as reported by the debugger: name -> value. The first entry of a name wins (the innermost scope)
 using Variables_t = std::vector<std::pair<std::string, std::string>>;
