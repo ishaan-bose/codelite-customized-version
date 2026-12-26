@@ -481,6 +481,7 @@ std::optional<wxArrayString> AgentManager::PrepareAgent(const AgentDescription& 
         for (const wxString& path : GetRustFolders()) {
             AddOnce(spec.shared, path);
         }
+        spec.env["CARGO_NET_OFFLINE"] = "true"; // a clear message at once, because the internet is closed
     }
     spec.own_folders.Add(GetAgentResources());
     // Never the real home folder. The agent logs in here once, for all projects
@@ -816,6 +817,9 @@ bool AgentManager::Wrap(wxArrayString& args, const wxString& working_directory, 
         if (!ResolveInside(working_directory, {}, real)) {
             spec.folder = m_project.folders[0];
         }
+        // It can not change the libraries, and Cargo would wait long for an internet that is closed. All the others
+        // that use Cargo then wait too
+        spec.env["CARGO_NET_OFFLINE"] = "true";
         break;
     }
     }

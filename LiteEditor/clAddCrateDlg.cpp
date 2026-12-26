@@ -207,8 +207,8 @@ wxWindow* clAddCrateDlg::CreateChoosePage(wxWindow* parent)
     auto* left = new wxBoxSizer(wxVERTICAL);
     m_list = new clThemedListCtrl(page);
     m_list->AppendTextColumn(_("Name"));
-    m_list->AppendTextColumn(_("Newest"));
-    m_list->AppendTextColumn(_("Downloads"));
+    m_list->AppendTextColumn(_("Newest"), wxDATAVIEW_CELL_INERT, Scale(80));
+    m_list->AppendTextColumn(_("Downloads"), wxDATAVIEW_CELL_INERT, Scale(100));
     m_list->AppendTextColumn(_("What it does"));
     m_list->SetMinSize(ScaleSize(300, 300));
     m_list_text = new wxStaticText(page, wxID_ANY, "");
@@ -235,6 +235,7 @@ wxWindow* clAddCrateDlg::CreateInstallPage(wxWindow* parent)
     m_log = new wxTextCtrl(
         m_install_page, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, wxTE_MULTILINE | wxTE_READONLY | wxTE_DONTWRAP);
     m_log->SetFont(wxFontInfo(m_log->GetFont().GetPointSize()).Family(wxFONTFAMILY_TELETYPE));
+    m_log->SetMinSize(ScaleSize(300, 100)); // the default one grows with the text
     m_progress = new wxGauge(m_install_page, wxID_ANY, 100, wxDefaultPosition, ScaleSize(200, 6));
     m_result = new wxPanel(m_install_page);
     m_result->SetSizer(new wxBoxSizer(wxVERTICAL));
@@ -336,6 +337,9 @@ void clAddCrateDlg::UpdateProjectText()
         text = _("No Rust project is open, so you can only look around here. Make one with File > New > New Project.");
     } else {
         text << _("Project: ") << m_project;
+        if (m_installer.IsChecking()) {
+            text << "   " << _("(reading it...)");
+        }
     }
     m_project_label->SetLabel(text);
     m_project_label->SetToolTip(text);
@@ -957,6 +961,7 @@ void clAddCrateDlg::OnSystemChecked(clCommandEvent& event)
         SetState(State::kFailed, _("The terminal could not be opened. Your project was not changed."));
         return;
     }
+    m_terminal->SetMinSize(ScaleSize(300, 100)); // or else it takes the room of the text
     m_install_page->GetSizer()->Add(m_terminal, wxSizerFlags(1).Expand());
     m_log->Hide();
     SetState(State::kSystemPackages,
