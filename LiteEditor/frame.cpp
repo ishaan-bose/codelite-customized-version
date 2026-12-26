@@ -43,16 +43,16 @@
 #include "NotebookNavigationDlg.h"
 #include "OpenMenus.hpp"
 #include "PaletteSettings.hpp"
-#include "SettingsAccess.hpp"
 #include "ResetDlg.hpp"
 #include "RunDebugManager.h"
+#include "Rust/clCargoProject.hpp"
 #include "Scripting/CodeLiteLUA.hpp"
 #include "SearchView.hpp"
+#include "SettingsAccess.hpp"
 #include "SideBar.hpp"
 #include "SwitchToWorkspaceDlg.h"
 #include "Theme/clTheme.hpp"
 #include "WelcomePage.h"
-#include "Rust/clCargoProject.hpp"
 #include "Xmake/clXmakeProject.hpp"
 #include "acceltabledlg.h"
 #include "advanced_settings.h"
@@ -74,13 +74,13 @@
 #include "clLocaleManager.hpp"
 #include "clMenuBarButton.hpp"
 #include "clNewProjectDlg.hpp"
+#include "clProcessLock.hpp"
 #include "clSTCHelper.hpp"
+#include "clSingleChoiceDialog.h"
 #include "clStrings.h"
 #include "clToolBarButtonBase.h"
-#include "clProcessLock.hpp"
-#include "clWorkspaceManager.h"
-#include "clSingleChoiceDialog.h"
 #include "clToolSetupDlg.hpp"
+#include "clWorkspaceManager.h"
 #include "cl_aui_dock_art.h"
 #include "cl_command_event.h"
 #include "cl_config.h"
@@ -2949,8 +2949,7 @@ bool clMainFrame::BuildAndStartProject(bool debug)
     if (is_cargo) {
         cargo.PrepareStart();
     }
-    m_postBuildEndAction =
-        debug ? ePostBuildEndAction::kDebugAfterBuild : ePostBuildEndAction::kStartAfterBuild;
+    m_postBuildEndAction = debug ? ePostBuildEndAction::kDebugAfterBuild : ePostBuildEndAction::kStartAfterBuild;
     clBuildEvent build_event(wxEVT_BUILD_STARTING);
     build_event.SetKind("build");
     EventNotifier::Get()->ProcessEvent(build_event);

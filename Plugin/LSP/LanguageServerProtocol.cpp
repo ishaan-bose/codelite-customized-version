@@ -316,10 +316,8 @@ void LanguageServerProtocol::FindImplementation(IEditor& editor)
     SendOpenOrChangeRequest(editor, editor.GetEditorText(), GetLanguageId(editor));
 
     // The question and the answer look the same as for the definition
-    LSP::MessageWithParams::Ptr_t req = LSP::MessageWithParams::MakeRequest(
-        new LSP::GotoDefinitionRequest(GetEditorFilePath(editor),
-                                       editor.GetCurrentLine(),
-                                       editor.GetColumnInChars(editor.GetCurrentPosition())));
+    LSP::MessageWithParams::Ptr_t req = LSP::MessageWithParams::MakeRequest(new LSP::GotoDefinitionRequest(
+        GetEditorFilePath(editor), editor.GetCurrentLine(), editor.GetColumnInChars(editor.GetCurrentPosition())));
     req->SetMethod("textDocument/implementation");
     QueueMessage(req);
 }

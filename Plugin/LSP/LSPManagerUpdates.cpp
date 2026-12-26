@@ -80,7 +80,8 @@ wxString Manager::GetMissingCrate(const LSP::Diagnostic& diagnostic)
     // rust-analyzer: unresolved extern crate, unresolved import `serde`
     // rustc: unresolved import `serde`, cannot find module or crate `rand` in this scope, can't find crate for `rand`,
     // use of unresolved module or unlinked crate `rand`, use of undeclared crate or module `rand`
-    static const wxRegEx message{"(unresolved import|unlinked crate|crate or module|module or crate|crate for) `([^`]+)`"};
+    static const wxRegEx message{
+        "(unresolved import|unlinked crate|crate or module|module or crate|crate for) `([^`]+)`"};
     const wxString text = diagnostic.GetMessage();
     if (!message.Matches(text)) {
         return {};

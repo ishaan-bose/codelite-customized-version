@@ -25,8 +25,8 @@
 
 #pragma once
 
-#include "codelite_exports.h"
 #include "LSP/LSPEvent.h"
+#include "codelite_exports.h"
 #include "wxCodeCompletionBox.h"
 
 #include <wx/event.h>

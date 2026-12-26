@@ -125,8 +125,7 @@ clNewProjectDlg::clNewProjectDlg(wxWindow* parent, const wxArrayString& types, T
 wxRadioButton* clNewProjectDlg::AddRecommended(wxSizer* sizer, const wxString& text, const wxString& detail)
 {
     auto* title = new wxBoxSizer(wxHORIZONTAL);
-    auto* button =
-        new wxRadioButton(this, wxID_ANY, text, wxDefaultPosition, wxDefaultSize, m_xmake ? 0 : wxRB_GROUP);
+    auto* button = new wxRadioButton(this, wxID_ANY, text, wxDefaultPosition, wxDefaultSize, m_xmake ? 0 : wxRB_GROUP);
     button->SetFont(button->GetFont().Bold());
     auto* badge = new wxStaticText(this, wxID_ANY, " " + wxString(_("Recommended")) + " ");
     badge->SetBackgroundColour(clTheme::Get(clThemeColour::kAccent));

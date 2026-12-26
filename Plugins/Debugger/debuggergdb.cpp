@@ -1291,7 +1291,8 @@ bool DbgGdb::DoInitializeGdb(const DebugSessionInfo& sessionInfo)
         // Place an 'internal' breakpoint at main. Once this breakpoint is hit
         // set all breakpoints and remove the 'internal' one.
         // Then 'continue', unless the user has said he actually _wants_ to break at main
-        WriteCommand(breakinsertcmd + "-t " + sessionInfo.main_function, new DbgFindMainBreakpointIdHandler(m_observer, this));
+        WriteCommand(
+            breakinsertcmd + "-t " + sessionInfo.main_function, new DbgFindMainBreakpointIdHandler(m_observer, this));
     }
 
     if (m_info.breakAtWinMain) {

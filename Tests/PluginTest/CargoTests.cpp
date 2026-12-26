@@ -1,7 +1,7 @@
 #include "Problems/RunErrors.hpp"
+#include "RunDebug/SourceScan.hpp"
 #include "Rust/clCargo.hpp"
 #include "Rust/clRustOutput.hpp"
-#include "RunDebug/SourceScan.hpp"
 #include "fileutils.h"
 
 #include <doctest.h>
@@ -55,8 +55,9 @@ TEST_CASE("Cargo: names, editions and toolchains")
 
     CHECK_EQ(clCargo::ParseEdition("[package]\nname = \"a\"\nedition = \"2018\"\n"), "2018");
     CHECK(clCargo::ParseEdition("[package]\nname = \"a\"\n").empty());
-    CHECK_EQ(clCargo::ParseDefaultToolchain("version = \"12\"\ndefault_toolchain = \"stable-x86_64-unknown-linux-gnu\"\n"),
-             "stable-x86_64-unknown-linux-gnu");
+    CHECK_EQ(
+        clCargo::ParseDefaultToolchain("version = \"12\"\ndefault_toolchain = \"stable-x86_64-unknown-linux-gnu\"\n"),
+        "stable-x86_64-unknown-linux-gnu");
 }
 
 TEST_CASE("Cargo: the folders of a project")
@@ -100,10 +101,11 @@ TEST_CASE("Cargo: the program that a build made")
     REQUIRE(info);
     const auto* target = clCargo::FindTargetToRun(*info, "/p/src/main.rs");
     REQUIRE(target);
-    const wxString message = R"json({"reason":"compiler-artifact","package_id":"path+file:///p#my-app@0.1.0",)json"
-                             R"json("manifest_path":"/p/Cargo.toml","target":{"kind":["bin"],"crate_types":["bin"],)json"
-                             R"json("name":"my-app","src_path":"/p/src/main.rs"},"profile":{"test":false},)json"
-                             R"json("filenames":["/x/my-app"],"executable":"/x/my-app","fresh":false})json";
+    const wxString message =
+        R"json({"reason":"compiler-artifact","package_id":"path+file:///p#my-app@0.1.0",)json"
+        R"json("manifest_path":"/p/Cargo.toml","target":{"kind":["bin"],"crate_types":["bin"],)json"
+        R"json("name":"my-app","src_path":"/p/src/main.rs"},"profile":{"test":false},)json"
+        R"json("filenames":["/x/my-app"],"executable":"/x/my-app","fresh":false})json";
     CHECK_EQ(clCargo::ParseProgram(message + "\n{\"reason\":\"build-finished\",\"success\":true}\n", *target, false),
              "/x/my-app");
     CHECK(clCargo::ParseProgram(message, *target, true).empty());

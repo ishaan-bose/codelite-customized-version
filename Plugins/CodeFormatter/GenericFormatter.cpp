@@ -1,9 +1,8 @@
 #include "GenericFormatter.hpp"
 
 #include "ClangFormatFile.hpp"
-#include "Rust/clCargo.hpp"
-#include "fmtRustfmt.hpp"
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
+#include "Rust/clCargo.hpp"
 #include "StringUtils.h"
 #include "clDirChanger.hpp"
 #include "clRemoteHost.hpp"
@@ -13,6 +12,7 @@
 #include "environmentconfig.h"
 #include "file_logger.h"
 #include "fileutils.h"
+#include "fmtRustfmt.hpp"
 #include "globals.h"
 #include "imanager.h"
 #include "macromanager.h"

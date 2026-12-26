@@ -45,7 +45,8 @@ bool Configure(bool enable)
         if (!enable && clConfig::Get().Read(kAdded, false)) {
             return false; // the user deleted it
         }
-        if (std::ranges::any_of(servers, [](const auto& p) { return IsRustServer(p.second) && p.second.IsEnabled(); })) {
+        if (std::ranges::any_of(
+                servers, [](const auto& p) { return IsRustServer(p.second) && p.second.IsEnabled(); })) {
             return false; // the user chose another one
         }
         LanguageServerEntry entry;

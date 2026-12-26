@@ -46,11 +46,11 @@ private:
     wxPanel* m_fields = nullptr;
     wxTextCtrl* m_name = nullptr;
     wxTextCtrl* m_location = nullptr;
-    wxString m_free_name;               // the name that this window filled in
+    wxString m_free_name; // the name that this window filled in
     wxStaticText* m_language_label = nullptr;
-    wxChoice* m_language = nullptr;     // of an Xmake project
+    wxChoice* m_language = nullptr; // of an Xmake project
     wxStaticText* m_kind_label = nullptr;
-    wxChoice* m_kind = nullptr;         // of a Cargo project
+    wxChoice* m_kind = nullptr; // of a Cargo project
     wxStaticText* m_result = nullptr;
     wxButton* m_ok = nullptr;
     wxString m_source_file;

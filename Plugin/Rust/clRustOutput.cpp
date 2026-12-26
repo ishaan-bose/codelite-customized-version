@@ -1,7 +1,6 @@
 #include "clRustOutput.hpp"
 
 #include <wx/crt.h>
-
 #include <wx/regex.h>
 
 namespace

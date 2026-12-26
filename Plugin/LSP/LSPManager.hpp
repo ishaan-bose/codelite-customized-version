@@ -525,7 +525,7 @@ protected:
         wxStringSet_t servers;
         std::vector<std::pair<wxString, LSP::CodeAction>> actions; // server name, action
         wxString missing_header;                                   // CodeLite can add its library
-        bool is_crate = false; // missing_header is the name of a Rust library
+        bool is_crate = false;                                     // missing_header is the name of a Rust library
     };
     PendingCodeActions m_pendingCodeActions;
     /// The file of the code action that waits for its edit, and the modification count of its text

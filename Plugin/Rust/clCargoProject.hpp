@@ -114,15 +114,15 @@ private:
 
     std::optional<clCargo::Info> m_info;
     IProcess* m_process = nullptr;
-    wxTimer m_timer;           // waits a moment after a change, because changes often come in groups
-    bool m_is_stale = true;    // something changed after the last time that the project was read
-    time_t m_read_time = 0;    // the time of Cargo.toml when it was read
-    time_t m_lock_time = 0;    // the same for Cargo.lock
-    wxString m_info_text;      // the text of m_info
-    wxArrayString m_missing;   // the libraries that are not on this computer
+    wxTimer m_timer;              // waits a moment after a change, because changes often come in groups
+    bool m_is_stale = true;       // something changed after the last time that the project was read
+    time_t m_read_time = 0;       // the time of Cargo.toml when it was read
+    time_t m_lock_time = 0;       // the same for Cargo.lock
+    wxString m_info_text;         // the text of m_info
+    wxArrayString m_missing;      // the libraries that are not on this computer
     bool m_is_incomplete = false; // the last time, it could not be read, or libraries were missing
-    wxString m_accepted;       // the user agreed to this download
-    wxString m_waiting_target; // build this when the project was read
+    wxString m_accepted;          // the user agreed to this download
+    wxString m_waiting_target;    // build this when the project was read
     bool m_is_building = false;
 
     // What the next build is for. StartBuild() uses them up

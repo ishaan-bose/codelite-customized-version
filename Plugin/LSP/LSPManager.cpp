@@ -9,9 +9,9 @@
 #include "LSP/LSPEvent.h"
 #include "LSP/PythonTools.hpp"
 #include "LSP/RustAnalyzer.hpp"
-#include "Rust/clCargoProject.hpp"
 #include "LSPOutlineViewDlg.h"
 #include "LanguageServerConfig.h"
+#include "Rust/clCargoProject.hpp"
 #include "StringUtils.h"
 #include "clEditorBar.h"
 #include "clEditorStateLocker.h"
@@ -2492,8 +2492,9 @@ void Manager::ShowCodeActions()
             choices.Add(action.GetTitle());
         }
         if (can_add_library) {
-            choices.Add(wxString::Format(pending.is_crate ? _("Add the library \"%s\"...") : _("Add the library for <%s>..."),
-                                         pending.missing_header));
+            choices.Add(
+                wxString::Format(pending.is_crate ? _("Add the library \"%s\"...") : _("Add the library for <%s>..."),
+                                 pending.missing_header));
         }
 
         // prompt the user to choose an action

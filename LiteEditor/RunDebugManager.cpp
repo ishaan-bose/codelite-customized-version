@@ -1,7 +1,5 @@
 #include "RunDebugManager.h"
 
-#include "Problems/RunErrors.hpp"
-
 #include "AsyncProcess/processreaderthread.h"
 #include "BreakpointsView.hpp"
 #include "Debugger/debuggermanager.h"
@@ -11,6 +9,7 @@
 #include "LSP/PythonTools.hpp"
 #include "MovedPath.hpp"
 #include "Platform/Platform.hpp"
+#include "Problems/RunErrors.hpp"
 #include "RunDebug/InlineValuesView.hpp"
 #include "RunDebug/ShellText.hpp"
 #include "Rust/clCargoProject.hpp"
@@ -337,8 +336,8 @@ bool RunDebugManager::Start(Action action)
 
 wxArrayString RunDebugManager::GetCompileCommand(const Session& session, wxString* toolchain) const
 {
-    const wxString& options = session.config.compiler_options.empty() ? GetDefaultOptions(session.language)
-                                                                      : session.config.compiler_options;
+    const wxString& options =
+        session.config.compiler_options.empty() ? GetDefaultOptions(session.language) : session.config.compiler_options;
     wxArrayString command;
     if (session.language == Lang::RUST) {
         const wxString compiler = clCargo::FindTool("rustc");
