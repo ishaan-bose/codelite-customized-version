@@ -22,6 +22,7 @@
 #include <wx/checkbox.h>
 #include <wx/choice.h>
 #include <wx/datetime.h>
+#include <wx/display.h>
 #include <wx/filename.h>
 #include <wx/gauge.h>
 #include <wx/log.h>
@@ -233,7 +234,7 @@ clToolSetupDlg::clToolSetupDlg(wxWindow* parent, const wxString& tool, const wxS
                            wxID_ANY,
                            wxEmptyString,
                            wxDefaultPosition,
-                           wxSize(-1, clTheme::Scale(140)),
+                           wxSize(-1, clTheme::Scale(56)),
                            wxTE_MULTILINE | wxTE_READONLY | wxTE_DONTWRAP);
     sizer->Add(m_log, wxSizerFlags(1).Expand().Border(wxLEFT | wxRIGHT | wxTOP, 12));
 
@@ -380,6 +381,18 @@ void clToolSetupDlg::UpdateLayout()
     SetMinSize(wxDefaultSize);
     Layout();
     Fit();
+
+    // More room for the messages if the screen has it. The buttons must stay on the screen, also at 150% zoom
+    const wxRect screen = wxDisplay(this).GetClientArea();
+    const int margin = clTheme::Scale(48); // for the title bar
+    wxRect rect = GetRect();
+    if (m_log->IsShown()) {
+        rect.height = std::max(rect.height, std::min(rect.height + clTheme::Scale(84), screen.height - margin));
+    }
+    rect.y = std::max(screen.y, std::min(rect.y, screen.GetBottom() - margin - rect.height));
+    if (rect != GetRect()) {
+        SetSize(rect);
+    }
 }
 
 void clToolSetupDlg::OnInstall(wxCommandEvent& event)
@@ -403,13 +416,14 @@ void clToolSetupDlg::OnInstall(wxCommandEvent& event)
 
 void clToolSetupDlg::OnOutput(clProcessEvent& event)
 {
-    m_log->AppendText(event.GetOutput());
     // The lines with "@" are the steps
-    for (const wxString& line : wxSplit(event.GetOutput(), '\n', 0)) {
-        if (line.StartsWith("@")) {
-            m_status->SetLabel(line.Mid(1).Trim());
+    wxArrayString lines = wxSplit(event.GetOutput(), '\n', 0);
+    for (wxString& line : lines) {
+        if (line.StartsWith("@", &line)) {
+            m_status->SetLabel(wxString(line).Trim());
         }
     }
+    m_log->AppendText(wxJoin(lines, '\n', 0));
 }
 
 void clToolSetupDlg::OnTerminated(clProcessEvent& event)
