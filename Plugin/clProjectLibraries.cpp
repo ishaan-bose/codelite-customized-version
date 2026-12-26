@@ -236,7 +236,14 @@ std::vector<clProjectLibraries::Library> clProjectLibraries::ReadXmake(const wxS
         item.is_there = clLibraryState::IsInstalled(library, project);
         item.version = item.is_there ? GetXmakeVersion(library.package) : wxString();
         item.file = project + "/" + clXmake::kProjectFile;
-        item.line = FindLine(text, library.package.empty() ? library.name : library.package);
+        std::string word = library.package.empty() ? library.GetCopyFolder() : library.package;
+        if (library.package.empty() && library.copy.empty() && !library.target_lines.empty()) {
+            // It is only in its target, for example add_rules("yacc")
+            const std::string& line = library.target_lines[0];
+            const size_t start = line.find('"') + 1;
+            word = line.substr(start, line.find('"', start) - start);
+        }
+        item.line = FindLine(text, word);
         result.push_back(item);
     }
     // The user can write names that are not in the list of CodeLite
