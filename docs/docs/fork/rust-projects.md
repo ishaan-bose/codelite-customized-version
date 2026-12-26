@@ -49,6 +49,20 @@ The new folder has these files:
 CodeLite then adds the library to `Cargo.toml`, and completion knows it. When something fails, or when you click `Stop`,
 `Cargo.toml` and `Cargo.lock` stay as they were. Nothing is downloaded before the click.
 
+A coloured tag below the name tells how much is downloaded. It counts everything that is still missing on your computer, also the
+other libraries that it needs. The exact size stands under `What is downloaded`.
+
+| Tag | Download |
+|---|---|
+| `Nothing to download` (green) | Everything is on your computer already |
+| `Lightweight` (green) | Less than 10 MB |
+| `Normal` (blue) | 10 to 100 MB |
+| `Big` (orange) | 100 to 500 MB |
+| `Heavy download` (red) | More than 500 MB |
+| `Size unknown` (grey) | Nobody measured one of the parts, or crates.io did not answer |
+
+For the size, CodeLite asks crates.io which other libraries are needed. This downloads no library.
+
 There is a faster way when a name in the code has a red underline because the library is missing, for example in
 `use rand::Rng;`: put the cursor on it and press ++alt+enter++. The window opens with this library selected.
 

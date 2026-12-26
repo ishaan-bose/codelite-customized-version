@@ -67,9 +67,11 @@ sizes)
   done <"$place/sizes.txt" >"$place/curl.txt"
   curl --head --silent --parallel --max-time 20 --user-agent "CodeLite editor" --config "$place/curl.txt"
   while read -r name url; do
-    if head -n 1 "$answers/$name" 2>/dev/null | grep -q ' 200'; then
-      sed -n "s/^content-length: *\([0-9]*\).*/@@size $name \1/ip" "$answers/$name"
-    fi
+    # A proxy answers first, so only the last status counts
+    tr -d '\r' 2>/dev/null <"$answers/$name" | awk -v name="$name" '
+      /^HTTP/ { ok = $2 == 200 }
+      ok && tolower($1) == "content-length:" { size = $2 }
+      END { if (ok && size) print "@@size", name, size }'
   done <"$place/sizes.txt"
   rm -rf "$answers"
   echo "@@done"

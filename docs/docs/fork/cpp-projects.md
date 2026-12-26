@@ -45,7 +45,7 @@ an own program or an own `build` command is used in the place of Xmake.
 
 ## Add a library
 
-`Build` > `Add Library...` finds and installs a library. The list has 2,177 C and C++ libraries. CodeLite can install 2,036 of
+`Build` > `Add Library...` finds and installs a library. The list has 2,177 C and C++ libraries. CodeLite can install 2,114 of
 them by itself.
 
 1. Type a name, a header (`fmt/format.h`) or what you need (`json`, `sound`, `window`).
@@ -54,6 +54,18 @@ them by itself.
 
 CodeLite then writes the new lines into `xmake.lua`, installs the library, and completion knows its headers. Nothing is
 downloaded before the click. When the installation fails, `xmake.lua` gets its old text back.
+
+A coloured tag below the name tells how much is downloaded. It counts everything that is still missing on your computer, also the
+other libraries that it needs. The exact size stands under `What is installed`.
+
+| Tag | Download |
+|---|---|
+| `Nothing to download` (green) | Everything is on your computer already |
+| `Lightweight` (green) | Less than 10 MB |
+| `Normal` (blue) | 10 to 100 MB |
+| `Big` (orange) | 100 to 500 MB |
+| `Heavy download` (red) | More than 500 MB |
+| `Size unknown` (grey) | Nobody measured one of the parts |
 
 There are two faster ways when an `#include` line has a red underline because the file is not found:
 
@@ -71,8 +83,32 @@ you choose. This also works in a project that is not an Xmake project, but there
 | vcpkg, for libraries that Xmake does not have | `~/.local/share/vcpkg` and `~/.xmake` | Nothing. The first time CodeLite downloads vcpkg too (about 90 MB, shown in the list) |
 | Ubuntu packages | The whole computer | The window opens a terminal with the command `sudo apt install ...` in it. Press ++enter++, type your password, and press ++enter++ once more if it asks. CodeLite goes on by itself |
 
+| Files that are copied | `libs/<name>` in your project | Nothing. This is for small libraries that no package manager has. They are a part of your project, so you can read and change them |
+
 CodeLite never runs `sudo` itself. Most libraries are built on your computer. A small one takes seconds, a very large one (VTK,
 OpenCV) can take an hour. Click `Hide` to go on with your work, a message tells you when it is ready. `Stop` ends it.
+
+### Libraries with parts
+
+Some libraries have parts that you can choose, for example the window systems of Dear ImGui, or the services of the AWS SDK. They
+stand under `Parts`. What your code needs is ticked already, when CodeLite knows it. To add another part later, choose the library again:
+parts that your project has are ticked and grey. To remove one, change `xmake.lua`.
+
+### Libraries that write code
+
+Some libraries come with a program that writes C or C++ code from other files. Put such a file into `src`, and the build
+does the rest: `.proto` (Protocol Buffers, gRPC, protobuf-c), `.capnp` (Cap'n Proto), `.fbs` (FlatBuffers), `.thrift` (Apache
+Thrift), `.y` (bison), `.l` (flex). `Good to know` in the window names the header that you include then.
+
+### Special libraries
+
+| Library | Good to know |
+|---|---|
+| CUDA Toolkit, cuDNN | Your programs need a graphics card of NVIDIA to run. Files with `.cu` are built with the compiler of NVIDIA |
+| ROCm HIP | Your programs need a graphics card of AMD that ROCm supports |
+| LLVM | From the Ubuntu packages. `libclang` is a part that you can tick |
+| gRPC, AWS SDK | Built on your computer, which takes long. For AWS, tick only the services that you use |
+| TensorFlow (C version) | This is the C version (`tensorflow/c/c_api.h`), not the C++ one. It works in C++ programs too |
 
 ### More choices
 
@@ -81,7 +117,8 @@ OpenCV) can take an hour. Click `Hide` to go on with your work, a message tells 
   each library is used in the way it recommends.
 - `Copy:` in `Advanced`: all your projects share one copy of a library, so nothing is downloaded two times. Choose
   `A separate one for this project` only when you have a reason. It is downloaded and built again, and no other project uses it.
-- `by hand` after a name means: CodeLite cannot install this one yet (for example CUDA). You can still add it yourself.
+- `by hand` after a name means: CodeLite cannot install this one yet (for example ANTLR). `Good to know` tells you how to
+  add it yourself.
 - Qt and libraries that need Qt are not in the list. CodeLite has no support for Qt projects.
 - `built in` means: it is part of the compiler or of Linux, just include it.
 
