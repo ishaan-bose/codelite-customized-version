@@ -755,6 +755,8 @@ void clAddLibraryDlg::UpdateNewLines()
         text << "\n" << ToWx(line);
     }
     m_new_lines->SetLabelText(text);
+    // wxWidgets 3.3.2 does nothing for a width that it had before, also when the text is new
+    m_new_lines->Wrap(-1);
     m_new_lines->Wrap(Scale(kDetailsWidth));
 }
 
@@ -1031,6 +1033,7 @@ void clAddLibraryDlg::SetState(State state, const wxString& message)
     m_state = state;
     m_book->ChangeSelection(state == State::kChoose ? 0 : 1);
     m_install_text->SetLabel(message);
+    m_install_text->Wrap(-1);
     m_install_text->Wrap(std::max(m_install_page->GetClientSize().GetWidth(), Scale(500)));
     UpdateResult();
     m_install_page->Layout();

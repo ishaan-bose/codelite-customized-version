@@ -260,7 +260,10 @@ void clXmakeSetupDlg::UpdateLayout()
     m_install->Enable(m_can_install && m_state != State::kRunning);
 
     const int width = GetCharWidth() * 66;
+    // wxWidgets 3.3.2 does nothing for a width that it had before, also when the text is new
+    m_text->Wrap(-1);
     m_text->Wrap(width);
+    m_missing->Wrap(-1);
     m_missing->Wrap(width);
     SetMinSize(wxDefaultSize);
     Layout();
