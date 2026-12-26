@@ -12,6 +12,7 @@
 #include "LSP/LSPEvent.h"
 #include "Problems/RunErrors.hpp"
 #include "StringUtils.h"
+#include "Rust/clCargoProject.hpp"
 #include "Xmake/clXmakeProject.hpp"
 #include "build_settings_config.h"
 #include "clProcessLock.hpp"
@@ -755,9 +756,15 @@ std::optional<AgentTools::Reply> AgentTools::DoStatus(const Request& request)
         }
         if (clXmakeProject::Get().HasBuildCommand()) {
             text << GetXmakeStatus();
+        } else if (clCargoProject::Get().HasBuildCommand()) {
+            text << GetCargoStatus();
         }
-        text << "program: "
-             << (config->GetExecutable().empty() ? clXmakeProject::Get().GetProgram() : config->GetExecutable()) << " "
+        wxString program = config->GetExecutable();
+        if (program.empty()) {
+            program = clXmakeProject::Get().IsOpen() ? clXmakeProject::Get().GetProgram()
+                                                     : clCargoProject::Get().GetProgram();
+        }
+        text << "program: " << program << " "
              << config->GetArgs() << "\n";
         text << "compiler: " << config->GetCompiler() << ", debugger: " << config->GetDebugger() << "\n";
     }
@@ -849,6 +856,9 @@ std::optional<AgentTools::Reply> AgentTools::DoSetupProject(const Request& reque
             return Refuse(
                 "Not changed: this is an Xmake project, CodeLite builds it without a command. The settings of "
                 "the build are in xmake.lua, see: codelite-tools help xmake");
+        } else if ((name == "build" || name == "clean") && !value.empty() && clCargoProject::Get().HasBuildCommand()) {
+            return Refuse("Not changed: this is a Rust project, CodeLite builds it without a command. The settings of "
+                          "the build are in Cargo.toml, see: codelite-tools help rust");
         } else if (name == "build" || name == "clean") {
             targets[name] = value;
         } else if (name == "program" && IsPython(value)) {
@@ -944,7 +954,16 @@ std::optional<AgentTools::Reply> AgentTools::DoBuild(const Request& request)
         return Refuse("The user has to look at your changes first.");
     }
     const bool clean = request.args.size() > 1 && request.args[1] == "clean";
-    if (request.args.size() > 1 && !clean) {
+    // Not a build type: only Rust projects have it, and clippy does not run the program
+    const wxString check = request.args.size() == 2 && clCargoProject::Get().HasBuildCommand() &&
+                                   (request.args[1] == "tests" || request.args[1] == "clippy")
+                               ? request.args[1]
+                               : wxString();
+    if (check == "tests" && !m_manager->GetProject().run_allowed) {
+        return Refuse("Not allowed: tests run the code of the project, and the user did not switch that on for you. Do "
+                      "not ask for it again. Tell the user to choose Run > Run All Tests.");
+    }
+    if (request.args.size() > 1 && !clean && check.empty()) {
         Request type = request;
         const auto reply = DoBuildType(type);
         if (!reply->ok) {
@@ -954,7 +973,8 @@ std::optional<AgentTools::Reply> AgentTools::DoBuild(const Request& request)
     if (const auto config = GetFolderConfig()) {
         const auto& targets = config->GetBuildTargets();
         const auto command = targets.find(clean ? "clean" : "build");
-        if ((command == targets.end() || command->second.empty()) && !clXmakeProject::Get().HasBuildCommand()) {
+        if ((command == targets.end() || command->second.empty()) && !clXmakeProject::Get().HasBuildCommand() &&
+            !clCargoProject::Get().HasBuildCommand()) {
             const wxString folder = clFileSystemWorkspace::Get().GetDir();
             wxString example = "build=\"...\" clean=\"...\" program=...";
             if (wxFileName::FileExists(folder + "/Makefile")) {
@@ -973,7 +993,10 @@ std::optional<AgentTools::Reply> AgentTools::DoBuild(const Request& request)
     job.request = request;
     m_buildJob = AddJob(std::move(job));
     m_manager->SetBuildOfAgent(true);
-    SendFrameCommand(clean ? "clean_active_project" : "build_active_project");
+    SendFrameCommand(clean               ? "clean_active_project"
+                     : check == "tests"  ? "run_rust_tests"
+                     : check == "clippy" ? "check_with_clippy"
+                                         : "build_active_project");
     return std::nullopt;
 }
 
@@ -991,9 +1014,9 @@ void AgentTools::OnBuildNotStarted(clBuildEvent& event)
     if (m_buildJob != 0) {
         Finish(m_buildJob,
                {false,
-                "The build did not start. Xmake is not set up, a library of the project is not downloaded yet, or the "
+                "The build did not start. Xmake or Rust is not set up, a library of the project is not downloaded yet, or the "
                 "user said no. Only the user can do this: ask them to choose Build in CodeLite. See also: "
-                "codelite-tools status, codelite-tools help xmake\n"});
+                "codelite-tools status, codelite-tools help xmake, codelite-tools help rust\n"});
     }
 }
 
@@ -1014,7 +1037,9 @@ void AgentTools::OnBuildEnded(clBuildEvent& event)
             text << " " << errors << " errors, " << warnings << " warnings.";
         }
         text << "\n";
-        static const std::array kSigns = {" error:", " error ", "undefined reference", "Error ", "fatal", "ERROR"};
+        static const std::array kSigns = {" error:", " error ", "undefined reference", "Error ", "fatal", "ERROR",
+                                            // Rust: the message, its place, and a test that failed
+                                            "error: ", "error[", " --> ", "panicked at", "... FAILED"};
         int shown = 0;
         if (!ok) {
             for (const wxString& line : GetLines(output)) {
