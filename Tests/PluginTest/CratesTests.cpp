@@ -132,6 +132,67 @@ TEST_CASE("Crates: what is missing")
     CHECK(clCrates::GetInstalled("/not/there").empty());
 }
 
+TEST_CASE("Crates: conditions of a system")
+{
+    const std::set<std::string> linux_{
+        "unix", "target_os=\"linux\"", "target_arch=\"x86_64\"", "x86_64-unknown-linux-gnu"};
+    for (const char* text : {"cfg(unix)",
+                             "cfg(not(windows))",
+                             "cfg(any(windows, target_os = \"linux\"))",
+                             "cfg(all(unix, not(target_os = \"macos\"), target_arch = \"x86_64\"))",
+                             "cfg(all())",
+                             "x86_64-unknown-linux-gnu"}) {
+        CAPTURE(text);
+        CHECK(clCrates::IsForSystem(text, linux_));
+    }
+    for (const char* text : {"cfg(windows)",
+                             "cfg(any())",
+                             "cfg(not(any(unix, windows)))",
+                             "cfg(all(unix, target_os = \"macos\"))",
+                             "cfg(all(any(target_arch = \"wasm32\", unix), not(unix)))",
+                             "x86_64-pc-windows-msvc",
+                             "cfg(",
+                             "cfg(all(windows"}) {
+        CAPTURE(text);
+        CHECK_FALSE(clCrates::IsForSystem(text, linux_));
+    }
+}
+
+TEST_CASE("Crates: what is downloaded")
+{
+    // Cargo keeps what the list of crates.io says about each library
+    const wxString home = wxFileName::CreateTempFileName("cargo") + ".d";
+    const wxString index = home + "/registry/index/index.crates.io-1/.cache/to/ol/";
+    REQUIRE(wxFileName::Mkdir(index, wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL));
+    const std::string zero(1, '\0');
+    {
+        wxFFile file(index + "tool", "wb");
+        const std::string text = "\3" + zero + "1.0.0" + zero + R"({"deps":[{"name":"winapi","target":"cfg(windows)"
+    },{"name":"rand","kind":"dev"},{"name":"c","package":"libc","target":null}]
+})" +
+            zero;
+REQUIRE(file.Write(text.data(), text.size()) == text.size());
+}
+const auto entry = [](const char* name, std::vector<std::string> dependencies, bool is_official = true) {
+    return clCrates::Locked{name, "1.0.0", "", std::move(dependencies), is_official};
+};
+const std::vector<clCrates::Locked> locked{entry("codelite-download", {"tool"}, false),
+                                           entry("libc", {}),
+                                           entry("rand", {}),
+                                           entry("tool", {"libc", "rand", "winapi 1.0.0"}),
+                                           entry("winapi", {})};
+const auto get_names = [&](const clCrates::List& installed) {
+    std::set<std::string> names;
+    for (const auto& library : clCrates::GetToDownload(locked, installed, home, {"unix"})) {
+        names.insert(library.name);
+    }
+    return names;
+};
+CHECK(get_names({}) == std::set<std::string>{"libc", "tool"});
+CHECK(get_names({{"tool", {"1.0.0"}}}) == std::set<std::string>{"libc"});
+wxFileName::Rmdir(home, wxPATH_RMDIR_RECURSIVE);
+}
+
 TEST_CASE("Crates: packages of the system")
 {
     wxString table;

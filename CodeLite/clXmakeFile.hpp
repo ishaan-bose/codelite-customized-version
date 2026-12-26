@@ -50,8 +50,9 @@ public:
     static Lines GetLines(const clCppLibrary& library, const Options& options);
 
     /// The same for this file: when it has the package already, the switches there stay on. For example
-    /// add_requires("boost", {configs = {asio = true, thread = true}}). nullopt: the call has more than CodeLite writes.
-    /// The line can be used outside of the lock of the AI: from the file come only a version, a label and switches
+    /// add_requires("boost", {configs = {asio = true, thread = true}}). nullopt: the call has more than CodeLite
+    /// writes. The line can be used outside of the lock of the AI: from the file come only a version, a label and
+    /// switches
     std::optional<Lines> GetNewLines(const clCppLibrary& library, const Options& options) const;
 
 private:
@@ -72,8 +73,8 @@ private:
 
     /// What add_requires() says about one package
     struct Requires {
-        std::string label;   ///< "~MyGame", or empty
-        std::string version; ///< or empty
+        std::string label;                          ///< "~MyGame", or empty
+        std::string version;                        ///< or empty
         std::map<std::string, std::string> options; ///< the text of alias, system and so on
         clCppLibrary::Configs configs;
     };

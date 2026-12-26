@@ -55,7 +55,8 @@ struct WXDLLIMPEXP_CL clCppLibrary {
     /// Lines above the targets, for example the description of a package that Xmake does not know. The first one is
     /// the call that is searched in xmake.lua, for example package("tensorflow-c")
     std::vector<std::string> root_lines;
-    /// CodeLite copies the files of the library into this folder in "libs" of the project. See clLibraryCatalog::GetCopy()
+    /// CodeLite copies the files of the library into this folder in "libs" of the project. See
+    /// clLibraryCatalog::GetCopy()
     std::string copy;
     std::vector<std::string> system_packages; ///< Ubuntu packages that must be there first
     bool system_copy = false;                 ///< use the copy of the system, and do not build another one
@@ -103,8 +104,9 @@ public:
         std::string from;
     };
 
-    /// Read `folder`/cpp-libraries.json, `folder`/download-sizes.json and `folder`/copied-files.json. Libraries from `user_file` (it may not exist)
-    /// are added, and replace the ones with the same name. Returns an empty string, or what is wrong
+    /// Read `folder`/cpp-libraries.json, `folder`/download-sizes.json and `folder`/copied-files.json. Libraries from
+    /// `user_file` (it may not exist) are added, and replace the ones with the same name. Returns an empty string, or
+    /// what is wrong
     std::string Load(const std::filesystem::path& folder, const std::filesystem::path& user_file = {});
 
     const std::vector<clCppLibrary>& GetLibraries() const { return m_libraries; }

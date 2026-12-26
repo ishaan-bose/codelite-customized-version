@@ -21,7 +21,8 @@ wxWindow* clSizeTag::Create(wxWindow* parent, double mb, bool is_unknown)
     const auto get_orange = [] {
         const wxColour yellow = clTheme::Get(clThemeColour::kWarning);
         const wxColour red = clTheme::Get(clThemeColour::kError);
-        return wxColour((yellow.Red() + red.Red()) / 2, (yellow.Green() + red.Green()) / 2, (yellow.Blue() + red.Blue()) / 2);
+        return wxColour(
+            (yellow.Red() + red.Red()) / 2, (yellow.Green() + red.Green()) / 2, (yellow.Blue() + red.Blue()) / 2);
     };
 
     wxString text;
@@ -51,8 +52,9 @@ wxWindow* clSizeTag::Create(wxWindow* parent, double mb, bool is_unknown)
     label->SetForegroundColour(DrawingUtils::IsDark(colour) ? *wxWHITE : *wxBLACK);
     tag->SetSizer(new wxBoxSizer(wxHORIZONTAL));
     tag->GetSizer()->Add(label, wxSizerFlags().Border(wxLEFT | wxRIGHT, clTheme::Get(clThemeSize::kPadding)));
-    tag->SetToolTip(_("How much is downloaded, with everything that is still missing on this computer. Lightweight: less "
-                      "than 10 MB, Normal: up to 100 MB, Big: up to 500 MB, Heavy download: more"));
+    tag->SetToolTip(
+        _("How much is downloaded, with everything that is still missing on this computer. Lightweight: less "
+          "than 10 MB, Normal: up to 100 MB, Big: up to 500 MB, Heavy download: more"));
     label->SetToolTip(tag->GetToolTipText());
     return tag;
 }

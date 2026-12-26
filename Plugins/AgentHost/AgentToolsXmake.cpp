@@ -57,6 +57,8 @@ struct Installed {
             return find(vcpkg, library.GetAlias());
         case clCppLibrary::Source::kSystem:
             return library.system_packages.empty() ? std::string() : find(system, library.system_packages.front());
+        case clCppLibrary::Source::kCopy:
+            break; // its files are in the project
         }
         return {};
     }

@@ -521,8 +521,8 @@ wxString clAddLibraryDlg::GetProblem() const
     const clCppLibrary chosen = GetChosen();
     // Without a list of parts, some packages build all of them, and that takes hours
     const bool needs_part = std::ranges::any_of(m_library->parts, [](const auto& part) {
-        return std::ranges::any_of(part.configs,
-                                   [](const auto& config) { return std::holds_alternative<std::string>(config.second); });
+        return std::ranges::any_of(
+            part.configs, [](const auto& config) { return std::holds_alternative<std::string>(config.second); });
     });
     if (needs_part && m_parts.empty()) {
         return _("Tick at least one part.");
@@ -638,6 +638,7 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
             add_row(names, _("Ubuntu"), _("checking..."));
         } else if (system.error == "no-apt") {
             add_row(Join(chosen.GetSystemPackages()), _("your system"), _("install by hand, if missing"));
+            ++unknown;
         } else if (system.missing.empty() && system.error.empty()) {
             add_row(names, _("Ubuntu"), _("already there"));
         } else {
@@ -668,8 +669,7 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
         name.Replace("vcpkg::", "");
         const bool is_there = is_first ? clLibraryState::IsInstalled(chosen, m_project) && !m_is_own_copy
                                        : clLibraryState::IsPackageInstalled(download.package);
-        if (is_there ||
-            (download.tool && ThePlatform->Which(name))) {
+        if (is_there || (download.tool && ThePlatform->Which(name))) {
             if (is_first) {
                 add_row(name, "", _("already there"));
             }
@@ -688,9 +688,10 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
     std::vector<std::string> others;
     const clXmakeFile file{m_project_text};
     for (const auto& library : m_catalog.GetLibraries()) {
-        if (!m_library->package.empty() && library.package != m_library->package && library.install == clCppLibrary::Install::kAuto &&
-            library.GetSource() != clCppLibrary::Source::kSystem && file.HasRequires(library) &&
-            !clLibraryState::IsPackageInstalled(library.package) && std::ranges::find(others, library.GetAlias()) == others.end()) {
+        if (!m_library->package.empty() && library.package != m_library->package &&
+            library.install == clCppLibrary::Install::kAuto && library.GetSource() != clCppLibrary::Source::kSystem &&
+            file.HasRequires(library) && !clLibraryState::IsPackageInstalled(library.package) &&
+            std::ranges::find(others, library.GetAlias()) == others.end()) {
             others.push_back(library.GetAlias());
         }
     }
@@ -717,11 +718,12 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
         const bool needs_password =
             m_is_checked && NeedsSystemCheck() && !m_installer.GetSystemPackages().missing.empty();
         if (is_copy) {
-            AddText(sizer,
-                    wxString::Format(_("The files are copied into the folder %s of your project. They are a part of it, "
-                                       "so you can read and change them."),
-                                     ToWx(chosen.GetCopyFolder())),
-                    true);
+            AddText(
+                sizer,
+                wxString::Format(_("The files are copied into the folder %s of your project. They are a part of it, "
+                                   "so you can read and change them."),
+                                 ToWx(chosen.GetCopyFolder())),
+                true);
         } else if (source != clCppLibrary::Source::kSystem) {
             AddText(
                 sizer,
@@ -1040,8 +1042,7 @@ void clAddLibraryDlg::AddAndInstall()
 
 void clAddLibraryDlg::OnStep(clCommandEvent& event)
 {
-    m_install_text->SetLabel(event.GetString() == "vcpkg"
-                                 ? _("vcpkg is set up. This happens only the first time.")
+    m_install_text->SetLabel(event.GetString() == "vcpkg" ? _("vcpkg is set up. This happens only the first time.")
                              : event.GetString() == "files"
                                  ? _("The files of the library are downloaded and copied into your project.")
                                  : _("Xmake downloads and builds what is missing. You can go on with your work in the "

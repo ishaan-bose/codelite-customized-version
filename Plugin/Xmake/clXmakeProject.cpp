@@ -97,15 +97,24 @@ function main(outputfile)
     project.load_targets()
     local info = {targets = {}, missing = {}}
 
+    -- Packages that xmake.lua describes itself, with package("name"). Outside of the project, nobody knows them
+    local own = {}
+    for _, file in ipairs(project.allfiles()) do
+        for name in (io.readfile(file) or ""):gmatch("package%s*%(?%s*[\"']([^\"']+)[\"']") do
+            own[name] = true
+        end
+    end
+
     local requires, extra = project.requires_str()
     for _, require in ipairs(table.wrap(requires)) do
         local options = extra and extra[require] or {}
-        local package = project.required_package(options.alias or require:split("%s")[1])
+        local name = require:split("%s")[1]
+        local package = project.required_package(options.alias or name)
         if not options.optional and not (package and package:enabled()) then
             -- "special": it is more than a name, a version and settings, so CodeLite can not install it by its name
-            local library = {text = require, configs = {}, special = false}
-            for name, value in pairs(options) do
-                if name == "configs" then
+            local library = {text = require, configs = {}, special = own[name] or false}
+            for option, value in pairs(options) do
+                if option == "configs" then
                     for key, config in pairs(value) do
                         if type(config) == "boolean" then
                             library.configs[tostring(key)] = config
@@ -113,7 +122,7 @@ function main(outputfile)
                             library.special = true
                         end
                     end
-                elseif name ~= "alias" and not (name == "system" and value == false) then
+                elseif option ~= "alias" and not (option == "system" and value == false) then
                     library.special = true
                 end
             end

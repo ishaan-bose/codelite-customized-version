@@ -6,6 +6,7 @@
 #include "Rust/clCargoProject.hpp"
 #include "Theme/clTheme.hpp"
 #include "Xmake/clXmakeProject.hpp"
+#include "clSizeTag.hpp"
 #include "clThemedListCtrl.h"
 #include "drawingutils.h"
 #include "event_notifier.h"
@@ -38,6 +39,7 @@
 namespace
 {
 /// crates.io allows one request in a second, so wait until the user stops typing
+constexpr int kSizeDelay = 500; // milliseconds
 constexpr int kSearchDelay = 450;
 constexpr int kSystemCheckInterval = 2000;
 /// The width of the texts on the right side
@@ -131,6 +133,7 @@ clAddCrateDlg::clAddCrateDlg(wxWindow* parent)
     , m_system(this)
     , m_search_timer(this)
     , m_system_timer(this)
+    , m_size_timer(this)
 {
     // The same name as the window for C and C++: the AI plugin looks for it
     SetName("AddLibraryDlg");
@@ -175,6 +178,8 @@ clAddCrateDlg::clAddCrateDlg(wxWindow* parent)
     Bind(wxEVT_CRATES_IO_SEARCH, &clAddCrateDlg::OnSearchAnswer, this);
     Bind(wxEVT_CRATES_IO_CRATE, &clAddCrateDlg::OnCrateAnswer, this);
     Bind(wxEVT_CRATES_CHECKED, &clAddCrateDlg::OnChecked, this);
+    Bind(wxEVT_CRATES_MEASURED, &clAddCrateDlg::OnMeasured, this);
+    Bind(wxEVT_TIMER, &clAddCrateDlg::OnSizeTimer, this, m_size_timer.GetId());
     Bind(wxEVT_CRATES_OUTPUT, &clAddCrateDlg::OnOutput, this);
     Bind(wxEVT_CRATES_DONE, &clAddCrateDlg::OnDone, this);
     Bind(wxEVT_LIBRARY_SYSTEM_CHECKED, &clAddCrateDlg::OnSystemChecked, this);
@@ -764,6 +769,64 @@ void clAddCrateDlg::UpdateNewLine()
     // wxWidgets 3.3.2 does nothing for a width that it had before, also when the text is new
     m_new_line->Wrap(-1);
     m_new_line->Wrap(Scale(kDetailsWidth));
+    if (text != m_size_line) {
+        // Ask when the user stops clicking
+        m_size_line = text;
+        m_installer.StopMeasuring();
+        const bool can_ask = !m_installer.IsChecking() && !clCargo::FindProgram().empty();
+        m_size = can_ask ? Size::kAsking : Size::kUnknown;
+        if (can_ask) {
+            m_size_timer.StartOnce(kSizeDelay);
+        }
+        UpdateSize();
+    }
+    m_details->FitInside();
+    m_details->Layout();
+}
+
+void clAddCrateDlg::OnSizeTimer(wxTimerEvent& event)
+{
+    wxUnusedVar(event);
+    if (m_new_line && m_state == State::kChoose) {
+        m_installer.Measure(GetChange());
+    }
+}
+
+void clAddCrateDlg::OnMeasured(clCommandEvent& event)
+{
+    m_size = event.GetInt() == 1 ? Size::kKnown : Size::kUnknown;
+    UpdateSize();
+}
+
+void clAddCrateDlg::UpdateSize()
+{
+    const auto* version = GetVersion();
+    if (!m_size_text || !m_tag || !version) {
+        return;
+    }
+    const auto format = [](long long bytes) {
+        return bytes < 100 * 1000 ? wxString::Format(_("%lld KB"), std::max(bytes / 1000, 1LL))
+                                  : wxString::Format(_("%.1f MB"), bytes / 1e6);
+    };
+    m_tag->Clear(true);
+    wxString text;
+    if (m_size == Size::kKnown && m_installer.GetSize() == 0) {
+        text = _("Nothing. It is on this computer already.");
+    } else {
+        text = m_size == Size::kKnown
+                   ? wxString::Format(_("%s, with the other libraries that it needs."), format(m_installer.GetSize()))
+                   : wxString::Format(_("%s, and the other libraries that it needs."), format(version->size));
+        text << " " << _("They go into the hidden folder .cargo in your home folder: one copy for all your projects.");
+    }
+    if (m_size != Size::kAsking) {
+        // The size of the library alone says little: often the others are much bigger
+        const long long bytes = m_size == Size::kKnown ? m_installer.GetSize() : version->size;
+        m_tag->Add(clSizeTag::Create(m_details, bytes / 1e6, m_size == Size::kUnknown),
+                   wxSizerFlags().Border(wxTOP, Scale(6)));
+    }
+    m_size_text->SetLabelText(text);
+    m_size_text->Wrap(-1);
+    m_size_text->Wrap(Scale(kDetailsWidth));
     m_details->FitInside();
     m_details->Layout();
 }
@@ -774,6 +837,8 @@ void clAddCrateDlg::UpdateDetails()
     auto* sizer = static_cast<wxBoxSizer*>(m_details->GetSizer());
     sizer->Clear(true);
     m_new_line = nullptr;
+    m_tag = nullptr;
+    m_size_text = nullptr;
     m_default_features = nullptr;
     m_feature_list = nullptr;
 
@@ -792,6 +857,8 @@ void clAddCrateDlg::UpdateDetails()
         name->SetLabelText(ToWx(crate->name));
         name->SetFont(name->GetFont().Bold().Larger());
         sizer->Add(name);
+        m_tag = new wxBoxSizer(wxVERTICAL);
+        sizer->Add(m_tag);
         AddText(sizer, ToWx(crate->description));
         AddLinks(sizer, *crate);
 
@@ -832,14 +899,10 @@ void clAddCrateDlg::UpdateDetails()
             m_new_line->SetFont(wxFontInfo(m_new_line->GetFont().GetPointSize()).Family(wxFONTFAMILY_TELETYPE));
             sizer->Add(m_new_line, wxSizerFlags().Border(wxTOP, Scale(4)));
             AddTitle(sizer, _("What is downloaded"));
-            const wxString size = version->size < 100 * 1000
-                                      ? wxString::Format(_("%lld KB"), std::max(version->size / 1000, 1LL))
-                                      : wxString::Format(_("%.1f MB"), version->size / 1e6);
-            AddText(sizer,
-                    wxString::Format(_("%s, and the other libraries that it needs. They go into the hidden folder "
-                                       ".cargo in your home folder: one copy for all your projects."),
-                                     size),
-                    true);
+            m_size_text = new wxStaticText(m_details, wxID_ANY, "");
+            m_size_text->SetForegroundColour(clTheme::Get(clThemeColour::kDimText));
+            sizer->Add(m_size_text, wxSizerFlags().Border(wxTOP, Scale(4)));
+            m_size_line.clear();
             UpdateNewLine();
         }
     }

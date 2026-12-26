@@ -53,9 +53,8 @@ const clLibraryCatalog& clLibraryState::GetCatalog()
     static const clLibraryCatalog catalog = [] {
         const auto to_path = [](const wxString& path) { return std::filesystem::path(path.ToStdString(wxConvUTF8)); };
         clLibraryCatalog result;
-        const std::string error =
-            result.Load(to_path(clStandardPaths::Get().GetDataDir() + "/cpp-libraries"),
-                        to_path(clStandardPaths::Get().GetUserDataDir() + "/cpp-libraries.json"));
+        const std::string error = result.Load(to_path(clStandardPaths::Get().GetDataDir() + "/cpp-libraries"),
+                                              to_path(clStandardPaths::Get().GetUserDataDir() + "/cpp-libraries.json"));
         if (!error.empty()) {
             clWARNING() << "The list of C++ libraries has a mistake:" << ToWx(error) << endl;
         }
@@ -122,8 +121,7 @@ clLibraryState::Download clLibraryState::GetDownload(const clCppLibrary& library
         if (!wxDirExists(wxGetHomeDir() + "/.xmake/repositories/xmake-repo")) {
             add(45);
         }
-        if (source == clCppLibrary::Source::kVcpkg &&
-            !wxFileName::IsFileExecutable(clXmake::FindVcpkg() + "/vcpkg")) {
+        if (source == clCppLibrary::Source::kVcpkg && !wxFileName::IsFileExecutable(clXmake::FindVcpkg() + "/vcpkg")) {
             add(90);
         }
     }
@@ -132,8 +130,8 @@ clLibraryState::Download clLibraryState::GetDownload(const clCppLibrary& library
         result.from = ToWx(downloads[0].from);
     }
     for (const auto& download : downloads) {
-        const bool is_there = &download == &downloads[0] ? IsInstalled(library, project)
-                                                         : IsPackageInstalled(download.package);
+        const bool is_there =
+            &download == &downloads[0] ? IsInstalled(library, project) : IsPackageInstalled(download.package);
         if (!is_there && !(download.tool && ThePlatform->Which(ToWx(download.package)))) {
             add(download.mb);
         }

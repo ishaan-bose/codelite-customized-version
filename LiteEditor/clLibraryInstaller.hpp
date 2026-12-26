@@ -33,11 +33,11 @@ public:
     };
 
     struct Job {
-        wxString project; ///< the folder with xmake.lua
+        wxString project;    ///< the folder with xmake.lua
         wxArrayString lines; ///< the add_requires() line of the library, or empty when it needs no package
         wxString copy;       ///< the folder of a library that is copied, for example "libs/ctpl", or empty
         std::vector<clLibraryCatalog::CopiedFile> files;
-        wxString vcpkg;   ///< the folder of vcpkg, or empty when it is not needed
+        wxString vcpkg; ///< the folder of vcpkg, or empty when it is not needed
         bool write_compile_commands = false;
     };
 

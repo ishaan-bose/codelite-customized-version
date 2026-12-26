@@ -109,7 +109,7 @@ private:
     const clCppLibrary* m_library = nullptr;
     std::vector<size_t> m_parts; ///< the positions of the ticked parts of m_library
     wxBoxSizer* m_tag = nullptr; ///< the place for the size tag, below the name
-    bool m_is_checked = false; ///< the system packages of m_library are known
+    bool m_is_checked = false;   ///< the system packages of m_library are known
     bool m_show_advanced = false;
     clXmakeFile::Linking m_linking = clXmakeFile::Linking::kDefault;
     wxStaticText* m_new_lines = nullptr;

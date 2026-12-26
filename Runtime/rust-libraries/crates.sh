@@ -3,11 +3,16 @@
 # password.
 # Usage: crates.sh CARGO check MANIFEST
 #        crates.sh CARGO download|download-for-build FOLDER
+#        crates.sh CARGO resolve|sizes FOLDER
 #        crates.sh CARGO add MANIFEST online|offline [ARGUMENTS OF cargo add]...
 # check     Print "@@rust 1.90.0", what "cargo metadata" knows about the project, and "@@complete" if every library is on this computer
 # download  Download the libraries of FOLDER into the folder that all projects share (~/.cargo). When the AI is on for a
 #           project, this runs outside of its lock. So FOLDER is always a small project that CodeLite wrote, see
 #           clCrates::WriteDownloadProject(), and never the one of the user: an AI can have written that
+# resolve   Write the Cargo.lock of FOLDER, which is a small project of CodeLite too. It asks crates.io for names and
+#           versions, and downloads no library. It also prints the settings of this computer ("@@cfg unix")
+# sizes     Print "@@size NAME-VERSION BYTES" for each line "NAME-VERSION URL" of FOLDER/sizes.txt. Without curl, or when
+#           there is no answer, the line is left out
 # add       Change Cargo.toml and Cargo.lock. When it fails, both are as before
 # Nothing here runs code of a project or of a library. It works from the folder "/", so that Cargo and Rustup do not
 # read the settings in the folder of the project: these can start programs.
@@ -45,6 +50,29 @@ download | download-for-build)
   mkdir -p "$place/.xmake" && : >"$installed"
   # The text of the other one goes into the Build tab
   [ "$what" == "download-for-build" ] || echo "@@done"
+  ;;
+resolve)
+  # Versions that are in Cargo.lock already stay
+  "$cargo" update --workspace --manifest-path "$place/Cargo.toml" || exit 1
+  echo "@@cfg $(host)"
+  "$(dirname "$cargo")/rustc" --print cfg | sed 's/^/@@cfg /'
+  echo "@@done"
+  ;;
+sizes)
+  command -v curl >/dev/null || exit 1
+  answers=$(mktemp -d) || exit 1
+  # Many at the same time: a library can need some hundred others
+  while read -r name url; do
+    printf 'url = "%s"\noutput = "%s"\n' "$url" "$answers/$name"
+  done <"$place/sizes.txt" >"$place/curl.txt"
+  curl --head --silent --parallel --max-time 20 --user-agent "CodeLite editor" --config "$place/curl.txt"
+  while read -r name url; do
+    if head -n 1 "$answers/$name" 2>/dev/null | grep -q ' 200'; then
+      sed -n "s/^content-length: *\([0-9]*\).*/@@size $name \1/ip" "$answers/$name"
+    fi
+  done <"$place/sizes.txt"
+  rm -rf "$answers"
+  echo "@@done"
   ;;
 add)
   mode=$1

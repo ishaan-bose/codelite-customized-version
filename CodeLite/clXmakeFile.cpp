@@ -241,7 +241,8 @@ bool clXmakeFile::HasCall(const std::vector<Call>& calls, const Call& wanted, bo
         const auto has = [&](const std::string& text) {
             return std::ranges::find(call.strings, text) != call.strings.end();
         };
-        return wanted.strings.empty() || (first_text_only ? has(wanted.strings[0]) : std::ranges::all_of(wanted.strings, has));
+        return wanted.strings.empty() ||
+               (first_text_only ? has(wanted.strings[0]) : std::ranges::all_of(wanted.strings, has));
     });
 }
 
@@ -392,8 +393,8 @@ std::optional<clXmakeFile::Requires> clXmakeFile::ReadRequires(const Call& call)
             skip("");
             if (pos < text.size() && (text[pos] == '"' || text[pos] == '\'')) {
                 const auto value = read_text();
-                const bool is_good = value && value->find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-,.") ==
-                                                  std::string::npos;
+                const bool is_good =
+                    value && value->find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-,.") == std::string::npos;
                 result.configs[key] = value.value_or("");
                 return is_good;
             }
@@ -569,10 +570,9 @@ clXmakeFile::AddLibrary(const std::string& target, const clCppLibrary& library, 
     for (const auto& line : lines->target_lines) {
         // A part of them can be there, from another library or from the user
         const clXmakeFile wanted{line};
-        const bool is_there =
-            std::ranges::any_of(m_targets, [&](const Target& one) {
-                return one.name == target && !wanted.m_calls.empty() && HasCall(one.calls, wanted.m_calls[0], false);
-            });
+        const bool is_there = std::ranges::any_of(m_targets, [&](const Target& one) {
+            return one.name == target && !wanted.m_calls.empty() && HasCall(one.calls, wanted.m_calls[0], false);
+        });
         if (!is_there && !has_library) {
             text += newline + indent + line;
         }

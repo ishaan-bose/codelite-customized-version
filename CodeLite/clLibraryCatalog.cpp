@@ -342,7 +342,8 @@ std::string clLibraryCatalog::LoadLibraries(const std::filesystem::path& path)
             // Without a package there must be something else that changes the project
             const bool has_work = !library.package.empty() || !library.copy.empty() || !library.target_lines.empty();
             if (!is_good || !has_work || (!library.package.empty() && !IsPackageName(library.package)) ||
-                (!library.copy.empty() && !m_copies.contains(library.copy)) || !std::ranges::all_of(library.system_packages, IsPackageName) ||
+                (!library.copy.empty() && !m_copies.contains(library.copy)) ||
+                !std::ranges::all_of(library.system_packages, IsPackageName) ||
                 !std::ranges::all_of(library.links, IsPackageName)) {
                 error = path.string() + ": " + library.name + " has a mistake in its package, parts or files";
                 continue;
@@ -381,7 +382,8 @@ std::string clLibraryCatalog::LoadCopies(const std::filesystem::path& path)
                 is_good = false;
                 break;
             }
-            copy.files.push_back({url + entry[0].get<std::string>(), entry[1].get<std::string>(), entry[2].get<std::string>()});
+            copy.files.push_back(
+                {url + entry[0].get<std::string>(), entry[1].get<std::string>(), entry[2].get<std::string>()});
             bytes += entry[3].get<double>();
         }
         if (!is_good || copy.files.empty()) {
