@@ -105,6 +105,8 @@ public:
                               smt_logpoint,
                               smt_logpoint_disabled,
                               smt_hover_breakpoint,
+                              smt_light_bulb,
+                              smt_light_bulb_fix,
                               smt_git_added,
                               smt_git_modified,
                               smt_git_deleted}) {

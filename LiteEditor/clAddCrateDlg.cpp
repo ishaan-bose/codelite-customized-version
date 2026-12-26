@@ -6,6 +6,7 @@
 #include "Rust/clCargoProject.hpp"
 #include "Theme/clTheme.hpp"
 #include "Xmake/clXmakeProject.hpp"
+#include "clProjectLibraries.hpp"
 #include "clSizeTag.hpp"
 #include "clThemedListCtrl.h"
 #include "drawingutils.h"
@@ -108,17 +109,23 @@ bool clAddCrateDlg::IsForRust()
     return clCargoProject::Get().IsOpen() && !clXmakeProject::Get().IsOpen();
 }
 
-void clAddCrateDlg::Open(wxWindow* parent, const wxString& name, bool is_suggestion)
+void clAddCrateDlg::Open(wxWindow* parent, const wxString& name, Mode mode)
 {
     if (!the_dialog) {
         the_dialog = new clAddCrateDlg(parent);
     }
     // While a library is installed, the window shows that
     if (the_dialog->m_state == State::kChoose || the_dialog->m_state == State::kDone) {
-        the_dialog->ShowCrate(name, is_suggestion);
+        the_dialog->ShowCrate(name, mode);
     }
     the_dialog->Show();
     the_dialog->Raise();
+}
+
+bool clAddCrateDlg::IsBusy()
+{
+    return the_dialog && (the_dialog->m_state == State::kDownload || the_dialog->m_state == State::kSystemPackages ||
+                          the_dialog->m_state == State::kAdd);
 }
 
 clAddCrateDlg::clAddCrateDlg(wxWindow* parent)
@@ -273,11 +280,12 @@ wxWindow* clAddCrateDlg::CreateInstallPage(wxWindow* parent)
     return m_install_page;
 }
 
-void clAddCrateDlg::ShowCrate(const wxString& name, bool is_suggestion)
+void clAddCrateDlg::ShowCrate(const wxString& name, Mode mode)
 {
     SetState(State::kChoose, "");
-    m_missing = is_suggestion ? wxString() : name;
-    SetTitle(is_suggestion ? _("Add Library (suggested by the AI)") : _("Add Library"));
+    m_start_now = mode == Mode::kStart;
+    m_missing = mode == Mode::kSuggestion || mode == Mode::kDetails ? wxString() : name;
+    SetTitle(mode == Mode::kSuggestion ? _("Add Library (suggested by the AI)") : _("Add Library"));
     m_selected.clear();
     m_found.clear();
     m_search->ChangeValue(name);
@@ -287,6 +295,31 @@ void clAddCrateDlg::ShowCrate(const wxString& name, bool is_suggestion)
     UpdateDetails();
     m_search->SetFocus();
     m_search->SelectAll();
+}
+
+bool clAddCrateDlg::IsOnComputer() const
+{
+    const auto* version = GetVersion();
+    if (!version) {
+        return false;
+    }
+    const auto installed = clCrates::GetInstalled(clCargo::GetCargoHome());
+    const auto iter = installed.find(m_selected);
+    return iter != installed.end() && iter->second.contains(version->number);
+}
+
+void clAddCrateDlg::StartNow()
+{
+    if (!m_start_now || m_state != State::kChoose || !IsSameCrate(m_selected, ToStd(m_missing)) ||
+        m_installer.IsChecking() || !GetVersion()) {
+        return; // the answers are not complete
+    }
+    m_start_now = false;
+    // A download is only started after the user saw what it is
+    if (GetProblem().empty() && m_target->GetCount() == 1 && !FindInProject(m_selected) && IsOnComputer()) {
+        wxCommandEvent event;
+        OnMainButton(event);
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -340,6 +373,7 @@ void clAddCrateDlg::OnChecked(clCommandEvent& event)
         UpdateProjectText();
         UpdateList();
         SelectCrate(m_selected);
+        StartNow();
     }
 }
 
@@ -490,6 +524,7 @@ void clAddCrateDlg::OnCrateAnswer(clCommandEvent& event)
     if (name == m_selected && m_state == State::kChoose) {
         if (GetCrate()) {
             SelectCrate(name);
+            StartNow();
         } else {
             m_crate_error = _("crates.io does not answer. Choose the library again to try once more.");
             UpdateDetails();
@@ -921,7 +956,9 @@ void clAddCrateDlg::UpdateButtons()
     m_back->Show(!is_choose && m_state != State::kAdd);
     m_back->SetLabel(is_running ? _("Stop") : (m_state == State::kDone ? _("Add Another") : _("Back")));
     m_close->SetLabel(is_running ? _("Hide") : _("Close"));
-    m_main->SetLabel(FindInProject(m_selected) ? _("Download and Change") : _("Download and Add"));
+    const bool is_there = IsOnComputer();
+    m_main->SetLabel(FindInProject(m_selected) ? (is_there ? _("Change") : _("Download and Change"))
+                                               : (is_there ? _("Add") : _("Download and Add")));
     m_main->Show(is_choose);
     m_main->Enable(is_choose && GetProblem().empty());
     Layout();
@@ -1102,6 +1139,8 @@ void clAddCrateDlg::SetState(State state, const wxString& message)
     UpdateResult();
     m_install_page->Layout();
     UpdateButtons();
+    clCommandEvent event{wxEVT_LIBRARIES_CHANGED};
+    EventNotifier::Get()->AddPendingEvent(event);
 }
 
 void clAddCrateDlg::CloseTerminal()

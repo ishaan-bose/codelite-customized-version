@@ -50,7 +50,7 @@ them by itself.
 
 1. Type a name, a header (`fmt/format.h`) or what you need (`json`, `sound`, `window`).
 2. Choose a library. On the right you see what will be downloaded, from where, and about how big it is.
-3. Click `Install and Add`. A green line `Installed: ...` or a red line `Failed: ...` above the text tells you how it ended.
+3. Click `Download and Add`, or `Add` when the library is on this computer already. A green line `Installed: ...` or a red line `Failed: ...` above the text tells you how it ended.
 
 CodeLite then writes the new lines into `xmake.lua`, installs the library, and completion knows its headers. Nothing is
 downloaded before the click. When the installation fails, `xmake.lua` gets its old text back.
@@ -67,13 +67,29 @@ other libraries that it needs. The exact size stands under `What is installed`.
 | `Heavy download` (red) | More than 500 MB |
 | `Size unknown` (grey) | Nobody measured one of the parts |
 
-There are two faster ways when an `#include` line has a red underline because the file is not found:
+There are faster ways when an `#include` line has a red underline because the file is not found:
 
-- Put the cursor on the line and press ++alt+enter++. If a list opens, choose `Add the library for <...>...`.
+- **The bar above the code** names the library, the size of the download and where it comes from. `Download and Add` starts at
+  once. The button says `Add` when the library is on this computer already. Three dots at the end of the button mean that the window
+  opens for one more step, for example because several libraries have this header, or because Ubuntu packages are needed first.
+  `Ignore` hides the bar for this header in this project. The bar only comes in Xmake projects, and only for headers that are in the
+  list of libraries. You can switch it off with `Settings` > `Code` > `Offer missing libraries`.
+- Click the [light bulb](problems-and-language-tools.md#quick-fixes) beside the line, or put the cursor on the line and press
+  ++alt+enter++. Then choose `Add the library for <...>...`.
 - Right-click the line and choose `Add Library for "..."...`.
 
-Both open the window with the libraries that have this header. If there are several, for example GTK 3 and GTK 4 for `gtk/gtk.h`,
+The last two open the window with the libraries that have this header. If there are several, for example GTK 3 and GTK 4 for `gtk/gtk.h`,
 you choose. This also works in a project that is not an Xmake project, but there you can only look.
+
+### The libraries of the project
+
+Below the files of an open project, the part `Libraries` lists the libraries of the project with their versions. Orange text means
+that a library is not on this computer yet: the next build downloads it, after a question.
+
+- `Add Library...` below the list opens the window.
+- Double-click a library to see its details, or right-click it to go to its line in `xmake.lua`. To remove a library, delete its
+  lines there.
+- A click on the title `Libraries` closes and opens the list.
 
 ### Where the libraries come from
 

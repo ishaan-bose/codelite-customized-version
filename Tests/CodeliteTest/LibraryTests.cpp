@@ -250,3 +250,16 @@ TEST_CASE("The user's own list of libraries")
     CHECK(catalog.GetLibraries().size() > 2000); // the list of CodeLite still works
     std::filesystem::remove(file);
 }
+
+TEST_CASE("The names in add_requires()")
+{
+    const clXmakeFile file{R"(add_requires("fmt", "sfml 2.6.x")
+-- add_requires("no")
+add_requires("vcpkg::muparser", {alias = "muparser", configs = {shared = true}})
+add_requires("zlib", {system = false})
+target("app")
+    add_packages("fmt")
+)"};
+    CHECK(file.GetRequires() == std::vector<std::string>{"fmt", "sfml 2.6.x", "vcpkg::muparser", "zlib"});
+    CHECK(clXmakeFile{"target(\"app\")\n"}.GetRequires().empty());
+}

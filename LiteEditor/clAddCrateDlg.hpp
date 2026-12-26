@@ -33,9 +33,17 @@ class wxTextCtrl;
 class clAddCrateDlg : public wxDialog
 {
 public:
-    /// Show the window. `name` is a library that is missing in the code, or that the AI proposes. It can be empty. It
-    /// is only selected: the user decides
-    static void Open(wxWindow* parent, const wxString& name, bool is_suggestion = false);
+    enum class Mode {
+        kNormal,
+        kSuggestion, ///< the AI proposes this library. It is only selected: the user decides
+        kDetails,    ///< show a library of the project
+        kStart,      ///< the user clicked on "Add" already: start at once, if nothing is left to decide
+    };
+    /// Show the window. `name` is a library that is missing in the code, or see `mode`. It can be empty
+    static void Open(wxWindow* parent, const wxString& name, Mode mode = Mode::kNormal);
+
+    /// Is a library added now?
+    static bool IsBusy();
 
     /// Does "Add Library" mean a Rust library now? It depends on the open file and on the open project
     static bool IsForRust();
@@ -46,7 +54,11 @@ private:
 
     enum class State { kChoose, kDownload, kSystemPackages, kAdd, kDone, kFailed };
 
-    void ShowCrate(const wxString& name, bool is_suggestion);
+    void ShowCrate(const wxString& name, Mode mode);
+    /// See Mode::kStart
+    void StartNow();
+    /// Is the chosen version on this computer already?
+    bool IsOnComputer() const;
     wxWindow* CreateChoosePage(wxWindow* parent);
     wxWindow* CreateInstallPage(wxWindow* parent);
 
@@ -112,6 +124,7 @@ private:
     clLibraryInstaller m_system; ///< only for the packages of Ubuntu
     State m_state = State::kChoose;
 
+    bool m_start_now = false;
     wxString m_missing; ///< the library that the code uses. Empty: the window was opened from the menu
     wxString m_project; ///< the folder with Cargo.toml
     time_t m_project_time = 0;

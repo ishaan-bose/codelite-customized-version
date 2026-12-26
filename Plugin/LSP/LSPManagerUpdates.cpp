@@ -97,6 +97,31 @@ wxString Manager::GetMissingCrate(const LSP::Diagnostic& diagnostic)
                : wxString();
 }
 
+std::vector<Manager::MissingLibrary> Manager::GetMissingLibraries(const wxString& filepath) const
+{
+    std::vector<MissingLibrary> result;
+    const auto iter = m_diagnostics.find(filepath);
+    if (iter == m_diagnostics.end()) {
+        return result;
+    }
+    for (const auto& diagnostic : iter->second) {
+        MissingLibrary missing;
+        missing.line = diagnostic.GetRange().GetStart().GetLine();
+        missing.name = GetMissingHeader(diagnostic);
+        if (missing.name.empty()) {
+            missing.name = GetMissingCrate(diagnostic);
+            missing.is_crate = true;
+        }
+        const bool is_known =
+            std::ranges::any_of(result, [&missing](const auto& other) { return other.name == missing.name; });
+        if (!missing.name.empty() && !is_known) {
+            result.push_back(missing);
+        }
+    }
+    std::ranges::stable_sort(result, {}, &MissingLibrary::line);
+    return result;
+}
+
 wxString Manager::GetMissingHeader(const wxString& filepath, int line) const
 {
     auto iter = m_diagnostics.find(filepath);
