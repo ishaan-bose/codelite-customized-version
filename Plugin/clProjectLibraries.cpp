@@ -424,7 +424,14 @@ std::vector<clProjectLibraries::Library> clLibrariesPanel::Read(bool& has_projec
         if (folders.Index(cargo) == wxNOT_FOUND) {
             folders.Add(cargo);
         }
-        const auto crates = clProjectLibraries::ReadCargo(folders);
+        auto crates = clProjectLibraries::ReadCargo(folders);
+        if (info) {
+            // Cargo knows better: it does not need the libraries for other systems, and the optional ones
+            const auto& missing = clCargoProject::Get().GetMissing();
+            for (auto& crate : crates) {
+                crate.is_there |= missing.Index(crate.name) == wxNOT_FOUND;
+            }
+        }
         result.insert(result.end(), crates.begin(), crates.end());
     }
     return result;

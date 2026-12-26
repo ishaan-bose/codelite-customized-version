@@ -81,6 +81,7 @@ private:
     void Update();
     static Offer Find(clEditor* editor);
     static Offer FindHeader(const wxString& header, const wxString& file);
+    static Offer FindNotDownloaded(const wxString& file);
     static Offer FindCrate(const wxString& name, const wxString& file);
     static bool IsIgnored(const wxString& project, const wxString& name);
 

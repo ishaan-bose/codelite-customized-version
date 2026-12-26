@@ -4,6 +4,7 @@
 #include "LSP/LSPEvent.h"
 #include "LSP/LSPManager.hpp"
 #include "Rust/clCargo.hpp"
+#include "Rust/clCargoProject.hpp"
 #include "Rust/clCrates.hpp"
 #include "Theme/clTheme.hpp"
 #include "Xmake/clLibraryState.hpp"
@@ -18,6 +19,7 @@
 #include "cl_editor.h"
 #include "codelite_events.h"
 #include "event_notifier.h"
+#include "fileextmanager.h"
 #include "frame.h"
 #include "globals.h"
 #include "imanager.h"
@@ -262,6 +264,12 @@ MissingLibraries::Offer MissingLibraries::Find(clEditor* editor)
         return {};
     }
     const wxString file = editor->GetFileName().GetFullPath();
+    if (FileExtManager::GetType(file) == FileExtManager::TypeRust) {
+        const Offer offer = FindNotDownloaded(file);
+        if (offer.action != Action::kNone && !IsIgnored(offer.project, offer.name)) {
+            return offer;
+        }
+    }
     for (const auto& missing : LSP::Manager::GetInstance().GetMissingLibraries(file)) {
         Offer offer = missing.is_crate ? FindCrate(missing.name, file) : FindHeader(missing.name, file);
         if (offer.action != Action::kNone && !IsIgnored(offer.project, offer.name)) {
@@ -346,6 +354,30 @@ MissingLibraries::Offer MissingLibraries::FindHeader(const wxString& header, con
     return offer;
 }
 
+MissingLibraries::Offer MissingLibraries::FindNotDownloaded(const wxString& file)
+{
+    // rust-analyzer shows no problems at all until every library of the project is there
+    auto& cargo = clCargoProject::Get();
+    if (!cargo.HasSource(file)) {
+        return {};
+    }
+    const wxArrayString& names = cargo.GetMissing();
+    if (names.empty()) {
+        return {};
+    }
+    Offer offer;
+    offer.project = clFileSystemWorkspace::Get().GetDir();
+    offer.name = wxJoin(names, ',');
+    offer.action = Action::kBuild;
+    offer.text = names.size() == 1
+                     ? wxString::Format(_("The library %s is in your project, but not on this computer yet."), names[0])
+                     : wxString::Format(_("%d libraries of your project are not on this computer yet, for example %s."),
+                                        static_cast<int>(names.size()),
+                                        names[0]);
+    offer.button = _("Build and Download...");
+    return offer;
+}
+
 MissingLibraries::Offer MissingLibraries::FindCrate(const wxString& name, const wxString& file)
 {
     Offer offer;
@@ -361,14 +393,7 @@ MissingLibraries::Offer MissingLibraries::FindCrate(const wxString& name, const 
     folders.Add(offer.project);
     for (const auto& library : clProjectLibraries::ReadCargo(folders)) {
         if (IsSameCrate(library.name.ToStdString(wxConvUTF8), crate)) {
-            if (library.is_there) {
-                return {}; // rust-analyzer needs a moment to see it
-            }
-            offer.action = Action::kBuild;
-            offer.text =
-                wxString::Format(_("The library %s is in your project, but not on this computer yet."), library.name);
-            offer.button = _("Build and Download...");
-            return offer;
+            return {}; // rust-analyzer needs a moment to see it, or see FindNotDownloaded()
         }
     }
 
