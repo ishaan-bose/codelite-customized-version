@@ -3,6 +3,7 @@
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "Platform/Platform.hpp"
 #include "Theme/clTheme.hpp"
+#include "Xmake/clLibraryState.hpp"
 #include "Xmake/clXmake.hpp"
 #include "Xmake/clXmakeProject.hpp"
 #include "clThemedListCtrl.h"
@@ -20,7 +21,6 @@
 #include <iterator>
 #include <wx/button.h>
 #include <wx/choice.h>
-#include <wx/dir.h>
 #include <wx/display.h>
 #include <wx/filename.h>
 #include <wx/gauge.h>
@@ -65,17 +65,6 @@ wxString FormatSize(double mb)
         return _("size not known");
     }
     return mb < 10 ? wxString::Format("%.1f MB", mb) : wxString::Format("%.0f MB", mb);
-}
-
-/// Xmake keeps a package in ~/.xmake/packages/f/fmt/VERSION/HASH/manifest.txt
-bool IsInstalled(const std::string& package, const wxString& vcpkg)
-{
-    if (package.starts_with("vcpkg::")) {
-        return wxDirExists(vcpkg + "/installed/x64-linux/share/" + ToWx(package.substr(7)));
-    }
-    const wxString folder =
-        wxGetHomeDir() + "/.xmake/packages/" + wxString(wxTolower(wxUniChar(package[0]))) + "/" + ToWx(package);
-    return wxDirExists(folder) && !wxDir::FindFirst(folder, "manifest.txt").empty();
 }
 
 wxString Join(const std::vector<std::string>& items)
@@ -618,7 +607,7 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
     for (const auto& download : m_catalog.GetDownloads(*m_library)) {
         wxString name = ToWx(download.package);
         name.Replace("vcpkg::", "");
-        if ((IsInstalled(download.package, vcpkg) && !(is_first && m_is_own_copy)) ||
+        if ((clLibraryState::IsPackageInstalled(download.package) && !(is_first && m_is_own_copy)) ||
             (download.tool && ThePlatform->Which(name))) {
             if (is_first) {
                 add_row(name, "", _("already there"));
@@ -636,7 +625,7 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
     for (const auto& library : m_catalog.GetLibraries()) {
         if (library.package != m_library->package && library.install == clCppLibrary::Install::kAuto &&
             library.GetSource() != clCppLibrary::Source::kSystem && file.HasRequires(library) &&
-            !IsInstalled(library.package, vcpkg) && std::ranges::find(others, library.GetAlias()) == others.end()) {
+            !clLibraryState::IsPackageInstalled(library.package) && std::ranges::find(others, library.GetAlias()) == others.end()) {
             others.push_back(library.GetAlias());
         }
     }
