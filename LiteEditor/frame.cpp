@@ -39,6 +39,7 @@
 #include "FindBar.h"
 #include "Keyboard/clCommandRunner.hpp"
 #include "LSP/LSPManager.hpp"
+#include "MissingLibraryBar.hpp"
 #include "Notebook.h"
 #include "NotebookNavigationDlg.h"
 #include "OpenMenus.hpp"
@@ -651,6 +652,8 @@ EVT_MENU(XRCID("add_library"), clMainFrame::OnAddLibrary)
 EVT_MENU(XRCID("suggest_library"), clMainFrame::OnAddLibrary)
 EVT_MENU(XRCID("add_crate"), clMainFrame::OnAddLibrary)
 EVT_MENU(XRCID("suggest_crate"), clMainFrame::OnAddLibrary)
+EVT_MENU(XRCID("show_library"), clMainFrame::OnAddLibrary)
+EVT_MENU(XRCID("show_crate"), clMainFrame::OnAddLibrary)
 EVT_MENU(XRCID("run_setup_wizard"), clMainFrame::OnRunSetupWizard)
 
 //-----------------------------------------------------------------
@@ -826,6 +829,7 @@ clMainFrame::~clMainFrame()
 {
     m_runDebugManager.reset();
     m_paletteSettings.reset();
+    m_missingLibraries.reset();
     wxDELETE(m_singleInstanceThread);
     wxDELETE(m_webUpdate);
 
@@ -1228,8 +1232,7 @@ void clMainFrame::AddKeyboardAccelerators()
                          {"wxID_PRINT", _("Print..."), "Ctrl-P"},
                          {"wxID_PAGE_SETUP", _("Page Setup...")},
                          {"wxID_EXIT", _("Exit"), "Alt-X"}});
-    mgr->AddAccelerator(_("Help"),
-                        {{"wxID_ABOUT", _("About...")}, {"reset_codelite", _("Reset CodeLite...")}});
+    mgr->AddAccelerator(_("Help"), {{"wxID_ABOUT", _("About...")}, {"reset_codelite", _("Reset CodeLite...")}});
     mgr->AddAccelerator(_("Tools"), {{"manage_plugins", _("Manage Plugins...")}});
     mgr->AddAccelerator(_("Search"),
                         {{"grep_current_file", _("Grep Selection in the Current File"), "Ctrl-Shift-G"},
@@ -1892,6 +1895,7 @@ void clMainFrame::Bootstrap()
     codelite_initialised = true;
 
     m_paletteSettings = std::make_unique<PaletteSettings>();
+    m_missingLibraries = std::make_unique<MissingLibraries>();
     // Used by the plugins until the program ends
     static SettingsAccess settings_access;
 
@@ -5501,18 +5505,24 @@ void clMainFrame::OnResetCodeLite(wxCommandEvent& e)
 
 void clMainFrame::OnAddLibrary(wxCommandEvent& e)
 {
-    if (e.GetId() == XRCID("add_crate") || e.GetId() == XRCID("suggest_crate")) {
-        // The name of a Rust library: from the code, or from the AI plugin
-        clAddCrateDlg::Open(this, e.GetString(), e.GetId() == XRCID("suggest_crate"));
+    const int id = e.GetId();
+    if (id == XRCID("add_crate") || id == XRCID("suggest_crate") || id == XRCID("show_crate")) {
+        // The name of a Rust library: from the code, from the AI plugin, or from the list of the project
+        const auto mode = id == XRCID("suggest_crate") ? clAddCrateDlg::Mode::kSuggestion
+                          : id == XRCID("show_crate")  ? clAddCrateDlg::Mode::kDetails
+                                                       : clAddCrateDlg::Mode::kNormal;
+        clAddCrateDlg::Open(this, e.GetString(), mode);
         return;
     }
-    if (e.GetId() == XRCID("add_library") && e.GetString().empty() && clAddCrateDlg::IsForRust()) {
+    if (id == XRCID("add_library") && e.GetString().empty() && clAddCrateDlg::IsForRust()) {
         clAddCrateDlg::Open(this, wxEmptyString);
         return;
     }
-    if (e.GetId() == XRCID("suggest_library")) {
-        // From the AI plugin: the name of a library
-        clAddLibraryDlg::Open(this, wxEmptyString, e.GetString());
+    if (id == XRCID("suggest_library") || id == XRCID("show_library")) {
+        // The name of a library: from the AI plugin, or from the list of the project
+        const auto mode =
+            id == XRCID("suggest_library") ? clAddLibraryDlg::Mode::kSuggestion : clAddLibraryDlg::Mode::kDetails;
+        clAddLibraryDlg::Open(this, wxEmptyString, e.GetString(), mode);
         return;
     }
     // The text is a missing header. The entry in the Build menu sends none

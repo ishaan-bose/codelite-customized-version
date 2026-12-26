@@ -44,13 +44,21 @@ The new folder has these files:
 1. Type a name, or what you need (`json`, `random numbers`). The list shows the newest version, the downloads and a short description.
 2. Choose a library. On the right you see its description, links to its documentation and source code, the licence, and which version of
    Rust it needs. Everything there comes from crates.io.
-3. Click `Download and Add`. A green line `Installed: ...` or a red line `Failed: ...` tells you how it ended.
+3. Click `Download and Add`, or `Add` when this version is on this computer already. A green line `Installed: ...` or a red line `Failed: ...` tells you how it ended.
 
 CodeLite then adds the library to `Cargo.toml`, and completion knows it. When something fails, or when you click `Stop`,
 `Cargo.toml` and `Cargo.lock` stay as they were. Nothing is downloaded before the click.
 
-There is a faster way when a name in the code has a red underline because the library is missing, for example in
-`use rand::Rng;`: put the cursor on it and press ++alt+enter++. The window opens with this library selected.
+There are faster ways when a name in the code has a red underline because the library is missing, for example in `use rand::Rng;`:
+
+- **The bar above the code** has a button. `Download and Add...` opens the window with this library selected, so that you see what it is
+  before anything is downloaded. `Add` is shown when the library is on this computer already, and starts at once if that is the newest
+  version. `Ignore` hides the bar for this library in this project. `Settings` > `Code` > `Offer missing libraries` switches it off.
+- Click the [light bulb](problems-and-language-tools.md#quick-fixes) beside the line, or put the cursor on the name and press
+  ++alt+enter++. Then choose `Add the library "rand"...`.
+
+The part `Libraries` below the files of the project lists its libraries and versions, as in
+[C++ projects](cpp-projects.md#the-libraries-of-the-project). There you go to the line in `Cargo.toml`.
 
 - **Version**: the newest finished version is selected. If you choose an older one, `Cargo.toml` gets exactly that version.
 - **Features** are extra parts of a library. For example, many programs need `derive` of `serde`. If you are not sure, leave them as they are.

@@ -942,5 +942,8 @@ wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_EDITOR_MARGIN_CLICKED, clEditorEv
 // Input: event.GetFileName(), event.GetLineNumber() (0 based)
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_EDITOR_CHANGES_MARGIN_CLICKED, clEditorEvent);
 
+// The user clicked on a light bulb in the margin. The line number (counted from 0) is in event.GetLineNumber()
+wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_EDITOR_LIGHT_BULB_CLICKED, clEditorEvent);
+
 // The output view tab changed. The new active tab can be retrieved from event.GetString()
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_OUTPUT_VIEW_TAB_CHANGED, clCommandEvent);

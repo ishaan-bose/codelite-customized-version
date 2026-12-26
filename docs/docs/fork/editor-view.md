@@ -63,6 +63,7 @@ From left to right:
 | Line numbers | | Selects the line. Drag to select more lines |
 | Git changes | Green, blue and red marks | Shows the [old text](git-and-history.md#changes-in-the-margin) |
 | Breakpoints and bookmarks | A faint red dot where a click adds a breakpoint | Adds or removes a breakpoint. **Drag** a breakpoint to move it |
+| Light bulb | A bulb when there is a fix or another [code action](problems-and-language-tools.md#quick-fixes) | Opens the menu with them |
 | Run icon | A green arrow next to `main()` | Opens the [run menu](run-and-debug.md#the-run-icon) |
 
 - A right-click in the margin has the breakpoint, logpoint and hit count commands.

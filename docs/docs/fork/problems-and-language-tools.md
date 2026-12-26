@@ -60,8 +60,17 @@ CodeLite does not add folders named `include` by itself.
 
 ## Quick fixes
 
-++ctrl+period++ shows the fixes for the place of the caret, from all the language servers of the file in one list. If you
-type before the list is ready, nothing is changed.
+A **light bulb** in the margin, beside the red or yellow arrow, tells that CodeLite can do something:
+
+- A **filled** bulb: there is a fix for a problem in this line, for example `change 'Bitboard' to 'BitBoard'`.
+- An **empty** bulb, only in the line of the caret: the code there can be changed, for example with a refactoring.
+
+Click the bulb, or press ++alt+enter++ or ++ctrl+period++, to open a menu below the line. The fixes come first, then the
+refactorings, then what changes the whole file. The first entry is selected, so ++enter++ takes it. The menu also has the fixes for
+the other problems in the same line. A click on the red or yellow arrow shows only the fixes.
+
+If you type before the menu is ready, nothing is changed. `Settings` > `Code` > `Light bulb for fixes` hides the bulbs; the
+keys still work.
 
 ## When a language server fails
 
