@@ -53,7 +53,7 @@ There are faster ways when a name in the code has a red underline because the li
 
 - **The bar above the code** has a button. `Download and Add...` opens the window with this library selected, so that you see what it is
   before anything is downloaded. `Add` is shown when the library is on this computer already, and starts at once if that is the newest
-  version. `Ignore` hides the bar for this library in this project. `Settings` > `Code` > `Offer missing libraries` switches it off.
+  version. `Ignore` hides the bar for this library in this project. `Settings` > `Code` > `Offer missing libraries` switches it off. When a library is in `Cargo.toml` but not on this computer yet, the button is `Build and Download...`.
 - Click the [light bulb](problems-and-language-tools.md#quick-fixes) beside the line, or put the cursor on the name and press
   ++alt+enter++. Then choose `Add the library "rand"...`.
 
