@@ -2847,7 +2847,8 @@ void clMainFrame::OnBuildEnded(clBuildEvent& event)
     case ePostBuildEndAction::kRebuildProject:
         // Restart the build process only when the previous 'clean' command was succeeded
         if (ManagerST::Get()->IsBuildEndedSuccessfully()) {
-            BuildProject(ManagerST::Get()->GetActiveProjectName());
+            // Not now: the others who get this event would take the new build for the one that ended
+            CallAfter([this]() { BuildProject(ManagerST::Get()->GetActiveProjectName()); });
         }
         break;
     }
