@@ -8,6 +8,7 @@
 #include <wx/weakref.h>
 
 class clEditor;
+class wxBoxSizer;
 class wxButton;
 class wxStaticBitmap;
 class wxStaticText;
@@ -27,6 +28,7 @@ public:
 
 private:
     void Place();
+    void WrapText(int width);
     void OnIdle(wxIdleEvent& event);
     void OnPaint(wxPaintEvent& event);
     void OnSize(wxSizeEvent& event);
@@ -35,6 +37,9 @@ private:
     void UpdateStyles();
 
     wxWeakRef<clEditor> m_editor;
+    wxString m_message;
+    wxBoxSizer* m_texts = nullptr;
+    wxBoxSizer* m_buttons = nullptr;
     wxStaticBitmap* m_icon = nullptr;
     wxStaticText* m_text = nullptr;
     wxButton* m_button = nullptr;

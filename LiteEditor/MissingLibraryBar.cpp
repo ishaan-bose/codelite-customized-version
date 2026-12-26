@@ -82,11 +82,16 @@ MissingLibraryBar::MissingLibraryBar(wxWindow* parent, clEditor* editor)
 
     const int gap = clTheme::Get(clThemeSize::kGap);
     const int padding = clTheme::Get(clThemeSize::kPadding);
+    m_texts = new wxBoxSizer(wxHORIZONTAL);
+    m_texts->Add(m_icon, wxSizerFlags().CenterVertical().Border(wxLEFT, padding));
+    m_texts->Add(m_text, wxSizerFlags(1).CenterVertical().Border(wxLEFT | wxRIGHT, padding));
+    m_buttons = new wxBoxSizer(wxHORIZONTAL);
+    m_buttons->AddStretchSpacer(); // the buttons stay on the right, also below the text
+    m_buttons->Add(m_button, wxSizerFlags().CenterVertical().Border(wxTOP | wxBOTTOM | wxRIGHT, gap));
+    m_buttons->Add(m_ignore, wxSizerFlags().CenterVertical().Border(wxTOP | wxBOTTOM | wxRIGHT, gap));
     auto* sizer = new wxBoxSizer(wxHORIZONTAL);
-    sizer->Add(m_icon, wxSizerFlags().CenterVertical().Border(wxLEFT, padding));
-    sizer->Add(m_text, wxSizerFlags(1).CenterVertical().Border(wxLEFT | wxRIGHT, padding));
-    sizer->Add(m_button, wxSizerFlags().CenterVertical().Border(wxTOP | wxBOTTOM | wxRIGHT, gap));
-    sizer->Add(m_ignore, wxSizerFlags().CenterVertical().Border(wxTOP | wxBOTTOM | wxRIGHT, gap));
+    sizer->Add(m_texts, wxSizerFlags(1).Expand());
+    sizer->Add(m_buttons, wxSizerFlags().Expand());
     SetSizer(sizer);
     UpdateStyles();
 
@@ -118,13 +123,44 @@ void MissingLibraryBar::OnEditorDestroyed(wxWindowDestroyEvent& event)
 
 void MissingLibraryBar::SetTexts(const wxString& text, const wxString& button)
 {
-    if (m_text->GetLabelText() != text) {
-        m_text->SetLabelText(text);
-    }
+    m_message = text;
     m_text->SetToolTip(text);
     m_button->SetLabelText(button);
     Layout();
     Place();
+}
+
+void MissingLibraryBar::WrapText(int width)
+{
+    // The text says how much is downloaded, so do not cut it when the editor is narrow: use more lines, and put the
+    // buttons below the text when two lines are not enough. The text itself asks for one pixel only
+    width -= m_texts->CalcMin().GetWidth();
+    const int beside = width - m_buttons->CalcMin().GetWidth();
+    const bool is_below = m_text->GetTextExtent(m_message).GetWidth() > 2 * beside;
+    auto* sizer = static_cast<wxBoxSizer*>(GetSizer());
+    if (is_below != (sizer->GetOrientation() == wxVERTICAL)) {
+        sizer->SetOrientation(is_below ? wxVERTICAL : wxHORIZONTAL);
+        Layout();
+    }
+    width = is_below ? width : beside;
+
+    wxString text;
+    wxString line;
+    for (const auto& word : wxSplit(m_message, ' ', 0)) {
+        const wxString longer = line.empty() ? word : line + " " + word;
+        if (!line.empty() && m_text->GetTextExtent(longer).GetWidth() > width) {
+            text << line << "\n";
+            line = word;
+        } else {
+            line = longer;
+        }
+    }
+    text << line;
+    if (m_text->GetLabelText() != text) {
+        m_text->SetLabelText(text);
+        m_text->InvalidateBestSize();
+        Layout();
+    }
 }
 
 void MissingLibraryBar::UpdateStyles()
@@ -176,11 +212,13 @@ void MissingLibraryBar::Place()
         }
         return;
     }
+    const int width = m_editor->GetSize().GetWidth();
+    WrapText(width);
     // One more pixel for the line at the bottom
     const int height = GetSizer()->CalcMin().GetHeight() + 1;
     m_editor->SetTopSpace(height);
     const wxPoint top = GetParent()->ScreenToClient(m_editor->GetScreenPosition());
-    const wxRect rect{top.x, top.y - height, m_editor->GetSize().GetWidth(), height};
+    const wxRect rect{top.x, top.y - height, width, height};
     if (rect != GetRect()) {
         SetSize(rect);
     }
