@@ -6,8 +6,8 @@
 #include "AgentTools.hpp"
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "Platform/Platform.hpp"
-#include "StringUtils.h"
 #include "Rust/clCargo.hpp"
+#include "StringUtils.h"
 #include "Xmake/clXmake.hpp"
 #include "clWorkspaceManager.h"
 #include "cl_config.h"
@@ -482,6 +482,8 @@ std::optional<wxArrayString> AgentManager::PrepareAgent(const AgentDescription& 
             AddOnce(spec.shared, path);
         }
         spec.env["CARGO_NET_OFFLINE"] = "true"; // a clear message at once, because the internet is closed
+        spec.env["CARGO_HOME"] = clCargo::GetCargoHome();
+        spec.env["RUSTUP_HOME"] = clCargo::GetRustupHome();
     }
     spec.own_folders.Add(GetAgentResources());
     // Never the real home folder. The agent logs in here once, for all projects
@@ -502,6 +504,9 @@ std::optional<wxArrayString> AgentManager::PrepareAgent(const AgentDescription& 
     spec.env["BROWSER"] = "/run/codelite-bin/xdg-open";
     spec.env["PATH"] = "/run/codelite-bin:" + wxFileName(program).GetPath() +
                        ":/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin";
+    if (const wxString cargo = clCargo::FindProgram(); clCargo::IsProject(m_project.folder) && !cargo.empty()) {
+        spec.env["PATH"] << ":" << wxFileName(cargo).GetPath();
+    }
 
     AgentFiles::WriteInside(spec.home, wxFileName(GetReferencePath()).GetFullName(), ToPath(reference));
 
