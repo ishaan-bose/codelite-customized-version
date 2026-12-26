@@ -439,9 +439,7 @@ void clAddCrateDlg::OnSearchAnswer(clCommandEvent& event)
 void clAddCrateDlg::UpdateList()
 {
     wxWindowUpdateLocker locker{m_list};
-    m_list->DeleteAllItems(); // sets all widths again
-    m_list->SetColumnWidth(1, Scale(80));
-    m_list->SetColumnWidth(2, Scale(110));
+    m_list->DeleteAllItems();
     for (size_t i = 0; i < m_found.size(); ++i) {
         const auto& crate = m_found[i];
         wxVector<wxVariant> row;

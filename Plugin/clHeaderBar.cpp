@@ -313,7 +313,9 @@ void clHeaderBar::SetColumnsWidth(const std::vector<size_t>& v_width)
         auto& column = m_columns[i];
         column.SetX(x);
         if (!column.IsWidthByUser()) {
-            column.SetWidthValue(v_width[i]);
+            // Not only the rows: a long title over short values was cut
+            const int label_width = GetTextSize(column.GetLabel()).GetWidth() + (3 * clHeaderItem::X_SPACER);
+            column.SetWidthValue(wxMax(static_cast<int>(v_width[i]), label_width));
         }
         x += column.GetWidth();
     }
