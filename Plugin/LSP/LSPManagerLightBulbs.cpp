@@ -61,6 +61,7 @@ void Manager::OnLightBulbTimer(wxTimerEvent& event)
         m_bulbs.caret_line = line;
         m_bulbs.caret_modification_count = editor->GetModificationCount();
         m_bulbs.is_caret_asked = false;
+        m_bulbs.has_caret_actions = false;
         m_bulbs.caret_questions.clear();
         return;
     }
@@ -156,10 +157,13 @@ void Manager::OnLightBulbActions(LSPEvent& event)
         const bool is_useful = std::ranges::any_of(actions, [](const LSP::CodeAction& action) {
             return !action.IsDisabled() && !action.GetKind().StartsWith("source");
         });
+        m_bulbs.has_caret_actions |= is_useful;
         IEditor* editor = FindEditor(m_bulbs.caret_path);
-        if (is_useful && editor && editor->GetModificationCount() == m_bulbs.caret_modification_count &&
+        if ((is_useful || m_bulbs.caret_questions.empty()) && editor &&
+            editor->GetModificationCount() == m_bulbs.caret_modification_count &&
             editor->GetCtrl()->GetCurrentLine() == m_bulbs.caret_line) {
-            editor->ShowCaretBulb(m_bulbs.caret_line);
+            // The bulb of another place in the same line can still be there
+            editor->ShowCaretBulb(m_bulbs.has_caret_actions ? m_bulbs.caret_line : wxNOT_FOUND);
         }
         return;
     }

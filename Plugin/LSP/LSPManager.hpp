@@ -574,6 +574,7 @@ protected:
         std::pair<int, int> caret{wxNOT_FOUND, wxNOT_FOUND}; // the selection
         int caret_line = wxNOT_FOUND;
         bool is_caret_asked = false;
+        bool has_caret_actions = false;
         std::unordered_set<int> caret_questions;
     };
     LightBulbs m_bulbs;
