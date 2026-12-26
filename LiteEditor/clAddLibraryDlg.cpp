@@ -831,7 +831,7 @@ void clAddLibraryDlg::AddAdvanced(wxBoxSizer* sizer)
         CallAfter(&clAddLibraryDlg::UpdateDetails);
     });
     // The other sources have one place for each library
-    copy->Enable(is_xmake);
+    copy->Enable(is_xmake && !has_own_package);
     grid->Add(copy);
     sizer->Add(grid, wxSizerFlags().Border(wxTOP, Scale(4)));
 }

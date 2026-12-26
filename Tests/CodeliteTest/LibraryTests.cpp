@@ -170,7 +170,6 @@ TEST_CASE("xmake.lua: libraries without a package")
     copied.name = "CTPL";
     copied.copy = "ctpl";
     copied.install = clCppLibrary::Install::kAuto;
-    copied.target_lines = {"add_sysincludedirs(\"libs/ctpl\")"};
     CHECK(copied.GetSource() == clCppLibrary::Source::kCopy);
     const auto text = clXmakeFile{kProject}.AddLibrary("app", copied, {});
     REQUIRE(text);

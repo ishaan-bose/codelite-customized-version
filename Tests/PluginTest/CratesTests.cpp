@@ -3,6 +3,7 @@
 #include "fileutils.h"
 
 #include <doctest.h>
+#include <wx/ffile.h>
 #include <wx/filename.h>
 #include <wx/utils.h>
 
@@ -165,32 +166,31 @@ TEST_CASE("Crates: what is downloaded")
     const wxString index = home + "/registry/index/index.crates.io-1/.cache/to/ol/";
     REQUIRE(wxFileName::Mkdir(index, wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL));
     const std::string zero(1, '\0');
+    const std::string answer = R"x({"deps":[{"name":"winapi","target":"cfg(windows)"},{"name":"rand","kind":"dev"},)x"
+                               R"x({"name":"c","package":"libc","target":null}]})x";
     {
         wxFFile file(index + "tool", "wb");
-        const std::string text = "\3" + zero + "1.0.0" + zero + R"({"deps":[{"name":"winapi","target":"cfg(windows)"
-    },{"name":"rand","kind":"dev"},{"name":"c","package":"libc","target":null}]
-})" +
-            zero;
-REQUIRE(file.Write(text.data(), text.size()) == text.size());
-}
-const auto entry = [](const char* name, std::vector<std::string> dependencies, bool is_official = true) {
-    return clCrates::Locked{name, "1.0.0", "", std::move(dependencies), is_official};
-};
-const std::vector<clCrates::Locked> locked{entry("codelite-download", {"tool"}, false),
-                                           entry("libc", {}),
-                                           entry("rand", {}),
-                                           entry("tool", {"libc", "rand", "winapi 1.0.0"}),
-                                           entry("winapi", {})};
-const auto get_names = [&](const clCrates::List& installed) {
-    std::set<std::string> names;
-    for (const auto& library : clCrates::GetToDownload(locked, installed, home, {"unix"})) {
-        names.insert(library.name);
+        const std::string text = "\3" + zero + "1.0.0" + zero + answer + zero;
+        REQUIRE(file.Write(text.data(), text.size()) == text.size());
     }
-    return names;
-};
-CHECK(get_names({}) == std::set<std::string>{"libc", "tool"});
-CHECK(get_names({{"tool", {"1.0.0"}}}) == std::set<std::string>{"libc"});
-wxFileName::Rmdir(home, wxPATH_RMDIR_RECURSIVE);
+    const auto entry = [](const char* name, std::vector<std::string> dependencies, bool is_official = true) {
+        return clCrates::Locked{name, "1.0.0", "", std::move(dependencies), is_official};
+    };
+    const std::vector<clCrates::Locked> locked{entry("codelite-download", {"tool"}, false),
+                                               entry("libc", {}),
+                                               entry("rand", {}),
+                                               entry("tool", {"libc", "rand", "winapi 1.0.0"}),
+                                               entry("winapi", {})};
+    const auto get_names = [&](const clCrates::List& installed) {
+        std::set<std::string> names;
+        for (const auto& library : clCrates::GetToDownload(locked, installed, home, {"unix"})) {
+            names.insert(library.name);
+        }
+        return names;
+    };
+    CHECK(get_names({}) == std::set<std::string>{"libc", "tool"});
+    CHECK(get_names({{"tool", {"1.0.0"}}}) == std::set<std::string>{"libc"});
+    wxFileName::Rmdir(home, wxPATH_RMDIR_RECURSIVE);
 }
 
 TEST_CASE("Crates: packages of the system")
