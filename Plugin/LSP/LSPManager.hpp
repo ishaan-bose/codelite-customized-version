@@ -13,6 +13,7 @@
 #include "database/entry.h"
 
 #include <map>
+#include <set>
 #include <memory>
 #include <unordered_set>
 #include <vector>
@@ -522,7 +523,7 @@ protected:
     struct PendingCodeActions {
         wxString path;
         wxUint64 modification_count = 0; // of the text that was sent
-        wxStringSet_t servers;
+        std::multiset<wxString> servers; // one entry for each reply that did not arrive yet
         std::vector<std::pair<wxString, LSP::CodeAction>> actions; // server name, action
         wxString missing_header;                                   // CodeLite can add its library
         bool is_crate = false;                                     // missing_header is the name of a Rust library

@@ -2372,6 +2372,30 @@ void Manager::OnCodeActions(wxCommandEvent& event)
     RequestCodeActions(editor, range, diags);
 }
 
+namespace
+{
+/// The other places in `path`, the file of this problem, that the server names for it
+std::vector<LSP::Range> GetRelatedRanges(const LSP::Diagnostic& diagnostic, const wxString& path)
+{
+    std::vector<LSP::Range> ranges;
+    const nlohmann::json json = diagnostic.ToJSON();
+    const auto places = json.find("relatedInformation");
+    if (places == json.end() || !places->is_array()) {
+        return ranges;
+    }
+    JSON root(wxString::FromUTF8(places->dump()));
+    const JSONItem items = root.toElement();
+    for (int i = 0; i < items.arraySize(); ++i) {
+        LSP::Location location;
+        location.FromJSON(items.arrayItem(i).namedObject("location"));
+        if (location.GetPath() == path) {
+            ranges.push_back(location.GetRange());
+        }
+    }
+    return ranges;
+}
+} // namespace
+
 void Manager::RequestCodeActions(IEditor* editor,
                                  const LSP::Range& range,
                                  const std::vector<LSP::Diagnostic>& diags,
@@ -2395,6 +2419,18 @@ void Manager::RequestCodeActions(IEditor* editor,
         if (server->IsInitialized() && server->IsCodeActionSupported()) {
             m_pendingCodeActions.servers.insert(server->GetName());
             server->SendCodeActionRequest(*editor, range, diags, only);
+            if (server->GetName() != RustAnalyzer::NAME) {
+                continue;
+            }
+            // The compiler of Rust says "`x` is not mutable" where x is changed, and has the fix where x is declared
+            wxArrayString only_fixes;
+            only_fixes.Add("quickfix");
+            for (const auto& diagnostic : diags) {
+                for (const auto& related : GetRelatedRanges(diagnostic, m_pendingCodeActions.path)) {
+                    m_pendingCodeActions.servers.insert(server->GetName());
+                    server->SendCodeActionRequest(*editor, related, {}, only_fixes);
+                }
+            }
         }
     }
     if (m_pendingCodeActions.servers.empty()) {
@@ -2408,10 +2444,11 @@ void Manager::RequestCodeActions(IEditor* editor,
 void Manager::OnCodeActionAvailable(LSPEvent& event)
 {
     event.Skip();
-    if (event.GetFileName() != m_pendingCodeActions.path ||
-        m_pendingCodeActions.servers.erase(event.GetServerName()) == 0) {
+    const auto waiting = m_pendingCodeActions.servers.find(event.GetServerName());
+    if (event.GetFileName() != m_pendingCodeActions.path || waiting == m_pendingCodeActions.servers.end()) {
         return; // too late, or the reply to an older request
     }
+    m_pendingCodeActions.servers.erase(waiting);
 
     for (const auto& action : event.GetCodeActions()) {
         // disabled actions can not be applied
@@ -2420,7 +2457,13 @@ void Manager::OnCodeActionAvailable(LSPEvent& event)
                         << endl;
             continue;
         }
-        m_pendingCodeActions.actions.emplace_back(event.GetServerName(), action);
+        // Two requests to one server can have the same answer
+        const bool is_known = std::ranges::any_of(m_pendingCodeActions.actions, [&](const auto& p) {
+            return p.first == event.GetServerName() && p.second.GetTitle() == action.GetTitle();
+        });
+        if (!is_known) {
+            m_pendingCodeActions.actions.emplace_back(event.GetServerName(), action);
+        }
     }
 
     if (m_pendingCodeActions.servers.empty()) {
@@ -2472,9 +2515,10 @@ void Manager::ShowCodeActions()
     std::ranges::stable_sort(actions, std::less<>{}, [](const auto& p) {
         const wxString& title = p.second.GetTitle();
         if (title.Contains("# pyright: ignore") || title.EndsWith("Disable for this line")) {
-            return 2;
+            return 3;
         }
-        return p.second.GetKind().StartsWith("source.") ? 1 : 0;
+        const wxString& kind = p.second.GetKind();
+        return kind.StartsWith("source.") ? 2 : (kind.StartsWith("quickfix") ? 0 : 1);
     });
 
     // Not an action of a server, so it is not in the list of actions
