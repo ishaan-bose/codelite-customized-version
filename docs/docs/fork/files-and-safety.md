@@ -20,6 +20,7 @@ The tab shows `(deleted)` and the text stays. ++ctrl+s++ writes the file again. 
 ## Encodings
 
 - A refresh and a save keep the encoding that the file was opened with.
+- UTF-16 and UTF-32 files stay UTF-16 and UTF-32, with their mark at the start or without one.
 - If you type a letter that this encoding does not have, CodeLite offers to save as UTF-8.
 - Replace in Files follows the same rule for each file.
 

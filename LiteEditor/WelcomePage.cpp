@@ -173,6 +173,9 @@ void WelcomePage::CreateContent()
     // The other ways to start are in the panel on the left side, see clStartPanel
     m_newFile = add_command("file_new", _("New File"), "new_file");
     add_command("file_open", _("Open File..."), "open_file");
+#ifdef __WXGTK__
+    add_command("tools", _("Set Up This Computer..."), "setup_computer");
+#endif
 
     add_title(left, _("Look and keyboard"));
     auto* grid = new wxFlexGridSizer(2, padding, padding);
@@ -192,7 +195,7 @@ void WelcomePage::CreateContent()
     m_keyboardChoice->Bind(wxEVT_CHOICE, &WelcomePage::OnKeyboardSelected, this);
 
     add_title(left, _("Help"));
-    add_web_page("git", _("CodeLite on GitHub"), "https://github.com/eranif/codelite");
+    add_web_page("git", _("CodeLite on GitHub"), "https://github.com/ishaan-bose/codelite-customized-version");
     add_web_page("user", _("Chat on Gitter"), "https://gitter.im/eranif/codelite");
 
     auto* right = new wxBoxSizer(wxVERTICAL);

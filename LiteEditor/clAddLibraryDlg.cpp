@@ -3,8 +3,12 @@
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "Platform/Platform.hpp"
 #include "Theme/clTheme.hpp"
+#include "Xmake/clLibraryState.hpp"
 #include "Xmake/clXmake.hpp"
 #include "Xmake/clXmakeProject.hpp"
+#include "clProjectLibraries.hpp"
+#include "clSizeTag.hpp"
+#include "clSystemPackages.hpp"
 #include "clThemedListCtrl.h"
 #include "cl_standard_paths.h"
 #include "drawingutils.h"
@@ -19,8 +23,8 @@
 #include <fstream>
 #include <iterator>
 #include <wx/button.h>
+#include <wx/checkbox.h>
 #include <wx/choice.h>
-#include <wx/dir.h>
 #include <wx/display.h>
 #include <wx/filename.h>
 #include <wx/gauge.h>
@@ -64,18 +68,10 @@ wxString FormatSize(double mb)
     if (mb < 0) {
         return _("size not known");
     }
-    return mb < 10 ? wxString::Format("%.1f MB", mb) : wxString::Format("%.0f MB", mb);
-}
-
-/// Xmake keeps a package in ~/.xmake/packages/f/fmt/VERSION/HASH/manifest.txt
-bool IsInstalled(const std::string& package, const wxString& vcpkg)
-{
-    if (package.starts_with("vcpkg::")) {
-        return wxDirExists(vcpkg + "/installed/x64-linux/share/" + ToWx(package.substr(7)));
+    if (mb > 0 && mb < 0.1) {
+        return _("under 0.1 MB");
     }
-    const wxString folder =
-        wxGetHomeDir() + "/.xmake/packages/" + wxString(wxTolower(wxUniChar(package[0]))) + "/" + ToWx(package);
-    return wxDirExists(folder) && !wxDir::FindFirst(folder, "manifest.txt").empty();
+    return mb < 10 ? wxString::Format("%.1f MB", mb) : wxString::Format("%.0f MB", mb);
 }
 
 wxString Join(const std::vector<std::string>& items)
@@ -98,17 +94,22 @@ wxStaticText* NewLink(wxWindow* parent, const wxString& address)
 }
 } // namespace
 
-void clAddLibraryDlg::Open(wxWindow* parent, const wxString& header, const wxString& suggestion)
+void clAddLibraryDlg::Open(wxWindow* parent, const wxString& header, const wxString& library, Mode mode)
 {
     if (!the_dialog) {
         the_dialog = new clAddLibraryDlg(parent);
     }
     // While a library is installed, the window shows that
     if (the_dialog->m_state == State::kChoose || the_dialog->m_state == State::kDone) {
-        the_dialog->ShowHeader(header, suggestion);
+        the_dialog->ShowHeader(header, library, mode);
     }
     the_dialog->Show();
     the_dialog->Raise();
+}
+
+bool clAddLibraryDlg::IsBusy()
+{
+    return the_dialog && (the_dialog->m_state == State::kSystemPackages || the_dialog->m_state == State::kInstalling);
 }
 
 clAddLibraryDlg::clAddLibraryDlg(wxWindow* parent)
@@ -126,6 +127,7 @@ clAddLibraryDlg::clAddLibraryDlg(wxWindow* parent)
     const auto to_path = [](const wxString& path) { return std::filesystem::path(path.ToStdString(wxConvUTF8)); };
     m_catalog_error = ToWx(m_catalog.Load(to_path(clLibraryInstaller::GetFolder()),
                                           to_path(clStandardPaths::Get().GetUserDataDir() + "/cpp-libraries.json")));
+    m_catalog.UseSystem(to_path(clLibraryInstaller::GetFolder()), clSystemPackages::GetFamily().ToStdString());
 
     SetSizer(new wxBoxSizer(wxVERTICAL));
     m_book = new wxSimplebook(this);
@@ -139,7 +141,7 @@ clAddLibraryDlg::clAddLibraryDlg(wxWindow* parent)
     m_target->SetToolTip(_("The program or library of your project that uses the new library"));
     m_back = new wxButton(this, wxID_ANY, _("Back"));
     m_close = new wxButton(this, wxID_CANCEL, _("Close"));
-    m_main = new wxButton(this, wxID_OK, _("Install and Add"));
+    m_main = new wxButton(this, wxID_OK, _("Download and Add"));
     buttons->Add(m_target_label, wxSizerFlags().CenterVertical().Border(wxRIGHT, 5));
     buttons->Add(m_target, wxSizerFlags().CenterVertical());
     buttons->AddStretchSpacer();
@@ -252,23 +254,40 @@ wxWindow* clAddLibraryDlg::CreateInstallPage(wxWindow* parent)
     return m_install_page;
 }
 
-void clAddLibraryDlg::ShowHeader(const wxString& header, const wxString& suggestion)
+void clAddLibraryDlg::ShowHeader(const wxString& header, const wxString& name, Mode mode)
 {
+    m_start_now = false;
     SetState(State::kChoose, "");
     m_header = header;
     // UpdateList() keeps the library that is selected
     const auto& libraries = m_catalog.GetLibraries();
-    const auto library = std::ranges::find(libraries, suggestion.ToStdString(wxConvUTF8), &clCppLibrary::name);
+    const auto library = std::ranges::find(libraries, name.ToStdString(wxConvUTF8), &clCppLibrary::name);
     m_library = library == libraries.end() ? nullptr : &*library;
-    SetTitle(m_library ? _("Add Library (suggested by the AI)") : _("Add Library"));
+    SetTitle(m_library && mode == Mode::kSuggestion ? _("Add Library (suggested by the AI)") : _("Add Library"));
+    m_parts = m_library ? m_library->GetFirstParts(header.ToStdString(wxConvUTF8)) : std::vector<size_t>{};
     m_version.clear();
     m_linking = clXmakeFile::Linking::kDefault;
     m_is_own_copy = false;
-    m_search->ChangeValue(m_library ? suggestion : header);
+    m_search->ChangeValue(m_library ? name : header);
     ReadProject();
     UpdateList();
     m_search->SetFocus();
     m_search->SelectAll();
+    m_start_now = mode == Mode::kStart && m_library;
+    StartNow();
+}
+
+void clAddLibraryDlg::StartNow()
+{
+    if (!m_start_now || m_state != State::kChoose || !m_is_checked) {
+        return; // OnSystemChecked() tries it again
+    }
+    m_start_now = false;
+    // Packages of the system need the password of the user, and several targets are a choice
+    const bool has_system_packages = NeedsSystemCheck() && !m_installer.GetSystemPackages().missing.empty();
+    if (GetProblem().empty() && !has_system_packages && m_target->GetCount() == 1) {
+        Start();
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -424,17 +443,25 @@ void clAddLibraryDlg::UpdateList()
 void clAddLibraryDlg::SelectLibrary(const clCppLibrary* library)
 {
     if (library != m_library) {
+        m_start_now = false; // the user chooses
         m_library = library;
         m_version.clear();
         m_linking = clXmakeFile::Linking::kDefault;
         m_is_own_copy = false;
+        const std::string header = m_search->GetValue().Trim().Trim(false).ToStdString(wxConvUTF8);
+        m_parts = library ? library->GetFirstParts(header) : std::vector<size_t>{};
         m_details->Scroll(0, 0);
     }
+    CheckSystem();
+    UpdateDetails();
+}
+
+void clAddLibraryDlg::CheckSystem()
+{
     m_is_checked = !NeedsSystemCheck();
     if (!m_is_checked) {
-        m_installer.CheckSystemPackages(m_library->GetSystemPackages());
+        m_installer.CheckSystemPackages(GetChosen().GetSystemPackages());
     }
-    UpdateDetails();
 }
 
 void clAddLibraryDlg::OnSearch(wxCommandEvent& event)
@@ -506,7 +533,7 @@ void clAddLibraryDlg::AddText(wxBoxSizer* sizer, const wxString& text, bool is_d
 
 bool clAddLibraryDlg::NeedsSystemCheck() const
 {
-    return m_library && m_library->install == clCppLibrary::Install::kAuto && !m_library->GetSystemPackages().empty();
+    return m_library && m_library->install == clCppLibrary::Install::kAuto && !GetChosen().GetSystemPackages().empty();
 }
 
 wxString clAddLibraryDlg::GetProblem() const
@@ -520,12 +547,22 @@ wxString clAddLibraryDlg::GetProblem() const
     if (m_xmake.empty()) {
         return _("Set up Xmake first, with the button above.");
     }
+    const clCppLibrary chosen = GetChosen();
+    // Without a list of parts, some packages build all of them, and that takes hours
+    const bool needs_part = std::ranges::any_of(m_library->parts, [](const auto& part) {
+        return std::ranges::any_of(
+            part.configs, [](const auto& config) { return std::holds_alternative<std::string>(config.second); });
+    });
+    if (needs_part && m_parts.empty()) {
+        return _("Tick at least one part.");
+    }
     const std::string target = GetTarget().ToStdString(wxConvUTF8);
     const clXmakeFile file{m_project_text};
-    if (!target.empty() && file.HasLibrary(target, *m_library)) {
-        return _("It is in your project already.");
+    if (!target.empty() && file.HasLibrary(target, chosen)) {
+        return m_library->parts.empty() ? _("It is in your project already.")
+                                        : _("It is in your project already. Tick more parts to add them.");
     }
-    if (target.empty() || !file.AddLibrary(target, *m_library, GetOptions())) {
+    if (target.empty() || !file.AddLibrary(target, chosen, GetOptions())) {
         return _("CodeLite does not understand your xmake.lua well enough to change it. Add the lines below by hand, "
                  "then build.");
     }
@@ -534,11 +571,12 @@ wxString clAddLibraryDlg::GetProblem() const
     }
     const auto& system = m_installer.GetSystemPackages();
     if (NeedsSystemCheck() && !system.error.empty() && system.error != "no-apt") {
-        return _("Ubuntu cannot install the packages that it needs: ") + system.error;
+        return wxString::Format(
+            _("%s cannot install the packages that it needs: %s"), clSystemPackages::GetSystemName(), system.error);
     }
     if (NeedsSystemCheck() && system.error == "no-apt" && m_library->GetSource() == clCppLibrary::Source::kSystem) {
-        return _("It comes from the package manager of the system. CodeLite knows only the one of Ubuntu, so install "
-                 "it by hand.");
+        return _("It comes from the package manager of the system. CodeLite does not know the one of this system, "
+                 "so install it by hand.");
     }
     return wxEmptyString;
 }
@@ -547,6 +585,44 @@ clXmakeFile::Options clAddLibraryDlg::GetOptions() const
 {
     const wxString name = m_is_own_copy ? m_project.AfterLast('/') : wxString();
     return {m_version.ToStdString(wxConvUTF8), m_linking, name.ToStdString(wxConvUTF8)};
+}
+
+void clAddLibraryDlg::AddParts(wxBoxSizer* sizer)
+{
+    if (m_library->parts.empty()) {
+        return;
+    }
+    AddTitle(sizer, _("Parts"));
+    const std::string target = GetTarget().ToStdString(wxConvUTF8);
+    const clXmakeFile file{m_project_text};
+    auto* grid = new wxFlexGridSizer(2, Scale(4), Scale(14));
+    for (size_t i = 0; i < m_library->parts.size(); ++i) {
+        auto* box = new wxCheckBox(m_details, wxID_ANY, ToWx(m_library->parts[i].name));
+        if (!target.empty() && file.HasLibrary(target, m_library->WithParts({i}))) {
+            // Its lines are there. Taking it away is a change by hand
+            box->SetValue(true);
+            box->Disable();
+            box->SetToolTip(_("It is in your project already"));
+        } else {
+            box->SetValue(std::ranges::find(m_parts, i) != m_parts.end());
+        }
+        box->Bind(wxEVT_CHECKBOX, [this, i](wxCommandEvent& event) {
+            std::erase(m_parts, i);
+            if (event.IsChecked()) {
+                m_parts.push_back(i);
+                std::ranges::sort(m_parts);
+            }
+            // The clicked box is deleted and made again
+            CallAfter([this] {
+                if (m_state == State::kChoose && m_library) {
+                    CheckSystem();
+                    UpdateDetails();
+                }
+            });
+        });
+        grid->Add(box);
+    }
+    sizer->Add(grid, wxSizerFlags().Border(wxTOP, Scale(4)));
 }
 
 void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
@@ -567,6 +643,7 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
         }
     };
 
+    const clCppLibrary chosen = GetChosen();
     double total = 0;
     int unknown = 0;
     bool is_download = false;
@@ -584,15 +661,16 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
     const wxString vcpkg = clLibraryInstaller::GetVcpkgFolder();
     if (NeedsSystemCheck()) {
         const auto& system = m_installer.GetSystemPackages();
-        const wxString names = Join(m_library->system_packages);
+        const wxString names = Join(chosen.system_packages);
         if (names.empty() && (!m_is_checked || system.missing.empty())) {
             // Only the usual programs that vcpkg needs, and they are there
         } else if (!m_is_checked) {
-            add_row(names, _("Ubuntu"), _("checking..."));
+            add_row(names, clSystemPackages::GetSystemName(), _("checking..."));
         } else if (system.error == "no-apt") {
-            add_row(Join(m_library->GetSystemPackages()), _("your system"), _("install by hand, if missing"));
+            add_row(Join(chosen.GetSystemPackages()), _("your system"), _("install by hand, if missing"));
+            ++unknown;
         } else if (system.missing.empty() && system.error.empty()) {
-            add_row(names, _("Ubuntu"), _("already there"));
+            add_row(names, clSystemPackages::GetSystemName(), _("already there"));
         } else {
             wxString missing;
             for (const auto& name : system.missing) {
@@ -602,10 +680,13 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
             if (more > 0) {
                 missing << " " << wxString::Format(_("and %d more that they need"), more);
             }
-            add_download(missing, "Ubuntu", system.error.empty() ? system.download : -1);
+            add_download(missing,
+                         clSystemPackages::GetSystemName(),
+                         system.error.empty() && system.count > 0 ? system.download : -1);
         }
     }
-    if (source != clCppLibrary::Source::kSystem) {
+    const bool is_copy = source == clCppLibrary::Source::kCopy;
+    if (source != clCppLibrary::Source::kSystem && !is_copy) {
         if (!wxDirExists(wxGetHomeDir() + "/.xmake/repositories/xmake-repo")) {
             add_download(_("The package list of Xmake (only once)"), "github.com", 45);
         }
@@ -615,11 +696,12 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
         }
     }
     bool is_first = true;
-    for (const auto& download : m_catalog.GetDownloads(*m_library)) {
+    for (const auto& download : m_catalog.GetDownloads(chosen)) {
         wxString name = ToWx(download.package);
         name.Replace("vcpkg::", "");
-        if ((IsInstalled(download.package, vcpkg) && !(is_first && m_is_own_copy)) ||
-            (download.tool && ThePlatform->Which(name))) {
+        const bool is_there = is_first ? clLibraryState::IsInstalled(chosen, m_project) && !m_is_own_copy
+                                       : clLibraryState::IsPackageInstalled(download.package);
+        if (is_there || (download.tool && ThePlatform->Which(name))) {
             if (is_first) {
                 add_row(name, "", _("already there"));
             }
@@ -630,13 +712,18 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
     }
     sizer->Add(grid, wxSizerFlags().Border(wxTOP, Scale(4)));
 
+    if (m_is_checked || !NeedsSystemCheck()) {
+        m_tag->Add(clSizeTag::Create(m_details, total, unknown > 0), wxSizerFlags().Border(wxTOP, Scale(6)));
+    }
+
     // Xmake installs all libraries of the project, for example when it comes from another computer
     std::vector<std::string> others;
     const clXmakeFile file{m_project_text};
     for (const auto& library : m_catalog.GetLibraries()) {
-        if (library.package != m_library->package && library.install == clCppLibrary::Install::kAuto &&
-            library.GetSource() != clCppLibrary::Source::kSystem && file.HasRequires(library) &&
-            !IsInstalled(library.package, vcpkg) && std::ranges::find(others, library.GetAlias()) == others.end()) {
+        if (!m_library->package.empty() && library.package != m_library->package &&
+            library.install == clCppLibrary::Install::kAuto && library.GetSource() != clCppLibrary::Source::kSystem &&
+            file.HasRequires(library) && !clLibraryState::IsPackageInstalled(library.package) &&
+            std::ranges::find(others, library.GetAlias()) == others.end()) {
             others.push_back(library.GetAlias());
         }
     }
@@ -662,7 +749,14 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
         AddText(sizer, text);
         const bool needs_password =
             m_is_checked && NeedsSystemCheck() && !m_installer.GetSystemPackages().missing.empty();
-        if (source != clCppLibrary::Source::kSystem) {
+        if (is_copy) {
+            AddText(
+                sizer,
+                wxString::Format(_("The files are copied into the folder %s of your project. They are a part of it, "
+                                   "so you can read and change them."),
+                                 ToWx(chosen.GetCopyFolder())),
+                true);
+        } else if (source != clCppLibrary::Source::kSystem) {
             AddText(
                 sizer,
                 source == clCppLibrary::Source::kVcpkg
@@ -674,8 +768,9 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
         }
         if (needs_password) {
             AddText(sizer,
-                    _("The part from Ubuntu is for the whole computer. It opens a terminal, where you press Enter and "
-                      "type your password."),
+                    wxString::Format(_("The part from %s is for the whole computer. It opens a terminal, where you "
+                                       "press Enter and type your password."),
+                                     clSystemPackages::GetSystemName()),
                     true);
         }
     }
@@ -713,7 +808,10 @@ void clAddLibraryDlg::AddAdvanced(wxBoxSizer* sizer)
         m_details->Layout();
     });
     // A vcpkg version needs a different way to install
-    version->Enable(m_library->GetSource() == clCppLibrary::Source::kXmake);
+    const bool is_xmake = m_library->GetSource() == clCppLibrary::Source::kXmake;
+    // A package that xmake.lua describes itself has one version
+    const bool has_own_package = !m_library->root_lines.empty() && m_library->root_lines[0].starts_with("package(");
+    version->Enable(is_xmake && !has_own_package);
     grid->Add(version);
 
     add_label(_("Linking:"));
@@ -727,7 +825,7 @@ void clAddLibraryDlg::AddAdvanced(wxBoxSizer* sizer)
         m_linking = static_cast<clXmakeFile::Linking>(event.GetSelection());
         CallAfter(&clAddLibraryDlg::UpdateDetails);
     });
-    linking->Enable(m_library->GetSource() != clCppLibrary::Source::kSystem);
+    linking->Enable((is_xmake && !has_own_package) || m_library->GetSource() == clCppLibrary::Source::kVcpkg);
     grid->Add(linking);
 
     add_label(_("Copy:"));
@@ -742,19 +840,41 @@ void clAddLibraryDlg::AddAdvanced(wxBoxSizer* sizer)
         CallAfter(&clAddLibraryDlg::UpdateDetails);
     });
     // The other sources have one place for each library
-    copy->Enable(m_library->GetSource() == clCppLibrary::Source::kXmake);
+    copy->Enable(is_xmake && !has_own_package);
     grid->Add(copy);
     sizer->Add(grid, wxSizerFlags().Border(wxTOP, Scale(4)));
 }
 
 void clAddLibraryDlg::UpdateNewLines()
 {
-    const auto lines = clXmakeFile::GetLines(*m_library, GetOptions());
-    wxString text = ToWx(lines.requires_line);
-    for (const auto& line : lines.target_lines) {
-        text << "\n" << ToWx(line);
+    const clCppLibrary chosen = GetChosen();
+    const auto lines = clXmakeFile{m_project_text}
+                           .GetNewLines(chosen, GetOptions())
+                           .value_or(clXmakeFile::GetLines(chosen, GetOptions()));
+    wxString text;
+    // A description of a package or of a rule is long: only its frame is shown, the whole text is in the tooltip
+    wxString all;
+    for (const auto& line : lines.root_lines) {
+        all << ToWx(line) << "\n";
     }
+    if (lines.root_lines.size() > 2) {
+        text << ToWx(lines.root_lines.front()) << "\n    "
+             << wxString::Format(
+                    _("... %d lines: how to get and use it"), static_cast<int>(lines.root_lines.size()) - 2)
+             << "\n"
+             << ToWx(lines.root_lines.back()) << "\n";
+    } else {
+        text << all;
+    }
+    if (!lines.requires_line.empty()) {
+        text << ToWx(lines.requires_line) << "\n";
+    }
+    for (const auto& line : lines.target_lines) {
+        text << ToWx(line) << "\n";
+    }
+    text.Trim();
     m_new_lines->SetLabelText(text);
+    m_new_lines->SetToolTip(all);
     // wxWidgets 3.3.2 does nothing for a width that it had before, also when the text is new
     m_new_lines->Wrap(-1);
     m_new_lines->Wrap(Scale(kDetailsWidth));
@@ -765,6 +885,7 @@ void clAddLibraryDlg::UpdateDetails()
     wxWindowUpdateLocker locker{m_details};
     auto* sizer = static_cast<wxBoxSizer*>(m_details->GetSizer());
     sizer->Clear(true);
+    m_tag = nullptr;
 
     if (!m_library) {
         AddText(sizer,
@@ -779,6 +900,8 @@ void clAddLibraryDlg::UpdateDetails()
         name->SetLabelText(ToWx(m_library->name));
         name->SetFont(name->GetFont().Bold().Larger());
         sizer->Add(name);
+        m_tag = new wxBoxSizer(wxVERTICAL);
+        sizer->Add(m_tag);
         AddText(sizer, ToWx(m_library->description));
         if (!m_library->homepage.empty()) {
             sizer->Add(NewLink(m_details, ToWx(m_library->homepage)), wxSizerFlags().Border(wxTOP, Scale(4)));
@@ -803,6 +926,7 @@ void clAddLibraryDlg::UpdateDetails()
                     is_windows ? _("This library does not work on Linux.")
                                : _("This library needs steps that CodeLite cannot do yet. You can add it by hand."));
         } else {
+            AddParts(sizer);
             AddPlan(sizer);
             AddTitle(sizer, _("New lines in xmake.lua"));
             m_new_lines = new wxStaticText(m_details, wxID_ANY, "");
@@ -837,6 +961,9 @@ void clAddLibraryDlg::UpdateButtons()
     m_back->Show(!is_choose);
     m_back->SetLabel(is_running ? _("Stop") : (m_state == State::kDone ? _("Add Another") : _("Back")));
     m_close->SetLabel(is_running ? _("Hide") : _("Close"));
+    const bool is_there = m_library && !m_project.empty() && !m_is_own_copy &&
+                          clLibraryState::GetDownload(*m_library, m_project).is_nothing;
+    m_main->SetLabel(is_there ? _("Add") : _("Download and Add"));
     m_main->Show(is_choose);
     m_main->Enable(is_choose && GetProblem().empty());
     Layout();
@@ -859,7 +986,7 @@ void clAddLibraryDlg::OnMainButton(wxCommandEvent& event)
 
 void clAddLibraryDlg::Start()
 {
-    m_job_library = *m_library;
+    m_job_library = GetChosen();
     m_is_stopped = false;
     m_log->Clear();
     m_install_title->SetLabel(wxString::Format(_("Adding %s"), ToWx(m_job_library.name)));
@@ -888,8 +1015,10 @@ void clAddLibraryDlg::InstallSystemPackages()
     m_install_page->GetSizer()->Add(m_terminal, wxSizerFlags(1).Expand());
     m_log->Hide();
     SetState(State::kSystemPackages,
-             _("First some packages from Ubuntu. The command is ready in the terminal below: press Enter there, type "
-               "your password, and press Enter once more if it asks. CodeLite goes on by itself."));
+             wxString::Format(_("First some packages from %s. The command is ready in the terminal below: press Enter "
+                                "there, type your password, and press Enter once more if it asks. CodeLite goes on by "
+                                "itself."),
+                              clSystemPackages::GetSystemName()));
     m_system_timer.Start(kSystemCheckInterval);
     m_terminal->CallAfter(&TerminalHost::SetFocus);
 }
@@ -908,6 +1037,7 @@ void clAddLibraryDlg::OnSystemChecked(clCommandEvent& event)
     if (m_state == State::kChoose) {
         m_is_checked = true;
         UpdateDetails();
+        StartNow();
     } else if (m_state == State::kSystemPackages && m_installer.GetSystemPackages().missing.empty() &&
                m_installer.GetSystemPackages().error.empty()) {
         AddAndInstall();
@@ -936,10 +1066,20 @@ void clAddLibraryDlg::AddAndInstall()
     // The user agreed to run this project: installing reads its xmake.lua
     clXmakeProject::Trust(m_project);
     SetState(State::kInstalling,
-             _("Xmake downloads and builds what is missing. You can go on with your work in the meantime."));
+             _("What is missing is downloaded and built now. You can go on with your work in the meantime."));
     clLibraryInstaller::Job job;
     job.project = m_project;
-    job.line = ToWx(clXmakeFile::GetLines(m_job_library, GetOptions()).requires_line);
+    if (const auto lines = clXmakeFile{*text}.GetNewLines(m_job_library, GetOptions());
+        lines && !lines->requires_line.empty()) {
+        for (const auto& line : lines->root_lines) {
+            job.lines.Add(ToWx(line));
+        }
+        job.lines.Add(ToWx(lines->requires_line));
+    }
+    if (const auto* copy = m_catalog.GetCopy(m_job_library)) {
+        job.copy = ToWx(m_job_library.GetCopyFolder());
+        job.files = copy->files;
+    }
     if (m_job_library.GetSource() == clCppLibrary::Source::kVcpkg) {
         job.vcpkg = clLibraryInstaller::GetVcpkgFolder();
     }
@@ -953,8 +1093,9 @@ void clAddLibraryDlg::AddAndInstall()
 
 void clAddLibraryDlg::OnStep(clCommandEvent& event)
 {
-    m_install_text->SetLabel(event.GetString() == "vcpkg"
-                                 ? _("vcpkg is set up. This happens only the first time.")
+    m_install_text->SetLabel(event.GetString() == "vcpkg" ? _("vcpkg is set up. This happens only the first time.")
+                             : event.GetString() == "files"
+                                 ? _("The files of the library are downloaded and copied into your project.")
                                  : _("Xmake downloads and builds what is missing. You can go on with your work in the "
                                      "meantime."));
     m_install_page->Layout();
@@ -1038,6 +1179,8 @@ void clAddLibraryDlg::SetState(State state, const wxString& message)
     UpdateResult();
     m_install_page->Layout();
     UpdateButtons();
+    clCommandEvent event{wxEVT_LIBRARIES_CHANGED};
+    EventNotifier::Get()->AddPendingEvent(event);
 }
 
 void clAddLibraryDlg::CloseTerminal()

@@ -19,6 +19,7 @@
 #include "breakpointsmgr.h"
 #include "build_settings_config.h"
 #include "clProcessLock.hpp"
+#include "clSystemPackages.hpp"
 #include "clWorkspaceManager.h"
 #include "cl_editor.h"
 #include "cl_standard_paths.h"
@@ -188,9 +189,8 @@ RunDebugManager::RunDebugManager()
 
     // No default keys: F5, Ctrl-F5 and F7 already work on the current file when there is no
     // workspace, or only a folder
-    clKeyboardManager::Get()->AddAccelerator(_("Run"),
-                                             {{"run_configurations", _("Run Configurations...")},
-                                              {"run_current_file", _("Run Current File")}});
+    clKeyboardManager::Get()->AddAccelerator(
+        _("Run"), {{"run_configurations", _("Run Configurations...")}, {"run_current_file", _("Run Current File")}});
     clKeyboardManager::Get()->AddAccelerator(_("Debug"),
                                              {{"debug_current_file", _("Debug Current File")},
                                               {"insert_logpoint", _("Add or Edit Logpoint...")},
@@ -438,7 +438,7 @@ bool RunDebugManager::DoStart(clEditor* editor, Action action, const wxString& t
     if (session.language == Lang::PYTHON) {
         session.python = GetPython();
         if (session.python.empty()) {
-            ShowError(_("Python was not found. Install it with:\n\nsudo apt install python3"));
+            ShowError(_("Python was not found.") + " " + clSystemPackages::GetInstallHint({"python3"}));
             return false;
         }
         m_session = session;
@@ -464,7 +464,7 @@ bool RunDebugManager::DoStart(clEditor* editor, Action action, const wxString& t
         return false;
     }
     if (command.empty()) {
-        ShowError(_("No C / C++ compiler was found. Install it with:\n\nsudo apt install build-essential gdb"));
+        ShowError(_("No C / C++ compiler was found.") + " " + clSystemPackages::GetInstallHint({"c++", "gdb"}));
         return false;
     }
 
@@ -475,7 +475,8 @@ bool RunDebugManager::DoStart(clEditor* editor, Action action, const wxString& t
     }
 
     m_session = session;
-    m_process = ::CreateAsyncProcess(this, command, IProcessCreateDefault | IProcessBuildInLock, wxFileName(session.filename).GetPath());
+    m_process = ::CreateAsyncProcess(
+        this, command, IProcessCreateDefault | IProcessBuildInLock, wxFileName(session.filename).GetPath());
     if (!m_process) {
         ShowError(_("Could not start the compiler:\n") + command.Item(0));
         return false;
@@ -640,8 +641,10 @@ void RunDebugManager::DoDebug()
             m_session.python, "-c", "import debugpy, sys; print('debugpy-' + 'found %d.%d' % sys.version_info[:2])"};
         const wxString debugpy = ProcUtils::GrepCommandOutput(command, "debugpy-found");
         if (debugpy.empty()) {
-            ShowError(_("Debugging Python needs the debugpy package. Install it with:\n\n"
-                        "sudo apt install python3-debugpy"));
+            ShowError(_("Debugging Python needs the debugpy package.") + " " +
+                      (clSystemPackages::GetInstallCommand({"debugpy"}).empty() // Fedora has no package
+                           ? _("Install it with:") + "\n\npython3 -m pip install --user debugpy"
+                           : clSystemPackages::GetInstallHint({"debugpy"})));
             return;
         }
         python_packages = GetPythonPackages(m_session.filename, debugpy.AfterLast(' ').Trim());

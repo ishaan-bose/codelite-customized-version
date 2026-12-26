@@ -69,6 +69,7 @@
 class OnSysColoursChanged;
 class DebuggerToolBar;
 class RunDebugManager;
+class MissingLibraries;
 class PaletteSettings;
 class WebUpdateJob;
 class CodeLiteApp;
@@ -432,6 +433,7 @@ protected:
     void OnNewCppProject(wxCommandEvent& event);
     void OnNewRustProject(wxCommandEvent& event);
     void OnSetupRust(wxCommandEvent& event);
+    void OnSetupComputer(wxCommandEvent& event);
     void OnRunAllTests(wxCommandEvent& event);
     void OnCheckWithClippy(wxCommandEvent& event);
     void OnCargoCommandUI(wxUpdateUIEvent& event);
@@ -759,4 +761,5 @@ private:
     WindowLayoutGuard m_layoutGuard;
     std::unique_ptr<RunDebugManager> m_runDebugManager;
     std::unique_ptr<PaletteSettings> m_paletteSettings;
+    std::unique_ptr<MissingLibraries> m_missingLibraries;
 };

@@ -4,6 +4,7 @@
 #include "LSP/LanguageServerConfig.h"
 #include "Platform/Platform.hpp"
 #include "StringUtils.h"
+#include "clSystemPackages.hpp"
 #include "cl_config.h"
 #include "cl_standard_paths.h"
 #include "event_notifier.h"
@@ -212,7 +213,7 @@ bool Install(wxWindow* parent)
 {
     const auto python = ThePlatform->AnyWhich({"python3", "python"});
     if (!python.has_value()) {
-        ShowInstallError(parent, _("Python was not found. Install it with:\n\nsudo apt install python3"));
+        ShowInstallError(parent, _("Python was not found.") + " " + clSystemPackages::GetInstallHint({"python3"}));
         return false;
     }
 

@@ -105,6 +105,8 @@ public:
                               smt_logpoint,
                               smt_logpoint_disabled,
                               smt_hover_breakpoint,
+                              smt_light_bulb,
+                              smt_light_bulb_fix,
                               smt_git_added,
                               smt_git_modified,
                               smt_git_deleted}) {
@@ -1540,6 +1542,9 @@ bool MainBook::DoSelectPage(wxWindow* win)
     if (editor && !keep_focus) {
         // SetActive() moves the focus to what is visible, also for a page that hosts the editor
         editor->SetActive();
+    } else if (editor && !editor->IsDetached()) {
+        // The keyboard stays in the list of the files, but the title is for the visible file
+        clMainFrame::Get()->SetFrameTitle(editor);
     }
 
     // Remove context menu if needed

@@ -7,6 +7,8 @@
 #include <array>
 #include <assistant/common/json.hpp>
 #include <cctype>
+#include <fstream>
+#include <iterator>
 #include <sstream>
 #include <wx/dir.h>
 #include <wx/filename.h>
@@ -19,6 +21,7 @@ using nlohmann::json;
 
 constexpr const char* kOfficial = "registry+https://github.com/rust-lang/crates.io-index";
 constexpr const char* kApi = "https://crates.io/api/v1/crates";
+constexpr const char* kDownloadProject = "codelite-download";
 constexpr size_t kMaxNameLength = 64;
 
 std::string GetText(const json& object, const char* name)
@@ -97,6 +100,53 @@ std::optional<std::string> ReadLockValue(const std::string& line, const char* na
         return std::nullopt;
     }
     return line.substr(start.size(), line.size() - start.size() - 1);
+}
+
+/// Reads "all(unix, not(target_os = \"macos\"))" from `where` on
+bool ReadCondition(const std::string& text, size_t& where, const std::set<std::string>& settings)
+{
+    const size_t end = text.find_first_of("(),", where);
+    const std::string name = text.substr(where, end == std::string::npos ? end : end - where);
+    where += name.size();
+    if (where >= text.size() || text[where] != '(') {
+        return settings.contains(name);
+    }
+    bool has_true = false;
+    bool has_false = false;
+    while (where < text.size() && text[where] != ')') {
+        ++where; // the ( or a comma
+        if (where < text.size() && text[where] != ')') {
+            (ReadCondition(text, where, settings) ? has_true : has_false) = true;
+        }
+    }
+    ++where;
+    return name == "any" ? has_true : !(name == "not" ? has_true : has_false);
+}
+
+/// What the list of crates.io tells about one version. Cargo keeps it in
+/// registry/index/index.crates.io-1949cf8c6b5b557f/.cache/se/rd/serde: for each version the number and a JSON text,
+/// with zeros between them
+json ReadIndex(const std::vector<wxString>& folders, const clCrates::Locked& entry)
+{
+    std::string name = entry.name;
+    std::ranges::transform(name, name.begin(), [](unsigned char c) { return std::tolower(c); });
+    std::string path = std::to_string(name.size()) + "/";
+    if (name.size() > 3) {
+        path = name.substr(0, 2) + "/" + name.substr(2, 2) + "/";
+    } else if (name.size() == 3) {
+        path += name.substr(0, 1) + "/";
+    }
+    for (const auto& folder : folders) {
+        std::ifstream file{
+            (folder + "/.cache/" + wxString::FromUTF8(path + name)).ToStdString(wxConvFile), std::ios::binary};
+        const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+        const std::string key = std::string(1, '\0') + entry.version + std::string(1, '\0');
+        if (const size_t where = text.find(key); where != std::string::npos) {
+            const size_t start = where + key.size();
+            return Parse(text.substr(start, text.find('\0', start) - start));
+        }
+    }
+    return {};
 }
 
 /// A text for a TOML file. It has no quotes in it, see IsPlain()
@@ -354,7 +404,9 @@ std::string MakeDownloadManifest(const std::vector<Dependency>& dependencies)
 {
     std::ostringstream out;
     out << "# Written by CodeLite to download libraries\n"
-           "[package]\nname = \"codelite-download\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n"
+           "[package]\nname = \""
+        << kDownloadProject
+        << "\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n"
            "[lib]\npath = \"lib.rs\"\n\n[workspace]\n\n[dependencies]\n";
     int count = 0;
     for (const auto& dependency : dependencies) {
@@ -482,6 +534,86 @@ wxArrayString GetMissing(const Project& project, const std::vector<Locked>& lock
     wxArrayString result;
     for (const auto& name : names) {
         result.Add(wxString::FromUTF8(name));
+    }
+    return result;
+}
+
+bool IsForSystem(const std::string& target, const std::set<std::string>& settings)
+{
+    std::string text;
+    std::ranges::copy_if(target, std::back_inserter(text), [](char c) { return c != ' '; });
+    if (!text.starts_with("cfg(")) {
+        return settings.contains(text);
+    }
+    size_t where = 4;
+    return ReadCondition(text, where, settings);
+}
+
+std::vector<Locked> GetToDownload(const std::vector<Locked>& locked,
+                                  const List& installed,
+                                  const wxString& cargo_home,
+                                  const std::set<std::string>& settings)
+{
+    std::vector<wxString> folders;
+    const wxString index = cargo_home + "/registry/index";
+    if (wxDir top{wxFileName::DirExists(index) ? index : wxString("/")}; top.IsOpened()) {
+        wxString folder;
+        for (bool more = top.GetFirst(&folder, "index.crates.io-*", wxDIR_DIRS); more; more = top.GetNext(&folder)) {
+            folders.push_back(index + "/" + folder);
+        }
+    }
+
+    std::vector<Locked> result;
+    std::set<const Locked*> seen;
+    std::vector<const Locked*> open;
+    for (const auto& entry : locked) {
+        if (entry.name == kDownloadProject && !entry.is_official) {
+            open.push_back(&entry);
+        }
+    }
+    while (!open.empty()) {
+        const Locked& entry = *open.back();
+        open.pop_back();
+        if (!seen.insert(&entry).second) {
+            continue;
+        }
+        if (entry.is_official) {
+            const auto iter = installed.find(entry.name);
+            if (iter == installed.end() || !iter->second.contains(entry.version)) {
+                result.push_back(entry);
+            }
+        }
+        const json known = entry.is_official ? ReadIndex(folders, entry) : json();
+        const auto is_needed = [&](const std::string& name) {
+            const auto dependencies = known.is_object() ? known.find("deps") : known.end();
+            if (!known.is_object() || dependencies == known.end() || !dependencies->is_array()) {
+                return true;
+            }
+            return std::ranges::any_of(*dependencies, [&](const json& item) {
+                if (!item.is_object() || GetText(item, "kind") == "dev") {
+                    return false;
+                }
+                const std::string package = GetText(item, "package"); // when it has another name in the code
+                const std::string target = GetText(item, "target");
+                return (package.empty() ? GetText(item, "name") : package) == name &&
+                       (target.empty() || IsForSystem(target, settings));
+            });
+        };
+        for (const auto& dependency : entry.dependencies) {
+            const size_t space = dependency.find(' ');
+            const std::string name = dependency.substr(0, space);
+            const std::string version = space == std::string::npos
+                                            ? ""
+                                            : dependency.substr(space + 1, dependency.find(' ', space + 1) - space - 1);
+            if (!is_needed(name)) {
+                continue;
+            }
+            for (const auto& other : locked) {
+                if (other.name == name && (version.empty() || other.version == version)) {
+                    open.push_back(&other);
+                }
+            }
+        }
     }
     return result;
 }

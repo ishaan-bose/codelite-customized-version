@@ -30,9 +30,19 @@ class wxTextCtrl;
 class clAddLibraryDlg : public wxDialog
 {
 public:
-    /// Show the window. `header` is the missing header, for example "fmt/core.h", or empty.
-    /// `suggestion` is the name of a library that the AI proposes, or empty. It is only selected: the user decides
-    static void Open(wxWindow* parent, const wxString& header, const wxString& suggestion = wxEmptyString);
+    enum class Mode {
+        kNormal,
+        kSuggestion, ///< the AI proposes this library. It is only selected: the user decides
+        kDetails,    ///< show a library of the project
+        kStart,      ///< the user clicked on "Add" already: start at once, if nothing is left to decide
+    };
+    /// Show the window. `header` is the missing header, for example "fmt/core.h", or empty. `library` is the name of
+    /// the library to select, or empty
+    static void
+    Open(wxWindow* parent, const wxString& header, const wxString& library = wxEmptyString, Mode mode = Mode::kNormal);
+
+    /// Is a library installed now?
+    static bool IsBusy();
 
 private:
     explicit clAddLibraryDlg(wxWindow* parent);
@@ -40,7 +50,9 @@ private:
 
     enum class State { kChoose, kSystemPackages, kInstalling, kDone, kFailed };
 
-    void ShowHeader(const wxString& header, const wxString& suggestion);
+    void ShowHeader(const wxString& header, const wxString& library, Mode mode);
+    /// See Mode::kStart
+    void StartNow();
     wxWindow* CreateChoosePage(wxWindow* parent);
     wxWindow* CreateInstallPage(wxWindow* parent);
 
@@ -49,6 +61,9 @@ private:
     void UpdateProjectText();
     void UpdateList();
     void SelectLibrary(const clCppLibrary* library);
+    /// The selected library with the parts that are ticked
+    clCppLibrary GetChosen() const { return m_library->WithParts(m_parts); }
+    void CheckSystem();
     wxString GetStatus(const clCppLibrary& library) const;
 
     // The right side: everything about the selected library
@@ -56,6 +71,7 @@ private:
     void UpdateNewLines();
     void AddText(wxBoxSizer* sizer, const wxString& text, bool is_dim = false);
     void AddTitle(wxBoxSizer* sizer, const wxString& text);
+    void AddParts(wxBoxSizer* sizer);
     void AddPlan(wxBoxSizer* sizer);
     void AddAdvanced(wxBoxSizer* sizer);
     bool NeedsSystemCheck() const;
@@ -98,12 +114,15 @@ private:
     clLibraryInstaller m_installer;
     State m_state = State::kChoose;
 
+    bool m_start_now = false;
     wxString m_header; ///< the header that is missing. Empty: the window was opened from the menu
     wxString m_project;
     wxString m_xmake;
     std::string m_project_text;
     const clCppLibrary* m_library = nullptr;
-    bool m_is_checked = false; ///< the system packages of m_library are known
+    std::vector<size_t> m_parts; ///< the positions of the ticked parts of m_library
+    wxBoxSizer* m_tag = nullptr; ///< the place for the size tag, below the name
+    bool m_is_checked = false;   ///< the system packages of m_library are known
     bool m_show_advanced = false;
     clXmakeFile::Linking m_linking = clXmakeFile::Linking::kDefault;
     wxStaticText* m_new_lines = nullptr;

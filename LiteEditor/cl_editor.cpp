@@ -45,6 +45,7 @@
 #include "LSP/LSPManager.hpp"
 #include "RunDebugManager.h"
 #include "StringUtils.h"
+#include "TextFile.hpp"
 #include "Theme/clTheme.hpp"
 #include "attribute_style.h"
 #include "bookmark_manager.h"
@@ -183,9 +184,10 @@ constexpr int FOLD_MARGIN_ID = 0;
 constexpr int NUMBER_MARGIN_ID = 1;
 constexpr int CHANGES_MARGIN_ID = 2; // added, modified and deleted lines (git)
 constexpr int SYMBOLS_MARGIN_ID = 3;
-constexpr int RUN_MARGIN_ID = 4; // the "run" icon next to main()
-constexpr int SYMBOLS_MARGIN_SEP_ID = 5;
-constexpr int LAST_MARGIN_ID = 5;
+constexpr int BULB_MARGIN_ID = 4; // the light bulb of the code actions, beside the arrow of an error
+constexpr int RUN_MARGIN_ID = 5;  // the "run" icon next to main()
+constexpr int SYMBOLS_MARGIN_SEP_ID = 6;
+constexpr int LAST_MARGIN_ID = 6;
 constexpr int MARGIN_WIDTH = 16;
 constexpr int FOLD_MARGIN_WIDTH = 20;
 constexpr int CHANGES_MARGIN_WIDTH = 5;
@@ -195,6 +197,30 @@ constexpr int CHANGES_MARGIN_TOLERANCE = 3;
 constexpr int SYMBOLS_MARGIN_WIDTH = MARGIN_WIDTH + CHANGES_MARGIN_WIDTH_HOVER - CHANGES_MARGIN_WIDTH;
 constexpr int CALLTIP_TIMER_INTERVAL_MS = 50;
 constexpr int CALLTIP_CLOSE_DELAY_TICKS = 6; // 300 ms
+
+/// A click in these margins adds or removes a breakpoint
+bool IsBreakpointsMargin(int margin)
+{
+    return margin == SYMBOLS_MARGIN_ID || margin == BULB_MARGIN_ID || margin == RUN_MARGIN_ID;
+}
+
+/// Is there an icon in this margin that does something else? `markers`: the ones of the line
+bool IsMarginButton(int margin, int markers)
+{
+    return (margin == RUN_MARGIN_ID && (markers & mmt_run_main)) ||
+           (margin == BULB_MARGIN_ID && (markers & mmt_all_light_bulbs));
+}
+
+/// The bulb of the Lucide icons (see svgs/line)
+wxBitmap DrawBulb(bool is_filled, const wxColour& colour, int size)
+{
+    const wxString svg = wxString::Format(
+        R"(<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="%s" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path fill="%s" d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>)",
+        colour.GetAsString(wxC2S_HTML_SYNTAX),
+        is_filled ? colour.GetAsString(wxC2S_HTML_SYNTAX) : wxString("none"));
+    const wxSize bitmap_size{size, size};
+    return wxBitmapBundle::FromSVG(svg.utf8_str().data(), bitmap_size).GetBitmap(bitmap_size);
+}
 
 /// A helper class that sets the cursor of the current control to
 /// left pointing arrow and restores it once its destroyed
@@ -863,7 +889,7 @@ void clEditor::SetProperties()
     // line number margin displays every thing but folding, bookmarks and breakpoint
     SetMarginMask(NUMBER_MARGIN_ID,
                   ~(mmt_folds | mmt_all_bookmarks | mmt_indicator | mmt_compiler | mmt_all_breakpoints |
-                    mmt_line_marker | mmt_all_git | mmt_hover_breakpoint));
+                    mmt_line_marker | mmt_all_git | mmt_hover_breakpoint | mmt_all_light_bulbs));
 
     // The changes since the last commit. The git plugin adds the markers
     SetupChangesMargin();
@@ -887,7 +913,14 @@ void clEditor::SetProperties()
                    options->GetDisplayBookmarkMargin() ? FromDIP(SYMBOLS_MARGIN_WIDTH) : 0); // Symbol margin
 
     // allow everything except for the folding symbols, the git changes and the run icon: they have their own margins
-    SetMarginMask(SYMBOLS_MARGIN_ID, ~(mmt_folds | mmt_all_git | mmt_run_main));
+    SetMarginMask(SYMBOLS_MARGIN_ID, ~(mmt_folds | mmt_all_git | mmt_run_main | mmt_all_light_bulbs));
+
+    // the light bulbs
+    SetMarginType(BULB_MARGIN_ID, wxSTC_MARGIN_SYMBOL);
+    SetMarginMask(BULB_MARGIN_ID, mmt_all_light_bulbs);
+    SetMarginSensitive(BULB_MARGIN_ID, true);
+    SetMarginCursor(BULB_MARGIN_ID, 8);
+    UpdateBulbMargin();
 
     // the run icon
     SetMarginType(RUN_MARGIN_ID, wxSTC_MARGIN_SYMBOL);
@@ -1717,6 +1750,15 @@ void clEditor::OnMarginClick(wxStyledTextEvent& event)
         }
         // Not on the icon: same as the breakpoints margin next to it
         [[fallthrough]];
+    case BULB_MARGIN_ID:
+        if (event.GetMargin() == BULB_MARGIN_ID && (MarkerGet(nLine) & mmt_all_light_bulbs)) {
+            clEditorEvent event_clicked{wxEVT_EDITOR_LIGHT_BULB_CLICKED};
+            event_clicked.SetFileName(GetRemotePathOrLocal());
+            event_clicked.SetLineNumber(nLine);
+            EventNotifier::Get()->QueueEvent(event_clicked.Clone());
+            break;
+        }
+        [[fallthrough]];
     case SYMBOLS_MARGIN_ID:
         // symbols / breakpoints margin
         {
@@ -1802,12 +1844,11 @@ void clEditor::DefineMarker(int marker, int markerType, wxColor fore, wxColor ba
 
 namespace
 {
-wxCharBuffer EncodeText(const wxString& text, wxFontEncoding encoding)
+std::string EncodeText(const wxString& text, wxFontEncoding encoding)
 {
-    if (encoding == wxFONTENCODING_UTF8) {
-        return text.mb_str(wxConvUTF8);
-    }
-    return text.mb_str(wxCSConv(encoding));
+    std::string bytes;
+    TextFile::Encode(text, encoding, bytes);
+    return bytes;
 }
 
 size_t HashOf(const wxString& text) { return std::hash<std::wstring>{}(text.ToStdWstring()); }
@@ -1978,8 +2019,8 @@ bool clEditor::SaveToFile(const wxFileName& fileName)
     }
 
     // Convert the text
-    wxCharBuffer buf = EncodeText(theText, encoding);
-    if (buf.length() == 0 && !theText.empty() && encoding != wxFONTENCODING_UTF8 &&
+    std::string buf = EncodeText(theText, encoding);
+    if (buf.empty() && !theText.empty() && encoding != wxFONTENCODING_UTF8 &&
         encoding != GetOptions()->GetFileFontEncoding()) {
         // The user did not choose this encoding, so offer a way out
         const wxString message =
@@ -1995,17 +2036,7 @@ bool clEditor::SaveToFile(const wxFileName& fileName)
         encoding = wxFONTENCODING_UTF8;
         buf = EncodeText(theText, encoding);
     }
-    if (!buf.data()) {
-        clMessageBox(wxString::Format(wxT("%s\n%s '%s'"),
-                                      _("Save file failed!"),
-                                      _("Could not convert the file to the requested encoding"),
-                                      wxFontMapper::GetEncodingName(encoding)),
-                     "CodeLite",
-                     wxOK | wxICON_WARNING);
-        return false;
-    }
-
-    if ((buf.length() == 0) && !theText.IsEmpty()) {
+    if (buf.empty() && !theText.IsEmpty()) {
         // something went wrong in the conversion process
         wxString errmsg;
         errmsg << _("File text conversion failed!\nCheck your file font encoding from\nSettings | "
@@ -2019,7 +2050,8 @@ bool clEditor::SaveToFile(const wxFileName& fileName)
         // restore the BOM
         file.Write(m_fileBom.GetData(), m_fileBom.Len());
     }
-    file.Write(buf.data(), strlen(buf.data()));
+    // The bytes can contain zeros, for example in UTF-16
+    file.Write(buf.data(), buf.length());
     file.Close();
 
     wxFileName symlinkedFile = fileName;
@@ -3125,6 +3157,10 @@ void clEditor::GetBookmarkTooltip(int lineno, wxString& tip, wxString& title)
 
 wxFontEncoding clEditor::GetFileEncoding() const
 {
+    if (m_fileBom.Len() > 0) {
+        // The mark at the start of the file says it. It is written again, so the text must fit to it
+        return m_fileEncoding;
+    }
     // A new choice in the settings wins
     const wxFontEncoding from_settings = m_options->GetFileFontEncoding();
     return m_fileEncoding == wxFONTENCODING_DEFAULT || from_settings != m_settingsEncoding ? from_settings
@@ -3135,12 +3171,20 @@ void clEditor::SetFileEncoding(wxFontEncoding detected, const wxString& text)
 {
     m_settingsEncoding = GetOptions()->GetFileFontEncoding();
     m_fileEncoding = m_settingsEncoding;
-    if (m_fileBom.Len() > 0 || text.empty()) {
+    if (const wxFontEncoding from_bom = m_fileBom.Encoding(); from_bom != wxFONTENCODING_SYSTEM) {
+        m_fileEncoding = from_bom;
+        detected = from_bom;
+    }
+    if (text.empty()) {
         return;
     }
 
     // ReadFileWithConversion() tries these in the same order, but it does not tell which one it used
-    const size_t file_size = FileUtils::GetFileSize(m_fileName);
+    if (TextFile::IsWideEncoding(detected)) {
+        m_fileEncoding = detected;
+        return;
+    }
+    const size_t file_size = FileUtils::GetFileSize(m_fileName) - m_fileBom.Len();
     for (wxFontEncoding encoding : {detected, wxFONTENCODING_UTF8, wxFONTENCODING_ISO8859_1}) {
         if (EncodeText(text, encoding).length() == file_size) {
             m_fileEncoding = encoding;
@@ -3149,10 +3193,18 @@ void clEditor::SetFileEncoding(wxFontEncoding detected, const wxString& text)
     }
 }
 
-bool clEditor::ReadFromDisk(wxString& text, BOM& bom, wxFontEncoding encoding) const
+bool clEditor::ReadFromDisk(wxString& text, BOM& bom, wxFontEncoding& encoding) const
 {
     bom.Clear();
-    if (ReadFileWithConversion(m_fileName.GetFullPath(), text, encoding, &bom)) {
+    if (TextFile::IsWideEncoding(encoding)) {
+        // It is found in the file again. As a guess it is wrong: most files can be read as UTF-16
+        encoding = m_options->GetFileFontEncoding();
+    }
+    wxFontEncoding wide_encoding = wxFONTENCODING_DEFAULT;
+    if (ReadFileWithConversion(m_fileName.GetFullPath(), text, encoding, &bom, &wide_encoding)) {
+        if (wide_encoding != wxFONTENCODING_DEFAULT) {
+            encoding = wide_encoding;
+        }
         return true;
     }
     // No text: this is fine only for an empty file
@@ -3364,7 +3416,7 @@ void clEditor::OpenFile()
     // Read the file we currently support:
     // BOM, Auto-Detect encoding & User defined encoding
     m_fileBom.Clear();
-    const wxFontEncoding encoding = DetectEncoding(m_fileName.GetFullPath());
+    wxFontEncoding encoding = DetectEncoding(m_fileName.GetFullPath());
     ReadFromDisk(text, m_fileBom, encoding);
     SetFileEncoding(encoding, text);
 
@@ -3882,10 +3934,9 @@ void clEditor::UpdateMarginsHover(const wxPoint& pt)
     SetChangesMarginGrown(near_changes);
 
     int breakpoint_line = wxNOT_FOUND;
-    if (line != wxNOT_FOUND && !near_changes && (margin == SYMBOLS_MARGIN_ID || margin == RUN_MARGIN_ID)) {
+    if (line != wxNOT_FOUND && !near_changes && IsBreakpointsMargin(margin)) {
         const int markers = MarkerGet(line);
-        const bool on_run_icon = margin == RUN_MARGIN_ID && (markers & mmt_run_main);
-        if (!on_run_icon && !(markers & (mmt_all_breakpoints | mmt_compiler))) {
+        if (!IsMarginButton(margin, markers) && !(markers & (mmt_all_breakpoints | mmt_compiler))) {
             breakpoint_line = line;
         }
     }
@@ -3903,6 +3954,83 @@ void clEditor::UpdateRunMargin()
 {
     const bool show = GetOptions()->GetDisplayBookmarkMargin() && MarkerNext(0, mmt_run_main) != wxNOT_FOUND;
     SetMarginWidth(RUN_MARGIN_ID, show ? FromDIP(MARGIN_WIDTH) : 0);
+}
+
+void clEditor::DoSetSize(int x, int y, int width, int height, int flags)
+{
+    // Not a complete new place: only the values that are given
+    if (x != wxDefaultCoord || (flags & wxSIZE_ALLOW_MINUS_ONE)) {
+        m_fullRect.x = x;
+    }
+    if (y != wxDefaultCoord || (flags & wxSIZE_ALLOW_MINUS_ONE)) {
+        m_fullRect.y = y;
+        y += m_topSpace;
+    }
+    if (width != wxDefaultCoord) {
+        m_fullRect.width = width;
+    }
+    if (height != wxDefaultCoord) {
+        m_fullRect.height = height;
+        height = std::max(1, height - m_topSpace);
+    }
+    wxStyledTextCtrl::DoSetSize(x, y, width, height, flags);
+}
+
+void clEditor::SetTopSpace(int height)
+{
+    if (height == m_topSpace) {
+        return;
+    }
+    m_topSpace = height;
+    if (m_fullRect.width > 0 && m_fullRect.height > 0) {
+        SetSize(m_fullRect, wxSIZE_ALLOW_MINUS_ONE);
+    }
+}
+
+void clEditor::UpdateBulbMargin()
+{
+    const bool show =
+        m_hasBulbs && GetOptions()->GetDisplayBookmarkMargin() && clConfig::Get().Read(kConfigShowLightBulbs, true);
+    // The text can be bigger than usual: the zoom of the editor, or the text size of the desktop
+    const int size = std::max(FromDIP(MARGIN_WIDTH - 2), TextHeight(0) * 2 / 3);
+    SetMarginWidth(BULB_MARGIN_ID, show ? size + FromDIP(2) : 0);
+    if (!show) {
+        // A marker without a visible margin colours the whole line
+        MarkerDefine(smt_light_bulb, wxSTC_MARK_EMPTY);
+        MarkerDefine(smt_light_bulb_fix, wxSTC_MARK_EMPTY);
+        return;
+    }
+    const wxColour colour = DrawingUtils::IsDark(StyleGetBackground(0)) ? wxColour("#FFCC33") : wxColour("#C99700");
+    MarkerDefineBitmap(smt_light_bulb, DrawBulb(false, colour, size));
+    MarkerDefineBitmap(smt_light_bulb_fix, DrawBulb(true, colour, size));
+}
+
+void clEditor::ShowFixBulbs(const std::set<int>& lines)
+{
+    if (!m_hasBulbs) {
+        m_hasBulbs = true;
+        UpdateBulbMargin();
+    }
+    MarkerDeleteAll(smt_light_bulb_fix);
+    for (const int line : lines) {
+        MarkerAdd(line, smt_light_bulb_fix);
+        MarkerDelete(line, smt_light_bulb); // one bulb is enough
+    }
+}
+
+void clEditor::ShowCaretBulb(int line)
+{
+    MarkerDeleteAll(smt_light_bulb);
+    if (line == wxNOT_FOUND) {
+        return;
+    }
+    if (!m_hasBulbs) {
+        m_hasBulbs = true;
+        UpdateBulbMargin();
+    }
+    if (!(MarkerGet(line) & (1 << smt_light_bulb_fix))) {
+        MarkerAdd(line, smt_light_bulb);
+    }
 }
 
 bool clEditor::ClickRunIcon(int line)
@@ -4050,9 +4178,8 @@ void clEditor::OnLeftDown(wxMouseEvent& event)
         const int margin = GetMarginAt(event.GetPosition());
         const int line = margin == wxNOT_FOUND ? wxNOT_FOUND : GetLineAtY(event.GetY());
         const int markers = line == wxNOT_FOUND ? 0 : MarkerGet(line);
-        const bool on_run_icon = margin == RUN_MARGIN_ID && (markers & mmt_run_main);
-        if ((margin == SYMBOLS_MARGIN_ID || margin == RUN_MARGIN_ID) && !on_run_icon &&
-            (markers & mmt_all_breakpoints) && !(markers & mmt_compiler)) {
+        if (IsBreakpointsMargin(margin) && !IsMarginButton(margin, markers) && (markers & mmt_all_breakpoints) &&
+            !(markers & mmt_compiler)) {
             // A click removes the breakpoint, a drag moves it: we know it only later
             m_pressedBreakpointLine = line;
             m_pressedBreakpointPt = event.GetPosition();
@@ -6539,7 +6666,7 @@ void clEditor::ReloadFromDisk(bool keepUndoHistory)
         wxBusyCursor bc; // io operation tends to be lengthy
         // Read the file we currently support:
         // BOM, Auto-Detect encoding & User defined encoding
-        const wxFontEncoding encoding = GetFileEncoding();
+        wxFontEncoding encoding = GetFileEncoding();
         if (!ReadFromDisk(text, bom, encoding)) {
             // Keep the text that we have: an empty editor could later be saved over the file
             clWARNING() << "Failed to read file:" << m_fileName << endl;
@@ -6555,7 +6682,6 @@ void clEditor::ReloadFromDisk(bool keepUndoHistory)
     } else {
         // A remote file: read the content in the background. The view is updated
         // when the content arrives (wxEVT_FILE_LOADED is sent after the update).
-        m_fileBom.Clear();
 #if USE_SFTP
         wxString remotePath = GetRemotePath();
         // The update is skipped if the user edits the editor (or another reload is applied) while we read.
@@ -6571,10 +6697,17 @@ void clEditor::ReloadFromDisk(bool keepUndoHistory)
                 return;
             }
 
-            if (auto* editor = clGetManager()->FindEditor(remotePath); editor != nullptr) {
-                if (editor->GetModificationCount() == modificationsCount)
-                    editor->UpdateViewContent(content.value(), keepUndoHistory);
-                else
+            if (auto* editor = dynamic_cast<clEditor*>(clGetManager()->FindEditor(remotePath)); editor != nullptr) {
+                if (editor->GetModificationCount() == modificationsCount) {
+                    wxString text = content.value();
+                    if (!text.StartsWith(L"\uFEFF")) {
+                        editor->m_fileBom.Clear();
+                    } else if (!editor->m_fileBom.IsEmpty()) {
+                        // Saving writes the mark at the start again
+                        text.Remove(0, 1);
+                    }
+                    editor->UpdateViewContent(text, keepUndoHistory);
+                } else
                     clDEBUG() << "Skipped updating the file:" << remotePath
                               << ". File has changed since reload requested" << endl;
             } else {
@@ -6716,6 +6849,7 @@ void clEditor::OnZoom(wxStyledTextEvent& event)
     // When zooming, update the line number margin, and the markers that have the height of the line
     UpdateLineNumberMarginWidth();
     SetupChangesMargin();
+    UpdateBulbMargin();
     if (m_zoomProgrammatically) {
         m_zoomProgrammatically = false;
         return;
@@ -7016,7 +7150,8 @@ bool clEditor::IsChangedOnDisk() const
     // The time can change without a change of the content, for example after "git stash"
     wxString text;
     BOM bom;
-    if (!ReadFromDisk(text, bom, GetFileEncoding())) {
+    wxFontEncoding encoding = GetFileEncoding();
+    if (!ReadFromDisk(text, bom, encoding)) {
         return true;
     }
     return HashOf(text) != m_diskTextHash && text != const_cast<clEditor*>(this)->GetText();

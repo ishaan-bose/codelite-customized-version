@@ -249,7 +249,7 @@ Gate StartGate(const Spec& s)
     const std::string proxy = FindGate();
     const std::string socat = FindTool("socat");
     if (proxy.empty() || socat.empty()) {
-        Refuse("The internet gate is not installed. Run scripts/install-agent-tools.sh.");
+        Refuse("The internet gate is not installed. Use Tools > Set Up This Computer in CodeLite.");
     }
     const fs::path folder(s.runtime);
 
@@ -527,7 +527,7 @@ void CheckFromInside(const Spec& s, const std::vector<std::string>& options, con
     if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
         if (text.find("setting up uid map") != std::string::npos || text.find("No permissions") != std::string::npos ||
             text.find("Operation not permitted") != std::string::npos) {
-            text += "Your system does not allow bubblewrap yet. Run scripts/install-agent-tools.sh once.";
+            text += "Your system does not allow bubblewrap yet. Use Tools > Set Up This Computer in CodeLite.";
         }
         Refuse(text.empty() ? "The check of the lock failed." : text);
     }
@@ -662,7 +662,7 @@ int Run(const std::string& specFile)
     Spec s = ReadSpec(specFile);
     CheckSpec(s);
     if (FindTool("bwrap").empty()) {
-        Refuse("bubblewrap is not installed. Run scripts/install-agent-tools.sh.");
+        Refuse("bubblewrap is not installed. Use Tools > Set Up This Computer in CodeLite.");
     }
     prctl(PR_SET_DUMPABLE, 0); // keys are in our memory
 

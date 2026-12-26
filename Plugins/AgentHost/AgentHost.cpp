@@ -237,7 +237,9 @@ void AgentHost::ShowAgentTerminal(const AgentDescription& agent, const wxString&
     }
     if (!IsInstalled(agent)) {
         warn(wxString::Format(
-            _("%s was not found. Install it, or choose the program in AI > AI Settings."), agent.name));
+            _("%s was not found. Install it with Tools > Set Up This Computer, or choose the program in AI > AI "
+              "Settings."),
+            agent.name));
         return;
     }
     if (!AgentLocks::Get().IsReady(why)) {

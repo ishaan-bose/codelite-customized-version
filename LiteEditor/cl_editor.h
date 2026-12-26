@@ -705,6 +705,8 @@ public:
 
     /// The run icon has its own margin, which is visible only if the file has a run icon
     void UpdateRunMargin();
+    /// Draw the light bulbs as big as the text
+    void UpdateBulbMargin();
 
     bool IsDragging() const { return m_isDragging; }
 
@@ -782,6 +784,12 @@ public:
     void SetWarningMarker(int lineno, CompilerMessage&& msg) override;
     void SetErrorMarker(int lineno, CompilerMessage&& msg) override;
     void DelAllCompilerMarkers() override;
+    void ShowFixBulbs(const std::set<int>& lines) override;
+    void ShowCaretBulb(int line) override;
+
+    /// Keep this height free above the text, for example for a message about the file
+    void SetTopSpace(int height);
+    int GetTopSpace() const { return m_topSpace; }
 
     void DoShowCalltip(int pos, const wxString& title, const wxString& tip, bool strip_html_tags = true);
     /**
@@ -1110,7 +1118,7 @@ private:
     /// Remember which encoding gives back the bytes of the file. `detected` is our first guess
     void SetFileEncoding(wxFontEncoding detected, const wxString& text);
     /// Read the file of this editor. Return false if it could not be read: `text` is then not the content of the file
-    bool ReadFromDisk(wxString& text, BOM& bom, wxFontEncoding encoding) const;
+    bool ReadFromDisk(wxString& text, BOM& bom, wxFontEncoding& encoding) const;
     void SetDiskText(const wxString& text);
     void DoToggleFold(int line, const wxString& textTag);
 
@@ -1133,6 +1141,7 @@ private:
     void OnDwellStart(wxStyledTextEvent& event);
     void OnDwellEnd(wxStyledTextEvent& event);
     void OnCallTipClick(wxStyledTextEvent& event);
+    void DoSetSize(int x, int y, int width, int height, int flags = wxSIZE_AUTO) override;
     void OnScnPainted(wxStyledTextEvent& event);
     void OnSciUpdateUI(wxStyledTextEvent& event);
     void OnContextMenu(wxContextMenuEvent& event);
@@ -1278,6 +1287,9 @@ private:
     std::unique_ptr<clBracketColouriser> m_bracketColouriser;
     // Owned by the main book, it deletes itself when the editor is destroyed
     wxWeakRef<clStickyScroll> m_stickyScroll;
+    int m_topSpace = 0;
+    wxRect m_fullRect;       // with m_topSpace
+    bool m_hasBulbs = false; // code actions are possible here, so the margin of the light bulbs is shown
     // we keep an integer that will check whether a CC needs to be triggered
     // in the given location. This is done inside OnSciUpdateUI() method
     // after the styles have been updated

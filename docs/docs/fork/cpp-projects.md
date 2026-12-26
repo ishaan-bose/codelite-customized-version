@@ -45,23 +45,51 @@ an own program or an own `build` command is used in the place of Xmake.
 
 ## Add a library
 
-`Build` > `Add Library...` finds and installs a library. The list has 2,177 C and C++ libraries. CodeLite can install 2,036 of
+`Build` > `Add Library...` finds and installs a library. The list has 2,177 C and C++ libraries. CodeLite can install 2,114 of
 them by itself.
 
 1. Type a name, a header (`fmt/format.h`) or what you need (`json`, `sound`, `window`).
 2. Choose a library. On the right you see what will be downloaded, from where, and about how big it is.
-3. Click `Install and Add`. A green line `Installed: ...` or a red line `Failed: ...` above the text tells you how it ended.
+3. Click `Download and Add`, or `Add` when the library is on this computer already. A green line `Installed: ...` or a red line `Failed: ...` above the text tells you how it ended.
 
 CodeLite then writes the new lines into `xmake.lua`, installs the library, and completion knows its headers. Nothing is
 downloaded before the click. When the installation fails, `xmake.lua` gets its old text back.
 
-There are two faster ways when an `#include` line has a red underline because the file is not found:
+A coloured tag below the name tells how much is downloaded. It counts everything that is still missing on your computer, also the
+other libraries that it needs. The exact size stands under `What is installed`.
 
-- Put the cursor on the line and press ++alt+enter++. If a list opens, choose `Add the library for <...>...`.
+| Tag | Download |
+|---|---|
+| `Nothing to download` (green) | Everything is on your computer already |
+| `Lightweight` (green) | Less than 10 MB |
+| `Normal` (blue) | 10 to 100 MB |
+| `Big` (orange) | 100 to 500 MB |
+| `Heavy download` (red) | More than 500 MB |
+| `Size unknown` (grey) | Nobody measured one of the parts |
+
+There are faster ways when an `#include` line has a red underline because the file is not found:
+
+- **The bar above the code** names the library, the size of the download and where it comes from. `Download and Add` starts at
+  once. The button says `Add` when the library is on this computer already. Three dots at the end of the button mean that the window
+  opens for one more step, for example because several libraries have this header, or because Ubuntu packages are needed first.
+  `Ignore` hides the bar for this header in this project. The bar only comes in Xmake projects, and only for headers that are in the
+  list of libraries. You can switch it off with `Settings` > `Code` > `Offer missing libraries`.
+- Click the [light bulb](problems-and-language-tools.md#quick-fixes) beside the line, or put the cursor on the line and press
+  ++alt+enter++. Then choose `Add the library for <...>...`.
 - Right-click the line and choose `Add Library for "..."...`.
 
-Both open the window with the libraries that have this header. If there are several, for example GTK 3 and GTK 4 for `gtk/gtk.h`,
+The last two open the window with the libraries that have this header. If there are several, for example GTK 3 and GTK 4 for `gtk/gtk.h`,
 you choose. This also works in a project that is not an Xmake project, but there you can only look.
+
+### The libraries of the project
+
+Below the files of an open project, the part `Libraries` lists the libraries of the project with their versions. Orange text means
+that a library is not on this computer yet: the next build downloads it, after a question.
+
+- `Add Library...` below the list opens the window.
+- Double-click a library to see its details, or right-click it to go to its line in `xmake.lua`. To remove a library, delete its
+  lines there.
+- A click on the title `Libraries` closes and opens the list.
 
 ### Where the libraries come from
 
@@ -69,10 +97,37 @@ you choose. This also works in a project that is not an Xmake project, but there
 |---|---|---|
 | Xmake | `~/.xmake` in your home folder | Nothing |
 | vcpkg, for libraries that Xmake does not have | `~/.local/share/vcpkg` and `~/.xmake` | Nothing. The first time CodeLite downloads vcpkg too (about 90 MB, shown in the list) |
-| Ubuntu packages | The whole computer | The window opens a terminal with the command `sudo apt install ...` in it. Press ++enter++, type your password, and press ++enter++ once more if it asks. CodeLite goes on by itself |
+| Packages of your system | The whole computer | The window opens a terminal with the command `sudo apt install ...` in it (or the one for `dnf`, `zypper` or `pacman`). Press ++enter++, type your password, and press ++enter++ once more if it asks. CodeLite goes on by itself |
+
+| Files that are copied | `libs/<name>` in your project | Nothing. This is for small libraries that no package manager has. They are a part of your project, so you can read and change them |
 
 CodeLite never runs `sudo` itself. Most libraries are built on your computer. A small one takes seconds, a very large one (VTK,
 OpenCV) can take an hour. Click `Hide` to go on with your work, a message tells you when it is ready. `Stop` ends it.
+
+### Libraries with parts
+
+Some libraries have parts that you can choose, for example the window systems of Dear ImGui, or the services of the AWS SDK. They
+stand under `Parts`. What your code needs is ticked already, when CodeLite knows it. To add another part later, choose the library again:
+parts that your project has are ticked and grey. To remove one, change `xmake.lua`.
+
+Boost is different in one way: CodeLite downloads its own copy of Boost, also when Ubuntu already has parts of Boost. Without this,
+a part that Ubuntu did not have was missing when the program was built.
+
+### Libraries that write code
+
+Some libraries come with a program that writes C or C++ code from other files. Put such a file into `src`, and the build
+does the rest: `.proto` (Protocol Buffers, gRPC, protobuf-c), `.capnp` (Cap'n Proto), `.fbs` (FlatBuffers), `.thrift` (Apache
+Thrift), `.y` (bison), `.l` (flex). `Good to know` in the window names the header that you include then.
+
+### Special libraries
+
+| Library | Good to know |
+|---|---|
+| CUDA Toolkit, cuDNN | Your programs need a graphics card of NVIDIA to run. Files with `.cu` are built with the compiler of NVIDIA |
+| ROCm HIP | Your programs need a graphics card of AMD that ROCm supports |
+| LLVM | From the Ubuntu packages. `libclang` is a part that you can tick |
+| gRPC, AWS SDK | Built on your computer, which takes long. For AWS, tick only the services that you use |
+| TensorFlow (C version) | This is the C version (`tensorflow/c/c_api.h`), not the C++ one. It works in C++ programs too |
 
 ### More choices
 
@@ -81,7 +136,10 @@ OpenCV) can take an hour. Click `Hide` to go on with your work, a message tells 
   each library is used in the way it recommends.
 - `Copy:` in `Advanced`: all your projects share one copy of a library, so nothing is downloaded two times. Choose
   `A separate one for this project` only when you have a reason. It is downloaded and built again, and no other project uses it.
-- `by hand` after a name means: CodeLite cannot install this one yet (for example CUDA). You can still add it yourself.
+- `by hand` after a name means: CodeLite cannot install this one yet (for example ANTLR). `Good to know` tells you how to
+  add it yourself.
+- On Fedora, openSUSE and Arch, CodeLite knows the names of most packages, but not of all. The others are `by hand` there, and the text says
+  how Ubuntu calls the package.
 - Qt and libraries that need Qt are not in the list. CodeLite has no support for Qt projects.
 - `built in` means: it is part of the compiler or of Linux, just include it.
 
@@ -109,7 +167,8 @@ The list is a plain text file. Put own entries in `~/.codelite/cpp-libraries.jso
 `Runtime/cpp-libraries/README.md`.
 
 A library that starts with `apt::` is a package of Ubuntu and needs your password. CodeLite shows the command for it. Run it in a terminal and
-build again.
+build again. On other systems CodeLite writes `pkgconfig::` for such a library. If a project from Ubuntu has `apt::` lines, delete them there
+and add the libraries again with `Add Library...`.
 
 ## Open a project
 

@@ -327,7 +327,8 @@ public:
     void SendCodeActionRequest(IEditor& editor,
                                const LSP::Range& range,
                                const std::vector<LSP::Diagnostic>& diags,
-                               const wxArrayString& only = {});
+                               const wxArrayString& only = {},
+                               int id = 0);
 
     /**
      * @brief ask the server to fill in the missing edit of a code action (`codeAction/resolve`)

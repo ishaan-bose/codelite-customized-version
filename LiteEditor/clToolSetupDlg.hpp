@@ -14,6 +14,8 @@ class wxGauge;
 class wxStaticText;
 class wxTextCtrl;
 
+class wxBoxSizer;
+
 /// Installs the build tool of a language in the home folder, after the user agreed. It never uses "sudo": when programs
 /// of the system are missing, it writes the command in a terminal and the user presses Enter there. That is why this
 /// window does not block the others
@@ -23,9 +25,11 @@ public:
     /// Show the window. There is only one for each tool
     static void OpenXmake(wxWindow* parent);
     static void OpenRust(wxWindow* parent);
+    /// "Set Up This Computer": the user ticks C++, Rust and AI agents, and the window installs all that is missing
+    static void OpenComputer(wxWindow* parent);
 
 protected:
-    clToolSetupDlg(wxWindow* parent, const wxString& tool);
+    clToolSetupDlg(wxWindow* parent, const wxString& tool, const wxString& title);
     ~clToolSetupDlg() override;
     /// Call this after the constructor
     void Start();
@@ -36,16 +40,32 @@ protected:
     virtual wxString GetDescription() const = 0;
     virtual wxString GetDoneText() const = 0;
     /// A shell script and its arguments. It writes its steps as lines that start with "@"
-    virtual const char* GetScript() const = 0;
-    virtual std::vector<wxString> GetScriptArguments() const = 0;
-    virtual wxEventType GetDoneEvent() const = 0;
-    /// Programs of the system. Without `needed` it can not be installed, and the others are for its projects
-    virtual wxArrayString GetMissingPrograms(bool needed) const = 0;
+    virtual wxString GetScript() const = 0;
+    virtual std::vector<wxString> GetScriptArguments() const { return {}; }
+    /// The script ended, and something is new. Tell the others about it
+    virtual void SendDone() const = 0;
+    using Programs = std::vector<wxString>;
+    /// Programs of the system, with the names of clSystemPackages. Without `needed` it can not be installed, and the
+    /// others are for its projects
+    virtual Programs GetMissingPrograms(bool needed) const = 0;
+    /// One more command for the terminal, and what it installs. Empty when it is not needed
+    virtual wxString GetExtraCommand(wxString& name) const
+    {
+        wxUnusedVar(name);
+        return {};
+    }
+    /// The programs of the system were checked again
+    virtual void OnChecked() {}
+    /// Something else must be installed now
+    void Restart();
+    bool IsRunning() const { return m_state == State::kRunning; }
+    wxBoxSizer* GetTopSizer() const { return m_top; }
 
 private:
     enum class State { kReady, kRunning, kDone, kFailed };
 
     void CheckPrograms();
+    bool IsReady() const { return IsInstalled() && m_missing_text.empty(); }
     void SetState(State state);
     void UpdateLayout();
     void OnInstall(wxCommandEvent& event);
@@ -61,8 +81,10 @@ private:
     wxString m_tool;
     State m_state = State::kReady;
     wxString m_command; // installs the missing programs of the system
+    wxString m_missing_text;
     bool m_can_install = false;
     bool m_is_stopped = false;
+    wxBoxSizer* m_top = nullptr; // for the controls of a subclass
     wxStaticText* m_text = nullptr;
     wxStaticText* m_missing = nullptr;
     wxTextCtrl* m_commandText = nullptr;

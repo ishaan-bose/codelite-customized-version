@@ -374,6 +374,32 @@ void SaveSize(const wxDialog* dialog)
     clConfig::Get().Write(key, wxString::Format("%dx%d", size.x, size.y));
 }
 
+#ifdef __WXGTK__
+/// GNOME ties a modal dialog to its window: dragging the dialog drags the whole program. It does this only with windows
+/// of the type "dialog". A normal window with a parent still stays above it, and gets no entry in the window list
+void DetachFromParent(GtkWindow* window)
+{
+    if (gtk_window_get_type_hint(window) == GDK_WINDOW_TYPE_HINT_DIALOG) {
+        gtk_window_set_skip_taskbar_hint(window, TRUE);
+        gtk_window_set_type_hint(window, GDK_WINDOW_TYPE_HINT_NORMAL);
+        if (GdkWindow* gdk_window = gtk_widget_get_window(GTK_WIDGET(window))) {
+            gdk_window_set_type_hint(gdk_window, GDK_WINDOW_TYPE_HINT_NORMAL);
+        }
+    }
+}
+
+/// Called for each widget, just before it becomes visible. This also finds the message boxes and the file dialogs,
+/// which are made by GTK
+gboolean OnRealize(GSignalInvocationHint*, guint, const GValue* values, gpointer)
+{
+    auto* widget = static_cast<GtkWidget*>(g_value_get_object(values));
+    if (GTK_IS_DIALOG(widget)) {
+        DetachFromParent(GTK_WINDOW(widget));
+    }
+    return TRUE; // stay connected
+}
+#endif
+
 /// The control that has the focus inside the dialog, or gets it when the dialog becomes active. Null when there is none
 wxWindow* GetFocusOf(wxDialog* dialog)
 {
@@ -460,6 +486,10 @@ void clDialogStyle::Initialise()
     if (!filter) {
         filter = new DialogFilter;
         wxEvtHandler::AddFilter(filter);
+#ifdef __WXGTK__
+        g_type_class_unref(g_type_class_ref(GTK_TYPE_WIDGET)); // the signal exists only after this
+        g_signal_add_emission_hook(g_signal_lookup("realize", GTK_TYPE_WIDGET), 0, &OnRealize, nullptr, nullptr);
+#endif
     }
 }
 
@@ -490,6 +520,10 @@ void clDialogStyle::Apply(wxDialog* dialog)
     }
     std::erase_if(styled_dialogs, [](const auto& entry) { return entry.dialog.get() == nullptr; });
     styled_dialogs.push_back({dialog, clTheme::Scale(100), clTheme::Scale(100)});
+
+#ifdef __WXGTK__
+    DetachFromParent(GTK_WINDOW(dialog->GetHandle()));
+#endif
 
     // Before the rows of buttons get their own spaces
     ArrangeSizer(dialog->GetSizer(), true);
