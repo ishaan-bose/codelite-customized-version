@@ -2,11 +2,11 @@
 
 ## One file, no project
 
-Open a C, C++ or Python file and press:
+Open a C, C++, Rust or Python file and press:
 
 | Key | What it does |
 |---|---|
-| ++f7++ | Build the file (C and C++) |
+| ++f7++ | Build the file (C, C++ and Rust) |
 | ++ctrl+f5++ | Build and run it in the Terminal panel |
 | ++f5++ | Build and debug it |
 | ++shift+f5++ | Stop debugging |

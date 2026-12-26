@@ -56,6 +56,7 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
 
 ## Language servers and Problems
 
+- Errors that were not there showed up when the last line of a file has no line break.
 - Typing while a server started left it with old text, so the errors were on wrong lines.
 - The last letters that you typed were sometimes not sent, so old errors stayed. The same happened after changes in peek, after
   Replace All, and in tabs in the background.
@@ -77,6 +78,8 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
 
 ## Debugger and terminal
 
+- The start commands for gdb in the settings were not used.
+- A breakpoint that belongs to several places, for example in a template, did not stay.
 - ++f5++ and ++ctrl+f5++ in a folder did nothing, without a message, when the `Program` of the workspace was wrong or had a space
   in its path. Now it runs, or a message says what is wrong.
 - The first program that opened the Terminal panel did not get the keyboard, so you could not type into it.
@@ -144,6 +147,8 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
 
 ## Settings, colours and layout
 
+- Long messages, for example in the corner or in the setup windows, could be one line that was cut at the end.
+- A long column title over short values was cut.
 - The mouse wheel on the Welcome page could replace all shortcuts.
 - `New File` and `Open File...` on the Welcome page did nothing.
 - Long texts in table columns, table headers, the status bar and the path bar are shortened in the middle. They cannot cover the
@@ -180,6 +185,7 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
 
 ## Projects and builds
 
+- `Rebuild Project` of an Xmake project always counted 0 warnings.
 - Base: `New File` and `New Folder` in the right-click menu of a folder used the folder that was selected before, not the one that you clicked.
 - Base: in a project folder, `Stop Build` ended with "build completed successfully". Now it says that you cancelled it.
 
