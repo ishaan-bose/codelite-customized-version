@@ -26,12 +26,13 @@ Open a C, C++ or Python file and press:
 | A folder with no program set | The open file |
 | A folder with a program set | The program of the folder |
 | A folder with an `xmake.lua` | The program of the project, after a build. See [C++ projects](cpp-projects.md) |
+| A folder with a `Cargo.toml` | The program of the project, after a build. See [Rust projects](rust-projects.md) |
 | A C++ workspace, and the file is in one of its projects | The active project |
 | A C++ workspace, and the file is a Python file or has a `main` function, but is in no project | The open file |
 | `Current file` is chosen in Run Configurations | The open file |
 
 `Run` > `Run Current File` and `Debug` > `Debug Current File` always use the open file. Only a file that belongs to an open
-Xmake project starts the project: without the other files and the libraries it would not build.
+Xmake or Rust project starts the project: without the other files and the libraries it would not build.
 
 ### The program of a folder
 
