@@ -138,12 +138,15 @@ TEST_CASE("Crates: packages of the system")
     REQUIRE(
         FileUtils::ReadFileContent(wxFileName(CL_SOURCE_DIR "/Runtime/rust-libraries/system-packages.json"), table));
     const std::string json = table.ToStdString(wxConvUTF8);
-    CHECK(clCrates::GetSystemPackages(clCrates::ParseLock(kLock), json) ==
+    CHECK(clCrates::GetSystemPackages(clCrates::ParseLock(kLock), json, "apt") ==
           std::vector<std::string>{"libssl-dev", "pkg-config"});
     clCrates::Locked sqlite{"libsqlite3-sys", "0.41.0", "", {"cc", "pkg-config"}, true};
-    CHECK(clCrates::GetSystemPackages({sqlite}, json).empty()); // it brings its own copy
+    CHECK(clCrates::GetSystemPackages({sqlite}, json, "apt").empty()); // it brings its own copy
     sqlite.dependencies = {"pkg-config"};
-    CHECK(clCrates::GetSystemPackages({sqlite}, json).at(0) == "libsqlite3-dev");
+    CHECK(clCrates::GetSystemPackages({sqlite}, json, "apt").at(0) == "libsqlite3-dev");
+    CHECK(clCrates::GetSystemPackages({sqlite}, json, "rpm") ==
+          std::vector<std::string>{"pkgconfig(sqlite3)", "/usr/bin/pkg-config"});
+    CHECK(clCrates::GetSystemPackages({sqlite}, json, "pacman") == std::vector<std::string>{"sqlite", "pkgconf"});
 }
 
 TEST_CASE("Crates: answers of crates.io")

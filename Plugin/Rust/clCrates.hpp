@@ -114,6 +114,8 @@ WXDLLIMPEXP_SDK wxArrayString GetMissing(const Project& project,
                                          const std::vector<Locked>& locked,
                                          const List& installed);
 
-/// The packages of Ubuntu that these libraries need to be built. `json`: Runtime/rust-libraries/system-packages.json
-WXDLLIMPEXP_SDK std::vector<std::string> GetSystemPackages(const std::vector<Locked>& locked, const std::string& json);
+/// The packages of the system that these libraries need to be built. `json`:
+/// Runtime/rust-libraries/system-packages.json, `system`: "apt", "rpm" or "pacman"
+WXDLLIMPEXP_SDK std::vector<std::string>
+GetSystemPackages(const std::vector<Locked>& locked, const std::string& json, const std::string& system);
 } // namespace clCrates

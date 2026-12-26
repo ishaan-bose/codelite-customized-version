@@ -1,6 +1,7 @@
 #include "clAddCrateDlg.hpp"
 
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
+#include "Platform/Platform.hpp"
 #include "Rust/clCargo.hpp"
 #include "Rust/clCargoProject.hpp"
 #include "Theme/clTheme.hpp"
@@ -83,6 +84,16 @@ wxString GetActiveFile()
 {
     IEditor* editor = clGetManager()->GetActiveEditor();
     return editor && !editor->IsRemoteFile() ? editor->GetFileName().GetFullPath() : wxString();
+}
+
+/// How the packages of this computer are named, see system-packages.json
+const std::string& GetSystem()
+{
+    static const std::string system = [] {
+        const auto has = [](const char* name) { return ThePlatform->Which(name).has_value(); };
+        return has("apt-get") ? "apt" : has("dnf") || has("zypper") ? "rpm" : has("pacman") ? "pacman" : "";
+    }();
+    return system;
 }
 } // namespace
 
@@ -930,10 +941,13 @@ void clAddCrateDlg::CheckSystemPackages()
 {
     wxString table;
     FileUtils::ReadFileContent(wxFileName(clCrateInstaller::GetFolder(), "system-packages.json"), table);
-    m_job_system = clCrates::GetSystemPackages(m_installer.GetDownloaded(), ToStd(table));
-    if (m_job_system.empty()) {
-        AddToProject();
+    m_job_system = clCrates::GetSystemPackages(m_installer.GetDownloaded(), ToStd(table), GetSystem());
+    if (m_job_system.empty() || GetSystem().empty()) {
+        AddToProject(); // for another system, nobody knows the names. The build then tells what is missing
     } else {
+        if (GetSystem() != "apt") {
+            m_job_system.insert(m_job_system.begin(), "--" + GetSystem());
+        }
         m_system.CheckSystemPackages(m_job_system, true);
     }
 }
@@ -945,7 +959,6 @@ void clAddCrateDlg::OnSystemChecked(clCommandEvent& event)
     if (m_state != State::kDownload && m_state != State::kSystemPackages) {
         return;
     }
-    // Without apt, nobody knows the names of the packages. The build then tells what is missing
     if (system.missing.empty() || !system.error.empty()) {
         AddToProject();
         return;
@@ -954,6 +967,9 @@ void clAddCrateDlg::OnSystemChecked(clCommandEvent& event)
         return; // the user is still busy in the terminal
     }
     std::vector<std::string> missing;
+    if (GetSystem() != "apt") {
+        missing.push_back("--" + GetSystem());
+    }
     for (const auto& name : system.missing) {
         missing.push_back(name.ToStdString());
     }
@@ -967,7 +983,7 @@ void clAddCrateDlg::OnSystemChecked(clCommandEvent& event)
     m_install_page->GetSizer()->Add(m_terminal, wxSizerFlags(1).Expand());
     m_log->Hide();
     SetState(State::kSystemPackages,
-             _("It also needs some packages from Ubuntu. The command is ready in the terminal below: press Enter "
+             _("It also needs some packages of your system. The command is ready in the terminal below: press Enter "
                "there, type your password, and press Enter once more if it asks. CodeLite goes on by itself."));
     m_system_timer.Start(kSystemCheckInterval);
     m_terminal->CallAfter(&TerminalHost::SetFocus);

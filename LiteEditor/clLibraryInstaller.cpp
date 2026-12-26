@@ -50,10 +50,10 @@ wxString clLibraryInstaller::GetVcpkgFolder()
 
 wxString clLibraryInstaller::GetSystemInstallCommand(const std::vector<std::string>& packages)
 {
-    // The names have no spaces and no special characters, see clLibraryCatalog
+    // The names have no spaces and no quotes, see clLibraryCatalog. Some have brackets: pkgconfig(alsa)
     wxString command = "/bin/bash \"" + GetScript("install-system-packages.sh") + "\"";
     for (const auto& package : packages) {
-        command << " " << package;
+        command << " \"" << package << "\"";
     }
     return command;
 }

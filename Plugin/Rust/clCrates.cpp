@@ -484,7 +484,8 @@ wxArrayString GetMissing(const Project& project, const std::vector<Locked>& lock
     return result;
 }
 
-std::vector<std::string> GetSystemPackages(const std::vector<Locked>& locked, const std::string& text)
+std::vector<std::string>
+GetSystemPackages(const std::vector<Locked>& locked, const std::string& text, const std::string& system)
 {
     const json table = Parse(text);
     std::vector<std::string> packages;
@@ -507,10 +508,10 @@ std::vector<std::string> GetSystemPackages(const std::vector<Locked>& locked, co
                 return dependency.substr(0, dependency.find(' ')) == unless;
             });
         if (!has_own_copy) {
-            for (const auto& package : GetList(*rule, "packages")) {
+            for (const auto& package : GetList(*rule, system.c_str())) {
                 add(package);
             }
-            add("pkg-config");
+            add(system == "rpm" ? "/usr/bin/pkg-config" : system == "pacman" ? "pkgconf" : "pkg-config");
         }
     }
     return packages;
