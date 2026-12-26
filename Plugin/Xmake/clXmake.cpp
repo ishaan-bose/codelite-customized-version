@@ -273,9 +273,14 @@ wxString FindVcpkg()
     return is_vcpkg(GetNewVcpkgFolder()) ? GetNewVcpkgFolder() : wxString();
 }
 
+wxString GetLibraryFilesFolder() { return clStandardPaths::Get().GetUserDataDir() + "/library-files"; }
+
 wxArrayString GetSharedFolders()
 {
     wxArrayString folders;
+    if (wxFileName::DirExists(GetLibraryFilesFolder())) {
+        folders.Add(GetLibraryFilesFolder());
+    }
     const wxString data = wxGetHomeDir() + "/.xmake";
     if (wxFileName::DirExists(data + "/packages")) {
         folders.Add(data + "/packages");

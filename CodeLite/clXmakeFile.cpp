@@ -53,6 +53,20 @@ std::string MakeLabel(std::string text)
     return text;
 }
 
+std::vector<std::string> SplitList(const std::string& text)
+{
+    std::vector<std::string> words;
+    size_t begin = 0;
+    while (begin <= text.size()) {
+        const size_t end = std::min(text.find(',', begin), text.size());
+        if (end > begin) {
+            words.push_back(text.substr(begin, end - begin));
+        }
+        begin = end + 1;
+    }
+    return words;
+}
+
 bool IsVersionText(const std::string& text)
 {
     return std::ranges::all_of(text, [](unsigned char c) {
@@ -208,72 +222,269 @@ const clXmakeFile::Target* clXmakeFile::FindTarget(const std::string& name) cons
     return iter == m_targets.end() ? nullptr : &*iter;
 }
 
-bool clXmakeFile::HasLibrary(const std::string& target, const clCppLibrary& library) const
+bool clXmakeFile::HasPackage(const Target& target, const clCppLibrary& library) const
 {
-    if (library.package.empty()) {
-        return false;
-    }
     const std::string alias = library.GetAlias();
-    for (const auto& item : m_targets) {
-        if (item.name != target) {
-            continue;
-        }
-        for (const auto& call : item.calls) {
-            if (call.name == "add_packages" && std::ranges::any_of(call.strings, [&](const std::string& text) {
-                    return text == alias || text == library.package;
-                })) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
-bool clXmakeFile::HasRequires(const clCppLibrary& library) const
-{
-    return std::ranges::any_of(m_calls, [&](const Call& call) {
-        return call.name == "add_requires" && std::ranges::any_of(call.strings, [&](const std::string& text) {
-                   return WithoutVersion(text) == library.package;
+    return std::ranges::any_of(target.calls, [&](const Call& call) {
+        return call.name == "add_packages" && std::ranges::any_of(call.strings, [&](const std::string& text) {
+                   return text == alias || text == library.package;
                });
     });
 }
 
-clXmakeFile::Lines clXmakeFile::GetLines(const clCppLibrary& library, const Options& options)
+bool clXmakeFile::HasCall(const std::vector<Call>& calls, const Call& wanted, bool first_text_only)
 {
-    const std::string alias = library.GetAlias();
-    const bool is_own_copy = !options.own_copy.empty() && library.GetSource() == clCppLibrary::Source::kXmake;
-    std::string arguments = "\"" + library.package;
-    if (is_own_copy) {
-        // Xmake keeps the libraries with a label apart from the others
-        arguments += "~" + MakeLabel(options.own_copy);
+    return std::ranges::any_of(calls, [&](const Call& call) {
+        if (call.name != wanted.name) {
+            return false;
+        }
+        const auto has = [&](const std::string& text) {
+            return std::ranges::find(call.strings, text) != call.strings.end();
+        };
+        return wanted.strings.empty() || (first_text_only ? has(wanted.strings[0]) : std::ranges::all_of(wanted.strings, has));
+    });
+}
+
+bool clXmakeFile::HasLibrary(const std::string& target, const clCppLibrary& library) const
+{
+    const auto lines = GetLines(library, {}).target_lines;
+    if (lines.empty()) {
+        return false;
     }
-    if (!options.version.empty() && IsVersionText(options.version)) {
-        arguments += " " + options.version;
+    // Without a package, the first line tells it: for example add_rules("yacc")
+    std::vector<std::string> keys = library.part_lines;
+    if (library.package.empty()) {
+        keys.push_back(lines[0]);
+    } else if (!library.target_lines.empty()) {
+        keys.push_back(library.target_lines[0]);
     }
-    arguments += "\"";
+    const auto has_line = [&](const Target& item, const std::string& line) {
+        const clXmakeFile wanted{line};
+        return wanted.m_calls.empty() || HasCall(item.calls, wanted.m_calls[0], true);
+    };
+    const bool is_used = std::ranges::any_of(m_targets, [&](const Target& item) {
+        return item.name == target && (library.package.empty() || HasPackage(item, library)) &&
+               std::ranges::all_of(keys, [&](const std::string& line) { return has_line(item, line); });
+    });
+    if (!is_used || library.configs.empty()) {
+        return is_used;
+    }
+    return HasRequires(library);
+}
+
+const clXmakeFile::Call* clXmakeFile::FindRequires(const clCppLibrary& library) const
+{
+    auto iter = std::ranges::find_if(m_calls, [&](const Call& call) {
+        return call.name == "add_requires" && std::ranges::any_of(call.strings, [&](const std::string& text) {
+                   return WithoutVersion(text) == library.package;
+               });
+    });
+    return iter == m_calls.end() ? nullptr : &*iter;
+}
+
+bool clXmakeFile::HasRequires(const clCppLibrary& library) const
+{
+    if (library.package.empty()) {
+        return false;
+    }
+    const Call* call = FindRequires(library);
+    if (!call || library.configs.empty()) {
+        return call != nullptr;
+    }
+    const auto now = ReadRequires(*call);
+    return now && std::ranges::all_of(library.configs, [&](const auto& item) {
+               const auto iter = now->configs.find(item.first);
+               if (iter == now->configs.end()) {
+                   return false;
+               }
+               const auto* wanted = std::get_if<std::string>(&item.second);
+               const auto* there = std::get_if<std::string>(&iter->second);
+               if (!wanted || !there) {
+                   return iter->second == item.second;
+               }
+               const auto words = SplitList(*there);
+               return std::ranges::all_of(SplitList(*wanted), [&](const std::string& word) {
+                   return std::ranges::find(words, word) != words.end();
+               });
+           });
+}
+
+std::optional<clXmakeFile::Requires> clXmakeFile::ReadRequires(const Call& call) const
+{
+    // add_requires("name~label version", {option = value, configs = {name = value}})
+    std::string_view text{m_text};
+    text = text.substr(call.begin, call.end - call.begin);
+    size_t pos = 0;
+    const auto skip = [&](std::string_view wanted) {
+        while (pos < text.size() && IsSpace(text[pos])) {
+            ++pos;
+        }
+        const bool is_there = text.substr(pos).starts_with(wanted);
+        pos += is_there ? wanted.size() : 0;
+        return is_there;
+    };
+    const auto read_name = [&] {
+        skip("");
+        const size_t begin = pos;
+        while (pos < text.size() && IsNameChar(text[pos])) {
+            ++pos;
+        }
+        return std::string{text.substr(begin, pos - begin)};
+    };
+    const auto read_text = [&]() -> std::optional<std::string> {
+        skip("");
+        const char quote = pos < text.size() ? text[pos] : ' ';
+        const size_t end = quote == '"' || quote == '\'' ? text.find(quote, pos + 1) : std::string_view::npos;
+        if (end == std::string_view::npos) {
+            return std::nullopt;
+        }
+        std::string value{text.substr(pos + 1, end - pos - 1)};
+        pos = end + 1;
+        return value.find_first_of("\\\n") == std::string::npos ? std::optional{value} : std::nullopt;
+    };
+    // {name = value, ...}. The function reads the value
+    const auto read_table = [&](const auto& read_value) {
+        if (!skip("{")) {
+            return false;
+        }
+        while (!skip("}")) {
+            const std::string name = read_name();
+            if (name.empty() || !skip("=") || !read_value(name)) {
+                return false;
+            }
+            if (!skip(",") && !skip("}")) {
+                return false;
+            }
+            if (text[pos - 1] == '}') {
+                return true;
+            }
+        }
+        return true;
+    };
+
+    if (!skip("add_requires") || !skip("(")) {
+        return std::nullopt;
+    }
+    const auto package = read_text();
+    if (!package) {
+        return std::nullopt;
+    }
+    Requires result;
+    const size_t space = package->find(' ');
+    const std::string name = package->substr(0, space);
+    if (const size_t label = name.find('~'); label != std::string::npos) {
+        result.label = name.substr(label);
+        if (MakeLabel(result.label.substr(1)) != result.label.substr(1)) {
+            return std::nullopt;
+        }
+    }
+    if (space != std::string::npos) {
+        // Longer or with other letters: the number of a commit, and it can be from a copy that anybody made
+        constexpr size_t kMaxVersion = 30;
+        result.version = package->substr(space + 1);
+        if (result.version.size() > kMaxVersion ||
+            result.version.find_first_not_of("vV0123456789.x*^~<>=| -") != std::string::npos) {
+            return std::nullopt;
+        }
+    }
+    if (skip(",")) {
+        const auto read_config = [&](const std::string& key) {
+            skip("");
+            if (pos < text.size() && (text[pos] == '"' || text[pos] == '\'')) {
+                const auto value = read_text();
+                const bool is_good = value && value->find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-,.") ==
+                                                  std::string::npos;
+                result.configs[key] = value.value_or("");
+                return is_good;
+            }
+            const std::string value = read_name();
+            result.configs[key] = value == "true";
+            return value == "true" || value == "false";
+        };
+        const auto read_option = [&](const std::string& key) {
+            if (key == "configs") {
+                return read_table(read_config);
+            }
+            if (key == "alias") {
+                const auto value = read_text();
+                result.options[key] = value ? "\"" + *value + "\"" : "";
+                return value && IsVersionText(*value);
+            }
+            const std::string value = read_name();
+            result.options[key] = value;
+            return (key == "system" || key == "optional") && (value == "true" || value == "false");
+        };
+        if (!read_table(read_option)) {
+            return std::nullopt;
+        }
+    }
+    return skip(")") && pos == text.size() ? std::optional{result} : std::nullopt;
+}
+
+std::string clXmakeFile::WriteRequires(const clCppLibrary& library, const Requires& requires_)
+{
+    std::string text = "add_requires(\"" + library.package + requires_.label;
+    if (!requires_.version.empty()) {
+        text += " " + requires_.version;
+    }
+    text += "\"";
 
     std::vector<std::string> extra;
-    if (alias != library.package || is_own_copy) {
-        extra.push_back("alias = \"" + alias + "\"");
+    for (const auto& [name, value] : requires_.options) {
+        extra.push_back(name + " = " + value);
     }
-    if (library.system_copy) {
-        extra.push_back("system = true");
-    }
-    if (options.linking != Linking::kDefault && library.GetSource() != clCppLibrary::Source::kSystem) {
-        extra.push_back(options.linking == Linking::kShared ? "configs = {shared = true}"
-                                                            : "configs = {shared = false}");
+    if (!requires_.configs.empty()) {
+        std::string configs;
+        for (const auto& [name, value] : requires_.configs) {
+            const auto* list = std::get_if<std::string>(&value);
+            configs += (configs.empty() ? "" : ", ") + name + " = ";
+            configs += list ? "\"" + *list + "\"" : (std::get<bool>(value) ? "true" : "false");
+        }
+        extra.push_back("configs = {" + configs + "}");
     }
     if (!extra.empty()) {
-        arguments += ", {";
+        text += ", {";
         for (size_t i = 0; i < extra.size(); ++i) {
-            arguments += (i ? ", " : "") + extra[i];
+            text += (i ? ", " : "") + extra[i];
         }
-        arguments += "}";
+        text += "}";
     }
+    return text + ")";
+}
 
+clXmakeFile::Lines clXmakeFile::GetLines(const clCppLibrary& library, const Options& options)
+{
     Lines lines;
-    lines.requires_line = "add_requires(" + arguments + ")";
-    lines.target_lines.push_back("add_packages(\"" + alias + "\")");
+    lines.root_lines = library.root_lines;
+    if (!library.package.empty()) {
+        const std::string alias = library.GetAlias();
+        const auto source = library.GetSource();
+        Requires requires_;
+        if (!options.own_copy.empty() && source == clCppLibrary::Source::kXmake) {
+            // Xmake keeps the libraries with a label apart from the others
+            requires_.label = "~" + MakeLabel(options.own_copy);
+        }
+        if (IsVersionText(options.version)) {
+            requires_.version = options.version;
+        }
+        if (alias != library.package || !requires_.label.empty()) {
+            requires_.options["alias"] = "\"" + alias + "\"";
+        }
+        if (library.system_copy) {
+            requires_.options["system"] = "true";
+        }
+        requires_.configs = library.configs;
+        if (options.linking != Linking::kDefault && source != clCppLibrary::Source::kSystem) {
+            requires_.configs["shared"] = options.linking == Linking::kShared;
+        }
+        lines.requires_line = WriteRequires(library, requires_);
+        lines.target_lines.push_back("add_packages(\"" + alias + "\")");
+    }
+    if (!library.copy.empty()) {
+        // As a system folder: the warnings of its headers are not the problem of the user
+        lines.target_lines.push_back("add_sysincludedirs(\"" + library.GetCopyFolder() + "\")");
+    }
+    lines.target_lines.insert(lines.target_lines.end(), library.target_lines.begin(), library.target_lines.end());
     if (!library.links.empty()) {
         std::string links;
         for (const auto& link : library.links) {
@@ -281,6 +492,38 @@ clXmakeFile::Lines clXmakeFile::GetLines(const clCppLibrary& library, const Opti
         }
         lines.target_lines.push_back("add_syslinks(" + links + ")");
     }
+    return lines;
+}
+
+std::optional<clXmakeFile::Lines> clXmakeFile::GetNewLines(const clCppLibrary& library, const Options& options) const
+{
+    Lines lines = GetLines(library, options);
+    const Call* call = library.package.empty() ? nullptr : FindRequires(library);
+    if (!call) {
+        return lines;
+    }
+    auto now = ReadRequires(*call);
+    if (!now) {
+        // It stays as the user wrote it, when nothing must be switched on
+        return library.configs.empty() ? std::optional{lines} : std::nullopt;
+    }
+    for (const auto& [name, value] : library.configs) {
+        const auto* more = std::get_if<std::string>(&value);
+        auto& there = now->configs[name];
+        auto* list = std::get_if<std::string>(&there);
+        if (!more || !list) {
+            there = value;
+            continue;
+        }
+        auto words = SplitList(*list);
+        for (const auto& word : SplitList(*more)) {
+            if (std::ranges::find(words, word) == words.end()) {
+                *list += (list->empty() ? "" : ",") + word;
+                words.push_back(word);
+            }
+        }
+    }
+    lines.requires_line = WriteRequires(library, *now);
     return lines;
 }
 
@@ -304,25 +547,37 @@ clXmakeFile::AddLibrary(const std::string& target, const clCppLibrary& library, 
     }
 
     const std::string newline = m_text.find("\r\n") == std::string::npos ? "\n" : "\r\n";
-    const Lines lines = GetLines(library, options);
+    const auto lines = GetNewLines(library, options);
+    if (!lines) {
+        return std::nullopt;
+    }
     std::string result = m_text;
 
     // The target first: it is further down, so the positions above it stay right
-    if (!HasLibrary(target, library)) {
-        // Behind the last add_packages(), or else the last add_files(), or else target() itself
-        const Call* after = &item->calls[0];
-        for (const char* name : {"add_files", "add_packages"}) {
-            for (const auto& call : item->calls) {
-                if (call.depth == 0 && call.name == name) {
-                    after = &call;
-                }
+    std::string text;
+    const Call* after = &item->calls[0];
+    // Behind the last add_packages(), or else the last add_files(), or else target() itself
+    for (const char* name : {"add_files", "add_packages"}) {
+        for (const auto& call : item->calls) {
+            if (call.depth == 0 && call.name == name) {
+                after = &call;
             }
         }
-        const std::string indent = after == &item->calls[0] ? "    " : GetIndent(after->begin);
-        std::string text;
-        for (const auto& line : lines.target_lines) {
+    }
+    const std::string indent = after == &item->calls[0] ? "    " : GetIndent(after->begin);
+    const bool has_library = HasLibrary(target, library);
+    for (const auto& line : lines->target_lines) {
+        // A part of them can be there, from another library or from the user
+        const clXmakeFile wanted{line};
+        const bool is_there =
+            std::ranges::any_of(m_targets, [&](const Target& one) {
+                return one.name == target && !wanted.m_calls.empty() && HasCall(one.calls, wanted.m_calls[0], false);
+            });
+        if (!is_there && !has_library) {
             text += newline + indent + line;
         }
+    }
+    if (!text.empty()) {
         // Behind a comment at the end of the line, but not when more code follows there
         size_t pos = after->end;
         size_t next = pos;
@@ -337,16 +592,38 @@ clXmakeFile::AddLibrary(const std::string& target, const clCppLibrary& library, 
         result.insert(pos, text);
     }
 
-    if (!HasRequires(library)) {
+    const size_t first_target = m_targets[0].calls[0].begin;
+    std::string root;
+    size_t moved = 0; // it can wrap around, and is only added
+    const Call* requires_call = library.package.empty() ? nullptr : FindRequires(library);
+    if (requires_call && !HasRequires(library)) {
+        if (requires_call->begin > first_target) {
+            return std::nullopt; // the new lines of the target moved it
+        }
+        const size_t length = requires_call->end - requires_call->begin;
+        result.replace(requires_call->begin, length, lines->requires_line);
+        moved = lines->requires_line.size() - length;
+    }
+    if (!lines->root_lines.empty()) {
+        const clXmakeFile wanted{lines->root_lines[0]};
+        if (wanted.m_calls.empty() || !HasCall(m_calls, wanted.m_calls[0], true)) {
+            for (const auto& line : lines->root_lines) {
+                root += line + newline;
+            }
+        }
+    }
+    if (!requires_call && !lines->requires_line.empty()) {
+        root += lines->requires_line + newline;
+    }
+    if (!root.empty()) {
         // Behind the last add_requires() above the first target, or else behind the settings there, or else at the top
-        const size_t first_target = m_targets[0].calls[0].begin;
-        const Call* after = nullptr;
+        const Call* last = nullptr;
         for (const auto& call : m_calls) {
-            if (call.begin < first_target && call.depth == 0 && (!after || call.begin >= after->end)) {
+            if (call.begin < first_target && call.depth == 0 && (!last || call.begin >= last->end)) {
                 const bool is_requires = call.name == "add_requires";
                 const bool is_setting = call.name.starts_with("add_") || call.name.starts_with("set_");
-                if (is_requires || (is_setting && (!after || after->name != "add_requires"))) {
-                    after = &call;
+                if (is_requires || (is_setting && (!last || last->name != "add_requires"))) {
+                    last = &call;
                 }
             }
         }
@@ -354,16 +631,20 @@ clXmakeFile::AddLibrary(const std::string& target, const clCppLibrary& library, 
         const bool has_other_part = std::ranges::any_of(
             m_calls, [&](const Call& call) { return call.begin < first_target && IsRootCall(call.name); });
         size_t pos = 0;
-        if (after && (!has_other_part || after->name == "add_requires")) {
-            pos = result.find('\n', after->end);
+        if (last && (!has_other_part || last->name == "add_requires")) {
+            pos = m_text.find('\n', last->end);
             pos = pos == std::string::npos || pos > first_target ? 0 : pos + 1;
+            if (requires_call && requires_call->begin < pos) {
+                pos += moved;
+            }
         }
-        result.insert(pos, lines.requires_line + newline);
+        result.insert(pos, root);
     }
 
     // Read it again: never give back a file where the library is not really there
     const clXmakeFile check{result};
-    if (!check.HasRequires(library) || !check.HasLibrary(target, library) || check.GetTargets() != GetTargets()) {
+    if ((!library.package.empty() && !check.HasRequires(library)) || !check.HasLibrary(target, library) ||
+        check.GetTargets() != GetTargets()) {
         return std::nullopt;
     }
     return result;

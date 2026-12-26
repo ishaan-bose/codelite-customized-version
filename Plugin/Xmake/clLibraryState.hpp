@@ -13,8 +13,9 @@ namespace clLibraryState
 /// The list of the libraries. It is read when it is needed for the first time
 WXDLLIMPEXP_SDK const clLibraryCatalog& GetCatalog();
 
-/// Is this package of Xmake or vcpkg on this computer? For example "fmt" or "vcpkg::muparser"
-WXDLLIMPEXP_SDK bool IsPackageInstalled(const std::string& package);
+/// Is this package of Xmake or vcpkg on this computer? For example "fmt" or "vcpkg::muparser". With `configs`: is there
+/// a copy with these switches?
+WXDLLIMPEXP_SDK bool IsPackageInstalled(const std::string& package, const clCppLibrary::Configs& configs = {});
 
 /// Is the library itself on this computer, so that a project can use it? `project`: the folder with xmake.lua
 WXDLLIMPEXP_SDK bool IsInstalled(const clCppLibrary& library, const wxString& project);

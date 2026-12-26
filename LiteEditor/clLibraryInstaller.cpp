@@ -78,47 +78,72 @@ void clLibraryInstaller::CheckSystemPackages(const std::vector<std::string>& pac
     }
 }
 
+std::vector<clLibraryInstaller::Step> clLibraryInstaller::GetSteps(const Job& job) const
+{
+    std::vector<Step> steps;
+    if (!job.copy.empty()) {
+        // Never download into the project: when the AI is on, only its lock may write there
+        const wxString folder = clXmake::GetLibraryFilesFolder() + "/" + job.copy.AfterLast('/');
+        wxFileName::Mkdir(folder, wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL); // the lock shares only what is there
+        std::vector<wxString> download{"/bin/bash", GetScript("copy-library.sh"), "download", folder};
+        for (const auto& file : job.files) {
+            for (const auto& text : {file.url, file.path, file.sha256}) {
+                download.push_back(wxString::FromUTF8(text));
+            }
+        }
+        steps.push_back({download, wxEmptyString, 0});
+        steps.push_back({{"/bin/bash", GetScript("copy-library.sh"), "copy", folder, job.project, job.copy},
+                         job.project,
+                         IProcessBuildInLock});
+    }
+
+    const bool is_locked = clProcessLock::IsBuildLocked();
+    if (!job.lines.empty()) {
+        // The lock of the AI can only read the libraries. They are installed outside of it, without the xmake.lua of
+        // the project, because an AI can have written it
+        const wxString folder = is_locked ? clXmake::WriteInstallProject("add-library", job.lines) : job.project;
+        if (folder.empty()) {
+            return {};
+        }
+        const auto what = job.write_compile_commands && !is_locked ? clXmake::Install::kLibrariesAndCompletion
+                                                                   : clXmake::Install::kLibraries;
+        steps.push_back({clXmake::GetInstallCommand(folder, job.vcpkg, what), folder, 0});
+    }
+    if (job.write_compile_commands && (is_locked || job.lines.empty())) {
+        steps.push_back({clXmake::GetInstallCommand(job.project, job.vcpkg, clXmake::Install::kCompletion),
+                         job.project,
+                         IProcessBuildInLock});
+    }
+    return steps;
+}
+
 void clLibraryInstaller::Install(const Job& job)
 {
     if (m_install) {
         return;
     }
     m_install_output.clear();
-    m_completion_project.clear();
-    m_vcpkg = job.vcpkg;
-    bool is_started = false;
-    if (!clProcessLock::IsBuildLocked()) {
-        is_started = StartInstall(
-            job.project,
-            job.write_compile_commands ? clXmake::Install::kLibrariesAndCompletion : clXmake::Install::kLibraries,
-            0);
-    } else {
-        // The lock of the AI can only read the libraries. They are installed outside of it, without the xmake.lua of
-        // the project, because an AI can have written it
-        wxArrayString lines;
-        lines.Add(job.line);
-        const wxString folder = clXmake::WriteInstallProject("add-library", lines);
-        if (job.write_compile_commands) {
-            m_completion_project = job.project;
-        }
-        is_started = !folder.empty() && StartInstall(folder, clXmake::Install::kLibraries, 0);
-    }
-    if (!is_started) {
+    m_steps = GetSteps(job);
+    if (m_steps.empty()) {
+        // Only new lines in xmake.lua, for something that the system has already
+        Send(wxEVT_LIBRARY_INSTALL_DONE, wxEmptyString, job.lines.empty() ? 1 : 0);
+    } else if (!StartNext()) {
         Send(wxEVT_LIBRARY_INSTALL_DONE);
     }
 }
 
-bool clLibraryInstaller::StartInstall(const wxString& folder, clXmake::Install what, size_t flags)
+bool clLibraryInstaller::StartNext()
 {
+    const Step step = m_steps.front();
+    m_steps.erase(m_steps.begin());
     m_is_ok = false;
-    m_install =
-        ::CreateAsyncProcess(this, clXmake::GetInstallCommand(folder, m_vcpkg, what), kProcessFlags | flags, folder);
+    m_install = ::CreateAsyncProcess(this, step.command, kProcessFlags | step.flags, step.folder);
     return m_install != nullptr;
 }
 
 void clLibraryInstaller::Stop()
 {
-    m_completion_project.clear();
+    m_steps.clear();
     if (m_install) {
         // The compilers too: the script is the leader of a process group
         wxKill(m_install->GetPid(), wxSIGTERM, nullptr, wxKILL_CHILDREN);
@@ -144,12 +169,11 @@ void clLibraryInstaller::OnTerminated(clProcessEvent& event)
     } else if (process == m_install) {
         m_install = nullptr;
         ReadInstallLines(true);
-        wxString project;
-        project.swap(m_completion_project);
-        if (m_is_ok && !project.empty() && StartInstall(project, clXmake::Install::kCompletion, IProcessBuildInLock)) {
+        if (m_is_ok && !m_steps.empty() && StartNext()) {
             delete process;
             return;
         }
+        m_steps.clear();
         Send(wxEVT_LIBRARY_INSTALL_DONE, wxEmptyString, m_is_ok ? 1 : 0);
     }
     delete process;
