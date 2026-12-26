@@ -1164,27 +1164,18 @@ bool DbgGdb::DoLocateGdbExecutable(const wxString& debuggerPath,
     gdbinit_file_content.Replace("\t", " ");
     gdbinit_file_content.Trim().Trim(false);
 
-    // Write the content into a file
-    wxFileName userGdbInitFile(wxFileName::GetHomeDir(), ".gdbinit");
+    // Write the content into a file. gdb reads the .gdbinit of the user by itself
     wxFileName clGdbInitFile(wxFileName::GetHomeDir(), ".codelite-gdbinit");
-
-    // Read the content of the user's file
-    wxString fileContent;
-    FileUtils::ReadFileContent(userGdbInitFile, fileContent);
-    if (!fileContent.IsEmpty() && !fileContent.EndsWith("\n")) {
-        fileContent << "\n";
-    }
 
     // Remove cl previous file
     if (clGdbInitFile.FileExists()) {
         FileUtils::RemoveFile(clGdbInitFile);
     }
 
-    gdbinit_file_content.Trim().Trim(false);
-    fileContent << gdbinit_file_content;
-    if (FileUtils::WriteFileContent(clGdbInitFile, fileContent)) {
+    if (FileUtils::WriteFileContent(clGdbInitFile, gdbinit_file_content + "\n")) {
         m_observer->UpdateAddLine(wxString() << "Using gdbinit file: " << clGdbInitFile.GetFullPath());
-        dbgExeName << " --command=\"" << clGdbInitFile.GetFullPath() << "\"";
+        // An argument of its own: quotes inside of an argument become a part of the file name
+        dbgExeName << " --command \"" << clGdbInitFile.GetFullPath() << "\"";
     }
     return true;
 }
