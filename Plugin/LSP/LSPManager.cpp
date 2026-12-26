@@ -8,6 +8,8 @@
 #include "LSP/DiagnosticsData.hpp"
 #include "LSP/LSPEvent.h"
 #include "LSP/PythonTools.hpp"
+#include "LSP/RustAnalyzer.hpp"
+#include "Rust/clCargoProject.hpp"
 #include "LSPOutlineViewDlg.h"
 #include "LanguageServerConfig.h"
 #include "StringUtils.h"
@@ -266,6 +268,8 @@ Manager::Manager()
     wxTheApp->Bind(wxEVT_UPDATE_UI, &Manager::OnToggleInlayHintsUI, this, XRCID("toggle_inlay_hints"));
 
     m_remoteHelper.reset(new CodeLiteRemoteHelper);
+    EventNotifier::Get()->Bind(wxEVT_CARGO_TRUSTED, &Manager::OnCargoTrusted, this);
+    EventNotifier::Get()->Bind(wxEVT_CARGO_SETUP_DONE, &Manager::OnCargoSetupDone, this);
 
     constexpr int kClangdTimerInterval = 2000;
     m_clangdTimer = std::make_unique<wxTimer>(this);
@@ -288,6 +292,8 @@ Manager::~Manager()
     EventNotifier::Get()->Unbind(wxEVT_COMPILE_COMMANDS_JSON_GENERATED, &Manager::OnCompileCommandsGenerated, this);
     EventNotifier::Get()->Unbind(wxEVT_BUILD_ENDED, &Manager::OnBuildEnded, this);
     EventNotifier::Get()->Unbind(wxEVT_GOING_DOWN, &Manager::OnGoinDown, this);
+    EventNotifier::Get()->Unbind(wxEVT_CARGO_TRUSTED, &Manager::OnCargoTrusted, this);
+    EventNotifier::Get()->Unbind(wxEVT_CARGO_SETUP_DONE, &Manager::OnCargoSetupDone, this);
 
     EventNotifier::Get()->Unbind(wxEVT_OPEN_RESOURCE_SHOWING, &Manager::OnOpenResourceShowing, this);
     EventNotifier::Get()->Unbind(wxEVT_LSP_SET_DIAGNOSTICS, &Manager::OnSetDiagnostics, this);
@@ -1494,6 +1500,19 @@ void Manager::StartServer(const LanguageServerEntry& entry)
     lsp->SetDisplayDiagnostics(entry.IsDisplayDiagnostics());
     lsp->SetHelper(entry.IsHelper());
 
+    std::optional<RustAnalyzer::Place> rust_place;
+    if (entry.GetName() == RustAnalyzer::NAME && !m_remoteHelper->IsRemoteWorkspaceOpened()) {
+        rust_place = RustAnalyzer::FindPlace(clGetManager()->GetActiveEditor());
+        if (!rust_place) {
+            return; // see UpdateRustServer()
+        }
+        if (!clCargoProject::MayStartTools(rust_place->folder)) {
+            clCargoProject::Get().AskTrust(rust_place->folder);
+            return;
+        }
+        m_rustPlace = *rust_place;
+    }
+
     bool is_remote = m_remoteHelper->IsRemoteWorkspaceOpened();
     wxString command;
     wxString working_directory;
@@ -1527,6 +1546,9 @@ void Manager::StartServer(const LanguageServerEntry& entry)
         command = MacroManager::Instance()->Expand(command, clGetManager(), project);
         working_directory = entry.GetWorkingDirectory();
         working_directory = MacroManager::Instance()->Expand(working_directory, clGetManager(), project);
+    }
+    if (rust_place) {
+        working_directory = rust_place->folder;
     }
 
     if (lspCommandArray.empty()) {
@@ -1583,6 +1605,9 @@ void Manager::StartServer(const LanguageServerEntry& entry)
     if (!is_remote && clWorkspaceManager::Get().IsWorkspaceOpened()) {
         env_list = clWorkspaceManager::Get().GetWorkspace()->GetEnvironment();
     }
+    if (rust_place) {
+        RustAnalyzer::AddEnvironment(env_list);
+    }
 
     LOG_IF_DEBUG
     {
@@ -1594,7 +1619,8 @@ void Manager::StartServer(const LanguageServerEntry& entry)
         }
     }
 
-    wxString init_options = entry.GetInitOptions();
+    const wxString init_options =
+        rust_place ? RustAnalyzer::GetInitOptions(*rust_place, entry.GetInitOptions()) : entry.GetInitOptions();
     if (lsp->Start(startup_info, env_list, init_options, working_directory, entry.GetLanguages())) {
         m_servers.insert({entry.GetName(), lsp});
     } else {
@@ -2172,11 +2198,57 @@ void Manager::OnActiveEditorChanged(wxCommandEvent& event)
 {
     event.Skip();
     UpdateNavigationBar();
+    UpdateRustServer();
     StartServersForEditor(clGetManager()->GetActiveEditor());
     ShowBrokenServer(clGetManager()->GetActiveEditor());
     CheckFilesOnDisk();
     // keep the document links up to date for the editor context menu and Ctrl-click
     GetDocumentLinks(clGetManager()->GetActiveEditor());
+}
+
+void Manager::UpdateRustServer()
+{
+    if (m_shutdown_in_progress || !LanguageServerConfig::Get().IsEnabled() ||
+        m_remoteHelper->IsRemoteWorkspaceOpened()) {
+        return;
+    }
+    const auto& servers = LanguageServerConfig::Get().GetServers();
+    const auto entry = servers.find(RustAnalyzer::NAME);
+    const auto place = RustAnalyzer::FindPlace(clGetManager()->GetActiveEditor());
+    if (entry == servers.end() || !place) {
+        return;
+    }
+    if (!m_servers.contains(RustAnalyzer::NAME)) {
+        StartServer(entry->second);
+    } else if (*place != m_rustPlace) {
+        RestartServer(RustAnalyzer::NAME);
+    }
+}
+
+void Manager::OnCargoTrusted(clCommandEvent& event)
+{
+    event.Skip();
+    UpdateRustServer();
+}
+
+void Manager::OnCargoSetupDone(clCommandEvent& event)
+{
+    event.Skip();
+    RustAnalyzer::Configure(true);
+    ClearRestartCounters();
+    StopServer(RustAnalyzer::NAME);
+    UpdateRustServer();
+}
+
+void Manager::OnRefreshNeeded(const wxString& server_name)
+{
+    auto server = GetServerByName(server_name);
+    IEditor* editor = clGetManager()->GetActiveEditor();
+    if (server && editor && server->IsLanguageSupported(LanguageServerProtocol::GetLanguageId(*editor))) {
+        // The other editors ask when they are shown
+        RequestInlayHints(editor);
+        server->SendSemanticTokensRequest(*editor);
+    }
 }
 
 void Manager::StartServersForEditor(IEditor* editor)
@@ -2863,15 +2935,6 @@ void Manager::OnFileSaved(clCommandEvent& event)
 
     // always skipped
     event.Skip();
-
-    if (wxFileName(event.GetFileName()).GetFullName() == "Cargo.toml") {
-        // Check to see if a Cargo.toml file was modified
-        auto server = GetServerForLanguage("rust");
-        if (server && server->IsRunning()) {
-            LSP_DEBUG() << "Restarting" << server->GetName() << "server due to Cargo.toml modified" << endl;
-            RestartServer("rust");
-        }
-    }
 
     // keep the document links up to date for the editor context menu and Ctrl-click
     GetDocumentLinks(FindEditor(event.GetFileName()));

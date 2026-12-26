@@ -52,6 +52,7 @@
 #include "SwitchToWorkspaceDlg.h"
 #include "Theme/clTheme.hpp"
 #include "WelcomePage.h"
+#include "Rust/clCargoProject.hpp"
 #include "Xmake/clXmakeProject.hpp"
 #include "acceltabledlg.h"
 #include "advanced_settings.h"
@@ -78,7 +79,7 @@
 #include "clProcessLock.hpp"
 #include "clWorkspaceManager.h"
 #include "clSingleChoiceDialog.h"
-#include "clXmakeSetupDlg.hpp"
+#include "clToolSetupDlg.hpp"
 #include "cl_aui_dock_art.h"
 #include "cl_command_event.h"
 #include "cl_config.h"
@@ -478,7 +479,13 @@ EVT_MENU(XRCID("local_workspace_prefs"), clMainFrame::OnWorkspaceEditorPreferenc
 EVT_MENU(XRCID("local_workspace_settings"), clMainFrame::OnWorkspaceSettings)
 EVT_MENU(XRCID("new_workspace"), clMainFrame::OnProjectNewWorkspace)
 EVT_MENU(XRCID("new_cpp_project"), clMainFrame::OnNewCppProject)
+EVT_MENU(XRCID("new_rust_project"), clMainFrame::OnNewRustProject)
 EVT_MENU(XRCID("setup_xmake"), clMainFrame::OnSetupXmake)
+EVT_MENU(XRCID("setup_rust"), clMainFrame::OnSetupRust)
+EVT_MENU(XRCID("run_all_tests"), clMainFrame::OnRunAllTests)
+EVT_MENU(XRCID("check_with_clippy"), clMainFrame::OnCheckWithClippy)
+EVT_UPDATE_UI(XRCID("run_all_tests"), clMainFrame::OnCargoCommandUI)
+EVT_UPDATE_UI(XRCID("check_with_clippy"), clMainFrame::OnCargoCommandUI)
 EVT_UPDATE_UI(XRCID("new_workspace"), clMainFrame::OnNewWorkspaceUI)
 EVT_UPDATE_UI(XRCID("import_from_msvs"), clMainFrame::OnNewWorkspaceUI)
 EVT_MENU(XRCID("switch_to_workspace"), clMainFrame::OnSwitchWorkspace)
@@ -1110,6 +1117,8 @@ void clMainFrame::AddKeyboardAccelerators()
                          {"stop_active_project_build", _("Stop Build")},
                          {"rebuild_active_project", _("Rebuild Project")},
                          {"build_n_run_active_project", _("Build and Run Project"), "Ctrl-F9"},
+                         {"run_all_tests", _("Run All Tests")},
+                         {"check_with_clippy", _("Check Rust Code with Clippy")},
                          {"next_build_error", _("Next Problem"), "F4"},
                          {"previous_build_error", _("Previous Problem")}});
     mgr->AddAccelerator(_("Go | C++"),
@@ -1317,7 +1326,9 @@ void clMainFrame::AddKeyboardAccelerators()
                          {"wxID_ZOOM_FIT", _("Reset Zoom (code editor)"), "Ctrl-0"}});
     mgr->AddAccelerator(_("Workspace"),
                         {{"new_cpp_project", _("New C++ Project...")},
+                         {"new_rust_project", _("New Rust Project...")},
                          {"setup_xmake", _("Set Up Xmake...")},
+                         {"setup_rust", _("Set Up Rust...")},
                          {"new_workspace", _("New Workspace...")},
                          {"switch_to_workspace", _("Open Workspace...")},
                          {"close_workspace", _("Close Workspace")},
@@ -2418,13 +2429,19 @@ void clMainFrame::OnProjectNewWorkspace(wxCommandEvent& event)
 {
     // let the plugins handle this event first
     wxUnusedVar(event);
-    ShowNewProjectWindow(true);
+    ShowNewProjectWindow(clNewProjectDlg::Type::kOther);
 }
 
 void clMainFrame::OnNewCppProject(wxCommandEvent& event)
 {
     wxUnusedVar(event);
-    ShowNewProjectWindow(false);
+    ShowNewProjectWindow(clNewProjectDlg::Type::kXmake);
+}
+
+void clMainFrame::OnNewRustProject(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    ShowNewProjectWindow(clNewProjectDlg::Type::kCargo);
 }
 
 void clMainFrame::OnSetupXmake(wxCommandEvent& event)
@@ -2432,27 +2449,87 @@ void clMainFrame::OnSetupXmake(wxCommandEvent& event)
     wxUnusedVar(event);
     // The window says the same as the message about the missing Xmake
     GetMessageBar()->Dismiss();
-    clXmakeSetupDlg::Open(this);
+    clToolSetupDlg::OpenXmake(this);
 }
 
-void clMainFrame::ShowNewProjectWindow(bool select_other_type)
+void clMainFrame::OnSetupRust(wxCommandEvent& event)
 {
-    clNewProjectDlg new_project(this, clWorkspaceManager::Get().GetAllWorkspaces(), select_other_type);
+    wxUnusedVar(event);
+    GetMessageBar()->Dismiss();
+    clToolSetupDlg::OpenRust(this);
+}
+
+void clMainFrame::OnRunAllTests(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    StartCargoCommand("tests");
+}
+
+void clMainFrame::OnCheckWithClippy(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    StartCargoCommand("clippy");
+}
+
+void clMainFrame::StartCargoCommand(const wxString& command)
+{
+    if (!clCargoProject::Get().IsOpen()) {
+        GetStatusBar()->SetMessage(_("This works in a Rust project"));
+        return;
+    }
+    if (ManagerST::Get()->IsBuildInProgress()) {
+        GetStatusBar()->SetMessage(_("A build is already in progress"));
+        return;
+    }
+    clBuildEvent build_event(wxEVT_BUILD_STARTING);
+    build_event.SetKind(command);
+    EventNotifier::Get()->ProcessEvent(build_event);
+}
+
+void clMainFrame::DebugRustTest(const wxString& filename, const wxString& test)
+{
+    if (ManagerST::Get()->IsBuildInProgress() || IsDebuggerRunning()) {
+        GetStatusBar()->SetMessage(_("A build or the debugger is still running"));
+        return;
+    }
+    clCargoProject::Get().PrepareTest(filename, test, true);
+    m_postBuildEndAction = ePostBuildEndAction::kDebugAfterBuild;
+    StartCargoCommand("tests");
+}
+
+void clMainFrame::OnCargoCommandUI(wxUpdateUIEvent& event)
+{
+    CHECK_SHUTDOWN();
+    event.Enable(clCargoProject::Get().IsOpen() && !ManagerST::Get()->IsBuildInProgress());
+}
+
+void clMainFrame::ShowNewProjectWindow(clNewProjectDlg::Type type)
+{
+    clNewProjectDlg new_project(this, clWorkspaceManager::Get().GetAllWorkspaces(), type);
     if (new_project.ShowModal() != wxID_OK) {
         return;
     }
     const wxString selection = new_project.GetOtherType();
     if (selection.empty()) {
         const wxString folder = new_project.GetFolder();
-        clXmakeProject::Trust(folder);
+        const bool is_rust = new_project.GetType() == clNewProjectDlg::Type::kCargo;
+        if (is_rust) {
+            clCargoProject::Trust(folder);
+        } else {
+            clXmakeProject::Trust(folder);
+        }
         clFileSystemWorkspace::Get().New(folder);
         GetMainBook()->OpenFile(new_project.GetSourceFile());
-        if (clXmake::FindProgram().empty()) {
+        if (is_rust ? !clCargo::GetMissingTools().empty() : clXmake::FindProgram().empty()) {
             // The project needs it, so do not wait until the first build
-            CallAfter([this]() {
-                // The window says the same as the message about the missing Xmake
+            CallAfter([this, is_rust]() {
+                // The window says the same as the message about the missing tool
                 GetMessageBar()->Dismiss();
-                clXmakeSetupDlg::Open(this);
+                if (is_rust) {
+                    clToolSetupDlg::OpenRust(this);
+                } else {
+                    clToolSetupDlg::OpenXmake(this);
+                }
             });
         }
         return;
@@ -2742,11 +2819,13 @@ void clMainFrame::OnBuildEnded(clBuildEvent& event)
             ExecuteNoDebug(false);
         }
     } break;
-    case ePostBuildEndAction::kRunXmakeProject:
-    case ePostBuildEndAction::kDebugXmakeProject: {
+    case ePostBuildEndAction::kStartAfterBuild:
+    case ePostBuildEndAction::kDebugAfterBuild: {
         // An old program is a surprise, so do not start it after errors. They are in the build output
-        const bool is_debug = m_postBuildEndAction == ePostBuildEndAction::kDebugXmakeProject;
-        if (!clXmakeProject::Get().IsLastBuildOk()) {
+        const bool is_debug = m_postBuildEndAction == ePostBuildEndAction::kDebugAfterBuild;
+        const bool is_ok = clCargoProject::Get().IsOpen() ? clCargoProject::Get().IsLastBuildOk()
+                                                          : clXmakeProject::Get().IsLastBuildOk();
+        if (!is_ok) {
             GetStatusBar()->SetMessage(_("The build has errors, so the program was not started"));
         } else if (is_debug) {
             StartDebugger();
@@ -2844,17 +2923,23 @@ void clMainFrame::OnBuildNotStarted(clBuildEvent& event)
     m_postBuildEndAction = ePostBuildEndAction::kNone;
 }
 
-bool clMainFrame::BuildAndStartXmakeProject(bool debug)
+bool clMainFrame::BuildAndStartProject(bool debug)
 {
-    if (!clXmakeProject::Get().HasBuildCommand() || !clXmakeProject::Get().HasProgram()) {
+    auto& cargo = clCargoProject::Get();
+    const auto& xmake = clXmakeProject::Get();
+    const bool is_cargo = cargo.HasBuildCommand() && cargo.HasProgram();
+    if (!is_cargo && !(xmake.HasBuildCommand() && xmake.HasProgram())) {
         return false;
     }
     if (ManagerST::Get()->IsBuildInProgress()) {
         GetStatusBar()->SetMessage(_("A build is already in progress"));
         return true;
     }
+    if (is_cargo) {
+        cargo.PrepareStart();
+    }
     m_postBuildEndAction =
-        debug ? ePostBuildEndAction::kDebugXmakeProject : ePostBuildEndAction::kRunXmakeProject;
+        debug ? ePostBuildEndAction::kDebugAfterBuild : ePostBuildEndAction::kStartAfterBuild;
     clBuildEvent build_event(wxEVT_BUILD_STARTING);
     build_event.SetKind("build");
     EventNotifier::Get()->ProcessEvent(build_event);
@@ -2864,7 +2949,7 @@ bool clMainFrame::BuildAndStartXmakeProject(bool debug)
 void clMainFrame::OnBuildAndRunProject(wxCommandEvent& event)
 {
     wxUnusedVar(event);
-    if (BuildAndStartXmakeProject(false)) {
+    if (BuildAndStartProject(false)) {
         return;
     }
 
@@ -3071,7 +3156,7 @@ void clMainFrame::ExecuteNoDebug(bool promptToBuild)
 void clMainFrame::OnExecuteNoDebug(wxCommandEvent& event)
 {
     wxUnusedVar(event);
-    if (m_runDebugManager->Start(RunDebugManager::Action::RUN) || BuildAndStartXmakeProject(false)) {
+    if (m_runDebugManager->Start(RunDebugManager::Action::RUN) || BuildAndStartProject(false)) {
         return;
     }
     ExecuteNoDebug(true);
@@ -3338,7 +3423,7 @@ void clMainFrame::OnDebug(wxCommandEvent& e)
 {
     wxUnusedVar(e);
     if (!IsDebuggerRunning() && !m_runDebugManager->IsCurrentFileMode(RunDebugManager::Action::DEBUG) &&
-        BuildAndStartXmakeProject(true)) {
+        BuildAndStartProject(true)) {
         return;
     }
     StartDebugger();
@@ -3677,21 +3762,29 @@ void clMainFrame::CompleteInitialization()
     // Create a new file system workspace instance
     clFileSystemWorkspace::Get().Initialise();
     clXmakeProject::Get().Initialise();
+    clCargoProject::Get().Initialise();
     EventNotifier::Get()->Bind(wxEVT_BUILD_NOT_STARTED, &clMainFrame::OnBuildNotStarted, this);
     GetMessageBar()->Bind(
         wxEVT_BUTTON,
         [this](wxCommandEvent& event) {
             event.Skip(); // this closes the message
-            clXmakeSetupDlg::Open(this);
+            clToolSetupDlg::OpenXmake(this);
         },
         XRCID("setup_xmake"));
     GetMessageBar()->Bind(
         wxEVT_BUTTON,
         [this](wxCommandEvent& event) {
             event.Skip();
-            clFileSystemWorkspace::Get().New(m_droppedXmakeFolder);
+            clToolSetupDlg::OpenRust(this);
         },
-        XRCID("open_xmake_folder"));
+        XRCID("setup_rust"));
+    GetMessageBar()->Bind(
+        wxEVT_BUTTON,
+        [this](wxCommandEvent& event) {
+            event.Skip();
+            OpenProject(m_droppedProjectFolder);
+        },
+        XRCID("open_project_folder"));
 
     // Populate the list of core toolbars before we start loading
     // the plugins
@@ -4702,6 +4795,9 @@ void clMainFrame::OnStartQuickDebug(clDebugEvent& e)
         si.bpList = bpList;
         si.ttyName = tty;
         si.enablePrettyPrinting = dinfo.enableGDBPrettyPrinting;
+        if (!bStartedInDebugMode && e.GetDebuggerName() == "GNU gdb debugger" && !e.GetString().empty()) {
+            si.main_function = e.GetString(); // see RunDebugManager::DoDebug()
+        }
         si.isSSHDebugging = e.IsSSHDebugging();
         si.sshAccountName = e.GetSshAccount();
         dbgr->Start(si, nullptr);
@@ -6070,8 +6166,8 @@ void clMainFrame::OpenPaths(const wxArrayString& paths)
         if (wxFileName::DirExists(path)) {
             GetWorkspacePane()->GetFileExplorer()->OpenFolder(path);
             has_folder = true;
-            if (paths.size() == 1 && clXmake::IsProject(path)) {
-                OpenXmakeFolder(path);
+            if (paths.size() == 1 && (clXmake::IsProject(path) || clCargo::IsProject(path))) {
+                OpenProjectFolder(path);
                 return;
             }
         } else {
@@ -6084,7 +6180,9 @@ void clMainFrame::OpenPaths(const wxArrayString& paths)
     }
 }
 
-void clMainFrame::OpenXmakeFolder(const wxString& path)
+void clMainFrame::OpenProject(const wxString& path) { clFileSystemWorkspace::Get().New(path); }
+
+void clMainFrame::OpenProjectFolder(const wxString& path)
 {
     if (!clWorkspaceManager::Get().IsWorkspaceOpened()) {
         clFileSystemWorkspace::Get().New(path);
@@ -6095,11 +6193,13 @@ void clMainFrame::OpenXmakeFolder(const wxString& path)
         return;
     }
     // Do not close the other project without a question
-    m_droppedXmakeFolder = path;
+    m_droppedProjectFolder = path;
     GetMessageBar()->DisplayMessage(
-        _("This folder is an Xmake project. Open it as your project, in the place of the one that is open now?"),
+        clXmake::IsProject(path)
+            ? _("This folder is an Xmake project. Open it as your project, in the place of the one that is open now?")
+            : _("This folder is a Rust project. Open it as your project, in the place of the one that is open now?"),
         wxICON_INFORMATION,
-        {{XRCID("open_xmake_folder"), _("Open Project")}, {wxID_CLOSE, _("Not Now")}});
+        {{XRCID("open_project_folder"), _("Open Project")}, {wxID_CLOSE, _("Not Now")}});
 }
 
 void clMainFrame::OnFileOpenFolder(wxCommandEvent& event)

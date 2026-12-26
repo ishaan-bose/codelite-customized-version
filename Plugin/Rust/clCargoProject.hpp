@@ -28,6 +28,7 @@ public:
     bool HasBuildCommand() const;
     bool HasProgram() const;
 
+    wxString GetFolder() const;
     /// What Cargo knows about the project. Empty: it was not read yet
     const std::optional<clCargo::Info>& GetInfo() const { return m_info; }
 
@@ -54,10 +55,10 @@ public:
     void StopPreparing();
     /// Did the last build work? The text of the output does not always tell it
     bool IsLastBuildOk() const;
+    /// Is this project building? Still true in the events at the end of the build
+    bool IsBuilding() const { return m_is_building; }
     /// Only in the events at the end of a build: a build of this project ended, and it did not work
     bool IsBuildFailed() const { return m_is_building && !IsLastBuildOk(); }
-    /// The same, and the build ran the tests
-    bool IsTesting() const { return m_is_building && m_build_target == "tests"; }
 
     /// Does this file belong to the project?
     bool HasSource(const wxString& filename) const;
@@ -88,7 +89,6 @@ private:
     bool ConfirmTrust();
     std::vector<wxString> GetCommand(const wxString& action) const;
     bool WriteScript() const;
-    wxString GetFolder() const;
     wxString GetDataFolder() const;
     bool IsRelease() const;
     bool IsStale() const;
@@ -116,7 +116,6 @@ private:
     bool m_is_stale = true;    // something changed after the last time that the project was read
     time_t m_read_time = 0;    // the time of Cargo.toml when it was read
     wxString m_waiting_target; // build this when the project was read
-    wxString m_build_target;   // the last build
     bool m_is_building = false;
 
     // What the next build is for. StartBuild() uses them up

@@ -65,6 +65,10 @@ WXDLLIMPEXP_SDK wxArrayString GetMissingTools();
 
 /// The commands for gdb that show the values of Rust as Rust code (String, Vec...). Empty: they were not found
 WXDLLIMPEXP_SDK wxString GetGdbCommands();
+/// The name of the main function of this program for gdb, for example "my_project::main"
+WXDLLIMPEXP_SDK wxString GetMainFunction(const wxString& program);
+/// The name that the compiler gives to a program or a library, for example "my_project" for "my-project"
+WXDLLIMPEXP_SDK wxString GetCrateName(const wxString& name);
 
 // ---------------------------------------------------------------------------
 // Projects

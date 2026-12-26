@@ -243,8 +243,31 @@ wxString GetGdbCommands()
         commands << "add-auto-load-safe-path " << scripts << "\n"
                  << "directory " << scripts << "\n";
     }
+    // The debugger can go into the code of Rust itself. Its files are on this computer, but in another folder
+    const wxString sources = folder.GetPath() + "/lib/rustlib/src/rust";
+    if (wxFileName::DirExists(sources) && !sources.Contains(" ")) {
+        wxString version;
+        wxArrayString output;
+        ProcUtils::SafeExecuteCommand("\"" + rustc + "\" -vV", output);
+        for (const wxString& line : output) {
+            if (line.StartsWith("commit-hash: ", &version)) {
+                commands << "set substitute-path /rustc/" << version.Trim() << " " << sources << "\n";
+            }
+        }
+    }
     return commands;
 }
+
+wxString GetCrateName(const wxString& name)
+{
+    wxString crate;
+    for (const auto& c : name) {
+        crate << (static_cast<unsigned>(c.GetValue()) < 128 && wxIsalnum(c) ? wxUniChar(c) : wxUniChar('_'));
+    }
+    return crate.empty() || wxIsdigit(crate[0]) ? "_" + crate : crate;
+}
+
+wxString GetMainFunction(const wxString& program) { return GetCrateName(wxFileName(program).GetName()) + "::main"; }
 
 // ---------------------------------------------------------------------------
 // Projects

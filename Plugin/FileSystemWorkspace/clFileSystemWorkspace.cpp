@@ -1243,6 +1243,7 @@ void clFileSystemWorkspace::OnDebug(clDebugEvent& event)
     session_info.init_file_content = GetConfig()->GetDebuggerCommands();
     if (clCargoProject::Get().IsOpen()) {
         session_info.init_file_content.Prepend(clCargo::GetGdbCommands());
+        session_info.main_function = clCargo::GetMainFunction(exe);
     }
     session_info.bpList = clGetManager()->GetBreakpoints();
 

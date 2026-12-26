@@ -26,6 +26,7 @@
 #pragma once
 
 #include "codelite_exports.h"
+#include "LSP/LSPEvent.h"
 #include "wxCodeCompletionBox.h"
 
 #include <wx/event.h>
@@ -49,6 +50,15 @@ protected:
     // Handle the current editor events
     void OnStcModified(wxStyledTextEvent& event);
     void OnStcCharAdded(wxStyledTextEvent& event);
+    /// The edits of an entry that was already inserted arrived
+    void OnLateEdits(LSPEvent& event);
+
+    struct LateEdits {
+        wxWeakRef<wxStyledTextCtrl> ctrl;
+        wxString label;
+        wxString text_before; // the text above the inserted entry
+    };
+    LateEdits m_lateEdits;
     void OnStcKeyDown(wxKeyEvent& event);
     void OnStcLeftDown(wxMouseEvent& event);
     void OnDismissBox(wxCommandEvent& event);

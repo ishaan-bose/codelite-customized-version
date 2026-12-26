@@ -1240,6 +1240,8 @@ bool DbgGdb::DoInitializeGdb(const DebugSessionInfo& sessionInfo)
 
     // Step into my code only: skip the C++ standard library and the system libraries
     ExecuteCmd(R"(skip -rfu "^(std|__gnu_cxx|__cxxabiv1)::")");
+    // The same for Rust, with names such as "<alloc::vec::Vec<i32> as core::ops::Deref>::deref"
+    ExecuteCmd(R"(skip -rfu "^(<?&?(mut )?(std|core|alloc)::|<.* as (std|core|alloc)::)")");
     // In a file pattern `*` does not match `/`, so every depth needs its own pattern
     wxArrayString patterns;
     wxString pattern = "/usr/include";
@@ -1289,13 +1291,13 @@ bool DbgGdb::DoInitializeGdb(const DebugSessionInfo& sessionInfo)
         // Place an 'internal' breakpoint at main. Once this breakpoint is hit
         // set all breakpoints and remove the 'internal' one.
         // Then 'continue', unless the user has said he actually _wants_ to break at main
-        WriteCommand(breakinsertcmd + "-t main", new DbgFindMainBreakpointIdHandler(m_observer, this));
+        WriteCommand(breakinsertcmd + "-t " + sessionInfo.main_function, new DbgFindMainBreakpointIdHandler(m_observer, this));
     }
 
     if (m_info.breakAtWinMain) {
         // Set a breakpoint at WinMain
         // Use a temporary one, so that it isn't duplicated in future sessions
-        WriteCommand(breakinsertcmd + "-t main", nullptr);
+        WriteCommand(breakinsertcmd + "-t " + sessionInfo.main_function, nullptr);
         // Flag that we've done this. DbgFindMainBreakpointIdHandler::ProcessOutput uses this
         // to decide whether or not to 'continue' after setting BPs after main()
         SetShouldBreakAtMain(true);

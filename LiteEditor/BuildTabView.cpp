@@ -246,9 +246,12 @@ wxString BuildTabView::Add(const wxString& output, bool process_last_line)
             }
 
             // Pass the "clean" line to the regex processor
-            if (!m_activeCompiler || !m_activeCompiler->Matches(modified_line, &line_data->match_pattern)) {
+            if (m_rust) {
+                line_data = ParseRustLine(modified_line, cur_line_number);
+            } else if (!m_activeCompiler || !m_activeCompiler->Matches(modified_line, &line_data->match_pattern)) {
                 line_data.reset();
-            } else {
+            }
+            if (line_data) {
                 switch (line_data->match_pattern.sev) {
                 case Compiler::kSevError:
                     m_errorCount++;
@@ -301,6 +304,9 @@ void BuildTabView::Clear()
     ClearAll();
     SetEditable(false);
     m_lineInfo.clear();
+    m_places.clear();
+    m_rust.reset();
+    m_rustMessage.reset();
     m_errorCount = 0;
     m_warnCount = 0;
     m_currentProject = wxEmptyString;
@@ -354,10 +360,13 @@ void BuildTabView::OnLeftDClick(wxMouseEvent& e)
 {
     // A double click anywhere on an error (or warning) line opens its location, also on the empty area after the text
     const int line = LineFromPosition(PositionFromPoint(e.GetPosition()));
-    const auto iter = m_lineInfo.find(line);
+    auto iter = m_lineInfo.find(line);
     if (iter == m_lineInfo.end()) {
-        e.Skip();
-        return;
+        iter = m_places.find(line);
+        if (iter == m_places.end()) {
+            e.Skip();
+            return;
+        }
     }
     SetLineMarker(line, false);
     const auto line_info = iter->second;
@@ -371,6 +380,8 @@ void BuildTabView::DoPatternClicked(const wxString& pattern, int pattern_line)
         clDEBUG() << "Using parsed data for view line:" << pattern_line << endl;
         const auto& line_info = m_lineInfo[pattern_line];
         OpenEditor(line_info);
+    } else if (m_places.contains(pattern_line)) {
+        OpenEditor(m_places[pattern_line]);
     } else {
         clDEBUG() << "(Build Tab View) No line info for view line:" << pattern_line << endl;
         // if the pattern matches a URL, open it
@@ -664,6 +675,44 @@ void BuildTabView::Initialise(CompilerPtr compiler, bool only_errors, const wxSt
             m_workingDirectories.push_front(workspace_dir);
         }
     }
+}
+
+void BuildTabView::SetRustOutput(const wxArrayString& folders)
+{
+    m_rust.emplace();
+    for (const wxString& folder : folders) {
+        m_workingDirectories.push_front(folder);
+    }
+}
+
+std::shared_ptr<LineClientData> BuildTabView::ParseRustLine(const wxString& clean_line, size_t line_number)
+{
+    using Kind = clRustOutput::Kind;
+    const auto parsed = m_rust->Add(clean_line);
+    if (parsed.kind == Kind::kOther) {
+        return nullptr;
+    }
+    auto data = std::make_shared<LineClientData>();
+    data->message = clean_line;
+    data->match_pattern.sev = parsed.kind == Kind::kError     ? Compiler::kSevError
+                              : parsed.kind == Kind::kWarning ? Compiler::kSevWarning
+                                                              : Compiler::kSevNote;
+    if (!parsed.file.empty()) {
+        data->match_pattern.file_path = MakeAbsolute(parsed.file);
+        data->match_pattern.line_number = parsed.line;
+        data->match_pattern.column = parsed.column;
+    }
+    if (parsed.kind == Kind::kError || parsed.kind == Kind::kWarning) {
+        m_rustMessage = data;
+        return data;
+    }
+    if (parsed.kind == Kind::kPlace && m_rustMessage) {
+        m_rustMessage->match_pattern.file_path = data->match_pattern.file_path;
+        m_rustMessage->match_pattern.line_number = parsed.line;
+        m_rustMessage->match_pattern.column = parsed.column;
+    }
+    m_places[line_number] = data;
+    return nullptr;
 }
 
 wxString BuildTabView::MakeAbsolute(const wxString& filepath)

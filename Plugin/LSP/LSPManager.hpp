@@ -4,6 +4,7 @@
 #include "CodeLiteRemoteHelper.hpp"
 #include "LSP/LSPEvent.h"
 #include "LSP/LanguageServerProtocol.h"
+#include "LSP/RustAnalyzer.hpp"
 #include "LSP/basic_types.h"
 #include "LanguageServerEntry.h"
 #include "clWorkspaceEvent.hpp"
@@ -58,6 +59,13 @@ public:
      * workspace is open: it has its own servers
      */
     void StartServersForEditor(IEditor* editor);
+
+    /// Start rust-analyzer when there is a Rust project or file, and start it again when it is for another project
+    void UpdateRustServer();
+
+    /// The server knows more than before, for example because it read the whole project: ask again for what it gives
+    /// without an action of the user
+    void OnRefreshNeeded(const wxString& server_name);
 
     void RestartAll(const std::unordered_set<wxString>& languages = {})
     {
@@ -402,6 +410,8 @@ protected:
     bool IsTextUnchanged(const wxString& path, wxUint64 modification_count) const;
     void OnAllEditorsClosed(wxCommandEvent& event);
     void OnActiveEditorChanged(wxCommandEvent& event);
+    void OnCargoTrusted(clCommandEvent& event);
+    void OnCargoSetupDone(clCommandEvent& event);
     void OnWorkspaceScanCompleted(clWorkspaceEvent& event);
     void OnMarginClicked(clEditorEvent& event);
     void OnCodeActionAvailable(LSPEvent& event);
@@ -544,6 +554,7 @@ protected:
     ClangdConfigWatcher m_clangdConfig;
     std::unique_ptr<wxTimer> m_clangdTimer;
     int m_clangdTicks{0};
+    RustAnalyzer::Place m_rustPlace; // where rust-analyzer runs
     bool m_shutdown_in_progress{false};
     std::function<void(const wxString, const wxString&, Manager::LogLevel)> m_logsink{nullptr};
 };

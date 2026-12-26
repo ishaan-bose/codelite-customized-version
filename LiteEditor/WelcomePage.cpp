@@ -170,12 +170,9 @@ void WelcomePage::CreateContent()
 
     add_title(left, _("Start"));
     AddBeginnerQuestion(left);
-    AddNewProject(left);
-    add_command("plus", _("Other project types..."), "new_workspace");
-    add_command("file_new", _("New File"), "new_file");
+    // The other ways to start are in the panel on the left side, see clStartPanel
+    m_newFile = add_command("file_new", _("New File"), "new_file");
     add_command("file_open", _("Open File..."), "open_file");
-    add_command("folder-yellow-opened", _("Open Folder..."), "open_folder");
-    add_command("workspace-button", _("Open Workspace..."), "switch_to_workspace");
 
     add_title(left, _("Look and keyboard"));
     auto* grid = new wxFlexGridSizer(2, padding, padding);
@@ -243,27 +240,6 @@ void WelcomePage::AddBeginnerQuestion(wxSizer* sizer)
         clStartPanel::RunCommand("new_cpp_project");
     });
     no->Bind(wxEVT_BUTTON, [answer](wxCommandEvent&) { answer("no"); });
-}
-
-void WelcomePage::AddNewProject(wxSizer* sizer)
-{
-    const int padding = clTheme::Get(clThemeSize::kPadding);
-    auto* button = new wxButton(m_content, wxID_ANY, _("New C++ Project"));
-    button->SetFont(button->GetFont().Larger().Bold());
-    button->SetMinSize(wxSize(-1, clTheme::Scale(44)));
-    button->SetBackgroundColour(clTheme::Get(clThemeColour::kAccent));
-    button->SetForegroundColour(clTheme::Get(clThemeColour::kAccentText));
-    button->Bind(wxEVT_BUTTON, [](wxCommandEvent&) { clStartPanel::RunCommand("new_cpp_project"); });
-    m_newProject = button;
-    sizer->Add(button, wxSizerFlags().Expand());
-
-    auto* text = new wxStaticText(m_content,
-                                  wxID_ANY,
-                                  _("Recommended. F5 builds and starts it, and libraries are downloaded and set up "
-                                    "for you."));
-    text->SetForegroundColour(clTheme::Get(clThemeColour::kDimText));
-    text->Wrap(text->GetCharWidth() * 40);
-    sizer->Add(text, wxSizerFlags().Border(wxTOP | wxBOTTOM, padding));
 }
 
 void WelcomePage::UpdateColours()
@@ -569,7 +545,7 @@ bool WelcomePage::Show(bool show)
 
 void WelcomePage::SelectSomething() { CallAfter(&WelcomePage::DoSomethingSomething); }
 
-void WelcomePage::DoSomethingSomething() { m_newProject->SetFocus(); }
+void WelcomePage::DoSomethingSomething() { m_newFile->SetFocus(); }
 
 void WelcomePage::GrabFocus() { CallAfter(&WelcomePage::SetFocus); }
 

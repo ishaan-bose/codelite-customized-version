@@ -203,7 +203,13 @@ wxString clCargoProject::GetProgram() const
 
 bool clCargoProject::HasSource(const wxString& filename) const
 {
-    return IsOpen() && m_info && clCargo::HasSource(*m_info, GetRealPath(filename));
+    if (!IsOpen()) {
+        return false;
+    }
+    const wxString path = GetRealPath(filename);
+    // It is not read before the user trusts it
+    return m_info ? clCargo::HasSource(*m_info, path)
+                  : path.EndsWith(".rs") && path.StartsWith(GetRealPath(GetFolder()) + "/");
 }
 
 // ---------------------------------------------------------------------------
@@ -508,7 +514,6 @@ void clCargoProject::StartBuild(const wxString& target)
     // The script does this too, but the lock of the builds may not start it
     clRemoveFile(GetDataFolder() + kBuildOkFile);
     m_is_building = true;
-    m_build_target = target;
     if (!clFileSystemWorkspace::Get().StartBuild(command)) {
         NotStarted();
     }

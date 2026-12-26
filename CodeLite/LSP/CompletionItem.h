@@ -24,6 +24,7 @@ private:
     wxString m_insertText;
     wxString m_sortText;
     wxString m_resolveJson;
+    bool m_hasLazyEdits = false;
     wxString m_module;
     eInsertTextFormat m_insertTextFormat = kFormatPlainText;
     std::shared_ptr<LSP::TextEdit> m_textEdit;
@@ -91,6 +92,8 @@ public:
     bool IsSnippet() const { return m_insertTextFormat == kFormatSnippet; }
     /// The item as JSON, when the server has more to tell about it: see CompletionResolveRequest. Else empty
     const wxString& GetResolveJson() const { return m_resolveJson; }
+    /// GetAdditionalText() is not known yet, it comes with the reply of CompletionResolveRequest
+    bool HasLazyEdits() const { return m_hasLazyEdits; }
     /// Where the item comes from, for example "collections". Items with the same label can have different modules
     const wxString& GetModule() const { return m_module; }
     /// The order of the server: entries are compared by this text

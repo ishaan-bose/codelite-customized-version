@@ -172,10 +172,13 @@ clStartPanel::clStartPanel(wxWindow* parent)
     m_text = new wxStaticText(this, wxID_ANY, _("No folder or workspace is open. Drop a folder here, or:"));
     m_text->Wrap(clTheme::Scale(220));
     sizer->Add(m_text, wxSizerFlags().Expand().Border(wxALL, padding));
-    AddLink(sizer, "plus", _("New C++ Project..."), "new_cpp_project");
     AddLink(sizer, "folder-yellow-opened", _("Open Folder..."), "open_folder");
     AddLink(sizer, "workspace-button", _("Open Workspace..."), "switch_to_workspace");
     AddLink(sizer, "plus", _("Other Project Types..."), "new_project");
+    AddTitle(sizer, "C++");
+    AddLink(sizer, "plus", _("New C++ Project..."), "new_cpp_project");
+    AddTitle(sizer, "Rust");
+    AddLink(sizer, "plus", _("New Rust Project..."), "new_rust_project");
 
     m_foldersSizer = new wxBoxSizer(wxVERTICAL);
     sizer->Add(m_foldersSizer, wxSizerFlags().Expand().Border(wxTOP, padding));
@@ -208,6 +211,13 @@ void clStartPanel::OnShow(wxShowEvent& event)
     }
 }
 
+void clStartPanel::AddTitle(wxSizer* sizer, const wxString& text)
+{
+    auto* title = new wxStaticText(this, wxID_ANY, text);
+    title->SetFont(title->GetFont().Bold());
+    sizer->Add(title, wxSizerFlags().Border(wxALL, clTheme::Get(clThemeSize::kPadding)));
+}
+
 void clStartPanel::AddLink(wxSizer* sizer, const wxString& bitmap, const wxString& text, const wxString& command)
 {
     auto* link = new clLinkButton(this, wxID_ANY, bitmap, text);
@@ -228,9 +238,7 @@ void clStartPanel::UpdateFolders()
         return;
     }
 
-    auto* title = new wxStaticText(this, wxID_ANY, _("Recent folders"));
-    title->SetFont(title->GetFont().Bold());
-    m_foldersSizer->Add(title, wxSizerFlags().Border(wxALL, clTheme::Get(clThemeSize::kPadding)));
+    AddTitle(m_foldersSizer, _("Recent folders"));
     for (size_t i = 0; i < std::min(kVisibleFolders, folders.size()); ++i) {
         const wxString& folder = folders[i];
         auto* link = new clLinkButton(this, wxID_ANY, "folder-yellow", folder.AfterLast('/').AfterLast('\\'), folder);
