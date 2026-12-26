@@ -110,6 +110,9 @@ Some libraries have parts that you can choose, for example the window systems of
 stand under `Parts`. What your code needs is ticked already, when CodeLite knows it. To add another part later, choose the library again:
 parts that your project has are ticked and grey. To remove one, change `xmake.lua`.
 
+Boost is different in one way: CodeLite downloads its own copy of Boost, also when Ubuntu already has parts of Boost. Without this,
+a part that Ubuntu did not have was missing when the program was built.
+
 ### Libraries that write code
 
 Some libraries come with a program that writes C or C++ code from other files. Put such a file into `src`, and the build
