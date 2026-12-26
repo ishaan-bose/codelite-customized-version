@@ -80,6 +80,8 @@ struct Installed {
                 return library.package.starts_with("pkgconfig::") ? FindPkgConfig(library.GetAlias()) : std::string();
             }
             return library.system_packages.empty() ? std::string() : find(system, library.system_packages.front());
+        case clCppLibrary::Source::kCopy:
+            break; // its files are in the project
         }
         return {};
     }

@@ -179,6 +179,60 @@ TEST_CASE("The packages of other Linux systems")
     CHECK(find(ubuntu, "I2C tools library").package == "apt::libi2c-dev");
 }
 
+TEST_CASE("xmake.lua: switches of a package")
+{
+    auto thread = Make("boost");
+    thread.configs = {{"thread", true}};
+    auto json = Make("boost");
+    json.configs = {{"json", true}};
+
+    const auto first = clXmakeFile{kProject}.AddLibrary("app", thread, {"1.86.0", {}, {}});
+    REQUIRE(first);
+    CHECK(first->find("add_requires(\"boost 1.86.0\", {configs = {thread = true}})\n") != std::string::npos);
+    CHECK(clXmakeFile{*first}.HasLibrary("app", thread));
+    CHECK_FALSE(clXmakeFile{*first}.HasLibrary("app", json));
+
+    // The switches come together in one line, and the version stays
+    const auto both = clXmakeFile{*first}.AddLibrary("app", json, {});
+    REQUIRE(both);
+    CHECK(both->find("add_requires(\"boost 1.86.0\", {configs = {json = true, thread = true}})\n") !=
+          std::string::npos);
+    CHECK(both->find("add_requires", both->find("add_requires") + 1) == std::string::npos);
+    CHECK(both->find("add_packages", both->find("add_packages") + 1) == std::string::npos);
+    CHECK(clXmakeFile{*both}.HasLibrary("app", thread));
+    CHECK(clXmakeFile{*both}.HasLibrary("app", json));
+
+    // Something that CodeLite does not write is not changed, and does not leave the lock of the AI
+    for (const char* call : {"add_requires(\"boost\", {configs = {cxflags = os.getenv(\"X\")}})",
+                             "add_requires(\"boost\", {configs = get_configs()})",
+                             "add_requires(\"boost\", {on_load = function () os.exec(\"x\") end})"}) {
+        CAPTURE(call);
+        const clXmakeFile file{std::string(call) + "\n" + kProject};
+        CHECK_FALSE(file.GetNewLines(json, {}));
+        CHECK_FALSE(file.AddLibrary("app", json, {}));
+    }
+}
+
+TEST_CASE("xmake.lua: libraries without a package")
+{
+    clCppLibrary copied;
+    copied.name = "CTPL";
+    copied.copy = "ctpl";
+    copied.install = clCppLibrary::Install::kAuto;
+    CHECK(copied.GetSource() == clCppLibrary::Source::kCopy);
+    const auto text = clXmakeFile{kProject}.AddLibrary("app", copied, {});
+    REQUIRE(text);
+    CHECK(text->find("add_requires") == std::string::npos);
+    CHECK(text->ends_with("    add_files(\"src/*.cpp\")\n    add_sysincludedirs(\"libs/ctpl\")\n"));
+    CHECK(clXmakeFile{*text}.HasLibrary("app", copied));
+
+    clCppLibrary part = copied;
+    part.parts = {{"More", {"more.h"}, false, {}, {"add_defines(\"MORE\")"}, {}, {}}};
+    CHECK(part.GetFirstParts("more.h") == std::vector<size_t>{0});
+    CHECK(part.GetFirstParts("").empty());
+    CHECK_FALSE(clXmakeFile{*text}.HasLibrary("app", part.WithParts({0})));
+}
+
 TEST_CASE("The list of the libraries")
 {
     clLibraryCatalog catalog;
@@ -192,12 +246,22 @@ TEST_CASE("The list of the libraries")
         CHECK(names.insert(library.name).second);
         CHECK_FALSE(library.description.empty());
         if (library.install == clCppLibrary::Install::kAuto) {
-            CHECK_FALSE(library.package.empty());
             CHECK(library.only_for != "windows");
-            const bool is_system = library.GetSource() == clCppLibrary::Source::kSystem;
-            CHECK(is_system == catalog.GetDownloads(library).empty());
-            CHECK((!is_system || !library.system_packages.empty()));
-            CHECK(clXmakeFile{kProject}.AddLibrary("app", library, {}));
+            const auto source = library.GetSource();
+            CHECK((source == clCppLibrary::Source::kSystem || !catalog.GetDownloads(library).empty()));
+            CHECK((source != clCppLibrary::Source::kSystem || !library.system_packages.empty()));
+            CHECK((source != clCppLibrary::Source::kCopy || catalog.GetCopy(library)));
+            // Alone, with the parts that are on at first, and with all parts
+            std::vector<size_t> all;
+            for (size_t i = 0; i < library.parts.size(); ++i) {
+                all.push_back(i);
+            }
+            for (const auto& chosen : {library, library.WithParts(library.GetFirstParts({})), library.WithParts(all)}) {
+                const auto text = clXmakeFile{kProject}.AddLibrary("app", chosen, {});
+                REQUIRE(text);
+                CHECK(clXmakeFile{*text}.HasLibrary("app", chosen));
+                CHECK(clXmakeFile{*text}.AddLibrary("app", chosen, {}) == *text);
+            }
         }
     }
 

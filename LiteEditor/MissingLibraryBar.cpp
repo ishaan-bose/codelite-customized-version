@@ -51,7 +51,9 @@ bool IsSameCrate(std::string a, std::string b)
 wxString GetDownloadText(const clLibraryState::Download& download)
 {
     wxString size;
-    if (download.mb > 0) {
+    if (download.mb > 0 && download.mb < 0.1 && download.unknown == 0) {
+        size = _("under 0.1 MB");
+    } else if (download.mb > 0) {
         size = wxString::Format(download.mb < 10 ? "%.1f MB" : "%.0f MB", download.mb);
         size = wxString::Format(download.unknown > 0 ? _("more than %s") : _("about %s"), size);
     } else {
@@ -340,15 +342,21 @@ MissingLibraries::Offer MissingLibraries::FindHeader(const wxString& header, con
 
     const clXmakeFile project{clProjectLibraries::ReadText(offer.project + "/" + clXmake::kProjectFile)};
     const auto targets = project.GetTargets();
-    for (const auto* library : libraries) {
-        if (std::ranges::any_of(targets, [&](const auto& target) { return project.HasLibrary(target, *library); })) {
-            if (clLibraryState::IsInstalled(*library, offer.project)) {
+    const std::string name = header.ToStdString(wxConvUTF8);
+    for (const auto* entry : libraries) {
+        // The project can use the library without the part that has this header
+        const bool is_in_part = std::ranges::any_of(entry->parts, [&name](const auto& part) {
+            return std::ranges::find(part.headers, name) != part.headers.end();
+        });
+        const clCppLibrary library = is_in_part ? entry->WithParts(entry->GetFirstParts(name)) : *entry;
+        if (std::ranges::any_of(targets, [&](const auto& target) { return project.HasLibrary(target, library); })) {
+            if (clLibraryState::IsInstalled(library, offer.project)) {
                 return {}; // clangd needs a moment to see it
             }
             offer.action = Action::kBuild;
             offer.text = wxString::Format(_("%s was not found. %s is in your project, but not on this computer yet."),
                                           header,
-                                          ToWx(library->name));
+                                          ToWx(library.name));
             offer.button = _("Build and Download...");
             return offer;
         }
@@ -364,7 +372,7 @@ MissingLibraries::Offer MissingLibraries::FindHeader(const wxString& header, con
         return offer;
     }
 
-    const clCppLibrary& library = *libraries[0];
+    const clCppLibrary library = libraries[0]->WithParts(libraries[0]->GetFirstParts(name));
     offer.library = ToWx(library.name);
     if (library.install == clCppLibrary::Install::kByHand) {
         offer.action = Action::kShowLibrary;

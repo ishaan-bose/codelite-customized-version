@@ -61,6 +61,9 @@ private:
     void UpdateProjectText();
     void UpdateList();
     void SelectLibrary(const clCppLibrary* library);
+    /// The selected library with the parts that are ticked
+    clCppLibrary GetChosen() const { return m_library->WithParts(m_parts); }
+    void CheckSystem();
     wxString GetStatus(const clCppLibrary& library) const;
 
     // The right side: everything about the selected library
@@ -68,6 +71,7 @@ private:
     void UpdateNewLines();
     void AddText(wxBoxSizer* sizer, const wxString& text, bool is_dim = false);
     void AddTitle(wxBoxSizer* sizer, const wxString& text);
+    void AddParts(wxBoxSizer* sizer);
     void AddPlan(wxBoxSizer* sizer);
     void AddAdvanced(wxBoxSizer* sizer);
     bool NeedsSystemCheck() const;
@@ -116,7 +120,9 @@ private:
     wxString m_xmake;
     std::string m_project_text;
     const clCppLibrary* m_library = nullptr;
-    bool m_is_checked = false; ///< the system packages of m_library are known
+    std::vector<size_t> m_parts; ///< the positions of the ticked parts of m_library
+    wxBoxSizer* m_tag = nullptr; ///< the place for the size tag, below the name
+    bool m_is_checked = false;   ///< the system packages of m_library are known
     bool m_show_advanced = false;
     clXmakeFile::Linking m_linking = clXmakeFile::Linking::kDefault;
     wxStaticText* m_new_lines = nullptr;

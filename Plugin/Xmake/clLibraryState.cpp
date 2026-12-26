@@ -5,6 +5,7 @@
 #include "clXmake.hpp"
 #include "cl_standard_paths.h"
 #include "file_logger.h"
+#include "fileutils.h"
 
 #include <algorithm>
 #include <map>
@@ -55,6 +56,25 @@ bool IsSystemPackageInstalled(const std::string& name)
     return wxFileExists(file + ".list") || !wxFindFirstFile(file + ":*.list").empty();
 }
 
+/// The manifest has a line such as "        asio = true," for each switch
+bool HasConfigs(const wxString& manifest, const clCppLibrary::Configs& configs)
+{
+    wxString text;
+    if (!FileUtils::ReadFileContent(manifest, text)) {
+        return false;
+    }
+    text = text.Mid(std::max(text.Find("\n    configs = {"), 0));
+    text.Truncate(std::max(text.Find("\n    }"), 0));
+    text << ",";
+    text.Replace("\n", ",\n"); // the last line has no comma
+    return std::ranges::all_of(configs, [&](const auto& item) {
+        const auto* list = std::get_if<std::string>(&item.second);
+        const wxString value =
+            list ? "\"" + ToWx(*list) + "\"" : wxString(std::get<bool>(item.second) ? "true" : "false");
+        return text.Contains(" " + ToWx(item.first) + " = " + value + ",");
+    });
+}
+
 bool HasSystemPackages(const clCppLibrary& library)
 {
     // The system of another computer has other names. Then the "Add Library" window tells what to do
@@ -79,7 +99,7 @@ const clLibraryCatalog& clLibraryState::GetCatalog()
     return catalog;
 }
 
-bool clLibraryState::IsPackageInstalled(const std::string& package)
+bool clLibraryState::IsPackageInstalled(const std::string& package, const clCppLibrary::Configs& configs)
 {
     if (package.empty()) {
         return false;
@@ -92,19 +112,30 @@ bool clLibraryState::IsPackageInstalled(const std::string& package)
     // Xmake keeps a package in ~/.xmake/packages/f/fmt/VERSION/HASH/manifest.txt
     const wxString folder =
         wxGetHomeDir() + "/.xmake/packages/" + wxString(wxTolower(wxUniChar(package[0]))) + "/" + ToWx(package);
-    return wxDirExists(folder) && !wxDir::FindFirst(folder, "manifest.txt").empty();
+    if (!wxDirExists(folder)) {
+        return false;
+    }
+    if (configs.empty()) {
+        return !wxDir::FindFirst(folder, "manifest.txt").empty();
+    }
+    // Each combination of switches is a copy of its own
+    wxArrayString manifests;
+    wxDir::GetAllFiles(folder, &manifests, "manifest.txt");
+    return std::ranges::any_of(manifests, [&](const wxString& file) { return HasConfigs(file, configs); });
 }
 
 bool clLibraryState::IsInstalled(const clCppLibrary& library, const wxString& project)
 {
-    wxUnusedVar(project);
     if (library.install == clCppLibrary::Install::kNone) {
         return true;
     }
     if (library.GetSource() == clCppLibrary::Source::kSystem) {
         return HasSystemPackages(library);
     }
-    return IsPackageInstalled(library.package);
+    if (library.GetSource() == clCppLibrary::Source::kCopy) {
+        return !project.empty() && wxDirExists(project + "/" + ToWx(library.GetCopyFolder()));
+    }
+    return IsPackageInstalled(library.package, library.configs);
 }
 
 clLibraryState::Download clLibraryState::GetDownload(const clCppLibrary& library, const wxString& project)
@@ -120,7 +151,8 @@ clLibraryState::Download clLibraryState::GetDownload(const clCppLibrary& library
     };
 
     const auto source = library.GetSource();
-    if (source != clCppLibrary::Source::kSystem && !IsInstalled(library, project)) {
+    if (source != clCppLibrary::Source::kSystem && source != clCppLibrary::Source::kCopy &&
+        !IsInstalled(library, project)) {
         // The same sizes as in the "Add Library" window: these two are downloaded only once
         if (!wxDirExists(wxGetHomeDir() + "/.xmake/repositories/xmake-repo")) {
             add(45);
@@ -134,7 +166,9 @@ clLibraryState::Download clLibraryState::GetDownload(const clCppLibrary& library
         result.from = ToWx(downloads[0].from);
     }
     for (const auto& download : downloads) {
-        if (!IsPackageInstalled(download.package) && !(download.tool && ThePlatform->Which(ToWx(download.package)))) {
+        const bool is_there =
+            &download == &downloads[0] ? IsInstalled(library, project) : IsPackageInstalled(download.package);
+        if (!is_there && !(download.tool && ThePlatform->Which(ToWx(download.package)))) {
             add(download.mb);
         }
     }

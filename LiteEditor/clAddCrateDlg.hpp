@@ -77,6 +77,7 @@ private:
     // The right side: everything about the selected library
     void UpdateDetails();
     void UpdateNewLine();
+    void UpdateSize();
     void AddText(wxBoxSizer* sizer, const wxString& text, bool is_dim = false);
     void AddTitle(wxBoxSizer* sizer, const wxString& text);
     void AddWarning(wxBoxSizer* sizer, const wxString& text);
@@ -105,6 +106,8 @@ private:
     void OnSearchAnswer(clCommandEvent& event);
     void OnCrateAnswer(clCommandEvent& event);
     void OnChecked(clCommandEvent& event);
+    void OnMeasured(clCommandEvent& event);
+    void OnSizeTimer(wxTimerEvent& event);
     void OnMainButton(wxCommandEvent& event);
     void OnBack(wxCommandEvent& event);
     void OnClose(wxCloseEvent& event);
@@ -137,6 +140,11 @@ private:
     bool m_use_default_features = true;
     std::vector<std::string> m_features;
 
+    // How much is downloaded for them
+    enum class Size { kAsking, kKnown, kUnknown };
+    Size m_size = Size::kAsking;
+    wxString m_size_line; ///< the text of m_new_line that it belongs to
+
     // What is installed now
     clCrateInstaller::Change m_job;
     wxString m_job_manifest;
@@ -145,6 +153,7 @@ private:
 
     wxTimer m_search_timer;
     wxTimer m_system_timer;
+    wxTimer m_size_timer;
 
     wxSimplebook* m_book = nullptr;
     wxSearchCtrl* m_search = nullptr;
@@ -156,6 +165,8 @@ private:
     wxCheckBox* m_default_features = nullptr;
     wxCheckListBox* m_feature_list = nullptr;
     wxStaticText* m_new_line = nullptr;
+    wxBoxSizer* m_tag = nullptr;
+    wxStaticText* m_size_text = nullptr;
     wxStaticText* m_target_label = nullptr;
     wxChoice* m_target = nullptr;
 

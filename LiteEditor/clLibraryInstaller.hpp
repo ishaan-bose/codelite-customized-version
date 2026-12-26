@@ -2,6 +2,7 @@
 
 #include "AsyncProcess/asyncprocess.h"
 #include "Xmake/clXmake.hpp"
+#include "clLibraryCatalog.hpp"
 #include "cl_command_event.h"
 
 #include <vector>
@@ -11,7 +12,7 @@
 
 /// The system packages were checked, see clLibraryInstaller::GetSystemPackages()
 wxDECLARE_EVENT(wxEVT_LIBRARY_SYSTEM_CHECKED, clCommandEvent);
-/// A new part of the work starts. GetString() is "vcpkg" or "install"
+/// A new part of the work starts. GetString() is "files", "vcpkg" or "install"
 wxDECLARE_EVENT(wxEVT_LIBRARY_INSTALL_STEP, clCommandEvent);
 /// GetString() is text for the user
 wxDECLARE_EVENT(wxEVT_LIBRARY_INSTALL_OUTPUT, clCommandEvent);
@@ -32,9 +33,11 @@ public:
     };
 
     struct Job {
-        wxString project; ///< the folder with xmake.lua
-        wxString line;    ///< the add_requires() line of the library
-        wxString vcpkg;   ///< the folder of vcpkg, or empty when it is not needed
+        wxString project;    ///< the folder with xmake.lua
+        wxArrayString lines; ///< the add_requires() line of the library, or empty when it needs no package
+        wxString copy;       ///< the folder of a library that is copied, for example "libs/ctpl", or empty
+        std::vector<clLibraryCatalog::CopiedFile> files;
+        wxString vcpkg; ///< the folder of vcpkg, or empty when it is not needed
         bool write_compile_commands = false;
     };
 
@@ -58,7 +61,16 @@ public:
     static wxString GetVcpkgFolder();
 
 private:
-    bool StartInstall(const wxString& folder, clXmake::Install what, size_t flags);
+    /// One program of the installation
+    struct Step {
+        std::vector<wxString> command;
+        wxString folder;
+        size_t flags = 0;
+    };
+
+    std::vector<Step> GetSteps(const Job& job) const;
+    /// Start the next one of m_steps
+    bool StartNext();
     static wxString GetScript(const wxString& name);
     void OnOutput(clProcessEvent& event);
     void OnTerminated(clProcessEvent& event);
@@ -72,7 +84,6 @@ private:
     IProcess* m_install = nullptr;
     wxString m_install_output; ///< the last line, as long as it is not complete
     bool m_is_ok = false;
-    wxString m_completion_project; ///< write compile_commands.json for this project at the end
-    wxString m_vcpkg;
+    std::vector<Step> m_steps; ///< the ones that did not start yet, the next one first
     SystemPackages m_system;
 };
