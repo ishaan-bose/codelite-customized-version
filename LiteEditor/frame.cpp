@@ -52,6 +52,7 @@
 #include "SwitchToWorkspaceDlg.h"
 #include "Theme/clTheme.hpp"
 #include "WelcomePage.h"
+#include "Rust/clCargoProject.hpp"
 #include "Xmake/clXmakeProject.hpp"
 #include "acceltabledlg.h"
 #include "advanced_settings.h"
@@ -3680,6 +3681,7 @@ void clMainFrame::CompleteInitialization()
     // Create a new file system workspace instance
     clFileSystemWorkspace::Get().Initialise();
     clXmakeProject::Get().Initialise();
+    clCargoProject::Get().Initialise();
     EventNotifier::Get()->Bind(wxEVT_BUILD_NOT_STARTED, &clMainFrame::OnBuildNotStarted, this);
     GetMessageBar()->Bind(
         wxEVT_BUTTON,

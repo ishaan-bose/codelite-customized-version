@@ -11,8 +11,8 @@
 #include "Keyboard/clKeyboardManager.h"
 #include "LSP/LSPEvent.h"
 #include "Problems/RunErrors.hpp"
-#include "StringUtils.h"
 #include "Rust/clCargoProject.hpp"
+#include "StringUtils.h"
 #include "Xmake/clXmakeProject.hpp"
 #include "build_settings_config.h"
 #include "clProcessLock.hpp"
@@ -674,6 +674,13 @@ void AgentTools::OnTimer(wxTimerEvent& event)
         }
     }
     for (const int number : not_started) {
+        if (clCargoProject::Get().HasBuildCommand() &&
+            !clCargoProject::IsTrusted(clFileSystemWorkspace::Get().GetDir())) {
+            Finish(number,
+                   Refuse("The build did not start: CodeLite asks the user if they trust this project. Tell them, and "
+                          "build again after they answered."));
+            continue;
+        }
         Finish(number,
                Refuse("The build did not start. Does the project have a build command? See: codelite-tools status, and "
                       "codelite-tools setup-project"));
@@ -764,8 +771,7 @@ std::optional<AgentTools::Reply> AgentTools::DoStatus(const Request& request)
             program = clXmakeProject::Get().IsOpen() ? clXmakeProject::Get().GetProgram()
                                                      : clCargoProject::Get().GetProgram();
         }
-        text << "program: " << program << " "
-             << config->GetArgs() << "\n";
+        text << "program: " << program << " " << config->GetArgs() << "\n";
         text << "compiler: " << config->GetCompiler() << ", debugger: " << config->GetDebugger() << "\n";
     }
     if (clCxxWorkspaceST::Get()->IsOpen()) {
@@ -1014,7 +1020,8 @@ void AgentTools::OnBuildNotStarted(clBuildEvent& event)
     if (m_buildJob != 0) {
         Finish(m_buildJob,
                {false,
-                "The build did not start. Xmake or Rust is not set up, a library of the project is not downloaded yet, or the "
+                "The build did not start. Xmake or Rust is not set up, a library of the project is not downloaded yet, "
+                "or the "
                 "user said no. Only the user can do this: ask them to choose Build in CodeLite. See also: "
                 "codelite-tools status, codelite-tools help xmake, codelite-tools help rust\n"});
     }
@@ -1037,9 +1044,18 @@ void AgentTools::OnBuildEnded(clBuildEvent& event)
             text << " " << errors << " errors, " << warnings << " warnings.";
         }
         text << "\n";
-        static const std::array kSigns = {" error:", " error ", "undefined reference", "Error ", "fatal", "ERROR",
-                                            // Rust: the message, its place, and a test that failed
-                                            "error: ", "error[", " --> ", "panicked at", "... FAILED"};
+        static const std::array kSigns = {" error:",
+                                          " error ",
+                                          "undefined reference",
+                                          "Error ",
+                                          "fatal",
+                                          "ERROR",
+                                          // Rust: the message, its place, and a test that failed
+                                          "error: ",
+                                          "error[",
+                                          " --> ",
+                                          "panicked at",
+                                          "... FAILED"};
         int shown = 0;
         if (!ok) {
             for (const wxString& line : GetLines(output)) {
@@ -1189,6 +1205,10 @@ std::optional<AgentTools::Reply> AgentTools::DoRun(const Request& request)
         } else {
             command = AgentManager::GetProjectProgram(folder);
         }
+    }
+    if (command.empty() && clCargoProject::Get().HasProgram()) {
+        return Refuse("There is no program yet. Build it first: codelite-tools build. A Rust project that has only a "
+                      "library has no program, use its tests: codelite-tools build tests");
     }
     if (command.empty()) {
         return Refuse("The project has no program yet. Set it: codelite-tools setup-project program=<path>. For "
