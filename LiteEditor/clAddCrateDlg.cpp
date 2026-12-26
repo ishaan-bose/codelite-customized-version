@@ -207,8 +207,8 @@ wxWindow* clAddCrateDlg::CreateChoosePage(wxWindow* parent)
     auto* left = new wxBoxSizer(wxVERTICAL);
     m_list = new clThemedListCtrl(page);
     m_list->AppendTextColumn(_("Name"));
-    m_list->AppendTextColumn(_("Newest"), wxDATAVIEW_CELL_INERT, Scale(80));
-    m_list->AppendTextColumn(_("Downloads"), wxDATAVIEW_CELL_INERT, Scale(100));
+    m_list->AppendTextColumn(_("Newest"));
+    m_list->AppendTextColumn(_("Downloads"));
     m_list->AppendTextColumn(_("What it does"));
     m_list->SetMinSize(ScaleSize(300, 300));
     m_list_text = new wxStaticText(page, wxID_ANY, "");
@@ -428,7 +428,9 @@ void clAddCrateDlg::OnSearchAnswer(clCommandEvent& event)
 void clAddCrateDlg::UpdateList()
 {
     wxWindowUpdateLocker locker{m_list};
-    m_list->DeleteAllItems();
+    m_list->DeleteAllItems(); // sets all widths again
+    m_list->SetColumnWidth(1, Scale(80));
+    m_list->SetColumnWidth(2, Scale(110));
     for (size_t i = 0; i < m_found.size(); ++i) {
         const auto& crate = m_found[i];
         wxVector<wxVariant> row;

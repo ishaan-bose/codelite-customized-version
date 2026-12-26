@@ -230,6 +230,7 @@ wxWindow* clAddLibraryDlg::CreateInstallPage(wxWindow* parent)
     m_log = new wxTextCtrl(
         m_install_page, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, wxTE_MULTILINE | wxTE_READONLY | wxTE_DONTWRAP);
     m_log->SetFont(wxFontInfo(m_log->GetFont().GetPointSize()).Family(wxFONTFAMILY_TELETYPE));
+    m_log->SetMinSize(ScaleSize(300, 100)); // the default one grows with the text
     m_install_page->GetSizer()->Add(m_install_title, wxSizerFlags().Expand());
     m_install_page->GetSizer()->Add(m_install_text, wxSizerFlags().Expand().Border(wxTOP | wxBOTTOM, 8));
     m_progress = new wxGauge(m_install_page, wxID_ANY, 100, wxDefaultPosition, ScaleSize(200, 6));
@@ -881,6 +882,7 @@ void clAddLibraryDlg::InstallSystemPackages()
         SetState(State::kFailed, _("The terminal could not be opened. Your project was not changed."));
         return;
     }
+    m_terminal->SetMinSize(ScaleSize(300, 100)); // or else it takes the room of the text
     m_install_page->GetSizer()->Add(m_terminal, wxSizerFlags(1).Expand());
     m_log->Hide();
     SetState(State::kSystemPackages,
