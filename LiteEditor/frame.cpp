@@ -711,6 +711,14 @@ EVT_MENU(XRCID("open_include_file"), clMainFrame::OnCppContextMenu)
 EVT_MENU(XRCID("add_include_file"), clMainFrame::OnCppContextMenu)
 EVT_MENU(XRCID("add_forward_decl"), clMainFrame::OnCppContextMenu)
 EVT_MENU(XRCID("swap_files"), clMainFrame::OnCppContextMenu)
+EVT_UPDATE_UI(XRCID("swap_files"), clMainFrame::OnCppContextMenuUI)
+EVT_UPDATE_UI(XRCID("insert_doxy_comment"), clMainFrame::OnCppContextMenuUI)
+EVT_UPDATE_UI(XRCID("setters_getters"), clMainFrame::OnCppContextMenuUI)
+EVT_UPDATE_UI(XRCID("move_impl"), clMainFrame::OnCppContextMenuUI)
+EVT_UPDATE_UI(XRCID("add_impl"), clMainFrame::OnCppContextMenuUI)
+EVT_UPDATE_UI(XRCID("add_multi_impl"), clMainFrame::OnCppContextMenuUI)
+EVT_UPDATE_UI(XRCID("find_decl"), clMainFrame::OnCppContextMenuUI)
+EVT_UPDATE_UI(XRCID("find_impl"), clMainFrame::OnCppContextMenuUI)
 EVT_MENU(XRCID("find_decl"), clMainFrame::OnCppContextMenu)
 EVT_MENU(XRCID("find_impl"), clMainFrame::OnCppContextMenu)
 EVT_MENU(XRCID("go_to_function_start"), clMainFrame::OnCppContextMenu)
@@ -4253,9 +4261,33 @@ void clMainFrame::OnManagePlugins(wxCommandEvent& e)
 void clMainFrame::OnCppContextMenu(wxCommandEvent& e)
 {
     clEditor* editor = GetMainBook()->GetActiveEditor();
-    if (editor) {
-        editor->GetContext()->ProcessEvent(e);
+    if (editor && !editor->GetContext()->ProcessEvent(e)) {
+        // The other languages can also have these two, when their language server knows them
+        if (e.GetId() == XRCID("find_decl")) {
+            LSP::Manager::GetInstance().FindDeclaration(editor);
+        } else if (e.GetId() == XRCID("find_impl")) {
+            LSP::Manager::GetInstance().FindImplementation(editor);
+        }
     }
+}
+
+void clMainFrame::OnCppContextMenuUI(wxUpdateUIEvent& e)
+{
+    CHECK_SHUTDOWN();
+    clEditor* editor = GetMainBook()->GetActiveEditor();
+    if (!editor) {
+        e.Enable(false);
+        return;
+    }
+    const int id = e.GetId();
+    if (id == XRCID("find_decl") || id == XRCID("find_impl")) {
+        e.Enable(true);
+        return;
+    }
+    // The other items make C++ code. For Rust, "Quick Fix" has what fits there
+    const auto type = FileExtManager::GetTypeFromExtension(editor->GetFileName());
+    const bool is_rust = type == FileExtManager::TypeRust;
+    e.Enable(!(is_rust || type == FileExtManager::TypePython) || (is_rust && id == XRCID("insert_doxy_comment")));
 }
 
 void clMainFrame::OnConfigureAccelerators(wxCommandEvent& e)

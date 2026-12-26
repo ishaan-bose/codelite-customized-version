@@ -194,6 +194,8 @@ public:
      * @param editor The editor instance to search for declarations in
      */
     void FindDeclaration(IEditor* editor);
+    /// Without a server that knows implementations, this goes to the definition
+    void FindImplementation(IEditor* editor);
 
     /**
      * @brief Initiates code completion for the specified editor.

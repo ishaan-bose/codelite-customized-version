@@ -1241,7 +1241,7 @@ bool DbgGdb::DoInitializeGdb(const DebugSessionInfo& sessionInfo)
     // Step into my code only: skip the C++ standard library and the system libraries
     ExecuteCmd(R"(skip -rfu "^(std|__gnu_cxx|__cxxabiv1)::")");
     // The same for Rust, with names such as "<alloc::vec::Vec<i32> as core::ops::Deref>::deref"
-    ExecuteCmd(R"(skip -rfu "^(<?&?(mut )?(std|core|alloc)::|<.* as (std|core|alloc)::)")");
+    ExecuteCmd(R"re(skip -rfu "^(<?&?(mut )?(std|core|alloc)::|<.* as (std|core|alloc)::)")re");
     // In a file pattern `*` does not match `/`, so every depth needs its own pattern
     wxArrayString patterns;
     wxString pattern = "/usr/include";

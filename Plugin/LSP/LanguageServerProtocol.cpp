@@ -310,6 +310,20 @@ void LanguageServerProtocol::FindDefinition(IEditor& editor)
     QueueMessage(req);
 }
 
+void LanguageServerProtocol::FindImplementation(IEditor& editor)
+{
+    CHECK_COND_RET(IsImplementationSupported() && ShouldHandleFile(editor));
+    SendOpenOrChangeRequest(editor, editor.GetEditorText(), GetLanguageId(editor));
+
+    // The question and the answer look the same as for the definition
+    LSP::MessageWithParams::Ptr_t req = LSP::MessageWithParams::MakeRequest(
+        new LSP::GotoDefinitionRequest(GetEditorFilePath(editor),
+                                       editor.GetCurrentLine(),
+                                       editor.GetColumnInChars(editor.GetCurrentPosition())));
+    req->SetMethod("textDocument/implementation");
+    QueueMessage(req);
+}
+
 bool LanguageServerProtocol::SendOpenOrChangeRequest(IEditor& editor,
                                                      const wxString& fileContent,
                                                      const wxString& languageId)
@@ -815,6 +829,7 @@ void LanguageServerProtocol::DrainOutputBuffer()
 
                     CheckCapability(res, "documentSymbolProvider", "textDocument/documentSymbol");
                     CheckCapability(res, "declarationProvider", "textDocument/declaration");
+                    CheckCapability(res, "implementationProvider", "textDocument/implementation");
                     CheckCapability(res, "workspaceSymbolProvider", "workspace/symbol");
                     CheckCapability(res, "renameProvider", "textDocument/rename");
                     CheckCapability(res, "referencesProvider", "textDocument/references");
@@ -1342,6 +1357,11 @@ bool LanguageServerProtocol::IsDocumentSymbolsSupported() const
 bool LanguageServerProtocol::IsDeclarationSupported() const
 {
     return IsCapabilitySupported("textDocument/declaration");
+}
+
+bool LanguageServerProtocol::IsImplementationSupported() const
+{
+    return IsCapabilitySupported("textDocument/implementation");
 }
 
 bool LanguageServerProtocol::IsSemanticTokensSupported() const

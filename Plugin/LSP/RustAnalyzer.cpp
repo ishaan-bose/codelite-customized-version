@@ -1,5 +1,6 @@
 #include "RustAnalyzer.hpp"
 
+#include "JSON.h"
 #include "LSP/LanguageServerConfig.h"
 #include "Rust/clCargo.hpp"
 #include "StringUtils.h"
@@ -10,7 +11,6 @@
 #include "ieditor.h"
 
 #include <algorithm>
-#include <nlohmann/json.hpp>
 #include <wx/filename.h>
 
 namespace

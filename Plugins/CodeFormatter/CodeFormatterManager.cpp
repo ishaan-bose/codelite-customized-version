@@ -116,6 +116,10 @@ void CodeFormatterManager::Load()
         if (removed_formatters.contains(formatter->GetName())) {
             continue;
         }
+        if (formatter->GetName() == fmtRustfmt::kName && formatter->IsInplaceFormatter()) {
+            // It was saved before Rust was a part of CodeLite: a fixed edition, and it is off when Rust came later
+            formatter = std::make_shared<fmtRustfmt>();
+        }
         push_back(std::move(formatter));
     }
 

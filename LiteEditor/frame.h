@@ -578,6 +578,7 @@ protected:
 
     void OnManagePlugins(wxCommandEvent& e);
     void OnCppContextMenu(wxCommandEvent& e);
+    void OnCppContextMenuUI(wxUpdateUIEvent& e);
 
     void OnConfigureAccelerators(wxCommandEvent& e);
     void OnStartPageEvent(wxCommandEvent& e);

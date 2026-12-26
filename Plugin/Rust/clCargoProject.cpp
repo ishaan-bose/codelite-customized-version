@@ -3,6 +3,7 @@
 #include "AsyncProcess/processreaderthread.h"
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "Xmake/clXmakeProject.hpp" // wxEVT_BUILD_NOT_STARTED
+#include "clCrateInstaller.hpp"
 #include "clInfoBar.h"
 #include "clProcessLock.hpp"
 #include "cl_config.h"
@@ -30,6 +31,7 @@ const wxString kTrustedFolders = "rust/trusted-folders";
 // These files are in the folder ".codelite" of the project
 const wxString kShellFile = "cargo.sh";
 const wxString kInfoFile = "cargo-info.json";
+const wxString kCompleteFile = "cargo-complete"; // all the libraries are on this computer
 const wxString kMessagesFile = "cargo-build.json";
 const wxString kBuildOkFile = "cargo-build-ok";
 
@@ -49,9 +51,14 @@ shift 4
 if [ "$action" = read ]; then
     # Reading never uses the internet, also not for another version of Rust
     export RUSTUP_AUTO_INSTALL=0
-    rm -f "$data/cargo-info.json"
+    export CARGO_NET_OFFLINE=true
+    rm -f "$data/cargo-info.json" "$data/cargo-complete"
     "$cargo" metadata --no-deps --offline --format-version 1 </dev/null >"$data/cargo-info.new" &&
         mv "$data/cargo-info.new" "$data/cargo-info.json"
+    # This works only when no library is missing. Some are only for other systems, so ask for this one
+    host=$("$cargo" -vV | sed -n 's/^host: //p')
+    "$cargo" metadata --offline --format-version 1 --filter-platform "$host" </dev/null >/dev/null 2>&1 &&
+        : >"$data/cargo-complete"
     exit
 fi
 
@@ -308,7 +315,8 @@ std::vector<wxString> clCargoProject::GetCommand(const wxString& action) const
 bool clCargoProject::IsStale() const
 {
     // The event of a file that was just saved can arrive later than the command to build
-    return m_is_stale || m_read_time != GetFileTime(GetFolder() + "/" + clCargo::kProjectFile);
+    return m_is_stale || m_read_time != GetFileTime(GetFolder() + "/" + clCargo::kProjectFile) ||
+           m_lock_time != GetFileTime(GetFolder() + "/Cargo.lock");
 }
 
 void clCargoProject::Update()
@@ -332,6 +340,7 @@ void clCargoProject::Read()
 {
     m_is_stale = false;
     m_read_time = GetFileTime(GetFolder() + "/" + clCargo::kProjectFile);
+    m_lock_time = GetFileTime(GetFolder() + "/Cargo.lock");
     if (WriteScript()) {
         // Cargo reads the settings of the project now, so use the lock of the builds if there is one
         m_process =
@@ -364,6 +373,17 @@ void clCargoProject::OnReadTerminated(clProcessEvent& event)
     if (file.FileExists() && FileUtils::ReadFileContent(file, text)) {
         m_info = clCargo::ParseInfo(text);
     }
+    m_lock_time = GetFileTime(GetFolder() + "/Cargo.lock"); // Cargo can write it when it reads the project
+    const bool is_complete = m_info && wxFileName::FileExists(GetDataFolder() + kCompleteFile);
+    m_missing = m_info && !is_complete ? clCrateInstaller::GetMissing(text) : wxArrayString();
+    m_info_text = text;
+    if (is_complete && m_is_incomplete) {
+        // rust-analyzer could not read the project before
+        clLanguageServerEvent restart(wxEVT_LSP_RESTART);
+        restart.SetLspName("rust-analyzer");
+        EventNotifier::Get()->AddPendingEvent(restart);
+    }
+    m_is_incomplete = !is_complete;
     ReadEnded();
 }
 
@@ -502,6 +522,19 @@ void clCargoProject::StartBuild(const wxString& target)
         add({"--color", "always"});
     }
 
+    wxString prepare; // the folder of the download project
+    std::vector<wxString> prepare_command;
+    if (target != "clean" && !m_missing.empty()) {
+        if (!ConfirmDownload()) {
+            NotStarted();
+            return;
+        }
+        if (clProcessLock::IsBuildLocked()) {
+            // There is no internet in the lock. Without the lock, Cargo downloads them itself
+            prepare_command = clCrateInstaller::GetDownloadCommand(m_info_text, prepare);
+        }
+    }
+
     if (!WriteScript()) {
         ::clMessageBox(wxString::Format(_("CodeLite can not write in the folder of the project:\n%s"), GetFolder()),
                        "CodeLite",
@@ -514,9 +547,38 @@ void clCargoProject::StartBuild(const wxString& target)
     // The script does this too, but the lock of the builds may not start it
     clRemoveFile(GetDataFolder() + kBuildOkFile);
     m_is_building = true;
-    if (!clFileSystemWorkspace::Get().StartBuild(command)) {
+    if (!clFileSystemWorkspace::Get().StartBuild(command, prepare_command, prepare)) {
         NotStarted();
     }
+}
+
+bool clCargoProject::ConfirmDownload()
+{
+    const wxString question = GetFolder() + "\n" + wxJoin(m_missing, '\n', 0);
+    if (m_accepted == question) {
+        return true;
+    }
+    constexpr size_t kMaxNames = 12;
+    wxString names;
+    for (size_t i = 0; i < std::min(kMaxNames, m_missing.size()); ++i) {
+        names << (i == 0 ? "" : ", ") << m_missing[i];
+    }
+    if (m_missing.size() > kMaxNames) {
+        names << wxString::Format(_(" and %d more"), static_cast<int>(m_missing.size() - kMaxNames));
+    }
+    wxMessageDialog dialog(EventNotifier::Get()->TopFrame(),
+                           _("The project uses libraries that are not on this computer yet:") + "\n\n" + names +
+                               "\n\n" +
+                               _("Cargo can download them from crates.io, with the libraries that they need. They go "
+                                 "into the folder .cargo in your home folder, and all your projects share them."),
+                           _("Download libraries"),
+                           wxOK | wxCANCEL | wxCENTER);
+    dialog.SetOKCancelLabels(_("Download and Build"), _("Cancel"));
+    if (dialog.ShowModal() != wxID_OK || !IsOpen()) {
+        return false;
+    }
+    m_accepted = question;
+    return true;
 }
 
 bool clCargoProject::IsLastBuildOk() const { return wxFileName::FileExists(GetDataFolder() + kBuildOkFile); }
@@ -566,6 +628,8 @@ void clCargoProject::OnWorkspaceClosed(clWorkspaceEvent& event)
     m_target.reset();
     m_arguments.reset();
     m_no_question.clear();
+    m_missing.clear();
+    m_is_incomplete = false;
     if (m_process) {
         m_process->Detach();
         m_process->Terminate();
@@ -608,7 +672,7 @@ void clCargoProject::OnBuildEnded(clBuildEvent& event)
 {
     event.Skip();
     m_is_building = false;
-    if (HasBuildCommand() && !m_process && !IsPreparingBuild() && (IsStale() || !m_info)) {
+    if (HasBuildCommand() && !m_process && !IsPreparingBuild() && (IsStale() || !m_info || m_is_incomplete)) {
         Update();
     }
 }

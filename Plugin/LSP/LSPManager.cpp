@@ -441,6 +441,19 @@ void Manager::FindDeclaration(IEditor* editor)
     server->FindDeclaration(*editor, false);
 }
 
+void Manager::FindImplementation(IEditor* editor)
+{
+    CHECK_PTR_RET(editor);
+    auto server = GetServerForEditor(*editor);
+    if (server && server->IsImplementationSupported()) {
+        server->FindImplementation(*editor);
+        return;
+    }
+    clCodeCompletionEvent event_definition(wxEVT_CC_FIND_SYMBOL_DEFINITION);
+    event_definition.SetFileName(editor->GetRemotePathOrLocal());
+    EventNotifier::Get()->ProcessEvent(event_definition);
+}
+
 void Manager::FindSymbol(IEditor* editor)
 {
     CHECK_PTR_RET(editor);

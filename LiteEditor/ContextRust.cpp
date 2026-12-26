@@ -35,11 +35,12 @@
 ContextRust::ContextRust(clEditor* editor)
     : ContextGeneric(editor, "rust")
 {
-    editor->SetWordChars("!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_$");
+    editor->SetWordChars("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
     m_completionTriggerStrings.insert(".");
     m_completionTriggerStrings.insert("::");
     Bind(wxEVT_MENU, &ContextRust::OnCommentSelection, this, XRCID("comment_selection"));
     Bind(wxEVT_MENU, &ContextRust::OnCommentLine, this, XRCID("comment_line"));
+    Bind(wxEVT_MENU, &ContextRust::OnInsertDocComment, this, XRCID("insert_doxy_comment"));
     m_eventsBound = true;
     SetName("rust");
 }
@@ -54,6 +55,7 @@ ContextRust::~ContextRust()
     if (m_eventsBound) {
         Unbind(wxEVT_MENU, &ContextRust::OnCommentSelection, this, XRCID("comment_selection"));
         Unbind(wxEVT_MENU, &ContextRust::OnCommentLine, this, XRCID("comment_line"));
+        Unbind(wxEVT_MENU, &ContextRust::OnInsertDocComment, this, XRCID("insert_doxy_comment"));
     }
 }
 
@@ -235,6 +237,24 @@ void ContextRust::OnCommentSelection(wxCommandEvent& event)
 {
     wxUnusedVar(event);
     GetCtrl().CommentBlockSelection("/*", "*/");
+}
+
+void ContextRust::OnInsertDocComment(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    // Above the item, and above its attributes, such as #[derive(Debug)]
+    clEditor& ctrl = GetCtrl();
+    int line = ctrl.GetCurrentLine();
+    while (line > 0 && ctrl.GetLine(line - 1).Trim(false).StartsWith("#[")) {
+        --line;
+    }
+    const int indent = ctrl.GetLineIndentation(line);
+    ctrl.BeginUndoAction();
+    ctrl.InsertText(ctrl.PositionFromLine(line), "/// " + ctrl.GetEolString());
+    ctrl.SetLineIndentation(line, indent);
+    ctrl.EndUndoAction();
+    ctrl.SetCaretAt(ctrl.GetLineEndPosition(line));
+    ctrl.ChooseCaretX();
 }
 
 void ContextRust::OnCommentLine(wxCommandEvent& event)
