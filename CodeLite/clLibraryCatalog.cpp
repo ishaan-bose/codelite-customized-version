@@ -197,7 +197,7 @@ void clLibraryCatalog::UseSystem(const std::filesystem::path& folder, const std:
             if (names.empty() && system == "rpm" && !item.contains("rpm") && item.contains("pkgconfig")) {
                 names.push_back("pkgconfig(" + GetString(item, "pkgconfig") + ")");
             }
-            if (names.empty() && !item.contains(system)) {
+            if (names.empty() && (!item.contains(system) || item[system].is_null())) {
                 unknown += (unknown.empty() ? "" : ", ") + package;
             }
             for (auto& name : names) {

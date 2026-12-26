@@ -78,7 +78,7 @@ wxString GetPackages(const wxString& program, Manager manager)
         {"make", {"build-essential", "make", "make", "base-devel"}},
         {"clangd", {"clangd", "clang-tools-extra", "clang-tools", "clang"}},
         {"python3", {"python3", "python3", "python3", "python"}},
-        {"debugpy", {"python3-debugpy", "python3-debugpy", "python3-debugpy", "python-debugpy"}},
+        {"debugpy", {"python3-debugpy", "", "python3-debugpy", "python-debugpy"}},
     };
     const auto where = names.find(program);
     if (where == names.end()) {
@@ -99,7 +99,9 @@ wxString GetPackages(const wxString& program, Manager manager)
 
 Manager clSystemPackages::FindManager(const wxString& os_release, const std::vector<wxString>& programs)
 {
-    const auto has = [&](const Known& known) { return std::ranges::find(programs, wxString(known.program)) != programs.end(); };
+    const auto has = [&](const Known& known) {
+        return std::ranges::find(programs, wxString(known.program)) != programs.end();
+    };
     // The system itself comes first: for example Fedora has a package "apt"
     const wxString ids = GetValue(os_release, "ID") + " " + GetValue(os_release, "ID_LIKE");
     for (const wxString& id : ::wxStringTokenize(ids, " ", wxTOKEN_STRTOK)) {
@@ -164,6 +166,9 @@ wxString clSystemPackages::GetInstallCommand(const std::vector<wxString>& progra
                 packages.Add(package);
             }
         }
+    }
+    if (packages.empty()) {
+        return {}; // the system has no package for it
     }
     for (const wxString& package : packages) {
         command << " " << package;

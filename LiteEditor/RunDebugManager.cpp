@@ -642,7 +642,9 @@ void RunDebugManager::DoDebug()
         const wxString debugpy = ProcUtils::GrepCommandOutput(command, "debugpy-found");
         if (debugpy.empty()) {
             ShowError(_("Debugging Python needs the debugpy package.") + " " +
-                      clSystemPackages::GetInstallHint({"debugpy"}));
+                      (clSystemPackages::GetInstallCommand({"debugpy"}).empty() // Fedora has no package
+                           ? _("Install it with:") + "\n\npython3 -m pip install --user debugpy"
+                           : clSystemPackages::GetInstallHint({"debugpy"})));
             return;
         }
         python_packages = GetPythonPackages(m_session.filename, debugpy.AfterLast(' ').Trim());

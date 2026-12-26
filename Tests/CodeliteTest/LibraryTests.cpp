@@ -168,6 +168,9 @@ TEST_CASE("The packages of other Linux systems")
         const auto i2c = find(catalog, "I2C tools library");
         CHECK(i2c.install == clCppLibrary::Install::kByHand);
         CHECK(i2c.note.find("libi2c-dev") != std::string::npos);
+        // Fedora has no package, Arch has
+        const auto ctemplate = find(catalog, "ctemplate");
+        CHECK((ctemplate.install == clCppLibrary::Install::kByHand) == (system == "rpm"));
     }
 
     clLibraryCatalog ubuntu;

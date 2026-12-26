@@ -23,6 +23,7 @@ TEST_CASE("System packages: the command")
     using clSystemPackages::GetInstallCommand;
     CHECK(GetInstallCommand({"c++", "make", "gdb"}, Manager::kApt) == "sudo apt install build-essential gdb");
     CHECK(GetInstallCommand({"c++", "clangd"}, Manager::kDnf) == "sudo dnf install gcc-c++ make clang-tools-extra");
+    CHECK(GetInstallCommand({"debugpy"}, Manager::kDnf).empty()); // Fedora has no package for it
     CHECK(GetInstallCommand({"python3", "clangd"}, Manager::kPacman) == "sudo pacman -S --needed python clang");
     CHECK(GetInstallCommand({"gdb"}, Manager::kNone) == "");
 }
