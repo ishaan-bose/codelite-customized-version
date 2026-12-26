@@ -84,6 +84,9 @@ In an [Xmake project](../fork/cpp-projects.md) the agent sees the targets and th
 sees which ones are installed (names and versions only). To add one, it opens the `Add Library` window with the library selected. It cannot
 install anything: you decide in the window. It cannot change the selection while the window is open.
 
+A [Rust project](../fork/rust-projects.md#with-an-ai-agent) works in the same way. The agent can also run its tests, and check it with Clippy
+(`codelite-tools build clippy`). For a library it opens `Add Library` with the name selected.
+
 The builds that the agent starts have no internet, unless you tick `With internet` in the project settings.
 
 ## Force Stop

@@ -18,6 +18,7 @@
 | AI agents: windows and tools | `Plugins/AgentHost/`. One file for each agent in `resources/agents/`, the allowed options and commands in `resources/settings.json` and `commands.json`, the help texts for the AI in `resources/help/`. An option with `? ` in front is changed only after a question. Everything that is not in these files is refused, and the reference file of the AI says "(user)". So add a new command or option there |
 | Xmake projects | `Plugin/Xmake/`: `clXmake` (files, no windows, with unit tests) and `clXmakeProject` (reads and builds the open project). `LiteEditor/clNewProjectDlg`, `LiteEditor/clXmakeSetupDlg` |
 | Add Library | `Runtime/cpp-libraries/` (the list and the scripts, with an own README), `CodeLite/clLibraryCatalog` (reads and searches the list), `CodeLite/clXmakeFile` (changes `xmake.lua`), `LiteEditor/clAddLibraryDlg`, `LiteEditor/clLibraryInstaller` |
+| Rust libraries | `Runtime/rust-libraries/` (scripts, and which libraries need packages of the system), `Plugin/Rust/clCrates` (reads the answers of crates.io and Cargo, with unit tests), `Plugin/Rust/clCrateInstaller` (downloads and adds), `LiteEditor/clCratesIo` (asks crates.io), `LiteEditor/clAddCrateDlg` |
 | Python | `Plugin/LSP/PythonTools`, `Runtime/codelite-python-tools`, `LiteEditor/editorsettingspython` |
 | Keymaps and running commands | `Plugin/Keyboard/clKeymapPresets.hpp`, `clKeyboardManager`, `clCommandRunner`, `clMenuShortcutText` |
 | Command Palette | `Plugin/clCommandPalette`, `CodeLite/CommandMatcher`, `LiteEditor/PaletteSettings` |
@@ -44,6 +45,12 @@ Settings window is built in code).
 
 **Colours and sizes.** Never write a fixed colour or pixel size. Use `clTheme::Get(clThemeColour::...)`,
 `clTheme::Get(clThemeSize::...)` and `clTheme::Scale()`. Use `clSystemSettings::GetColour()`, not `wxSystemSettings`.
+
+**Rust libraries.** crates.io allows one request per second and wants a name in `User-Agent`: ask only through `clCratesIo`. Cargo runs a program that
+the `.cargo/config.toml` of the current folder names. So with the AI on, downloads happen outside the lock in a small project that CodeLite writes
+(`~/.codelite/rust-download`), and `cargo add --offline` then runs in the lock. Start everything else in the lock with `CARGO_NET_OFFLINE=true`: without it Cargo waits
+for the closed internet and blocks the other Cargo programs. To add a library that needs packages of the system, put it into
+`Runtime/rust-libraries/system-packages.json`.
 
 **Xmake.** Read a project only with the script in `clXmakeProject.cpp`: it uses an own settings folder and no internet. Options
 such as `--policies=network.mode:private` stay in `.xmake` of the project when they are used there. Give each command
