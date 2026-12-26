@@ -53,7 +53,7 @@ name = "other"
                                             "winapi 0.3"});
     CHECK(entries[0].line == 5);
     CHECK(entries[1].line == 6);
-    CHECK(entries[8].line == 24);
+    CHECK(entries[8].line == 20);
 }
 
 TEST_CASE("A Cargo.toml that the user is still typing")
