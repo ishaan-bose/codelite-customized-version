@@ -757,9 +757,14 @@ std::optional<AgentTools::Reply> AgentTools::DoStatus(const Request& request)
     text << "active project: " << workspace->GetActiveProjectName() << "\n";
     text << "build types: " << wxJoin(types, ',', 0) << ", selected: " << selected << "\n";
     if (const auto config = GetFolderConfig()) {
+        const bool is_known_project =
+            clXmakeProject::Get().HasBuildCommand() || clCargoProject::Get().HasBuildCommand();
         for (const auto& [name, command] : config->GetBuildTargets()) {
             text << "target " << name << ": "
-                 << (command.empty() ? wxString("(not set, use: codelite-tools setup-project)") : command) << "\n";
+                 << (!command.empty()   ? command
+                     : is_known_project ? wxString("(CodeLite knows how)")
+                                        : wxString("(not set, use: codelite-tools setup-project)"))
+                 << "\n";
         }
         if (clXmakeProject::Get().HasBuildCommand()) {
             text << GetXmakeStatus();

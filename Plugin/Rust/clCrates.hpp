@@ -108,8 +108,8 @@ WXDLLIMPEXP_SDK wxString WriteDownloadProject(const wxString& name,
 /// The libraries in the shared folder, with their versions
 using List = std::map<std::string, std::set<std::string>>;
 WXDLLIMPEXP_SDK List GetInstalled(const wxString& cargo_home);
-/// The libraries of the project that are not there: first the ones that it names itself. It can also contain some that
-/// only other systems need, so ask Cargo first, see clCrateInstaller::Check()
+/// The libraries of the project that are not there: the ones that it names itself, or if these are there, the others.
+/// It can contain some that only other systems need, so ask Cargo first, see clCrateInstaller::Check()
 WXDLLIMPEXP_SDK wxArrayString GetMissing(const Project& project,
                                          const std::vector<Locked>& locked,
                                          const List& installed);

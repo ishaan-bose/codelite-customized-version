@@ -472,8 +472,10 @@ wxArrayString GetMissing(const Project& project, const std::vector<Locked>& lock
             }
         }
     }
+    const bool is_only_others = names.empty();
     for (const auto& entry : locked) {
-        if (entry.is_official && !is_installed(entry)) {
+        // With the ones above, the user knows enough. This list also has libraries that only other systems need
+        if (is_only_others && entry.is_official && !is_installed(entry)) {
             add(entry.name);
         }
     }

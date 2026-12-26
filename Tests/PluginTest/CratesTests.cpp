@@ -127,8 +127,8 @@ TEST_CASE("Crates: what is missing")
     CHECK(installed.at("serde").contains("1.0.230"));
     CHECK(installed.at("serde_json").contains("1.0.5-rc.1"));
     CHECK(installed.at("wasi").contains("0.11.1+wasi-p1"));
-    // tokio and serde_json are not in Cargo.lock yet, openssl-sys is needed by another library
-    CHECK(wxJoin(clCrates::GetMissing(*project, locked, installed), ',') == "tokio,serde_json,openssl-sys");
+    // tokio and serde_json are not in Cargo.lock yet
+    CHECK(wxJoin(clCrates::GetMissing(*project, locked, installed), ',') == "tokio,serde_json");
     CHECK(clCrates::GetInstalled("/not/there").empty());
 }
 

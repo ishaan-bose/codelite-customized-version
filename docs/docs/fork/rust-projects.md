@@ -99,7 +99,7 @@ To get a newer Rust later, run `rustup update` in a terminal. To remove Rust, ru
 ## With an AI agent
 
 An agent can build, check, test and run a Rust project, see its programs and libraries, and list the libraries that are downloaded (names and versions, no
-folders). Running and testing need `AI may run programs` in the project settings, as always. It cannot download a library. It can open
+folders). Running and testing need `Allow run` in the AI settings of the project, as always. It cannot download a library. It can open
 `Add Library` with a library selected: the title then says `suggested by the AI`, and you decide.
 
 When the AI is switched on for a project, your builds and rust-analyzer run in the [lock](../AI/agent_host.md). The lock can read Rust and the shared
