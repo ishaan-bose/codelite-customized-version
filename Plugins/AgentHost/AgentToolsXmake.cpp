@@ -10,12 +10,15 @@
 #include "Xmake/clXmakeProject.hpp"
 #include "clLibraryCatalog.hpp"
 #include "clProcessLock.hpp"
+#include "clSystemPackages.hpp"
 #include "cl_standard_paths.h"
 #include "event_notifier.h"
 #include "globals.h"
 #include "imanager.h"
 
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
 #include <wx/frame.h>
 #include <wx/utils.h>
 #include <wx/xrc/xmlres.h>
@@ -33,9 +36,26 @@ const clLibraryCatalog& GetCatalog()
         clLibraryCatalog result;
         result.Load(ToPath(clStandardPaths::Get().GetDataDir() + "/cpp-libraries"),
                     ToPath(clStandardPaths::Get().GetUserDataDir() + "/cpp-libraries.json"));
+        result.UseSystem(ToPath(clStandardPaths::Get().GetDataDir() + "/cpp-libraries"),
+                         clSystemPackages::GetFamily().ToStdString());
         return result;
     }();
     return catalog;
+}
+
+/// The version in the .pc file of a library of the system. On other systems than Ubuntu they are found with it
+std::string FindPkgConfig(const std::string& name)
+{
+    for (const char* folder : {"/usr/lib64/pkgconfig", "/usr/lib/pkgconfig", "/usr/share/pkgconfig"}) {
+        std::ifstream file{std::filesystem::path(folder) / (name + ".pc")};
+        for (std::string line; std::getline(file, line);) {
+            if (line.starts_with("Version:")) {
+                const size_t start = line.find_first_not_of(" \t", 8);
+                return start == std::string::npos ? "unknown version" : line.substr(start);
+            }
+        }
+    }
+    return {};
 }
 
 struct Installed {
@@ -56,6 +76,9 @@ struct Installed {
         case clCppLibrary::Source::kVcpkg:
             return find(vcpkg, library.GetAlias());
         case clCppLibrary::Source::kSystem:
+            if (!library.system.empty()) {
+                return library.package.starts_with("pkgconfig::") ? FindPkgConfig(library.GetAlias()) : std::string();
+            }
             return library.system_packages.empty() ? std::string() : find(system, library.system_packages.front());
         }
         return {};
@@ -143,6 +166,13 @@ std::optional<AgentTools::Reply> AgentTools::DoLibraries(const Request& request)
         std::set<std::string> shown;
         for (const auto& library : GetCatalog().GetLibraries()) {
             if (library.GetSource() == clCppLibrary::Source::kSystem && !library.system_packages.empty()) {
+                if (!library.system.empty()) {
+                    const std::string version = installed.Find(library);
+                    if (!version.empty() && shown.insert(library.GetAlias()).second) {
+                        add(library.GetAlias(), {version}, "system");
+                    }
+                    continue;
+                }
                 const std::string& name = library.system_packages.front();
                 const auto where = installed.system.find(name);
                 if (where != installed.system.end() && shown.insert(name).second) {

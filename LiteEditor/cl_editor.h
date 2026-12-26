@@ -1110,7 +1110,7 @@ private:
     /// Remember which encoding gives back the bytes of the file. `detected` is our first guess
     void SetFileEncoding(wxFontEncoding detected, const wxString& text);
     /// Read the file of this editor. Return false if it could not be read: `text` is then not the content of the file
-    bool ReadFromDisk(wxString& text, BOM& bom, wxFontEncoding encoding) const;
+    bool ReadFromDisk(wxString& text, BOM& bom, wxFontEncoding& encoding) const;
     void SetDiskText(const wxString& text);
     void DoToggleFold(int line, const wxString& textTag);
 

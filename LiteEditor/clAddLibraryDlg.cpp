@@ -5,6 +5,7 @@
 #include "Theme/clTheme.hpp"
 #include "Xmake/clXmake.hpp"
 #include "Xmake/clXmakeProject.hpp"
+#include "clSystemPackages.hpp"
 #include "clThemedListCtrl.h"
 #include "cl_standard_paths.h"
 #include "drawingutils.h"
@@ -126,6 +127,7 @@ clAddLibraryDlg::clAddLibraryDlg(wxWindow* parent)
     const auto to_path = [](const wxString& path) { return std::filesystem::path(path.ToStdString(wxConvUTF8)); };
     m_catalog_error = ToWx(m_catalog.Load(to_path(clLibraryInstaller::GetFolder()),
                                           to_path(clStandardPaths::Get().GetUserDataDir() + "/cpp-libraries.json")));
+    m_catalog.UseSystem(to_path(clLibraryInstaller::GetFolder()), clSystemPackages::GetFamily().ToStdString());
 
     SetSizer(new wxBoxSizer(wxVERTICAL));
     m_book = new wxSimplebook(this);
@@ -534,11 +536,12 @@ wxString clAddLibraryDlg::GetProblem() const
     }
     const auto& system = m_installer.GetSystemPackages();
     if (NeedsSystemCheck() && !system.error.empty() && system.error != "no-apt") {
-        return _("Ubuntu cannot install the packages that it needs: ") + system.error;
+        return wxString::Format(
+            _("%s cannot install the packages that it needs: %s"), clSystemPackages::GetSystemName(), system.error);
     }
     if (NeedsSystemCheck() && system.error == "no-apt" && m_library->GetSource() == clCppLibrary::Source::kSystem) {
-        return _("It comes from the package manager of the system. CodeLite knows only the one of Ubuntu, so install "
-                 "it by hand.");
+        return _("It comes from the package manager of the system. CodeLite does not know the one of this system, "
+                 "so install it by hand.");
     }
     return wxEmptyString;
 }
@@ -588,11 +591,11 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
         if (names.empty() && (!m_is_checked || system.missing.empty())) {
             // Only the usual programs that vcpkg needs, and they are there
         } else if (!m_is_checked) {
-            add_row(names, _("Ubuntu"), _("checking..."));
+            add_row(names, clSystemPackages::GetSystemName(), _("checking..."));
         } else if (system.error == "no-apt") {
             add_row(Join(m_library->GetSystemPackages()), _("your system"), _("install by hand, if missing"));
         } else if (system.missing.empty() && system.error.empty()) {
-            add_row(names, _("Ubuntu"), _("already there"));
+            add_row(names, clSystemPackages::GetSystemName(), _("already there"));
         } else {
             wxString missing;
             for (const auto& name : system.missing) {
@@ -602,7 +605,9 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
             if (more > 0) {
                 missing << " " << wxString::Format(_("and %d more that they need"), more);
             }
-            add_download(missing, "Ubuntu", system.error.empty() ? system.download : -1);
+            add_download(missing,
+                         clSystemPackages::GetSystemName(),
+                         system.error.empty() && system.count > 0 ? system.download : -1);
         }
     }
     if (source != clCppLibrary::Source::kSystem) {
@@ -674,8 +679,9 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
         }
         if (needs_password) {
             AddText(sizer,
-                    _("The part from Ubuntu is for the whole computer. It opens a terminal, where you press Enter and "
-                      "type your password."),
+                    wxString::Format(_("The part from %s is for the whole computer. It opens a terminal, where you "
+                                       "press Enter and type your password."),
+                                     clSystemPackages::GetSystemName()),
                     true);
         }
     }
@@ -888,8 +894,10 @@ void clAddLibraryDlg::InstallSystemPackages()
     m_install_page->GetSizer()->Add(m_terminal, wxSizerFlags(1).Expand());
     m_log->Hide();
     SetState(State::kSystemPackages,
-             _("First some packages from Ubuntu. The command is ready in the terminal below: press Enter there, type "
-               "your password, and press Enter once more if it asks. CodeLite goes on by itself."));
+             wxString::Format(_("First some packages from %s. The command is ready in the terminal below: press Enter "
+                                "there, type your password, and press Enter once more if it asks. CodeLite goes on by "
+                                "itself."),
+                              clSystemPackages::GetSystemName()));
     m_system_timer.Start(kSystemCheckInterval);
     m_terminal->CallAfter(&TerminalHost::SetFocus);
 }

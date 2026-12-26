@@ -130,6 +130,52 @@ TEST_CASE("xmake.lua: other ways to write it")
     }
 }
 
+TEST_CASE("The packages of other Linux systems")
+{
+    const auto find = [](const clLibraryCatalog& catalog, const std::string& name) {
+        const auto& libraries = catalog.GetLibraries();
+        const auto where = std::ranges::find(libraries, name, &clCppLibrary::name);
+        REQUIRE(where != libraries.end());
+        return *where;
+    };
+    for (const std::string system : {"rpm", "pacman"}) {
+        CAPTURE(system);
+        clLibraryCatalog catalog;
+        REQUIRE(catalog.Load(kData) == "");
+        catalog.UseSystem(kData, system);
+
+        size_t count = 0;
+        for (const auto& library : catalog.GetLibraries()) {
+            CAPTURE(library.name);
+            if (library.install != clCppLibrary::Install::kAuto) {
+                continue;
+            }
+            CHECK_FALSE(library.package.starts_with("apt::"));
+            const bool is_system = library.GetSource() == clCppLibrary::Source::kSystem;
+            count += is_system;
+            CHECK((!is_system || !library.system_packages.empty()));
+            for (const auto& package : library.system_packages) {
+                CHECK_FALSE(package.ends_with("-dev"));
+            }
+        }
+        CHECK(count > 80);
+
+        const auto notify = find(catalog, "libnotify");
+        CHECK(notify.package == "pkgconfig::libnotify");
+        CHECK(notify.system_packages ==
+              std::vector<std::string>{system == "rpm" ? "pkgconfig(libnotify)" : "libnotify"});
+        // Nobody knows the name: the user has to do it
+        const auto i2c = find(catalog, "I2C tools library");
+        CHECK(i2c.install == clCppLibrary::Install::kByHand);
+        CHECK(i2c.note.find("libi2c-dev") != std::string::npos);
+    }
+
+    clLibraryCatalog ubuntu;
+    REQUIRE(ubuntu.Load(kData) == "");
+    ubuntu.UseSystem(kData, "apt");
+    CHECK(find(ubuntu, "I2C tools library").package == "apt::libi2c-dev");
+}
+
 TEST_CASE("The list of the libraries")
 {
     clLibraryCatalog catalog;

@@ -481,6 +481,7 @@ EVT_MENU(XRCID("local_workspace_settings"), clMainFrame::OnWorkspaceSettings)
 EVT_MENU(XRCID("new_workspace"), clMainFrame::OnProjectNewWorkspace)
 EVT_MENU(XRCID("new_cpp_project"), clMainFrame::OnNewCppProject)
 EVT_MENU(XRCID("new_rust_project"), clMainFrame::OnNewRustProject)
+EVT_MENU(XRCID("setup_computer"), clMainFrame::OnSetupComputer)
 EVT_MENU(XRCID("setup_xmake"), clMainFrame::OnSetupXmake)
 EVT_MENU(XRCID("setup_rust"), clMainFrame::OnSetupRust)
 EVT_MENU(XRCID("run_all_tests"), clMainFrame::OnRunAllTests)
@@ -1338,6 +1339,7 @@ void clMainFrame::AddKeyboardAccelerators()
     mgr->AddAccelerator(_("Workspace"),
                         {{"new_cpp_project", _("New C++ Project...")},
                          {"new_rust_project", _("New Rust Project...")},
+                         {"setup_computer", _("Set Up This Computer...")},
                          {"setup_xmake", _("Set Up Xmake...")},
                          {"setup_rust", _("Set Up Rust...")},
                          {"new_workspace", _("New Workspace...")},
@@ -1863,10 +1865,19 @@ void clMainFrame::Bootstrap()
     }
     if (!clConfig::Get().Read(kConfigBootstrapCompleted, false)) {
         clConfig::Get().Write(kConfigBootstrapCompleted, true);
+#ifdef __WXGTK__
+        // After the wizard, which can start CodeLite again
+        clConfig::Get().Write("setup/show-computer-window", true);
+#endif
         if (StartSetupWizard(true)) {
             EventNotifier::Get()->PostCommandEvent(wxEVT_INIT_DONE, nullptr);
             return;
         }
+    }
+
+    if (clConfig::Get().Read("setup/show-computer-window", false)) {
+        clConfig::Get().Write("setup/show-computer-window", false);
+        CallAfter([this]() { clToolSetupDlg::OpenComputer(this); });
     }
 
     // Load the session manager
@@ -2468,6 +2479,12 @@ void clMainFrame::OnSetupRust(wxCommandEvent& event)
     wxUnusedVar(event);
     GetMessageBar()->Dismiss();
     clToolSetupDlg::OpenRust(this);
+}
+
+void clMainFrame::OnSetupComputer(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    clToolSetupDlg::OpenComputer(this);
 }
 
 void clMainFrame::OnRunAllTests(wxCommandEvent& event)
@@ -6702,7 +6719,7 @@ void clMainFrame::Raise() { wxFrame::Raise(); }
 void clMainFrame::OnReportIssue(wxCommandEvent& event)
 {
     wxUnusedVar(event);
-    ::wxLaunchDefaultBrowser("https://github.com/eranif/codelite/issues");
+    ::wxLaunchDefaultBrowser("https://github.com/ishaan-bose/codelite-customized-version/issues");
 }
 
 void clMainFrame::OnBitmapsUpdated(clCommandEvent& event)

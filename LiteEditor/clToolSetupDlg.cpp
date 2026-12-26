@@ -7,6 +7,8 @@
 #include "Theme/clTheme.hpp"
 #include "Xmake/clXmake.hpp"
 #include "Xmake/clXmakeProject.hpp"
+#include "clSystemPackages.hpp"
+#include "cl_standard_paths.h"
 #include "event_notifier.h"
 #include "fileutils.h"
 #include "globals.h"
@@ -14,13 +16,19 @@
 #include "terminal_view.h"
 #include "wxTerminalCtrl/clBuiltinTerminalPane.hpp"
 
+#include <algorithm>
 #include <vector>
 #include <wx/button.h>
+#include <wx/checkbox.h>
+#include <wx/choice.h>
+#include <wx/datetime.h>
 #include <wx/filename.h>
 #include <wx/gauge.h>
+#include <wx/log.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
+#include <wx/utils.h>
 #include <wx/weakref.h>
 
 namespace
@@ -97,6 +105,24 @@ fi
 "$cargo_home/bin/rust-analyzer" --version
 )sh";
 
+// The official installers of the AI agents. "$1": the address, "$2": the shell that it is written for
+const char* const kAgentScript = R"sh(
+rm -f "$0"
+set -e
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' INT TERM
+cd "$work"
+echo "@Downloading and installing the AI agent, this takes a few minutes..."
+# The whole file first: half of an installer must not run
+if command -v curl >/dev/null; then
+    curl -fsSL --retry 2 -o install.sh "$1"
+else
+    wget -nv -O install.sh "$1"
+fi
+CODEX_NON_INTERACTIVE=1 "$2" install.sh </dev/null
+)sh";
+
 bool HasAny(std::initializer_list<const char*> names)
 {
     for (const char* name : names) {
@@ -107,43 +133,84 @@ bool HasAny(std::initializer_list<const char*> names)
     return false;
 }
 
-void AddMissing(wxArrayString& missing, std::initializer_list<const char*> names)
+using Programs = std::vector<wxString>;
+
+void AddMissing(Programs& missing, std::initializer_list<const char*> names)
 {
     for (const char* name : names) {
         if (!HasAny({name})) {
-            missing.Add(name);
+            missing.push_back(name);
         }
     }
 }
 
-wxString GetPackagesCommand()
+Programs GetMissingForXmake(bool needed)
 {
-    if (HasAny({"apt-get"})) {
-        return "sudo apt install build-essential gdb git curl unzip";
-    } else if (HasAny({"dnf"})) {
-        return "sudo dnf install gcc-c++ make gdb git curl unzip tar";
-    } else if (HasAny({"pacman"})) {
-        return "sudo pacman -S --needed base-devel gdb git curl unzip";
-    } else if (HasAny({"zypper"})) {
-        return "sudo zypper install gcc-c++ make gdb git curl unzip tar";
+    Programs missing;
+    if (needed) {
+        if (!HasAny({"cc", "gcc", "clang"}) || !HasAny({"c++", "g++", "clang++"})) {
+            missing.push_back("c++");
+        }
+        AddMissing(missing, {"make", "tar"});
+        if (!HasAny({"curl", "wget"})) {
+            missing.push_back("curl");
+        }
+    } else {
+        AddMissing(missing, {"git", "unzip", "gdb"});
     }
-    return {};
+    return missing;
+}
+
+Programs GetMissingForRust(bool needed)
+{
+    Programs missing;
+    if (needed) {
+        if (!HasAny({"curl", "wget"})) {
+            missing.push_back("curl");
+        }
+    } else {
+        // Rust uses the linker of the C compiler
+        if (!HasAny({"cc"})) {
+            missing.push_back("cc");
+        }
+        AddMissing(missing, {"gdb"});
+    }
+    return missing;
+}
+
+std::vector<wxString> GetXmakeArguments()
+{
+    return {wxString::Format(kUrl, clXmake::kVersion, clXmake::kVersion), kSha256};
+}
+
+void Send(wxEventType type)
+{
+    clCommandEvent event(type);
+    EventNotifier::Get()->AddPendingEvent(event);
+}
+
+/// The name of a program for the user
+wxString GetProgramName(const wxString& program)
+{
+    if (program == "c++") {
+        return _("a C++ compiler");
+    } else if (program == "cc") {
+        return _("a C compiler");
+    }
+    return program;
 }
 } // namespace
 
-clToolSetupDlg::clToolSetupDlg(wxWindow* parent, const wxString& tool)
-    : wxDialog(parent,
-               wxID_ANY,
-               wxString::Format(_("Set Up %s"), tool),
-               wxDefaultPosition,
-               wxDefaultSize,
-               wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER)
+clToolSetupDlg::clToolSetupDlg(wxWindow* parent, const wxString& tool, const wxString& title)
+    : wxDialog(parent, wxID_ANY, title, wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER)
     , m_tool(tool)
     , m_timer(this)
 {
     auto* sizer = new wxBoxSizer(wxVERTICAL);
     const auto flags = wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxTOP, 12);
 
+    m_top = new wxBoxSizer(wxVERTICAL);
+    sizer->Add(m_top, wxSizerFlags().Expand());
     m_text = new wxStaticText(this, wxID_ANY, wxEmptyString);
     sizer->Add(m_text, flags);
 
@@ -193,7 +260,7 @@ clToolSetupDlg::clToolSetupDlg(wxWindow* parent, const wxString& tool)
 void clToolSetupDlg::Start()
 {
     CheckPrograms();
-    SetState(IsInstalled() && m_command.empty() ? State::kDone : State::kReady);
+    SetState(IsReady() ? State::kDone : State::kReady);
     m_timer.Start(kCheckIntervalMs);
     CentreOnParent();
 }
@@ -207,29 +274,62 @@ clToolSetupDlg::~clToolSetupDlg()
     }
 }
 
+void clToolSetupDlg::Restart()
+{
+    CheckPrograms();
+    SetState(IsReady() ? State::kDone : State::kReady);
+}
+
 void clToolSetupDlg::CheckPrograms()
 {
-    wxArrayString missing = GetMissingPrograms(true);
+    Programs missing = GetMissingPrograms(true);
     m_can_install = missing.empty();
     for (const wxString& name : GetMissingPrograms(false)) {
-        missing.Add(name);
-    }
-
-    m_command = missing.empty() ? wxString() : GetPackagesCommand();
-    wxString text;
-    if (!missing.empty()) {
-        text << _("Your system does not have these programs yet: ") << wxJoin(missing, ',', 0) << ".\n";
-        text.Replace(",", ", ");
-        if (m_command.empty()) {
-            text << _("Install them with the software manager of your system.");
-        } else {
-            text << _("They need your password, so you start this command yourself: press Enter in the terminal.");
+        if (std::ranges::find(missing, name) == missing.end()) {
+            missing.push_back(name);
         }
     }
-    if (m_missing->GetLabel() != text) {
+    wxArrayString names;
+    for (const wxString& name : missing) {
+        names.Add(GetProgramName(name));
+    }
+
+    m_command = missing.empty() ? wxString() : clSystemPackages::GetInstallCommand(missing);
+    const bool is_known = missing.empty() || !m_command.empty();
+    wxString extra_name;
+    if (const wxString extra = GetExtraCommand(extra_name); !extra.empty()) {
+        names.Add(extra_name);
+        m_command << (m_command.empty() ? "" : " && ") << extra;
+    }
+    if (m_command.StartsWith("sudo apt ")) {
+        // The list of a new Ubuntu is empty or old, and then the packages are not found
+        m_command.Prepend("sudo apt update && ");
+    }
+
+    wxString text;
+    if (!names.empty()) {
+        text << _("Your system does not have these programs yet: ") << wxJoin(names, ',', 0) << ".\n";
+        text.Replace(",", ", ");
+        if (is_known) {
+            text << _("They need your password, so you start this command yourself: press Enter in the terminal.");
+        } else {
+            m_command.clear();
+            text << _("Install them with the software manager of your system.");
+        }
+        if (!m_can_install && !IsInstalled()) {
+            text << " " << _("After that you can press Download and Install.");
+        }
+    }
+    OnChecked();
+    if (m_missing_text != text || m_commandText->GetValue() != m_command) {
+        m_missing_text = text;
         m_missing->SetLabel(text);
         m_commandText->ChangeValue(m_command);
-        UpdateLayout();
+        if (m_state == State::kReady && IsReady()) {
+            SetState(State::kDone);
+        } else {
+            UpdateLayout();
+        }
     }
 }
 
@@ -260,7 +360,7 @@ void clToolSetupDlg::SetState(State state)
 
 void clToolSetupDlg::UpdateLayout()
 {
-    const bool is_missing = !m_missing->GetLabel().empty() && m_state != State::kRunning;
+    const bool is_missing = !m_missing_text.empty() && m_state != State::kRunning;
     m_missing->Show(is_missing);
     m_commandText->Show(is_missing && !m_command.empty());
     m_terminal->Show(is_missing && !m_command.empty());
@@ -318,14 +418,14 @@ void clToolSetupDlg::OnTerminated(clProcessEvent& event)
         m_log->AppendText(event.GetOutput());
     }
     wxDELETE(m_process);
+    CheckPrograms();
     if (!IsInstalled()) {
         SetState(m_is_stopped ? State::kReady : State::kFailed);
         m_log->ShowPosition(m_log->GetLastPosition());
         return;
     }
-    SetState(State::kDone);
-    clCommandEvent done(GetDoneEvent());
-    EventNotifier::Get()->AddPendingEvent(done);
+    SetState(IsReady() ? State::kDone : State::kReady);
+    SendDone();
 }
 
 void clToolSetupDlg::TypeCommand()
@@ -345,7 +445,7 @@ void clToolSetupDlg::OnTimer(wxTimerEvent& event)
     }
     if (m_state == State::kRunning) {
         m_gauge->Pulse();
-    } else if (!m_missing->GetLabel().empty()) {
+    } else if (!m_missing_text.empty()) {
         // Perhaps the command in the terminal is ready
         CheckPrograms();
     }
@@ -404,7 +504,7 @@ class XmakeSetupDlg : public clToolSetupDlg
 {
 public:
     explicit XmakeSetupDlg(wxWindow* parent)
-        : clToolSetupDlg(parent, "Xmake")
+        : clToolSetupDlg(parent, "Xmake", _("Set Up Xmake"))
     {
         Start();
     }
@@ -432,29 +532,10 @@ private:
     }
 
     wxString GetDoneText() const override { return _("Xmake is ready. CodeLite can build your projects now."); }
-    const char* GetScript() const override { return kXmakeScript; }
-    std::vector<wxString> GetScriptArguments() const override
-    {
-        return {wxString::Format(kUrl, clXmake::kVersion, clXmake::kVersion), kSha256};
-    }
-    wxEventType GetDoneEvent() const override { return wxEVT_XMAKE_SETUP_DONE; }
-
-    wxArrayString GetMissingPrograms(bool needed) const override
-    {
-        wxArrayString missing;
-        if (needed) {
-            if (!HasAny({"cc", "gcc", "clang"}) || !HasAny({"c++", "g++", "clang++"})) {
-                missing.Add(_("a C++ compiler"));
-            }
-            AddMissing(missing, {"make", "tar"});
-            if (!HasAny({"curl", "wget"})) {
-                missing.Add("curl");
-            }
-        } else {
-            AddMissing(missing, {"git", "unzip", "gdb"});
-        }
-        return missing;
-    }
+    wxString GetScript() const override { return kXmakeScript; }
+    std::vector<wxString> GetScriptArguments() const override { return GetXmakeArguments(); }
+    void SendDone() const override { Send(wxEVT_XMAKE_SETUP_DONE); }
+    Programs GetMissingPrograms(bool needed) const override { return GetMissingForXmake(needed); }
 };
 
 // ---------------------------------------------------------------------------
@@ -465,7 +546,7 @@ class RustSetupDlg : public clToolSetupDlg
 {
 public:
     explicit RustSetupDlg(wxWindow* parent)
-        : clToolSetupDlg(parent, "Rust")
+        : clToolSetupDlg(parent, "Rust", _("Set Up Rust"))
     {
         Start();
     }
@@ -507,26 +588,265 @@ private:
     }
 
     wxString GetDoneText() const override { return _("Rust is ready. CodeLite can build your projects now."); }
-    const char* GetScript() const override { return kRustScript; }
+    wxString GetScript() const override { return kRustScript; }
     std::vector<wxString> GetScriptArguments() const override { return {kRustUrl, kRustTools}; }
-    wxEventType GetDoneEvent() const override { return wxEVT_CARGO_SETUP_DONE; }
+    void SendDone() const override { Send(wxEVT_CARGO_SETUP_DONE); }
+    Programs GetMissingPrograms(bool needed) const override { return GetMissingForRust(needed); }
+};
 
-    wxArrayString GetMissingPrograms(bool needed) const override
+// ---------------------------------------------------------------------------
+// Set Up This Computer
+// ---------------------------------------------------------------------------
+
+struct Agent {
+    const char* name;
+    const char* program;
+    const char* url;
+    const char* shell;
+    const char* site;
+};
+
+/// From the web pages of the agents. All of them install into the home folder
+const std::vector<Agent>& GetAgents()
+{
+    static const std::vector<Agent> agents = {
+        {"Claude Code", "claude", "https://claude.ai/install.sh", "bash", "claude.ai"},
+        {"Codex", "codex", "https://chatgpt.com/codex/install.sh", "sh", "chatgpt.com"},
+        {"OpenCode", "opencode", "https://opencode.ai/install", "bash", "opencode.ai"},
+    };
+    return agents;
+}
+
+bool HasAgent(const Agent& agent)
+{
+    // AgentDescription::FindInstalledProgram() knows more folders, but these are the ones of the installers
+    if (HasAny({agent.program})) {
+        return true;
+    }
+    for (const char* folder : {"/.local/bin/", "/.opencode/bin/", "/.npm-global/bin/", "/.bun/bin/"}) {
+        if (wxFileName::IsFileExecutable(wxGetHomeDir() + folder + agent.program)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+class ComputerSetupDlg : public clToolSetupDlg
+{
+public:
+    explicit ComputerSetupDlg(wxWindow* parent)
+        : clToolSetupDlg(parent, _("Something"), _("Set Up This Computer"))
     {
-        wxArrayString missing;
-        if (needed) {
-            if (!HasAny({"curl", "wget"})) {
-                missing.Add("curl");
+        auto* sizer = GetTopSizer();
+        const auto flags = wxSizerFlags().Border(wxLEFT | wxRIGHT | wxTOP, 12);
+        sizer->Add(new wxStaticText(this,
+                                    wxID_ANY,
+                                    _("Tick what you want to use. Only what is missing is installed. You find this "
+                                      "window again in\nthe menu Tools, Set Up This Computer.")),
+                   flags);
+
+        auto* grid = new wxFlexGridSizer(2, 8, 24);
+        const auto add = [&](const wxString& label, wxStaticText*& status) {
+            auto* box = new wxCheckBox(this, wxID_ANY, label);
+            status = new wxStaticText(this, wxID_ANY, wxEmptyString);
+            grid->Add(box, wxSizerFlags().CenterVertical());
+            grid->Add(status, wxSizerFlags().CenterVertical());
+            box->Bind(wxEVT_CHECKBOX, &ComputerSetupDlg::OnChanged, this);
+            return box;
+        };
+        m_cpp = add(_("C and C++"), m_cpp_status);
+        m_rust = add(_("Rust"), m_rust_status);
+        m_ai = add(_("AI agents (optional)"), m_ai_status);
+        m_cpp->SetValue(true);
+
+        m_agent = new wxChoice(this, wxID_ANY);
+        for (const Agent& agent : GetAgents()) {
+            m_agent->Append(agent.name);
+        }
+        m_agent->SetSelection(0);
+        m_agent->Bind(wxEVT_CHOICE, &ComputerSetupDlg::OnChanged, this);
+        grid->Add(m_agent, wxSizerFlags().Expand());
+        sizer->Add(grid, flags);
+        m_guard = clStandardPaths::Get().GetBinFolder() + "/codelite-agent-guard";
+        if (!wxFileName::IsFileExecutable(m_guard)) {
+            m_ai->Hide(); // the AI agents work only on Linux
+            m_ai_status->Hide();
+        }
+        Start();
+    }
+
+private:
+    bool NeedsXmake() const { return m_cpp->GetValue() && clXmake::FindProgram().empty(); }
+    bool NeedsRust() const { return m_rust->GetValue() && !clCargo::GetMissingTools().empty(); }
+    const Agent& GetAgent() const { return GetAgents()[std::max(0, m_agent->GetSelection())]; }
+    bool NeedsAgent() const { return m_ai->GetValue() && !HasAgent(GetAgent()); }
+
+    /// bubblewrap and the other parts of the lock, see AgentLocks::IsReady()
+    bool HasLock() const
+    {
+        if (!m_has_lock && wxDateTime::UNow() - m_lock_time > wxTimeSpan::Seconds(3)) {
+            wxLogNull no_log;
+            wxArrayString output;
+            wxArrayString errors;
+            m_has_lock = wxExecute("\"" + m_guard + "\" check", output, errors, wxEXEC_SYNC | wxEXEC_NOEVENTS) == 0;
+            m_lock_time = wxDateTime::UNow();
+        }
+        return m_has_lock;
+    }
+
+    bool IsInstalled() const override { return !NeedsXmake() && !NeedsRust() && !NeedsAgent(); }
+
+    wxString GetDescription() const override
+    {
+        wxString text;
+        const wxString bullet = L"\n  \u2022 ";
+        if (NeedsXmake()) {
+            text << bullet
+                 << _("Xmake, which builds C and C++ projects and gets libraries: 3.4 MB from github.com, into the "
+                      "folder .local");
+        }
+        if (NeedsRust()) {
+            text << bullet
+                 << _("Rust with its tools: about 170 MB from static.rust-lang.org, into the folders .cargo and "
+                      ".rustup (750 MB), and one line in the settings of your shell");
+        }
+        if (NeedsAgent()) {
+            text << bullet
+                 << wxString::Format(_("%s, with its own installer from %s. You need an account there"),
+                                     GetAgent().name,
+                                     GetAgent().site);
+        }
+        if (text.empty()) {
+            return IsNothingTicked() ? _("Nothing is ticked.") : wxString(_("Your home folder has all that it needs."));
+        }
+        return _("CodeLite downloads this into your home folder. It needs no password:") + text;
+    }
+
+    bool IsNothingTicked() const { return !m_cpp->GetValue() && !m_rust->GetValue() && !m_ai->GetValue(); }
+
+    wxString GetDoneText() const override
+    {
+        return IsNothingTicked() ? _("Nothing is ticked.") : wxString(_("Everything that you ticked is ready."));
+    }
+
+    wxString GetScript() const override
+    {
+        // Each part is on its own: when one of them fails, the others are still installed
+        wxString script = "rm -f \"$0\"\nfailed=0\n";
+        const auto add = [&script](const wxString& part, const std::vector<wxString>& arguments) {
+            wxString text = part;
+            text.Replace("rm -f \"$0\"\n", "");
+            script << "(\nset --";
+            for (const wxString& argument : arguments) {
+                script << " '" << argument << "'"; // our own texts, without quotes inside
             }
-        } else {
-            // Rust uses the linker of the C compiler
-            if (!HasAny({"cc"})) {
-                missing.Add(_("a C compiler"));
+            script << "\n" << text << ")\n[ $? = 0 ] || failed=1\n";
+        };
+        if (NeedsXmake()) {
+            add(kXmakeScript, GetXmakeArguments());
+        }
+        if (NeedsRust()) {
+            add(kRustScript, {kRustUrl, kRustTools});
+        }
+        if (NeedsAgent()) {
+            add(kAgentScript, {GetAgent().url, GetAgent().shell});
+        }
+        return script + "exit $failed\n";
+    }
+
+    void SendDone() const override
+    {
+        if (!clXmake::FindProgram().empty()) {
+            Send(wxEVT_XMAKE_SETUP_DONE);
+        }
+        if (clCargo::GetMissingTools().empty()) {
+            Send(wxEVT_CARGO_SETUP_DONE);
+        }
+    }
+
+    Programs GetMissingPrograms(bool needed) const override
+    {
+        Programs missing;
+        const auto add = [&missing](const Programs& programs) {
+            for (const wxString& program : programs) {
+                if (std::ranges::find(missing, program) == missing.end()) {
+                    missing.push_back(program);
+                }
             }
-            AddMissing(missing, {"gdb"});
+        };
+        if (m_cpp->GetValue() && (!needed || NeedsXmake())) {
+            add(GetMissingForXmake(needed));
+            if (!needed) {
+                add(GetMissingForCpp());
+            }
+        }
+        if (m_rust->GetValue()) {
+            add(GetMissingForRust(needed));
+        }
+        if (needed && NeedsAgent() && !HasAny({"curl", "wget"})) {
+            add({"curl"});
         }
         return missing;
     }
+
+    /// What C++ needs also when Xmake is there
+    static Programs GetMissingForCpp()
+    {
+        Programs missing;
+        if (!HasAny({"c++", "g++", "clang++"})) {
+            missing.push_back("c++");
+        }
+        if (!ThePlatform->WhichWithVersion("clangd", {16, 17, 18, 19, 20, 21, 22, 23, 24, 25})) {
+            missing.push_back("clangd");
+        }
+        return missing;
+    }
+
+    wxString GetExtraCommand(wxString& name) const override
+    {
+        if (!m_ai->GetValue() || HasLock()) {
+            return {};
+        }
+        name = _("the safety tools for AI agents");
+        return "bash " + clStandardPaths::Get().GetDataDir() + "/agent/install-agent-tools.sh";
+    }
+
+    void OnChecked() override
+    {
+        const auto show = [](wxStaticText* control, bool is_ready) {
+            const wxString text = is_ready ? _("Ready") : _("Something is missing");
+            if (control->GetLabel() != text) {
+                control->SetLabel(text);
+            }
+        };
+        show(m_cpp_status,
+             !clXmake::FindProgram().empty() && GetMissingForXmake(false).empty() && GetMissingForCpp().empty());
+        show(m_rust_status, clCargo::GetMissingTools().empty() && GetMissingForRust(false).empty());
+        m_ai_status->SetLabel(!m_ai->GetValue()                   ? wxString()
+                              : HasAgent(GetAgent()) && HasLock() ? _("Ready")
+                                                                  : _("Something is missing"));
+        m_agent->Show(m_ai->GetValue());
+        for (wxWindow* control : std::initializer_list<wxWindow*>{m_cpp, m_rust, m_ai, m_agent}) {
+            control->Enable(!IsRunning());
+        }
+    }
+
+    void OnChanged(wxCommandEvent& event)
+    {
+        wxUnusedVar(event);
+        Restart();
+    }
+
+    wxCheckBox* m_cpp = nullptr;
+    wxCheckBox* m_rust = nullptr;
+    wxCheckBox* m_ai = nullptr;
+    wxChoice* m_agent = nullptr;
+    wxStaticText* m_cpp_status = nullptr;
+    wxStaticText* m_rust_status = nullptr;
+    wxStaticText* m_ai_status = nullptr;
+    wxString m_guard;
+    mutable bool m_has_lock = false;
+    mutable wxDateTime m_lock_time = wxDateTime(time_t(0));
 };
 
 template <typename T>
@@ -544,3 +864,5 @@ void ShowWindow(wxWindow* parent)
 void clToolSetupDlg::OpenXmake(wxWindow* parent) { ShowWindow<XmakeSetupDlg>(parent); }
 
 void clToolSetupDlg::OpenRust(wxWindow* parent) { ShowWindow<RustSetupDlg>(parent); }
+
+void clToolSetupDlg::OpenComputer(wxWindow* parent) { ShowWindow<ComputerSetupDlg>(parent); }

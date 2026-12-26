@@ -29,7 +29,8 @@ struct WXDLLIMPEXP_CL clCppLibrary {
     std::vector<std::string> header_dirs; ///< folders that belong to this library only, for example "SFML/"
     Install install = Install::kByHand;
     std::string package;                      ///< for add_requires(), for example "fmt" or "vcpkg::muparser"
-    std::vector<std::string> system_packages; ///< Ubuntu packages that must be there first
+    std::vector<std::string> system_packages; ///< packages that must be there first, see UseSystem()
+    std::string system;                       ///< "rpm" or "pacman". Empty: the names are the ones of Ubuntu
     bool system_copy = false;                 ///< use the copy of the system, and do not build another one
     std::vector<std::string> links;           ///< for add_syslinks()
     std::string note;
@@ -38,7 +39,7 @@ struct WXDLLIMPEXP_CL clCppLibrary {
     std::string homepage;
 
     Source GetSource() const;
-    /// The Ubuntu packages, also the few programs that vcpkg itself needs
+    /// The packages of the system, also the few programs that vcpkg itself needs
     std::vector<std::string> GetSystemPackages() const;
     /// The name for add_packages(): the package without "vcpkg::"
     std::string GetAlias() const;
@@ -58,6 +59,11 @@ public:
     /// Read `folder`/cpp-libraries.json and `folder`/download-sizes.json. Libraries from `user_file` (it may not exist)
     /// are added, and replace the ones with the same name. Returns an empty string, or what is wrong
     std::string Load(const std::filesystem::path& folder, const std::filesystem::path& user_file = {});
+
+    /// The list has the package names of Ubuntu. Change them with `folder`/system-packages.json into the ones of
+    /// another system: "rpm" (Fedora, openSUSE) or "pacman" (Arch). A library of which the name is not known is then
+    /// installed by hand. Call it once, after Load()
+    void UseSystem(const std::filesystem::path& folder, const std::string& system);
 
     const std::vector<clCppLibrary>& GetLibraries() const { return m_libraries; }
 

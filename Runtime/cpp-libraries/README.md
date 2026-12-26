@@ -39,7 +39,10 @@ You can also keep your own entries in `~/.codelite/cpp-libraries.json` (same for
 
 - `download-sizes.json`: how big a download is, where it comes from, and what else it needs. `mb` is `null` when nobody measured
   it. A package that is not in the file works too, the window then says that the size is not known.
-- `check-system-packages.sh`: asks apt what is missing. Changes nothing.
+- `system-packages.json`: what the Ubuntu packages are on Fedora, openSUSE and Arch. The list itself always has the Ubuntu names. For a
+  new package, add the name of its `.pc` file (`pkgconfig`) and its name on Arch (`pacman`). Without an entry, the library is
+  `by hand` on these systems.
+- `check-system-packages.sh`: asks the package manager what is missing. Changes nothing.
 - `install-system-packages.sh`: runs in the terminal of the window. The only file that uses `sudo`, after the user pressed Enter.
 - `install-library.sh`: runs Xmake, and sets up vcpkg the first time.
 - `no-sudo/`: stands first in the `PATH` of `install-library.sh`, so that Xmake and vcpkg cannot ask for a password.

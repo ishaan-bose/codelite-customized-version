@@ -60,8 +60,8 @@ public:
 
     void Clear();
     int Len() const;
-    wxFontEncoding Encoding();
-    static wxFontEncoding Encoding(const char* buff);
+    /// wxFONTENCODING_SYSTEM: there is no BOM
+    wxFontEncoding Encoding() const;
     void SetData(const char* buffer, size_t len);
     void* GetData() const { return m_bom.GetData(); }
     bool IsEmpty() const { return m_bom.IsEmpty(); }
@@ -128,7 +128,8 @@ WXDLLIMPEXP_SDK long AppendListCtrlRow(wxListCtrl* list);
 WXDLLIMPEXP_SDK bool ReadFileWithConversion(const wxString& fileName,
                                             wxString& content,
                                             wxFontEncoding encoding = wxFONTENCODING_DEFAULT,
-                                            BOM* bom = nullptr);
+                                            BOM* bom = nullptr,
+                                            wxFontEncoding* wide_encoding = nullptr);
 
 /**
  * \brief compare a file with a wxString using md5

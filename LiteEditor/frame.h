@@ -432,6 +432,7 @@ protected:
     void OnNewCppProject(wxCommandEvent& event);
     void OnNewRustProject(wxCommandEvent& event);
     void OnSetupRust(wxCommandEvent& event);
+    void OnSetupComputer(wxCommandEvent& event);
     void OnRunAllTests(wxCommandEvent& event);
     void OnCheckWithClippy(wxCommandEvent& event);
     void OnCargoCommandUI(wxUpdateUIEvent& event);

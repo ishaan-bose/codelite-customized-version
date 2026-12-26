@@ -2,6 +2,7 @@
 
 #include "AsyncProcess/processreaderthread.h"
 #include "clProcessLock.hpp"
+#include "clSystemPackages.hpp"
 #include "cl_standard_paths.h"
 #include "fileutils.h"
 
@@ -17,7 +18,14 @@ wxDEFINE_EVENT(wxEVT_LIBRARY_INSTALL_DONE, clCommandEvent);
 namespace
 {
 constexpr size_t kProcessFlags = IProcessCreateDefault | IProcessNoPty;
+
+/// Tells the scripts which names the packages have. Nothing for Ubuntu
+wxString GetSystemOption()
+{
+    const wxString family = clSystemPackages::GetFamily();
+    return family == "rpm" || family == "pacman" ? " --" + family : wxString();
 }
+} // namespace
 
 clLibraryInstaller::clLibraryInstaller(wxEvtHandler* owner)
     : m_owner(owner)
@@ -51,7 +59,7 @@ wxString clLibraryInstaller::GetVcpkgFolder()
 wxString clLibraryInstaller::GetSystemInstallCommand(const std::vector<std::string>& packages)
 {
     // The names have no spaces and no quotes, see clLibraryCatalog. Some have brackets: pkgconfig(alsa)
-    wxString command = "/bin/bash \"" + GetScript("install-system-packages.sh") + "\"";
+    wxString command = "/bin/bash \"" + GetScript("install-system-packages.sh") + "\"" + GetSystemOption();
     for (const auto& package : packages) {
         command << " \"" << package << "\"";
     }
@@ -70,6 +78,9 @@ void clLibraryInstaller::CheckSystemPackages(const std::vector<std::string>& pac
     std::vector<wxString> command{"/bin/bash", GetScript("check-system-packages.sh")};
     if (missing_only) {
         command.push_back("--missing-only");
+    }
+    if (const wxString option = GetSystemOption().Trim(false); !option.empty()) {
+        command.push_back(option);
     }
     command.insert(command.end(), packages.begin(), packages.end());
     m_check = ::CreateAsyncProcess(this, command, kProcessFlags);

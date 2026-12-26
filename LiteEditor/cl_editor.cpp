@@ -45,6 +45,7 @@
 #include "LSP/LSPManager.hpp"
 #include "RunDebugManager.h"
 #include "StringUtils.h"
+#include "TextFile.hpp"
 #include "Theme/clTheme.hpp"
 #include "attribute_style.h"
 #include "bookmark_manager.h"
@@ -1802,12 +1803,11 @@ void clEditor::DefineMarker(int marker, int markerType, wxColor fore, wxColor ba
 
 namespace
 {
-wxCharBuffer EncodeText(const wxString& text, wxFontEncoding encoding)
+std::string EncodeText(const wxString& text, wxFontEncoding encoding)
 {
-    if (encoding == wxFONTENCODING_UTF8) {
-        return text.mb_str(wxConvUTF8);
-    }
-    return text.mb_str(wxCSConv(encoding));
+    std::string bytes;
+    TextFile::Encode(text, encoding, bytes);
+    return bytes;
 }
 
 size_t HashOf(const wxString& text) { return std::hash<std::wstring>{}(text.ToStdWstring()); }
@@ -1978,8 +1978,8 @@ bool clEditor::SaveToFile(const wxFileName& fileName)
     }
 
     // Convert the text
-    wxCharBuffer buf = EncodeText(theText, encoding);
-    if (buf.length() == 0 && !theText.empty() && encoding != wxFONTENCODING_UTF8 &&
+    std::string buf = EncodeText(theText, encoding);
+    if (buf.empty() && !theText.empty() && encoding != wxFONTENCODING_UTF8 &&
         encoding != GetOptions()->GetFileFontEncoding()) {
         // The user did not choose this encoding, so offer a way out
         const wxString message =
@@ -1995,17 +1995,7 @@ bool clEditor::SaveToFile(const wxFileName& fileName)
         encoding = wxFONTENCODING_UTF8;
         buf = EncodeText(theText, encoding);
     }
-    if (!buf.data()) {
-        clMessageBox(wxString::Format(wxT("%s\n%s '%s'"),
-                                      _("Save file failed!"),
-                                      _("Could not convert the file to the requested encoding"),
-                                      wxFontMapper::GetEncodingName(encoding)),
-                     "CodeLite",
-                     wxOK | wxICON_WARNING);
-        return false;
-    }
-
-    if ((buf.length() == 0) && !theText.IsEmpty()) {
+    if (buf.empty() && !theText.IsEmpty()) {
         // something went wrong in the conversion process
         wxString errmsg;
         errmsg << _("File text conversion failed!\nCheck your file font encoding from\nSettings | "
@@ -2019,7 +2009,8 @@ bool clEditor::SaveToFile(const wxFileName& fileName)
         // restore the BOM
         file.Write(m_fileBom.GetData(), m_fileBom.Len());
     }
-    file.Write(buf.data(), strlen(buf.data()));
+    // The bytes can contain zeros, for example in UTF-16
+    file.Write(buf.data(), buf.length());
     file.Close();
 
     wxFileName symlinkedFile = fileName;
@@ -3125,6 +3116,10 @@ void clEditor::GetBookmarkTooltip(int lineno, wxString& tip, wxString& title)
 
 wxFontEncoding clEditor::GetFileEncoding() const
 {
+    if (m_fileBom.Len() > 0) {
+        // The mark at the start of the file says it. It is written again, so the text must fit to it
+        return m_fileEncoding;
+    }
     // A new choice in the settings wins
     const wxFontEncoding from_settings = m_options->GetFileFontEncoding();
     return m_fileEncoding == wxFONTENCODING_DEFAULT || from_settings != m_settingsEncoding ? from_settings
@@ -3135,12 +3130,20 @@ void clEditor::SetFileEncoding(wxFontEncoding detected, const wxString& text)
 {
     m_settingsEncoding = GetOptions()->GetFileFontEncoding();
     m_fileEncoding = m_settingsEncoding;
-    if (m_fileBom.Len() > 0 || text.empty()) {
+    if (const wxFontEncoding from_bom = m_fileBom.Encoding(); from_bom != wxFONTENCODING_SYSTEM) {
+        m_fileEncoding = from_bom;
+        detected = from_bom;
+    }
+    if (text.empty()) {
         return;
     }
 
     // ReadFileWithConversion() tries these in the same order, but it does not tell which one it used
-    const size_t file_size = FileUtils::GetFileSize(m_fileName);
+    if (TextFile::IsWideEncoding(detected)) {
+        m_fileEncoding = detected;
+        return;
+    }
+    const size_t file_size = FileUtils::GetFileSize(m_fileName) - m_fileBom.Len();
     for (wxFontEncoding encoding : {detected, wxFONTENCODING_UTF8, wxFONTENCODING_ISO8859_1}) {
         if (EncodeText(text, encoding).length() == file_size) {
             m_fileEncoding = encoding;
@@ -3149,10 +3152,18 @@ void clEditor::SetFileEncoding(wxFontEncoding detected, const wxString& text)
     }
 }
 
-bool clEditor::ReadFromDisk(wxString& text, BOM& bom, wxFontEncoding encoding) const
+bool clEditor::ReadFromDisk(wxString& text, BOM& bom, wxFontEncoding& encoding) const
 {
     bom.Clear();
-    if (ReadFileWithConversion(m_fileName.GetFullPath(), text, encoding, &bom)) {
+    if (TextFile::IsWideEncoding(encoding)) {
+        // It is found in the file again. As a guess it is wrong: most files can be read as UTF-16
+        encoding = m_options->GetFileFontEncoding();
+    }
+    wxFontEncoding wide_encoding = wxFONTENCODING_DEFAULT;
+    if (ReadFileWithConversion(m_fileName.GetFullPath(), text, encoding, &bom, &wide_encoding)) {
+        if (wide_encoding != wxFONTENCODING_DEFAULT) {
+            encoding = wide_encoding;
+        }
         return true;
     }
     // No text: this is fine only for an empty file
@@ -3364,7 +3375,7 @@ void clEditor::OpenFile()
     // Read the file we currently support:
     // BOM, Auto-Detect encoding & User defined encoding
     m_fileBom.Clear();
-    const wxFontEncoding encoding = DetectEncoding(m_fileName.GetFullPath());
+    wxFontEncoding encoding = DetectEncoding(m_fileName.GetFullPath());
     ReadFromDisk(text, m_fileBom, encoding);
     SetFileEncoding(encoding, text);
 
@@ -6539,7 +6550,7 @@ void clEditor::ReloadFromDisk(bool keepUndoHistory)
         wxBusyCursor bc; // io operation tends to be lengthy
         // Read the file we currently support:
         // BOM, Auto-Detect encoding & User defined encoding
-        const wxFontEncoding encoding = GetFileEncoding();
+        wxFontEncoding encoding = GetFileEncoding();
         if (!ReadFromDisk(text, bom, encoding)) {
             // Keep the text that we have: an empty editor could later be saved over the file
             clWARNING() << "Failed to read file:" << m_fileName << endl;
@@ -6555,7 +6566,6 @@ void clEditor::ReloadFromDisk(bool keepUndoHistory)
     } else {
         // A remote file: read the content in the background. The view is updated
         // when the content arrives (wxEVT_FILE_LOADED is sent after the update).
-        m_fileBom.Clear();
 #if USE_SFTP
         wxString remotePath = GetRemotePath();
         // The update is skipped if the user edits the editor (or another reload is applied) while we read.
@@ -6571,10 +6581,17 @@ void clEditor::ReloadFromDisk(bool keepUndoHistory)
                 return;
             }
 
-            if (auto* editor = clGetManager()->FindEditor(remotePath); editor != nullptr) {
-                if (editor->GetModificationCount() == modificationsCount)
-                    editor->UpdateViewContent(content.value(), keepUndoHistory);
-                else
+            if (auto* editor = dynamic_cast<clEditor*>(clGetManager()->FindEditor(remotePath)); editor != nullptr) {
+                if (editor->GetModificationCount() == modificationsCount) {
+                    wxString text = content.value();
+                    if (!text.StartsWith(L"\uFEFF")) {
+                        editor->m_fileBom.Clear();
+                    } else if (!editor->m_fileBom.IsEmpty()) {
+                        // Saving writes the mark at the start again
+                        text.Remove(0, 1);
+                    }
+                    editor->UpdateViewContent(text, keepUndoHistory);
+                } else
                     clDEBUG() << "Skipped updating the file:" << remotePath
                               << ". File has changed since reload requested" << endl;
             } else {
@@ -7016,7 +7033,8 @@ bool clEditor::IsChangedOnDisk() const
     // The time can change without a change of the content, for example after "git stash"
     wxString text;
     BOM bom;
-    if (!ReadFromDisk(text, bom, GetFileEncoding())) {
+    wxFontEncoding encoding = GetFileEncoding();
+    if (!ReadFromDisk(text, bom, encoding)) {
         return true;
     }
     return HashOf(text) != m_diskTextHash && text != const_cast<clEditor*>(this)->GetText();

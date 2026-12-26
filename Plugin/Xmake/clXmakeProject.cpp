@@ -4,6 +4,7 @@
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "clInfoBar.h"
 #include "clProcessLock.hpp"
+#include "clSystemPackages.hpp"
 #include "cl_config.h"
 #include "clangd/CompileCommandsGenerator.h"
 #include "codelite_events.h"
@@ -430,8 +431,20 @@ void clXmakeProject::StartBuild(const wxString& target)
                 packages << " " << clProcessLock::Quote(name.BeforeFirst(' '));
             }
         }
+        if (!packages.empty() && clSystemPackages::GetManager() != clSystemPackages::Manager::kApt) {
+            // The file was made on Ubuntu. Xmake can not find these on another system, also when they are installed
+            ::wxMessageBox(_("The file xmake.lua uses packages of Ubuntu, and this system has other ones:") + "\n\n" +
+                               packages + "\n\n" +
+                               _("Delete their lines from xmake.lua, and add the libraries again with Add Library."),
+                           "CodeLite",
+                           wxOK | wxICON_INFORMATION | wxCENTER,
+                           EventNotifier::Get()->TopFrame());
+            m_is_stale = true;
+            NotStarted();
+            return;
+        }
         if (!packages.empty()) {
-            const wxString command = "sudo apt install" + packages;
+            const wxString command = clSystemPackages::GetInstallPrefix() + packages;
             wxMessageDialog dialog(
                 EventNotifier::Get()->TopFrame(),
                 _("The project uses packages of the system that are not installed yet. They need your "

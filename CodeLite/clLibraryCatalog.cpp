@@ -124,7 +124,9 @@ std::vector<std::string> clCppLibrary::GetSystemPackages() const
     std::vector<std::string> packages = system_packages;
     if (GetSource() == Source::kVcpkg) {
         // A new Ubuntu has no curl, and vcpkg stops without these
-        for (const char* tool : {"git", "curl", "zip", "unzip", "tar", "pkg-config"}) {
+        std::vector<std::string> tools{"git", "curl", "zip", "unzip", "tar"};
+        tools.push_back(system == "rpm" ? "/usr/bin/pkg-config" : system == "pacman" ? "pkgconf" : "pkg-config");
+        for (const auto& tool : tools) {
             if (std::ranges::find(packages, tool) == packages.end()) {
                 packages.push_back(tool);
             }
@@ -171,6 +173,64 @@ std::string clLibraryCatalog::Load(const std::filesystem::path& folder, const st
         }
     }
     return error;
+}
+
+void clLibraryCatalog::UseSystem(const std::filesystem::path& folder, const std::string& system)
+{
+    if (system != "rpm" && system != "pacman") {
+        return;
+    }
+    std::ifstream file{folder / "system-packages.json"};
+    const auto table = nlohmann::json::parse(file, nullptr, false);
+    const auto find = [&](const std::string& package) {
+        const auto item = table.is_object() ? table.find(package) : table.end();
+        return item != table.end() && item->is_object() ? *item : nlohmann::json::object();
+    };
+
+    for (auto& library : m_libraries) {
+        library.system = system;
+        std::vector<std::string> packages;
+        std::string unknown;
+        for (const auto& package : library.system_packages) {
+            const auto item = find(package);
+            std::vector<std::string> names = GetStrings(item, system.c_str());
+            if (names.empty() && system == "rpm" && !item.contains("rpm") && item.contains("pkgconfig")) {
+                names.push_back("pkgconfig(" + GetString(item, "pkgconfig") + ")");
+            }
+            if (names.empty() && !item.contains(system)) {
+                unknown += (unknown.empty() ? "" : ", ") + package;
+            }
+            for (auto& name : names) {
+                if (std::ranges::find(packages, name) == packages.end()) {
+                    packages.push_back(std::move(name));
+                }
+            }
+        }
+        library.system_packages = std::move(packages);
+
+        // Xmake finds these with the name of the .pc file
+        bool is_known = true;
+        if (library.package.starts_with("apt::")) {
+            const std::string pc = GetString(find(library.package.substr(5)), "pkgconfig");
+            is_known = !pc.empty() && unknown.empty();
+            if (is_known) {
+                library.package = "pkgconfig::" + pc;
+            } else if (unknown.empty()) {
+                unknown = library.package.substr(5);
+            }
+        } else if (library.GetSource() == clCppLibrary::Source::kSystem) {
+            is_known = unknown.empty();
+        }
+        if (library.install != clCppLibrary::Install::kAuto || unknown.empty()) {
+            continue;
+        }
+        if (!is_known) {
+            library.install = clCppLibrary::Install::kByHand;
+        }
+        library.note = (is_known ? "It also needs what Ubuntu calls " : "Ubuntu calls it ") + unknown +
+                       ". CodeLite does not know the name on your system: install it with your package manager." +
+                       (library.note.empty() ? "" : " " + library.note);
+    }
 }
 
 std::string clLibraryCatalog::LoadLibraries(const std::filesystem::path& path)

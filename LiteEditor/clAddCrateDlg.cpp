@@ -1,11 +1,11 @@
 #include "clAddCrateDlg.hpp"
 
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
-#include "Platform/Platform.hpp"
 #include "Rust/clCargo.hpp"
 #include "Rust/clCargoProject.hpp"
 #include "Theme/clTheme.hpp"
 #include "Xmake/clXmakeProject.hpp"
+#include "clSystemPackages.hpp"
 #include "clThemedListCtrl.h"
 #include "drawingutils.h"
 #include "event_notifier.h"
@@ -87,14 +87,7 @@ wxString GetActiveFile()
 }
 
 /// How the packages of this computer are named, see system-packages.json
-const std::string& GetSystem()
-{
-    static const std::string system = [] {
-        const auto has = [](const char* name) { return ThePlatform->Which(name).has_value(); };
-        return has("apt-get") ? "apt" : has("dnf") || has("zypper") ? "rpm" : has("pacman") ? "pacman" : "";
-    }();
-    return system;
-}
+std::string GetSystem() { return clSystemPackages::GetFamily().ToStdString(); }
 } // namespace
 
 bool clAddCrateDlg::IsForRust()
@@ -945,9 +938,6 @@ void clAddCrateDlg::CheckSystemPackages()
     if (m_job_system.empty() || GetSystem().empty()) {
         AddToProject(); // for another system, nobody knows the names. The build then tells what is missing
     } else {
-        if (GetSystem() != "apt") {
-            m_job_system.insert(m_job_system.begin(), "--" + GetSystem());
-        }
         m_system.CheckSystemPackages(m_job_system, true);
     }
 }
@@ -967,9 +957,6 @@ void clAddCrateDlg::OnSystemChecked(clCommandEvent& event)
         return; // the user is still busy in the terminal
     }
     std::vector<std::string> missing;
-    if (GetSystem() != "apt") {
-        missing.push_back("--" + GetSystem());
-    }
     for (const auto& name : system.missing) {
         missing.push_back(name.ToStdString());
     }

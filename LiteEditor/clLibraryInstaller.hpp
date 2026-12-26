@@ -25,10 +25,10 @@ class clLibraryInstaller : public wxEvtHandler
 public:
     struct SystemPackages {
         wxArrayString missing;
-        int count = 0;       ///< how many packages apt installs, with everything that they need
+        int count = 0;       ///< how many packages are installed, with everything that they need. 0: not known
         double download = 0; ///< MB
         double disk = 0;     ///< MB
-        wxString error;      ///< "no-apt": this system has another package manager
+        wxString error;      ///< "no-apt": CodeLite does not know the package manager of this system
     };
 
     struct Job {
@@ -45,7 +45,7 @@ public:
     void CheckSystemPackages(const std::vector<std::string>& packages, bool missing_only = false);
     const SystemPackages& GetSystemPackages() const { return m_system; }
 
-    /// The command for a terminal. It writes "sudo apt install ..." and waits for the user
+    /// The command for a terminal. It writes "sudo apt install ..." (or the one of this system) and waits for the user
     static wxString GetSystemInstallCommand(const std::vector<std::string>& packages);
 
     void Install(const Job& job);

@@ -113,8 +113,8 @@ bool AgentLocks::IsReady(wxString& why)
     why = missing.empty() ? _("Your system does not allow the lock of the AI agents yet.")
                           : _("AI agents need these programs: ") + missing + ".";
     why << "\n\n"
-        << _("Run this once in a terminal, in the folder with the source code of CodeLite:") << "\n\n"
-        << "scripts/install-agent-tools.sh";
+        << _("Open the menu Tools, Set Up This Computer, and tick \"AI agents\". The window shows the command that "
+             "installs them.");
     return false;
 }
 

@@ -69,7 +69,7 @@ you choose. This also works in a project that is not an Xmake project, but there
 |---|---|---|
 | Xmake | `~/.xmake` in your home folder | Nothing |
 | vcpkg, for libraries that Xmake does not have | `~/.local/share/vcpkg` and `~/.xmake` | Nothing. The first time CodeLite downloads vcpkg too (about 90 MB, shown in the list) |
-| Ubuntu packages | The whole computer | The window opens a terminal with the command `sudo apt install ...` in it. Press ++enter++, type your password, and press ++enter++ once more if it asks. CodeLite goes on by itself |
+| Packages of your system | The whole computer | The window opens a terminal with the command `sudo apt install ...` in it (or the one for `dnf`, `zypper` or `pacman`). Press ++enter++, type your password, and press ++enter++ once more if it asks. CodeLite goes on by itself |
 
 CodeLite never runs `sudo` itself. Most libraries are built on your computer. A small one takes seconds, a very large one (VTK,
 OpenCV) can take an hour. Click `Hide` to go on with your work, a message tells you when it is ready. `Stop` ends it.
@@ -82,6 +82,8 @@ OpenCV) can take an hour. Click `Hide` to go on with your work, a message tells 
 - `Copy:` in `Advanced`: all your projects share one copy of a library, so nothing is downloaded two times. Choose
   `A separate one for this project` only when you have a reason. It is downloaded and built again, and no other project uses it.
 - `by hand` after a name means: CodeLite cannot install this one yet (for example CUDA). You can still add it yourself.
+- On Fedora, openSUSE and Arch, CodeLite knows the names of most packages, but not of all. The others are `by hand` there, and the text says
+  how Ubuntu calls the package.
 - Qt and libraries that need Qt are not in the list. CodeLite has no support for Qt projects.
 - `built in` means: it is part of the compiler or of Linux, just include it.
 
@@ -109,7 +111,8 @@ The list is a plain text file. Put own entries in `~/.codelite/cpp-libraries.jso
 `Runtime/cpp-libraries/README.md`.
 
 A library that starts with `apt::` is a package of Ubuntu and needs your password. CodeLite shows the command for it. Run it in a terminal and
-build again.
+build again. On other systems CodeLite writes `pkgconfig::` for such a library. If a project from Ubuntu has `apt::` lines, delete them there
+and add the libraries again with `Add Library...`.
 
 ## Open a project
 

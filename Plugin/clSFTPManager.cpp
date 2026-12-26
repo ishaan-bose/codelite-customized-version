@@ -3,6 +3,7 @@
 
 #include "SFTPClientData.hpp"
 #include "StringUtils.h"
+#include "TextFile.hpp"
 #include "clSFTPEvent.h"
 #include "clSSHChannelCommon.hpp"
 #include "clTempFile.hpp"
@@ -742,8 +743,13 @@ void clSFTPManager::ReadFileWithCallback(const wxString& remotePath,
             wxUnusedVar(fileAttr);
 
             // Convert to string
-            wxString unicodeString =
-                wxString::FromUTF8(static_cast<const char*>(buffer->GetData()), buffer->GetDataLen());
+            const auto* bytes = static_cast<const char*>(buffer->GetData());
+            const size_t length = buffer->GetDataLen();
+            const wxFontEncoding encoding =
+                length > 0 ? TextFile::DetectUnicode(bytes, length) : wxFONTENCODING_DEFAULT;
+            wxString unicodeString = TextFile::IsWideEncoding(encoding)
+                                         ? TextFile::DecodeUnicode(bytes, length, encoding)
+                                         : wxString::FromUTF8(bytes, length);
             if (unicodeString.empty() && buffer->GetDataLen() > 0) {
                 // invalid UTF-8: do not replace the editor content with an empty string
                 wxString errmsg;

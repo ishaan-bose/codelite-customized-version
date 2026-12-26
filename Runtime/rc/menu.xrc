@@ -925,6 +925,9 @@
       <object class="wxMenuItem" name="manage_plugins">
         <label>&amp;Manage Plugins...</label>
       </object>
+      <object class="wxMenuItem" name="setup_computer">
+        <label>Set Up This &amp;Computer...</label>
+      </object>
       <object class="wxMenuItem" name="setup_xmake">
         <label>Set Up &amp;Xmake...</label>
       </object>

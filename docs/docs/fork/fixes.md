@@ -20,6 +20,9 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
 - Base: a file that was deleted by another program gave no sign, ++ctrl+s++ did nothing, and closing the tab lost the text.
 - Base: the refresh could read a file while another program was still writing it.
 - Base: the refresh could use another encoding than the one the file was opened with.
+- Base: saving a UTF-16 file damaged it: the mark at the start said UTF-16, but the text was written as UTF-8. UTF-16 and UTF-32 files now
+  stay what they are, also without a mark. The Copyrights plugin had the same bug.
+- Base: files in UTF-16 were not searched.
 - `Reload` and `Choose` did nothing for a file with unsaved changes.
 - Saving wrote over the changes of another program without asking.
 - The "files were modified" question could open twice.
@@ -130,6 +133,8 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
 
 ## Mouse and panels
 
+- On GNOME, dragging a dialog (Settings, message boxes...) dragged the whole CodeLite window with it.
+- The title of the window kept the name of the previous file after a click on an already open file in the file list.
 - The pale breakpoint circle under the mouse can only be on one line at a time.
 - The two-way arrow stayed after the mouse left a border, and on the buttons of the find bar.
 - The two-way arrow could also stay over the file list and other parts of the window after a click in the editor.

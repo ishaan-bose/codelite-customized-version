@@ -13,7 +13,7 @@ The menu bar has twelve menus. They have the order and the names that VS Code an
 | Build | `Add Library...` (C++ and Rust), build, clean, compile, configurations. Clippy for Rust is in `Additional` |
 | Run | Run the project or the current file, run all tests (Rust), stop the program, Run Configurations |
 | Debug | Start and stop debugging, steps, breakpoints, `Debug Windows` |
-| Tools | `Set Up Xmake...`, `Set Up Rust...`, and the plugins Git, Source Code Formatter, Language Server and Remoty. The other plugins are in `Additional` |
+| Tools | `Set Up This Computer...`, `Set Up Xmake...`, `Set Up Rust...`, and the plugins Git, Source Code Formatter, Language Server and Remoty. The other plugins are in `Additional` |
 | AI | `Use AI` (off at first, the other entries are grey until then), `Use AI in This Project`, starting an agent, `Force Stop`, changes, and settings. See [AI agents](../AI/agent_host.md) |
 | Help | Shortcuts, setup wizard, Reset CodeLite, About |
 
