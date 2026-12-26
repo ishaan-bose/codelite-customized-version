@@ -178,6 +178,9 @@ wxPanel* clNewProjectDlg::CreateFields()
     m_kind->Append(_("Library"));
     m_kind->SetSelection(0);
     grid->Add(m_kind);
+    // Only one of the two is visible, see UpdateFields()
+    m_kind_label->Hide();
+    m_kind->Hide();
 
     grid->AddSpacer(0);
     m_result = new wxStaticText(

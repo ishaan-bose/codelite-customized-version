@@ -728,7 +728,7 @@ void RunDebugManager::OnRunIconClicked(clEditorEvent& event)
     wxString test;
     if (GetLanguage(editor->GetFileName().GetFullName()) == Lang::RUST) {
         for (const auto& entry : SourceScan::FindRustTests(editor->GetText().ToStdString(wxConvUTF8))) {
-            if (entry.line == event.GetLineNumber()) {
+            if (entry.line + 1 == event.GetLineNumber()) { // the event counts from 1
                 test = wxString::FromUTF8(entry.name);
             }
         }
