@@ -19,6 +19,7 @@ endif()
 add_executable(PluginTest ${SRC} ${RES_FILES})
 target_include_directories(PluginTest PRIVATE "${CL_SRC_ROOT}/Plugins/AgentHost" "${CL_SRC_ROOT}/AgentGuard")
 
+target_compile_definitions(PluginTest PRIVATE CL_SOURCE_DIR="${CL_SRC_ROOT}")
 target_link_libraries(PluginTest ${LINKER_OPTIONS} doctest libcodelite plugin)
 
 if(MINGW)

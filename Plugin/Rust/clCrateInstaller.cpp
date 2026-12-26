@@ -1,0 +1,261 @@
+#include "clCrateInstaller.hpp"
+
+#include "AsyncProcess/processreaderthread.h"
+#include "Rust/clCargo.hpp"
+#include "clProcessLock.hpp"
+#include "cl_standard_paths.h"
+#include "fileutils.h"
+
+#include <wx/filename.h>
+#include <wx/intl.h>
+#include <wx/tokenzr.h>
+#include <wx/utils.h>
+
+wxDEFINE_EVENT(wxEVT_CRATES_CHECKED, clCommandEvent);
+wxDEFINE_EVENT(wxEVT_CRATES_OUTPUT, clCommandEvent);
+wxDEFINE_EVENT(wxEVT_CRATES_DONE, clCommandEvent);
+
+namespace
+{
+constexpr size_t kProcessFlags = IProcessCreateDefault | IProcessNoPty;
+
+std::vector<clCrates::Locked> ReadLock(const wxString& folder)
+{
+    wxString text;
+    const wxFileName file{folder, "Cargo.lock"};
+    return file.FileExists() && FileUtils::ReadFileContent(file, text)
+               ? clCrates::ParseLock(text.ToStdString(wxConvUTF8))
+               : std::vector<clCrates::Locked>();
+}
+} // namespace
+
+clCrateInstaller::clCrateInstaller(wxEvtHandler* owner)
+    : m_owner(owner)
+{
+    Bind(wxEVT_ASYNC_PROCESS_OUTPUT, &clCrateInstaller::OnOutput, this);
+    Bind(wxEVT_ASYNC_PROCESS_STDERR, &clCrateInstaller::OnOutput, this);
+    Bind(wxEVT_ASYNC_PROCESS_TERMINATED, &clCrateInstaller::OnTerminated, this);
+}
+
+clCrateInstaller::~clCrateInstaller()
+{
+    Stop();
+    for (IProcess** process : {&m_check, &m_work}) {
+        if (*process) {
+            (*process)->Detach();
+            wxDELETE(*process);
+        }
+    }
+}
+
+wxString clCrateInstaller::GetFolder() { return clStandardPaths::Get().GetDataDir() + "/rust-libraries"; }
+
+std::vector<wxString> clCrateInstaller::GetCommand(const wxString& what, const wxString& place)
+{
+    return {"/bin/bash", GetFolder() + "/crates.sh", clCargo::FindProgram(), what, place};
+}
+
+void clCrateInstaller::Check(const wxString& folder)
+{
+    if (m_check) {
+        // The answer is for another project: its end is ignored, see OnTerminated()
+        m_check->Terminate();
+        m_check = nullptr;
+    }
+    m_check_output.clear();
+    m_project.reset();
+    m_locked.clear();
+    m_is_complete = false;
+    m_error.clear();
+    m_check = ::CreateAsyncProcess(
+        this, GetCommand("check", folder + "/" + clCargo::kProjectFile), kProcessFlags | IProcessBuildInLock);
+    if (!m_check) {
+        ReadCheck();
+    }
+}
+
+void clCrateInstaller::ReadCheck()
+{
+    for (const wxString& line : ::wxStringTokenize(m_check_output, "\r\n", wxTOKEN_STRTOK)) {
+        wxString rust;
+        if (line.StartsWith("@@rust ", &rust)) {
+            m_rust = rust.ToStdString();
+        } else if (line == "@@complete") {
+            m_is_complete = true;
+        } else if (line.StartsWith("{")) {
+            m_project = clCrates::ParseMetadata(line.ToStdString(wxConvUTF8));
+        } else if (!line.StartsWith("@@") && !line.StartsWith("warning:")) {
+            m_error << line << "\n";
+        }
+    }
+    if (m_project) {
+        m_error.clear();
+        m_locked = ReadLock(wxString::FromUTF8(m_project->root));
+    }
+    Send(wxEVT_CRATES_CHECKED, wxEmptyString, m_is_complete ? 1 : 0);
+}
+
+wxArrayString clCrateInstaller::GetMissing() const
+{
+    if (!m_project || m_is_complete) {
+        return {};
+    }
+    return clCrates::GetMissing(*m_project, m_locked, clCrates::GetInstalled(clCargo::GetCargoHome()));
+}
+
+wxString clCrateInstaller::WriteProject(const Change* change) const
+{
+    std::vector<clCrates::Dependency> dependencies;
+    if (m_project) {
+        for (const auto& package : m_project->packages) {
+            for (const auto& dependency : package.dependencies) {
+                dependencies.push_back(dependency);
+                if (change && change->version.empty() && dependency.name == change->name) {
+                    // The project keeps its version, and gets more features
+                    dependencies.back().features = change->features;
+                    dependencies.push_back(dependency);
+                }
+            }
+        }
+    }
+    if (change && !change->version.empty()) {
+        dependencies.push_back({change->name,
+                                (change->is_exact ? "=" : "") + change->version,
+                                change->features,
+                                change->use_default_features});
+    }
+    return clCrates::WriteDownloadProject("add-library", dependencies, m_locked);
+}
+
+void clCrateInstaller::Download(const Change* change)
+{
+    m_download_folder = WriteProject(change);
+    if (m_download_folder.empty()) {
+        Send(wxEVT_CRATES_DONE, wxEmptyString, 0);
+        return;
+    }
+    StartWork(GetCommand("download", m_download_folder), 0);
+}
+
+std::vector<clCrates::Locked> clCrateInstaller::GetDownloaded() const { return ReadLock(m_download_folder); }
+
+wxArrayString clCrateInstaller::GetMissing(const wxString& metadata)
+{
+    const auto project = clCrates::ParseMetadata(metadata.ToStdString(wxConvUTF8));
+    return project ? clCrates::GetMissing(*project,
+                                          ReadLock(wxString::FromUTF8(project->root)),
+                                          clCrates::GetInstalled(clCargo::GetCargoHome()))
+                   : wxArrayString();
+}
+
+std::vector<wxString> clCrateInstaller::GetDownloadCommand(const wxString& metadata, wxString& folder)
+{
+    const auto project = clCrates::ParseMetadata(metadata.ToStdString(wxConvUTF8));
+    if (!project) {
+        return {};
+    }
+    std::vector<clCrates::Dependency> dependencies;
+    for (const auto& package : project->packages) {
+        dependencies.insert(dependencies.end(), package.dependencies.begin(), package.dependencies.end());
+    }
+    folder = clCrates::WriteDownloadProject("build", dependencies, ReadLock(wxString::FromUTF8(project->root)));
+    return folder.empty() ? std::vector<wxString>() : GetCommand("download-for-build", folder);
+}
+
+void clCrateInstaller::Add(const wxString& manifest, const Change& change)
+{
+    std::vector<wxString> command = GetCommand("add", manifest);
+    // In the lock there is no internet. Without it, Cargo may need it for libraries that are not from crates.io
+    command.push_back(clProcessLock::IsBuildLocked() ? "offline" : "online");
+    if (!change.use_default_features) {
+        command.push_back("--no-default-features");
+    }
+    if (!change.features.empty()) {
+        wxString features;
+        for (const auto& feature : change.features) {
+            features << (features.empty() ? "" : ",") << wxString::FromUTF8(feature);
+        }
+        command.push_back("--features");
+        command.push_back(features);
+    }
+    wxString library = wxString::FromUTF8(change.name);
+    if (!change.version.empty()) {
+        library << "@" << (change.is_exact ? "=" : "") << wxString::FromUTF8(change.version);
+    }
+    command.push_back(library);
+    StartWork(command, IProcessBuildInLock);
+}
+
+void clCrateInstaller::StartWork(const std::vector<wxString>& command, size_t flags)
+{
+    if (m_work) {
+        return;
+    }
+    m_work_output.clear();
+    m_is_ok = false;
+    m_work = ::CreateAsyncProcess(this, command, kProcessFlags | flags);
+    if (!m_work) {
+        Send(wxEVT_CRATES_DONE, wxEmptyString, 0);
+    }
+}
+
+void clCrateInstaller::Stop()
+{
+    if (m_work) {
+        // Cargo too: the script is the leader of a process group
+        wxKill(m_work->GetPid(), wxSIGTERM, nullptr, wxKILL_CHILDREN);
+    }
+}
+
+void clCrateInstaller::OnOutput(clProcessEvent& event)
+{
+    if (event.GetProcess() == m_check) {
+        m_check_output << event.GetOutput();
+    } else if (event.GetProcess() == m_work) {
+        m_work_output << event.GetOutput();
+        SendLines(false);
+    }
+}
+
+void clCrateInstaller::OnTerminated(clProcessEvent& event)
+{
+    IProcess* process = event.GetProcess();
+    if (process == m_check) {
+        m_check = nullptr;
+        ReadCheck();
+    } else if (process == m_work) {
+        m_work = nullptr;
+        SendLines(true);
+        Send(wxEVT_CRATES_DONE, wxEmptyString, m_is_ok ? 1 : 0);
+    }
+    delete process;
+}
+
+void clCrateInstaller::SendLines(bool is_end)
+{
+    if (is_end && !m_work_output.empty()) {
+        m_work_output << "\n";
+    }
+    wxString text;
+    int where = wxNOT_FOUND;
+    while ((where = m_work_output.Find('\n')) != wxNOT_FOUND) {
+        wxString line = m_work_output.Mid(0, where).Trim();
+        m_work_output.Remove(0, where + 1);
+        if (line == "@@done") {
+            m_is_ok = true;
+        } else if (!line.StartsWith("@@")) {
+            text << line << "\n";
+        }
+    }
+    if (!text.empty()) {
+        Send(wxEVT_CRATES_OUTPUT, text, 0);
+    }
+}
+
+void clCrateInstaller::Send(wxEventType type, const wxString& text, int value)
+{
+    clCommandEvent event{type};
+    event.SetString(text);
+    event.SetInt(value);
+    m_owner->QueueEvent(event.Clone());
+}

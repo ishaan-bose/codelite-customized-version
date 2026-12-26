@@ -119,6 +119,13 @@ private:
     std::optional<Reply> DoAddLibrary(const Request& request);
     /// What an Xmake project builds, and what is missing
     static wxString GetXmakeStatus();
+    /// Open the "Add Library" window with this library. `command`: "suggest_library" or "suggest_crate"
+    Reply SuggestLibrary(const Request& request, const wxString& name, const wxString& command);
+
+    // AgentToolsCargo.cpp
+    static wxString GetCargoStatus();
+    /// "libraries" in a Rust project
+    static Reply GetCrates(const Request& request);
 
     std::optional<Reply> StartProgram(const Request& request,
                                       const wxString& command,

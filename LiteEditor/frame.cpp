@@ -63,6 +63,7 @@
 #include "build_custom_targets_menu_manager.h"
 #include "build_settings_config.h"
 #include "clAboutDialog.h"
+#include "clAddCrateDlg.hpp"
 #include "clAddLibraryDlg.hpp"
 #include "clBootstrapWizard.h"
 #include "clCustomiseToolBarDlg.h"
@@ -648,6 +649,8 @@ EVT_MENU(XRCID("check_for_update"), clMainFrame::OnCheckForUpdate)
 EVT_MENU(XRCID("reset_codelite"), clMainFrame::OnResetCodeLite)
 EVT_MENU(XRCID("add_library"), clMainFrame::OnAddLibrary)
 EVT_MENU(XRCID("suggest_library"), clMainFrame::OnAddLibrary)
+EVT_MENU(XRCID("add_crate"), clMainFrame::OnAddLibrary)
+EVT_MENU(XRCID("suggest_crate"), clMainFrame::OnAddLibrary)
 EVT_MENU(XRCID("run_setup_wizard"), clMainFrame::OnRunSetupWizard)
 
 //-----------------------------------------------------------------
@@ -5466,6 +5469,15 @@ void clMainFrame::OnResetCodeLite(wxCommandEvent& e)
 
 void clMainFrame::OnAddLibrary(wxCommandEvent& e)
 {
+    if (e.GetId() == XRCID("add_crate") || e.GetId() == XRCID("suggest_crate")) {
+        // The name of a Rust library: from the code, or from the AI plugin
+        clAddCrateDlg::Open(this, e.GetString(), e.GetId() == XRCID("suggest_crate"));
+        return;
+    }
+    if (e.GetId() == XRCID("add_library") && e.GetString().empty() && clAddCrateDlg::IsForRust()) {
+        clAddCrateDlg::Open(this, wxEmptyString);
+        return;
+    }
     if (e.GetId() == XRCID("suggest_library")) {
         // From the AI plugin: the name of a library
         clAddLibraryDlg::Open(this, wxEmptyString, e.GetString());

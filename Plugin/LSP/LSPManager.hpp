@@ -112,6 +112,9 @@ public:
 
     /// The header that is missing in this line of the file (counted from 0), for example "fmt/core.h". Can be empty
     wxString GetMissingHeader(const wxString& filepath, int line) const;
+    /// The name of the Rust library that is not in the project, if the problem is about that. It is as in the code:
+    /// "actix_web" can be "actix-web" on crates.io
+    static wxString GetMissingCrate(const LSP::Diagnostic& diagnostic);
     void Initialise();
 
     //----------------------------
@@ -485,7 +488,7 @@ protected:
                             const wxArrayString& only = {});
     void ShowCodeActions();
     /// Open the "Add Library" window for this header
-    void AddLibrary(const wxString& header);
+    void AddLibrary(const wxString& header, bool is_crate);
 
     /**
      * @brief find an editor either by local or remote path
@@ -520,6 +523,7 @@ protected:
         wxStringSet_t servers;
         std::vector<std::pair<wxString, LSP::CodeAction>> actions; // server name, action
         wxString missing_header;                                   // CodeLite can add its library
+        bool is_crate = false; // missing_header is the name of a Rust library
     };
     PendingCodeActions m_pendingCodeActions;
     /// The file of the code action that waits for its edit, and the modification count of its text

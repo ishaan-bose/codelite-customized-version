@@ -2373,6 +2373,10 @@ void Manager::RequestCodeActions(IEditor* editor,
         if (m_pendingCodeActions.missing_header.empty()) {
             m_pendingCodeActions.missing_header = GetMissingHeader(diagnostic);
         }
+        if (m_pendingCodeActions.missing_header.empty()) {
+            m_pendingCodeActions.missing_header = GetMissingCrate(diagnostic);
+            m_pendingCodeActions.is_crate = !m_pendingCodeActions.missing_header.empty();
+        }
     }
     for (const auto& server : GetServersForEditor(*editor)) {
         if (server->IsInitialized() && server->IsCodeActionSupported()) {
@@ -2438,7 +2442,7 @@ void Manager::ShowCodeActions()
     // prompt the user
     auto& actions = pending.actions;
     if (actions.empty() && !pending.missing_header.empty()) {
-        AddLibrary(pending.missing_header);
+        AddLibrary(pending.missing_header, pending.is_crate);
         return;
     }
     if (actions.empty()) {
@@ -2475,7 +2479,8 @@ void Manager::ShowCodeActions()
             choices.Add(action.GetTitle());
         }
         if (can_add_library) {
-            choices.Add(wxString::Format(_("Add the library for <%s>..."), pending.missing_header));
+            choices.Add(wxString::Format(pending.is_crate ? _("Add the library \"%s\"...") : _("Add the library for <%s>..."),
+                                         pending.missing_header));
         }
 
         // prompt the user to choose an action
@@ -2489,7 +2494,7 @@ void Manager::ShowCodeActions()
         }
         selected = selection;
         if (selected >= actions.size()) {
-            AddLibrary(pending.missing_header);
+            AddLibrary(pending.missing_header, pending.is_crate);
             return;
         }
     } else {
@@ -2527,9 +2532,9 @@ void Manager::ShowCodeActions()
     ApplyCodeAction(server_name, pending.path, action);
 }
 
-void Manager::AddLibrary(const wxString& header)
+void Manager::AddLibrary(const wxString& header, bool is_crate)
 {
-    wxCommandEvent event{wxEVT_MENU, XRCID("add_library")};
+    wxCommandEvent event{wxEVT_MENU, is_crate ? XRCID("add_crate") : XRCID("add_library")};
     event.SetString(header);
     EventNotifier::Get()->TopFrame()->GetEventHandler()->AddPendingEvent(event);
 }
