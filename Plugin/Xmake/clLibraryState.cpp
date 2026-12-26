@@ -10,6 +10,7 @@
 #include <map>
 #include <wx/dir.h>
 #include <wx/filename.h>
+#include <wx/time.h>
 #include <wx/utils.h>
 
 namespace
