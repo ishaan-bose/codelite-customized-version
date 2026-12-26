@@ -41,6 +41,9 @@ public:
     /// Is the package asked for with add_requires()?
     bool HasRequires(const clCppLibrary& library) const;
 
+    /// What stands in add_requires(), for example "fmt", "sfml 2.6.x" or "vcpkg::muparser"
+    std::vector<std::string> GetRequires() const;
+
     /// The new text, or nullopt when this file is written in a way that CodeLite cannot change safely
     std::optional<std::string>
     AddLibrary(const std::string& target, const clCppLibrary& library, const Options& options) const;

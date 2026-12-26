@@ -238,6 +238,28 @@ bool clXmakeFile::HasRequires(const clCppLibrary& library) const
     });
 }
 
+std::vector<std::string> clXmakeFile::GetRequires() const
+{
+    std::vector<std::string> names;
+    for (const auto& call : m_calls) {
+        if (call.name != "add_requires" || call.end == std::string::npos) {
+            continue;
+        }
+        // The names come first, then the options: add_requires("a", "b", {system = false, alias = "c"})
+        const size_t options = std::min(m_text.find('{', call.begin), call.end);
+        size_t pos = call.begin;
+        for (const auto& text : call.strings) {
+            pos = m_text.find(text, pos);
+            if (pos >= options) {
+                break;
+            }
+            pos += text.size();
+            names.push_back(text);
+        }
+    }
+    return names;
+}
+
 clXmakeFile::Lines clXmakeFile::GetLines(const clCppLibrary& library, const Options& options)
 {
     const std::string alias = library.GetAlias();

@@ -19,6 +19,8 @@
 | Xmake projects | `Plugin/Xmake/`: `clXmake` (files, no windows, with unit tests) and `clXmakeProject` (reads and builds the open project). `LiteEditor/clNewProjectDlg`, `LiteEditor/clToolSetupDlg` (sets up Xmake, Rust, and "Set Up This Computer") |
 | Package managers of Linux | `Plugin/clSystemPackages` (which one, and the install commands), `Runtime/cpp-libraries/system-packages.json` (the Ubuntu names on other systems) |
 | Add Library | `Runtime/cpp-libraries/` (the list and the scripts, with an own README), `CodeLite/clLibraryCatalog` (reads and searches the list), `CodeLite/clXmakeFile` (changes `xmake.lua`), `LiteEditor/clAddLibraryDlg`, `LiteEditor/clLibraryInstaller` |
+| Libraries in the side bar and above the code | `Plugin/clProjectLibraries` (the list below the files), `LiteEditor/MissingLibraryBar` (the bar), `Plugin/Xmake/clLibraryState` (what is on this computer). They read files only |
+| Light bulbs and code actions | `Plugin/LSP/LSPManagerLightBulbs.cpp`, and `ChooseCodeAction` in `Plugin/LSP/LSPManager.cpp` |
 | Rust projects | `Plugin/Rust/clCargo` (files, no windows) and `clCargoProject` (reads, builds and tests the open project, and asks if you trust it), `Plugin/Rust/clRustLocator` (finds Rust), `Plugin/LSP/RustAnalyzer` |
 | Rust libraries | `Runtime/rust-libraries/` (scripts, and which libraries need packages of the system), `Plugin/Rust/clCrates` (reads the answers of crates.io and Cargo, with unit tests), `Plugin/Rust/clCrateInstaller` (downloads and adds), `LiteEditor/clCratesIo` (asks crates.io), `LiteEditor/clAddCrateDlg` |
 | Python | `Plugin/LSP/PythonTools`, `Runtime/codelite-python-tools`, `LiteEditor/editorsettingspython` |
@@ -80,9 +82,9 @@ unit test checks it.
 
 | Kind | Numbers |
 |---|---|
-| Markers | 0 run icon, 1-2 logpoints, 3-7 bookmarks, 8-14 breakpoints, 15-18 lines, errors and warnings, 19 breakpoint under the mouse, 22-24 git. Free: 20, 21 |
+| Markers | 0 run icon, 1-2 logpoints, 3-7 bookmarks, 8-14 breakpoints, 15-18 lines, errors and warnings, 19 breakpoint under the mouse, 20-21 light bulbs, 22-24 git. None is free |
 | Indicators | 20-21 symbol at the caret, 22-25 bracket colours, 26 unused code |
-| Margins | 0 folding, 1 line numbers, 2 git, 3 breakpoints and bookmarks, 4 run icon, 5 separator |
+| Margins | 0 folding, 1 line numbers, 2 git, 3 breakpoints and bookmarks, 4 light bulb, 5 run icon, 6 separator |
 
 New markers must be made empty in the minimap (`LiteEditor/mainbook.cpp`).
 

@@ -143,13 +143,15 @@ A dense summary. Each title links to the full page. The keys are those of the de
   It has the commands for Ubuntu, Fedora, Arch and openSUSE, and you press Enter for everything that needs a password.
 - **[C++ projects with libraries](docs/docs/fork/cpp-projects.md)**: a new C++ project is one name and one click. `F5` builds and
   starts it, Xmake downloads the libraries, and completion works at once. CodeLite sets up Xmake after one question.
-- **[Add Library](docs/docs/fork/cpp-projects.md#add-a-library)**: search 2,177 C and C++ libraries, see what is downloaded and how big it is,
+- **[Add Library](docs/docs/fork/cpp-projects.md#add-a-library)**: search 2,177 C and C++ libraries, a bar above the code offers the one that is missing, see what is downloaded and how big it is,
   and click. Or press `Alt+Enter` on an `#include` that is not found.
 - **[Rust projects](docs/docs/fork/rust-projects.md)**: one window sets up Rust, then a new project is one name and one click. `F5`, tests, Clippy
   and completion work at once. `Add Library` searches crates.io, the official list, live: versions, features, documentation and licence are shown.
 - **[Completion and editing](docs/docs/fork/completion-and-editing.md)**: the list opens at the first letter, matches initials and
   parts of words, ranks better and shows the kind of each entry. Tab steps through the arguments, and the `#include` is added for you.
   Multiple cursors with Ctrl+Click and `Ctrl+D`, expand selection, go to definition with Alt+Click.
+- **[Light bulbs](docs/docs/fork/problems-and-language-tools.md#quick-fixes)**: a bulb in the margin where CodeLite can fix or change the code, with one
+  menu for all fixes and refactorings (Alt+Enter).
 - **[Editor view](docs/docs/fork/editor-view.md)**: sticky scroll, coloured bracket pairs, inlay hints, unused code in grey,
   highlight of the symbol at the caret, peek definition and references (`Alt+F12`), Call Hierarchy (`Alt+Shift+H`).
 - **[Git and local history](docs/docs/fork/git-and-history.md)**: change marks in the margin while you type, with a small

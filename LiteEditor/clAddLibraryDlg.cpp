@@ -3,8 +3,10 @@
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "Platform/Platform.hpp"
 #include "Theme/clTheme.hpp"
+#include "Xmake/clLibraryState.hpp"
 #include "Xmake/clXmake.hpp"
 #include "Xmake/clXmakeProject.hpp"
+#include "clProjectLibraries.hpp"
 #include "clSystemPackages.hpp"
 #include "clThemedListCtrl.h"
 #include "cl_standard_paths.h"
@@ -21,7 +23,6 @@
 #include <iterator>
 #include <wx/button.h>
 #include <wx/choice.h>
-#include <wx/dir.h>
 #include <wx/display.h>
 #include <wx/filename.h>
 #include <wx/gauge.h>
@@ -68,17 +69,6 @@ wxString FormatSize(double mb)
     return mb < 10 ? wxString::Format("%.1f MB", mb) : wxString::Format("%.0f MB", mb);
 }
 
-/// Xmake keeps a package in ~/.xmake/packages/f/fmt/VERSION/HASH/manifest.txt
-bool IsInstalled(const std::string& package, const wxString& vcpkg)
-{
-    if (package.starts_with("vcpkg::")) {
-        return wxDirExists(vcpkg + "/installed/x64-linux/share/" + ToWx(package.substr(7)));
-    }
-    const wxString folder =
-        wxGetHomeDir() + "/.xmake/packages/" + wxString(wxTolower(wxUniChar(package[0]))) + "/" + ToWx(package);
-    return wxDirExists(folder) && !wxDir::FindFirst(folder, "manifest.txt").empty();
-}
-
 wxString Join(const std::vector<std::string>& items)
 {
     wxString text;
@@ -99,17 +89,22 @@ wxStaticText* NewLink(wxWindow* parent, const wxString& address)
 }
 } // namespace
 
-void clAddLibraryDlg::Open(wxWindow* parent, const wxString& header, const wxString& suggestion)
+void clAddLibraryDlg::Open(wxWindow* parent, const wxString& header, const wxString& library, Mode mode)
 {
     if (!the_dialog) {
         the_dialog = new clAddLibraryDlg(parent);
     }
     // While a library is installed, the window shows that
     if (the_dialog->m_state == State::kChoose || the_dialog->m_state == State::kDone) {
-        the_dialog->ShowHeader(header, suggestion);
+        the_dialog->ShowHeader(header, library, mode);
     }
     the_dialog->Show();
     the_dialog->Raise();
+}
+
+bool clAddLibraryDlg::IsBusy()
+{
+    return the_dialog && (the_dialog->m_state == State::kSystemPackages || the_dialog->m_state == State::kInstalling);
 }
 
 clAddLibraryDlg::clAddLibraryDlg(wxWindow* parent)
@@ -141,7 +136,7 @@ clAddLibraryDlg::clAddLibraryDlg(wxWindow* parent)
     m_target->SetToolTip(_("The program or library of your project that uses the new library"));
     m_back = new wxButton(this, wxID_ANY, _("Back"));
     m_close = new wxButton(this, wxID_CANCEL, _("Close"));
-    m_main = new wxButton(this, wxID_OK, _("Install and Add"));
+    m_main = new wxButton(this, wxID_OK, _("Download and Add"));
     buttons->Add(m_target_label, wxSizerFlags().CenterVertical().Border(wxRIGHT, 5));
     buttons->Add(m_target, wxSizerFlags().CenterVertical());
     buttons->AddStretchSpacer();
@@ -254,23 +249,39 @@ wxWindow* clAddLibraryDlg::CreateInstallPage(wxWindow* parent)
     return m_install_page;
 }
 
-void clAddLibraryDlg::ShowHeader(const wxString& header, const wxString& suggestion)
+void clAddLibraryDlg::ShowHeader(const wxString& header, const wxString& name, Mode mode)
 {
+    m_start_now = false;
     SetState(State::kChoose, "");
     m_header = header;
     // UpdateList() keeps the library that is selected
     const auto& libraries = m_catalog.GetLibraries();
-    const auto library = std::ranges::find(libraries, suggestion.ToStdString(wxConvUTF8), &clCppLibrary::name);
+    const auto library = std::ranges::find(libraries, name.ToStdString(wxConvUTF8), &clCppLibrary::name);
     m_library = library == libraries.end() ? nullptr : &*library;
-    SetTitle(m_library ? _("Add Library (suggested by the AI)") : _("Add Library"));
+    SetTitle(m_library && mode == Mode::kSuggestion ? _("Add Library (suggested by the AI)") : _("Add Library"));
     m_version.clear();
     m_linking = clXmakeFile::Linking::kDefault;
     m_is_own_copy = false;
-    m_search->ChangeValue(m_library ? suggestion : header);
+    m_search->ChangeValue(m_library ? name : header);
     ReadProject();
     UpdateList();
     m_search->SetFocus();
     m_search->SelectAll();
+    m_start_now = mode == Mode::kStart && m_library;
+    StartNow();
+}
+
+void clAddLibraryDlg::StartNow()
+{
+    if (!m_start_now || m_state != State::kChoose || !m_is_checked) {
+        return; // OnSystemChecked() tries it again
+    }
+    m_start_now = false;
+    // Packages of the system need the password of the user, and several targets are a choice
+    const bool has_system_packages = NeedsSystemCheck() && !m_installer.GetSystemPackages().missing.empty();
+    if (GetProblem().empty() && !has_system_packages && m_target->GetCount() == 1) {
+        Start();
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -426,6 +437,7 @@ void clAddLibraryDlg::UpdateList()
 void clAddLibraryDlg::SelectLibrary(const clCppLibrary* library)
 {
     if (library != m_library) {
+        m_start_now = false; // the user chooses
         m_library = library;
         m_version.clear();
         m_linking = clXmakeFile::Linking::kDefault;
@@ -623,7 +635,7 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
     for (const auto& download : m_catalog.GetDownloads(*m_library)) {
         wxString name = ToWx(download.package);
         name.Replace("vcpkg::", "");
-        if ((IsInstalled(download.package, vcpkg) && !(is_first && m_is_own_copy)) ||
+        if ((clLibraryState::IsPackageInstalled(download.package) && !(is_first && m_is_own_copy)) ||
             (download.tool && ThePlatform->Which(name))) {
             if (is_first) {
                 add_row(name, "", _("already there"));
@@ -641,7 +653,8 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
     for (const auto& library : m_catalog.GetLibraries()) {
         if (library.package != m_library->package && library.install == clCppLibrary::Install::kAuto &&
             library.GetSource() != clCppLibrary::Source::kSystem && file.HasRequires(library) &&
-            !IsInstalled(library.package, vcpkg) && std::ranges::find(others, library.GetAlias()) == others.end()) {
+            !clLibraryState::IsPackageInstalled(library.package) &&
+            std::ranges::find(others, library.GetAlias()) == others.end()) {
             others.push_back(library.GetAlias());
         }
     }
@@ -843,6 +856,9 @@ void clAddLibraryDlg::UpdateButtons()
     m_back->Show(!is_choose);
     m_back->SetLabel(is_running ? _("Stop") : (m_state == State::kDone ? _("Add Another") : _("Back")));
     m_close->SetLabel(is_running ? _("Hide") : _("Close"));
+    const bool is_there = m_library && !m_project.empty() && !m_is_own_copy &&
+                          clLibraryState::GetDownload(*m_library, m_project).is_nothing;
+    m_main->SetLabel(is_there ? _("Add") : _("Download and Add"));
     m_main->Show(is_choose);
     m_main->Enable(is_choose && GetProblem().empty());
     Layout();
@@ -916,6 +932,7 @@ void clAddLibraryDlg::OnSystemChecked(clCommandEvent& event)
     if (m_state == State::kChoose) {
         m_is_checked = true;
         UpdateDetails();
+        StartNow();
     } else if (m_state == State::kSystemPackages && m_installer.GetSystemPackages().missing.empty() &&
                m_installer.GetSystemPackages().error.empty()) {
         AddAndInstall();
@@ -1046,6 +1063,8 @@ void clAddLibraryDlg::SetState(State state, const wxString& message)
     UpdateResult();
     m_install_page->Layout();
     UpdateButtons();
+    clCommandEvent event{wxEVT_LIBRARIES_CHANGED};
+    EventNotifier::Get()->AddPendingEvent(event);
 }
 
 void clAddLibraryDlg::CloseTerminal()

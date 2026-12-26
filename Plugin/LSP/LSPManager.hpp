@@ -13,8 +13,8 @@
 #include "database/entry.h"
 
 #include <map>
-#include <set>
 #include <memory>
+#include <set>
 #include <unordered_set>
 #include <vector>
 #include <wx/event.h>
@@ -113,6 +113,13 @@ public:
 
     /// The header that is missing in this line of the file (counted from 0), for example "fmt/core.h". Can be empty
     wxString GetMissingHeader(const wxString& filepath, int line) const;
+    /// The header or the Rust library that this problem is about. Can be empty
+    struct MissingLibrary {
+        wxString name; // a header like "fmt/core.h", or a crate like "serde"
+        bool is_crate = false;
+        int line = 0;
+    };
+    std::vector<MissingLibrary> GetMissingLibraries(const wxString& filepath) const;
     /// The name of the Rust library that is not in the project, if the problem is about that. It is as in the code:
     /// "actix_web" can be "actix-web" on crates.io
     static wxString GetMissingCrate(const LSP::Diagnostic& diagnostic);
@@ -422,6 +429,16 @@ protected:
     void OnMarginClicked(clEditorEvent& event);
     void OnCodeActionAvailable(LSPEvent& event);
     void OnCodeActionsTimeout(wxTimerEvent& event);
+    // The light bulbs, see LSPManagerLightBulbs.cpp
+    void OnLightBulbTimer(wxTimerEvent& event);
+    void OnLightBulbClicked(clEditorEvent& event);
+    void OnLightBulbActions(LSPEvent& event);
+    void AskForFixes(IEditor* editor);
+    /// The other places in `path`, the file of this problem, that the server names for it
+    static std::vector<LSP::Range> GetRelatedRanges(const LSP::Diagnostic& diagnostic, const wxString& path);
+    void AskForCaretActions(IEditor* editor);
+    void ShowFixBulbs();
+    bool HasCodeActions(IEditor* editor) const;
     void OnCodeActionResolved(LSPEvent& event);
     void OnApplyEdits(LSPEvent& event);
     void OnTypeFormatted(LSPEvent& event);
@@ -477,6 +494,16 @@ protected:
      */
     void StartSelectionSteps(IEditor* editor, const std::vector<LSP::Range>& ranges);
 
+    /// The code actions that arrived, and the servers that did not reply yet
+    struct PendingCodeActions {
+        wxString path;
+        wxUint64 modification_count = 0;                           // of the text that was sent
+        std::multiset<wxString> servers;                           // one entry for each reply that did not arrive yet
+        std::vector<std::pair<wxString, LSP::CodeAction>> actions; // server name, action
+        wxString missing_header;                                   // CodeLite can add its library
+        bool is_crate = false;                                     // missing_header is the name of a Rust library
+    };
+
     /**
      * @brief apply the edit of a code action, then send its command to the server
      */
@@ -488,8 +515,16 @@ protected:
     void RequestCodeActions(IEditor* editor,
                             const LSP::Range& range,
                             const std::vector<LSP::Diagnostic>& diags,
-                            const wxArrayString& only = {});
+                            const wxArrayString& only = {},
+                            const std::vector<LSP::Diagnostic>& others = {});
     void ShowCodeActions();
+    /// Show the actions as a menu at the caret. Returns the index of the chosen one, the number of actions for "Add
+    /// Library", or wxNOT_FOUND
+    int ChooseCodeAction(IEditor* editor, const PendingCodeActions& pending);
+    /// Ask for everything that can be done at the caret, and for the fixes of the other problems in its line
+    void RequestActionsAtCaret(IEditor* editor, const wxArrayString& only = {});
+    /// The same for another line: the caret goes to its first problem
+    void RequestActionsInLine(IEditor* editor, int line, const wxArrayString& only = {});
     /// Open the "Add Library" window for this header
     void AddLibrary(const wxString& header, bool is_crate);
 
@@ -519,19 +554,30 @@ protected:
     std::unordered_map<wxString, std::vector<LSP::Diagnostic>> m_diagnostics;
     /// the last diagnostics per file and per server
     std::unordered_map<wxString, std::map<wxString, std::vector<LSP::Diagnostic>>> m_serverDiagnostics;
-    /// The code actions that arrived, and the servers that did not reply yet
-    struct PendingCodeActions {
-        wxString path;
-        wxUint64 modification_count = 0; // of the text that was sent
-        std::multiset<wxString> servers; // one entry for each reply that did not arrive yet
-        std::vector<std::pair<wxString, LSP::CodeAction>> actions; // server name, action
-        wxString missing_header;                                   // CodeLite can add its library
-        bool is_crate = false;                                     // missing_header is the name of a Rust library
-    };
     PendingCodeActions m_pendingCodeActions;
     /// The file of the code action that waits for its edit, and the modification count of its text
     std::pair<wxString, wxUint64> m_resolvedCodeAction;
     wxTimer m_codeActionsTimer;
+    struct LightBulbs {
+        wxTimer timer;
+        int last_id = 0;                           // 0 is for the actions that the user asked for
+        std::unordered_set<wxString> new_problems; // files that need new bulbs
+        // The questions about the problems of one file
+        wxString path;
+        wxUint64 modification_count = 0;
+        std::unordered_map<int, int> questions; // id, line
+        int ticks = 0;                          // since the questions were sent
+        std::set<int> lines;                    // with a fix
+        // The caret, and the questions about it
+        wxString caret_path;
+        wxUint64 caret_modification_count = 0;
+        std::pair<int, int> caret{wxNOT_FOUND, wxNOT_FOUND}; // the selection
+        int caret_line = wxNOT_FOUND;
+        bool is_caret_asked = false;
+        bool has_caret_actions = false;
+        std::unordered_set<int> caret_questions;
+    };
+    LightBulbs m_bulbs;
     /// files that wait for a docblock (remote or local path), with the hash of the text that was sent
     std::unordered_map<wxString, size_t> m_pendingDocBlocks;
     struct DocumentLinks {
