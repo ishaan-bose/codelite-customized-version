@@ -13,6 +13,7 @@ public:
 protected:
     void OnCommentSelection(wxCommandEvent& event);
     void OnCommentLine(wxCommandEvent& event);
+    void OnInsertDocComment(wxCommandEvent& event);
 
 public:
     bool IsStringTriggerCodeComplete(const wxString& str) const override;

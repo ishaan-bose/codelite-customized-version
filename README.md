@@ -143,6 +143,8 @@ A dense summary. Each title links to the full page. The keys are those of the de
   starts it, Xmake downloads the libraries, and completion works at once. CodeLite sets up Xmake after one question.
 - **[Add Library](docs/docs/fork/cpp-projects.md#add-a-library)**: search 2,177 C and C++ libraries, see what is downloaded and how big it is,
   and click. Or press `Alt+Enter` on an `#include` that is not found.
+- **[Rust projects](docs/docs/fork/rust-projects.md)**: one window sets up Rust, then a new project is one name and one click. `F5`, tests, Clippy
+  and completion work at once. `Add Library` searches crates.io, the official list, live: versions, features, documentation and licence are shown.
 - **[Completion and editing](docs/docs/fork/completion-and-editing.md)**: the list opens at the first letter, matches initials and
   parts of words, ranks better and shows the kind of each entry. Tab steps through the arguments, and the `#include` is added for you.
   Multiple cursors with Ctrl+Click and `Ctrl+D`, expand selection, go to definition with Alt+Click.
@@ -156,7 +158,7 @@ A dense summary. Each title links to the full page. The keys are those of the de
   errors. clangd starts and refreshes by itself. Extra C++ checks, and formatting with your `.clang-format`.
 - **[AI agents](docs/docs/AI/agent_host.md)** (Linux), off until you switch them on with `AI` > `Use AI`: Claude Code, Codex and OpenCode run in a lock (bubblewrap) that shows them only
   your project and only their own AI company. They can build, read errors, help you debug, rename symbols, look up and change options. Downloads ask you each time.
-  In Xmake projects they can look for libraries and suggest one, and you decide.
+  In Xmake and Rust projects they can suggest a library, and you decide.
   Force Stop (`Ctrl+Alt+Shift+X`) ends everything, and changes can be undone. Needs `scripts/install-agent-tools.sh` once.
 - **[Python](docs/docs/fork/python.md)**: one button installs completion, type checks, quick fixes and formatting. Virtual
   environments are found automatically.

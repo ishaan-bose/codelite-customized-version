@@ -86,6 +86,7 @@ nav:
   - This fork:
       - What is different: fork/index.md
       - C++ projects with libraries: fork/cpp-projects.md
+      - Rust projects with libraries: fork/rust-projects.md
       - Completion and editing: fork/completion-and-editing.md
       - Editor view: fork/editor-view.md
       - Git changes and local history: fork/git-and-history.md

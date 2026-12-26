@@ -63,6 +63,8 @@ void clInfoBar::DisplayMessage(const wxString& message,
     UpdateIcon();
     // It is not a menu label: "&" is only a letter
     m_text->SetLabelText(message);
+    // wxWidgets 3.3.2 does nothing for a width that it had before, also when the text is new
+    m_text->Wrap(-1);
     m_text->Wrap(clTheme::Scale(kTextWidth));
 
     // This can be called from the event of one of the old buttons: destroy them later

@@ -3,6 +3,8 @@
 #include "ClangdChecks.hpp"
 #include "EditorView/InlayHintsView.hpp"
 #include "LSPManager.hpp"
+#include "Rust/clCrates.hpp"
+#include "StringUtils.h"
 #include "globals.h"
 #include "imanager.h"
 #include "macros.h"
@@ -71,6 +73,28 @@ wxString Manager::GetMissingHeader(const LSP::Diagnostic& diagnostic)
     static const wxRegEx message{"'([^']+)' file not found"};
     const wxString text = diagnostic.GetMessage();
     return message.Matches(text) ? message.GetMatch(text, 1) : wxString();
+}
+
+wxString Manager::GetMissingCrate(const LSP::Diagnostic& diagnostic)
+{
+    // rust-analyzer: unresolved extern crate, unresolved import `serde`
+    // rustc: unresolved import `serde`, cannot find module or crate `rand` in this scope, can't find crate for `rand`,
+    // use of unresolved module or unlinked crate `rand`, use of undeclared crate or module `rand`
+    static const wxRegEx message{
+        "(unresolved import|unlinked crate|crate or module|module or crate|crate for) `([^`]+)`"};
+    const wxString text = diagnostic.GetMessage();
+    if (!message.Matches(text)) {
+        return {};
+    }
+    const wxString path = message.GetMatch(text, 2);
+    const wxString name = path.BeforeFirst(':');
+    // These are the project itself and the libraries of Rust
+    static const wxArrayString known = StringUtils::BuildArgv("crate self super std core alloc proc_macro test");
+    // "a::b" is a wrong name in a library that is there, or a missing library. rustc knows: "help: ... unlinked crate"
+    const bool is_library = path == name || text.Contains("unlinked crate") || text.Contains("add it to your");
+    return is_library && known.Index(name) == wxNOT_FOUND && clCrates::IsValidName(name.ToStdString(wxConvUTF8))
+               ? name
+               : wxString();
 }
 
 wxString Manager::GetMissingHeader(const wxString& filepath, int line) const

@@ -17,8 +17,8 @@ class clEditor;
 /// Sent (with ProcessEvent) by an editor when its "run" icon is clicked. GetFileName() and GetLineNumber() are set
 wxDECLARE_EVENT(wxEVT_EDITOR_RUN_ICON_CLICKED, clEditorEvent);
 
-/// Builds, runs and debugs the current C, C++ or Python file, without a project. Also owns the "run" icon next to
-/// main() and the commands that were added for the debugger
+/// Builds, runs and debugs the current C, C++, Rust or Python file, without a project. Also owns the "run" icon next to
+/// main() and the tests of Rust and the commands that were added for the debugger
 class RunDebugManager : public wxEvtHandler
 {
 public:
@@ -42,7 +42,14 @@ public:
     bool Start(Action action);
 
 private:
-    bool DoStart(clEditor* editor, Action action);
+    struct Session;
+    /// `test`: start only this test of the file (Rust)
+    bool DoStart(clEditor* editor, Action action, const wxString& test = wxEmptyString);
+    /// Empty: there is no compiler
+    wxArrayString GetCompileCommand(const Session& session, wxString* toolchain) const;
+    /// When this file is a part of a Cargo project that is not open, it does not build alone: offer to open the project
+    bool OfferProject(const wxString& filename);
+    void StartTest(clEditor* editor, const wxString& test, bool debug);
     void DoRun();
     void DoDebug();
     bool HasBreakpoints(const wxString& filename) const;
@@ -57,7 +64,7 @@ private:
 
     // commands
     void OnRunConfigurations(wxCommandEvent& event);
-    /// When this file is a part of the open Xmake project: run this command for the project
+    /// When this file is a part of the open Xmake or Cargo project: run this command for the project
     bool StartProjectOfFile(const char* command);
     void OnRunFile(wxCommandEvent& event);
     void OnDebugFile(wxCommandEvent& event);
@@ -87,6 +94,7 @@ private:
         wxString filename;
         wxString executable;
         wxString python;
+        wxString test;
         SourceScan::Language language = SourceScan::Language::NONE;
         Action action = Action::RUN;
         RunConfiguration config;
@@ -99,5 +107,6 @@ private:
     wxString m_run_output;
     wxTimer m_run_timer;
     bool m_use_current_file = false;
+    wxString m_offered_project;
     std::map<wxString, RunConfiguration> m_configurations; // by file name
 };

@@ -3,6 +3,7 @@
 #include "BuildTab.hpp"
 #include "Problems/RunErrors.hpp"
 #include "RunDebugManager.h"
+#include "Rust/clCargoProject.hpp"
 #include "StringUtils.h"
 #include "aui/clAuiToolBarArt.h"
 #include "bitmap_loader.h"
@@ -250,6 +251,14 @@ void ProblemsTab::OnRunOutputChanged(clCommandEvent& event)
         Problem problem;
         problem.origin = Problem::Origin::RUN;
         problem.path = wxString::FromUTF8(error.file);
+        const auto& cargo = clCargoProject::Get().GetInfo();
+        if (cargo && !wxIsAbsolutePath(problem.path)) {
+            // Rust programs know their files from the folder of the project
+            const wxString path = cargo->workspace_root + "/" + problem.path;
+            if (wxFileName::FileExists(path)) {
+                problem.path = FileUtils::RealPath(path);
+            }
+        }
         problem.range = MakeRange(error.line - 1, error.column - 1);
         problem.message = wxString::FromUTF8(error.message);
         problem.source = _("Last run");

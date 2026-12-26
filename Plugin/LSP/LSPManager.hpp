@@ -4,6 +4,7 @@
 #include "CodeLiteRemoteHelper.hpp"
 #include "LSP/LSPEvent.h"
 #include "LSP/LanguageServerProtocol.h"
+#include "LSP/RustAnalyzer.hpp"
 #include "LSP/basic_types.h"
 #include "LanguageServerEntry.h"
 #include "clWorkspaceEvent.hpp"
@@ -12,6 +13,7 @@
 #include "database/entry.h"
 
 #include <map>
+#include <set>
 #include <memory>
 #include <unordered_set>
 #include <vector>
@@ -59,6 +61,13 @@ public:
      */
     void StartServersForEditor(IEditor* editor);
 
+    /// Start rust-analyzer when there is a Rust project or file, and start it again when it is for another project
+    void UpdateRustServer();
+
+    /// The server knows more than before, for example because it read the whole project: ask again for what it gives
+    /// without an action of the user
+    void OnRefreshNeeded(const wxString& server_name);
+
     void RestartAll(const std::unordered_set<wxString>& languages = {})
     {
         wxBusyCursor bc{};
@@ -104,6 +113,9 @@ public:
 
     /// The header that is missing in this line of the file (counted from 0), for example "fmt/core.h". Can be empty
     wxString GetMissingHeader(const wxString& filepath, int line) const;
+    /// The name of the Rust library that is not in the project, if the problem is about that. It is as in the code:
+    /// "actix_web" can be "actix-web" on crates.io
+    static wxString GetMissingCrate(const LSP::Diagnostic& diagnostic);
     void Initialise();
 
     //----------------------------
@@ -183,6 +195,8 @@ public:
      * @param editor The editor instance to search for declarations in
      */
     void FindDeclaration(IEditor* editor);
+    /// Without a server that knows implementations, this goes to the definition
+    void FindImplementation(IEditor* editor);
 
     /**
      * @brief Initiates code completion for the specified editor.
@@ -402,6 +416,8 @@ protected:
     bool IsTextUnchanged(const wxString& path, wxUint64 modification_count) const;
     void OnAllEditorsClosed(wxCommandEvent& event);
     void OnActiveEditorChanged(wxCommandEvent& event);
+    void OnCargoTrusted(clCommandEvent& event);
+    void OnCargoSetupDone(clCommandEvent& event);
     void OnWorkspaceScanCompleted(clWorkspaceEvent& event);
     void OnMarginClicked(clEditorEvent& event);
     void OnCodeActionAvailable(LSPEvent& event);
@@ -475,7 +491,7 @@ protected:
                             const wxArrayString& only = {});
     void ShowCodeActions();
     /// Open the "Add Library" window for this header
-    void AddLibrary(const wxString& header);
+    void AddLibrary(const wxString& header, bool is_crate);
 
     /**
      * @brief find an editor either by local or remote path
@@ -507,9 +523,10 @@ protected:
     struct PendingCodeActions {
         wxString path;
         wxUint64 modification_count = 0; // of the text that was sent
-        wxStringSet_t servers;
+        std::multiset<wxString> servers; // one entry for each reply that did not arrive yet
         std::vector<std::pair<wxString, LSP::CodeAction>> actions; // server name, action
         wxString missing_header;                                   // CodeLite can add its library
+        bool is_crate = false;                                     // missing_header is the name of a Rust library
     };
     PendingCodeActions m_pendingCodeActions;
     /// The file of the code action that waits for its edit, and the modification count of its text
@@ -544,6 +561,7 @@ protected:
     ClangdConfigWatcher m_clangdConfig;
     std::unique_ptr<wxTimer> m_clangdTimer;
     int m_clangdTicks{0};
+    RustAnalyzer::Place m_rustPlace; // where rust-analyzer runs
     bool m_shutdown_in_progress{false};
     std::function<void(const wxString, const wxString&, Manager::LogLevel)> m_logsink{nullptr};
 };

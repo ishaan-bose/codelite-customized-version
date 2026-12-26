@@ -5,7 +5,7 @@ downloads its libraries. All other project types still work as before, see [belo
 
 ## Make a project
 
-1. Click **New C++ Project** on the Welcome page, or use `File` > `New C++ Project...`.
+1. Click **New C++ Project...** in the left side panel, or use `File` > `New C++ Project...`.
 2. Give it a name and click `Create`.
 3. Press ++f5++.
 
@@ -167,4 +167,4 @@ The lock can read which Ubuntu packages are installed (`/var/lib/dpkg`), because
 ## Other project types
 
 The window of `New C++ Project...` also has the list of the other types: C++ workspace, File System
-Workspace (for example for CMake), Rust and the others. They work as before.
+Workspace (for example for CMake) and the others. They work as before. For Rust, see [Rust projects](rust-projects.md).

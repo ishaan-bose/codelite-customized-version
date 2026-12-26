@@ -1,6 +1,7 @@
 #!/bin/bash
 # Used by the "Add Library" window of CodeLite. It only reads.
-# Usage: check-system-packages.sh [--missing-only] PACKAGE...
+# Usage: check-system-packages.sh [--missing-only] [--rpm|--pacman] PACKAGE...
+# The names are the ones of Ubuntu, except after --rpm (Fedora, openSUSE) and --pacman (Arch): Rust libraries use these
 # Prints:
 #   missing: a b          the packages that are not installed
 #   install: 7            how many packages apt would install (with everything that they need)
@@ -12,6 +13,24 @@ if [ "$1" == "--missing-only" ]; then
   missing_only=1
   shift
 fi
+
+case "$1" in
+--rpm)
+  shift
+  missing=()
+  for package in "$@"; do
+    rpm -q --whatprovides "$package" >/dev/null 2>&1 || missing+=("$package")
+  done
+  echo "missing: ${missing[*]}"
+  exit 0
+  ;;
+--pacman)
+  shift
+  mapfile -t missing < <(pacman -T "$@")
+  echo "missing: ${missing[*]}"
+  exit 0
+  ;;
+esac
 
 if ! command -v apt-get >/dev/null || ! command -v dpkg-query >/dev/null; then
   echo "missing: $*"

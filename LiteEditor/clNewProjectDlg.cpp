@@ -1,5 +1,6 @@
 #include "clNewProjectDlg.hpp"
 
+#include "Rust/clCargo.hpp"
 #include "Theme/clTheme.hpp"
 #include "cl_config.h"
 #include "globals.h"
@@ -29,9 +30,10 @@ wxString GetDefaultLocation()
 }
 
 /// A name that is free in this folder, so that Enter is enough
-wxString GetFreeName(const wxString& location)
+wxString GetFreeName(const wxString& location, clNewProjectDlg::Type type)
 {
-    const wxString first = "MyProject";
+    // Rust names look like this. With capital letters, its compiler warns
+    const wxString first = type == clNewProjectDlg::Type::kCargo ? "my_project" : "MyProject";
     wxString name = first;
     for (int i = 2; wxFileName::Exists(location + "/" + name); ++i) {
         name = first + wxString::Format("%d", i);
@@ -44,7 +46,6 @@ wxString GetDescription(const wxString& type)
     static const std::map<wxString, wxString> descriptions = {
         {"C++", _("CodeLite's own project format, with makefiles")},
         {"File System Workspace", _("Any folder, with your own build commands. For example CMake")},
-        {"Rust", _("A Cargo project")},
         {"Docker", _("Containers")},
     };
     const auto iter = descriptions.find(type);
@@ -52,7 +53,7 @@ wxString GetDescription(const wxString& type)
 }
 } // namespace
 
-clNewProjectDlg::clNewProjectDlg(wxWindow* parent, const wxArrayString& types, bool select_other_type)
+clNewProjectDlg::clNewProjectDlg(wxWindow* parent, const wxArrayString& types, Type selected)
     : wxDialog(parent,
                wxID_ANY,
                _("New Project"),
@@ -69,22 +70,14 @@ clNewProjectDlg::clNewProjectDlg(wxWindow* parent, const wxArrayString& types, b
     };
     auto* sizer = new wxBoxSizer(wxVERTICAL);
 
-    auto* title = new wxBoxSizer(wxHORIZONTAL);
-    m_xmake = new wxRadioButton(
-        this, wxID_ANY, _("C++ project with libraries (Xmake)"), wxDefaultPosition, wxDefaultSize, wxRB_GROUP);
-    m_xmake->SetFont(m_xmake->GetFont().Bold());
-    auto* badge = new wxStaticText(this, wxID_ANY, " " + wxString(_("Recommended")) + " ");
-    badge->SetBackgroundColour(clTheme::Get(clThemeColour::kAccent));
-    badge->SetForegroundColour(clTheme::Get(clThemeColour::kAccentText));
-    title->Add(m_xmake, wxSizerFlags().CenterVertical());
-    title->Add(badge, wxSizerFlags().CenterVertical().Border(wxLEFT, 8));
-    sizer->Add(title, wxSizerFlags().Border(wxLEFT | wxRIGHT | wxTOP, 16));
-    sizer->AddSpacer(clTheme::Scale(4));
-    sizer->Add(add_text(this,
-                        _("Ready to run: press F5 to build and start it.\n"
-                          "Thousands of libraries: name one, and it is downloaded and set up for you.\n"
-                          "Code completion works at once. The same project also builds on Windows and macOS.")),
-               wxSizerFlags().Border(wxLEFT, 40));
+    m_xmake = AddRecommended(sizer,
+                             _("C++ project with libraries (Xmake)"),
+                             _("Ready to run: press F5 to build and start it.\n"
+                               "Thousands of libraries: name one, and it is downloaded and set up for you."));
+    m_cargo = AddRecommended(sizer,
+                             _("Rust project with libraries (Cargo)"),
+                             _("Ready to run: press F5 to build and start it.\n"
+                               "All the libraries of crates.io, the official place for them."));
     m_fields = CreateFields();
     sizer->AddSpacer(clTheme::Scale(12));
     sizer->Add(m_fields, wxSizerFlags().Expand().Border(wxLEFT, 40));
@@ -114,18 +107,37 @@ clNewProjectDlg::clNewProjectDlg(wxWindow* parent, const wxArrayString& types, b
 
     m_ok->SetDefault();
     m_xmake->Bind(wxEVT_RADIOBUTTON, [this](wxCommandEvent&) { UpdateState(); });
+    m_cargo->Bind(wxEVT_RADIOBUTTON, [this](wxCommandEvent&) { UpdateState(); });
     m_ok->Bind(wxEVT_BUTTON, &clNewProjectDlg::OnOK, this);
-    if (select_other_type && !m_others.empty()) {
+    if (selected == Type::kOther && !m_others.empty()) {
         m_others.front()->SetValue(true);
         m_others.front()->SetFocus();
     } else {
-        m_xmake->SetValue(true);
+        (selected == Type::kCargo ? m_cargo : m_xmake)->SetValue(true);
         m_name->SetFocus();
-        m_name->SelectAll();
     }
     UpdateState();
+    m_name->SelectAll();
     Fit();
     CentreOnParent();
+}
+
+wxRadioButton* clNewProjectDlg::AddRecommended(wxSizer* sizer, const wxString& text, const wxString& detail)
+{
+    auto* title = new wxBoxSizer(wxHORIZONTAL);
+    auto* button = new wxRadioButton(this, wxID_ANY, text, wxDefaultPosition, wxDefaultSize, m_xmake ? 0 : wxRB_GROUP);
+    button->SetFont(button->GetFont().Bold());
+    auto* badge = new wxStaticText(this, wxID_ANY, " " + wxString(_("Recommended")) + " ");
+    badge->SetBackgroundColour(clTheme::Get(clThemeColour::kAccent));
+    badge->SetForegroundColour(clTheme::Get(clThemeColour::kAccentText));
+    title->Add(button, wxSizerFlags().CenterVertical());
+    title->Add(badge, wxSizerFlags().CenterVertical().Border(wxLEFT, 8));
+    sizer->Add(title, wxSizerFlags().Border(wxLEFT | wxRIGHT | wxTOP, 16));
+    sizer->AddSpacer(clTheme::Scale(4));
+    auto* label = new wxStaticText(this, wxID_ANY, detail);
+    label->SetForegroundColour(clTheme::Get(clThemeColour::kDimText));
+    sizer->Add(label, wxSizerFlags().Border(wxLEFT, 40));
+    return button;
 }
 
 wxPanel* clNewProjectDlg::CreateFields()
@@ -134,11 +146,14 @@ wxPanel* clNewProjectDlg::CreateFields()
     auto* grid = new wxFlexGridSizer(2, 8, 8);
     grid->AddGrowableCol(1);
     const auto add_label = [&](const wxString& text) {
-        grid->Add(new wxStaticText(panel, wxID_ANY, text), wxSizerFlags().CenterVertical());
+        auto* label = new wxStaticText(panel, wxID_ANY, text);
+        grid->Add(label, wxSizerFlags().CenterVertical());
+        return label;
     };
     const wxString location = GetDefaultLocation();
     add_label(_("Name:"));
-    m_name = new wxTextCtrl(panel, wxID_ANY, GetFreeName(location));
+    m_name = new wxTextCtrl(panel, wxID_ANY, GetFreeName(location, Type::kXmake));
+    m_free_name = m_name->GetValue();
     m_name->SetMinSize(wxSize(clTheme::Scale(380), -1));
     grid->Add(m_name, wxSizerFlags().Expand());
 
@@ -150,12 +165,22 @@ wxPanel* clNewProjectDlg::CreateFields()
     row->Add(browse, wxSizerFlags().CenterVertical().Border(wxLEFT, 8));
     grid->Add(row, wxSizerFlags().Expand());
 
-    add_label(_("Language:"));
+    m_language_label = add_label(_("Language:"));
     m_language = new wxChoice(panel, wxID_ANY);
     m_language->Append("C++ 20");
     m_language->Append("C 17");
     m_language->SetSelection(clConfig::Get().Read(kLastLanguage, 0) == 1 ? 1 : 0);
     grid->Add(m_language);
+
+    m_kind_label = add_label(_("Type:"));
+    m_kind = new wxChoice(panel, wxID_ANY);
+    m_kind->Append(_("Program"));
+    m_kind->Append(_("Library"));
+    m_kind->SetSelection(0);
+    grid->Add(m_kind);
+    // Only one of the two is visible, see UpdateFields()
+    m_kind_label->Hide();
+    m_kind->Hide();
 
     grid->AddSpacer(0);
     m_result = new wxStaticText(
@@ -170,6 +195,11 @@ wxPanel* clNewProjectDlg::CreateFields()
     m_location->Bind(wxEVT_TEXT, [this](wxCommandEvent&) { UpdateState(); });
     browse->Bind(wxEVT_BUTTON, &clNewProjectDlg::OnBrowse, this);
     return panel;
+}
+
+clNewProjectDlg::Type clNewProjectDlg::GetType() const
+{
+    return m_xmake->GetValue() ? Type::kXmake : m_cargo->GetValue() ? Type::kCargo : Type::kOther;
 }
 
 wxString clNewProjectDlg::GetOtherType() const
@@ -191,18 +221,39 @@ wxString clNewProjectDlg::GetFolder() const
     return wxFileName(location, m_name->GetValue().Trim().Trim(false)).GetFullPath();
 }
 
+wxString clNewProjectDlg::CheckName() const
+{
+    return GetType() == Type::kCargo ? clCargo::CheckProjectName(m_name->GetValue())
+                                     : clXmake::CheckProjectName(m_name->GetValue());
+}
+
 void clNewProjectDlg::UpdateState()
 {
-    const bool is_xmake = GetOtherType().empty();
-    m_fields->Enable(is_xmake);
-    if (!is_xmake) {
+    const Type type = GetType();
+    m_fields->Enable(type != Type::kOther);
+    const bool is_cargo = type == Type::kCargo;
+    if (type != Type::kOther && m_kind->IsShown() != is_cargo) {
+        m_kind_label->Show(is_cargo);
+        m_kind->Show(is_cargo);
+        m_language_label->Show(!is_cargo);
+        m_language->Show(!is_cargo);
+        m_fields->Layout();
+    }
+    if (type != Type::kOther && m_name->GetValue() == m_free_name) {
+        // The user did not write a name yet
+        m_free_name = GetFreeName(m_location->GetValue(), type);
+        if (m_name->GetValue() != m_free_name) {
+            m_name->ChangeValue(m_free_name);
+        }
+    }
+    if (type == Type::kOther) {
         m_ok->SetLabel(_("Next..."));
         m_ok->Enable();
         return;
     }
     m_ok->SetLabel(_("Create"));
 
-    wxString problem = clXmake::CheckProjectName(m_name->GetValue());
+    wxString problem = CheckName();
     if (problem.empty() && !wxFileName(GetFolder()).IsAbsolute()) {
         problem = _("The location must be the full path of a folder");
     }
@@ -226,10 +277,15 @@ void clNewProjectDlg::OnBrowse(wxCommandEvent& event)
 
 void clNewProjectDlg::OnOK(wxCommandEvent& event)
 {
-    if (GetOtherType().empty()) {
-        const auto language = m_language->GetSelection() == 1 ? clXmake::Language::kC : clXmake::Language::kCxx;
+    if (GetType() != Type::kOther) {
         wxString error;
-        m_source_file = clXmake::CreateProject(GetFolder(), m_name->GetValue(), language, error);
+        if (GetType() == Type::kCargo) {
+            const auto kind = m_kind->GetSelection() == 1 ? clCargo::Kind::kLibrary : clCargo::Kind::kProgram;
+            m_source_file = clCargo::CreateProject(GetFolder(), m_name->GetValue(), kind, error);
+        } else {
+            const auto language = m_language->GetSelection() == 1 ? clXmake::Language::kC : clXmake::Language::kCxx;
+            m_source_file = clXmake::CreateProject(GetFolder(), m_name->GetValue(), language, error);
+        }
         if (m_source_file.empty()) {
             ::wxMessageBox(error, _("New Project"), wxOK | wxCENTER | wxICON_WARNING, this);
             return;

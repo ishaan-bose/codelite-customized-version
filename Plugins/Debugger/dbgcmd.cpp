@@ -792,8 +792,17 @@ bool DbgCmdBreakList::ProcessOutput(const wxString& line)
         breakpoint.what.swap(bkpt["what"].value);
         breakpoint.at.swap(bkpt["at"].value);
         breakpoint.file = get_file_name(bkpt);
-
         wxString lineNumber = bkpt["line"].value;
+
+        // One line can be at several addresses, for example println!() in Rust, or a template in C++. Then the file and
+        // the line are only in the list of the addresses
+        auto& locations = bkpt["locations"].children;
+        if (breakpoint.file.empty() && !locations.empty()) {
+            auto& location = *locations[0];
+            breakpoint.file = get_file_name(location);
+            lineNumber = location["line"].value;
+        }
+
         if (!lineNumber.empty()) {
             breakpoint.lineno = wxAtoi(lineNumber);
         }

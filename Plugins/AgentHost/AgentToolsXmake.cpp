@@ -4,6 +4,8 @@
 #include "../../AgentGuard/Rules.hpp"
 #include "AgentLibraries.hpp"
 #include "AgentTools.hpp"
+#include "Rust/clCargoProject.hpp"
+#include "Rust/clCrates.hpp"
 #include "Xmake/clXmake.hpp"
 #include "Xmake/clXmakeProject.hpp"
 #include "clLibraryCatalog.hpp"
@@ -89,6 +91,8 @@ wxString Describe(const clCppLibrary& library, const Installed& installed)
     }
     return text;
 }
+
+bool IsRust() { return clCargoProject::Get().IsOpen() && !clXmakeProject::Get().IsOpen(); }
 } // namespace
 
 wxString AgentTools::GetXmakeStatus()
@@ -115,6 +119,9 @@ wxString AgentTools::GetXmakeStatus()
 
 std::optional<AgentTools::Reply> AgentTools::DoLibraries(const Request& request)
 {
+    if (IsRust()) {
+        return GetCrates(request);
+    }
     const wxString action = request.args.size() > 1 ? request.args[1] : wxString();
     if (action == "installed" && request.args.size() == 2) {
         const Installed installed = ReadInstalled();
@@ -170,8 +177,14 @@ std::optional<AgentTools::Reply> AgentTools::DoAddLibrary(const Request& request
     if (name.empty()) {
         return Refuse("Use: codelite-tools add-library \"<name>\" \"<reason>\"");
     }
+    if (IsRust()) {
+        return clCrates::IsValidName(name.ToStdString(wxConvUTF8))
+                   ? SuggestLibrary(request, name, "suggest_crate")
+                   : Refuse("This is not a name of crates.io. Use only the name, without a version.");
+    }
     if (!clXmakeProject::Get().IsOpen()) {
-        return Refuse("This works only in an Xmake project (a folder with xmake.lua). See: codelite-tools help "
+        return Refuse("This works only in an Xmake project (a folder with xmake.lua) or a Rust project (Cargo.toml). "
+                      "See: codelite-tools help "
                       "install-packages");
     }
     // The complete name, or the name of the package
@@ -194,6 +207,11 @@ std::optional<AgentTools::Reply> AgentTools::DoAddLibrary(const Request& request
     if (library->install == clCppLibrary::Install::kByHand) {
         return Refuse("CodeLite cannot install this library. Tell the user what to do: " + ToWx(library->note));
     }
+    return SuggestLibrary(request, ToWx(library->name), "suggest_library");
+}
+
+AgentTools::Reply AgentTools::SuggestLibrary(const Request& request, const wxString& name, const wxString& command)
+{
     // The user can be about to press the button for another library
     const wxWindow* window = wxWindow::FindWindowByName("AddLibraryDlg");
     if (window != nullptr && window->IsShown()) {
@@ -205,8 +223,8 @@ std::optional<AgentTools::Reply> AgentTools::DoAddLibrary(const Request& request
     if (!MayOpenWindow(why)) {
         return Refuse(why);
     }
-    wxCommandEvent event(wxEVT_MENU, XRCID("suggest_library"));
-    event.SetString(ToWx(library->name));
+    wxCommandEvent event(wxEVT_MENU, wxXmlResource::GetXRCID(command));
+    event.SetString(name);
     event.SetEventObject(EventNotifier::Get()->TopFrame());
     EventNotifier::Get()->TopFrame()->GetEventHandler()->AddPendingEvent(event);
     const wxString reason =
@@ -214,9 +232,9 @@ std::optional<AgentTools::Reply> AgentTools::DoAddLibrary(const Request& request
     if (!reason.empty()) {
         clGetManager()->SetStatusMessage(_("The AI says: ") + reason, 30);
     }
-    return Reply{
-        true,
-        "The Add Library window is open, with this library selected. Nothing is installed: the user decides, and "
-        "the window then adds the lines to xmake.lua, so do not add them yourself. Tell the user in the chat "
-        "why you suggest it, and go on when the user says that it is installed."};
+    return {true,
+            "The Add Library window is open, with this library selected (if it exists). Nothing is installed: the user "
+            "decides, and the window then adds it to xmake.lua or Cargo.toml, so do not add it yourself. Tell the user "
+            "in the chat "
+            "why you suggest it, and go on when the user says that it is installed."};
 }

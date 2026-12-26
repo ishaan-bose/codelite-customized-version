@@ -1,7 +1,9 @@
 #include "FileContentTracker.hpp"
 
-#include "Diff/clDTL.h"
 #include "file_logger.h"
+
+#include <algorithm>
+#include <string>
 
 namespace
 {
@@ -27,56 +29,58 @@ void FileContentTracker::erase(const wxString& filepath)
 std::vector<LSP::TextDocumentContentChangeEvent> FileContentTracker::changes_from(const wxString& before,
                                                                                   const wxString& after)
 {
-    clDTL diff;
-    auto steps = diff.CreatePatch(before, after);
+    // One change: the lines from the first difference to the last one. The end is a real place in the text, also when
+    // the last line has no line break: a server can ignore a change with a line that does not exist, and after that it
+    // has another text than the editor
+    const std::wstring from = before.ToStdWstring();
+    const std::wstring to = after.ToStdWstring();
+    if (from == to) {
+        return {};
+    }
 
-    LOG_IF_DEBUG
-    {
-        if (!steps.empty()) {
-            auto escap_crlf = [](const wxString& s) -> wxString {
-                wxString ss = s;
-                ss.Replace("\r", "\\r");
-                ss.Replace("\n", "\\n");
-                return ss;
-            };
-
-            for (auto c : steps) {
-                LSP_DEBUG() << escap_crlf(c.to_string()) << endl;
-            }
+    LSP::TextDocumentContentChangeEvent event;
+    for (size_t i = from.find(L'\r'); i != std::wstring::npos; i = from.find(L'\r', i + 1)) {
+        if (i + 1 == from.length() || from[i + 1] != L'\n') {
+            // An old line ending of the Mac. Without a range, this is the whole text
+            event.SetText(after);
+            return {event};
         }
     }
 
-    // convert the patch into ranges
-    std::vector<LSP::TextDocumentContentChangeEvent> result;
-    for (const auto& step : steps) {
-        LSP::TextDocumentContentChangeEvent event;
-        LSP::Range range;
-        LSP::Position start_pos;
-        LSP::Position end_pos;
-        start_pos.SetCharacter(0);
-        end_pos.SetCharacter(0);
-        switch (step.action) {
-        case PatchAction::ADD_LINE: {
-            start_pos.SetLine(step.line_number);
-            end_pos.SetLine(step.line_number);
-            range.SetEnd(end_pos).SetStart(start_pos);
-            event.SetRange(range);
-            event.SetText(step.content);
-            result.push_back(event);
-        } break;
-        case PatchAction::DELETE_LINE: {
-            start_pos.SetLine(step.line_number);
-            end_pos.SetLine(step.line_number + 1);
-            range.SetEnd(end_pos).SetStart(start_pos);
-            event.SetRange(range);
-            event.SetText(wxEmptyString); // this ensures a delete operation
-            result.push_back(event);
-        } break;
-        default:
-            break;
-        }
+    const size_t shorter = std::min(from.length(), to.length());
+    size_t start = 0;
+    while (start < shorter && from[start] == to[start]) {
+        ++start;
     }
-    return result;
+    // Go back to the start of the line
+    start = start == 0 ? 0 : from.rfind(L'\n', start - 1) + 1; // npos + 1 is 0
+
+    size_t same_end = 0; // this many characters at the end are the same
+    while (same_end < shorter - start && from[from.length() - 1 - same_end] == to[to.length() - 1 - same_end]) {
+        ++same_end;
+    }
+    // Go forward to the start of a line
+    const size_t line_break = from.find(L'\n', from.length() - same_end);
+    same_end = line_break == std::wstring::npos ? 0 : from.length() - line_break - 1;
+    const size_t end = from.length() - same_end;
+
+    LSP::Position start_pos;
+    start_pos.SetLine(std::count(from.begin(), from.begin() + start, L'\n'));
+    start_pos.SetCharacter(0);
+
+    LSP::Position end_pos;
+    end_pos.SetLine(std::count(from.begin(), from.begin() + end, L'\n'));
+    size_t column = 0; // in units of UTF-16
+    for (size_t i = end; i > 0 && from[i - 1] != L'\n'; --i) {
+        column += static_cast<unsigned long>(from[i - 1]) > 0xFFFF ? 2 : 1;
+    }
+    end_pos.SetCharacter(column);
+
+    LSP::Range range;
+    range.SetStart(start_pos).SetEnd(end_pos);
+    event.SetRange(range);
+    event.SetText(to.substr(start, to.length() - same_end - start));
+    return {event};
 }
 
 bool FileContentTracker::find(const wxString& filepath, FileState** state)

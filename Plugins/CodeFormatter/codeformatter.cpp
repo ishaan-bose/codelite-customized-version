@@ -391,7 +391,9 @@ void CodeFormatter::OnFormatSelectionUI(wxUpdateUIEvent& e)
 {
     CHECK_CL_SHUTDOWN();
     IEditor* editor = m_mgr->GetActiveEditor();
-    e.Enable(editor && !editor->GetSelection().empty());
+    // rustfmt can only format whole files
+    e.Enable(editor && !editor->GetSelection().empty() &&
+             FileExtManager::GetType(editor->GetRemotePathOrLocal()) != FileExtManager::TypeRust);
 }
 
 void CodeFormatter::OnFormatEditorUI(wxUpdateUIEvent& e)

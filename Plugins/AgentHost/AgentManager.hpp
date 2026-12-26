@@ -98,6 +98,9 @@ public:
 
 private:
     wxString GetRunHome() const;
+    /// Folders in the home folder that builds can only read: the libraries and tools of Rust, and those of Xmake
+    static wxArrayString GetRustFolders();
+    static wxArrayString GetXmakeFolders();
     AgentLocks::Spec MakeRunSpec(const wxString& label, const wxString& folder) const;
     /// The variables that the user or CodeLite set for this program
     std::map<wxString, wxString> GetRunEnvironment() const;

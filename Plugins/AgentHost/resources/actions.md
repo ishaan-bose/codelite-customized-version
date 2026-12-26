@@ -10,15 +10,17 @@
 - `build-type add <name>`: a new build type, a copy of the selected one (folder projects)
 - `project-file add|remove <file> [virtual folder]`: only for a CodeLite workspace, which has a list of files. A file stays on the disk
 - `build [type|clean]`: build, and get the errors. Without internet, unless the user allowed it
+- `build tests`: only in a Rust project, build and run its tests. Only if the user allowed you to run the project
+- `build clippy`: only in a Rust project, look for likely mistakes with clippy
 - `build-log [lines]`: the end of the complete output
 - `stop-build`: end your build
 - `wait <number>`: the result of something that takes long. The number comes from the first answer
 
-## Libraries of Xmake projects
+## Libraries of Xmake and Rust projects
 
-- `libraries find <words>`: search the list of C and C++ libraries, by name, by header or by what they do
+- `libraries find <words>`: search the list of C and C++ libraries, by name, by header or by what they do. Not for Rust
 - `libraries installed`: the names and versions of the libraries that are installed
-- `add-library "<name>" "<reason>"`: open the Add Library window with this library selected. The user decides, you cannot install
+- `add-library "<name>" "<reason>"`: open the Add Library window with this library selected. For Rust, the exact name on crates.io. The user decides, you cannot install
 
 ## Run and debug
 

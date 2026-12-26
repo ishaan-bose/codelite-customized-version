@@ -230,6 +230,7 @@ wxWindow* clAddLibraryDlg::CreateInstallPage(wxWindow* parent)
     m_log = new wxTextCtrl(
         m_install_page, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, wxTE_MULTILINE | wxTE_READONLY | wxTE_DONTWRAP);
     m_log->SetFont(wxFontInfo(m_log->GetFont().GetPointSize()).Family(wxFONTFAMILY_TELETYPE));
+    m_log->SetMinSize(ScaleSize(300, 100)); // the default one grows with the text
     m_install_page->GetSizer()->Add(m_install_title, wxSizerFlags().Expand());
     m_install_page->GetSizer()->Add(m_install_text, wxSizerFlags().Expand().Border(wxTOP | wxBOTTOM, 8));
     m_progress = new wxGauge(m_install_page, wxID_ANY, 100, wxDefaultPosition, ScaleSize(200, 6));
@@ -754,6 +755,8 @@ void clAddLibraryDlg::UpdateNewLines()
         text << "\n" << ToWx(line);
     }
     m_new_lines->SetLabelText(text);
+    // wxWidgets 3.3.2 does nothing for a width that it had before, also when the text is new
+    m_new_lines->Wrap(-1);
     m_new_lines->Wrap(Scale(kDetailsWidth));
 }
 
@@ -881,6 +884,7 @@ void clAddLibraryDlg::InstallSystemPackages()
         SetState(State::kFailed, _("The terminal could not be opened. Your project was not changed."));
         return;
     }
+    m_terminal->SetMinSize(ScaleSize(300, 100)); // or else it takes the room of the text
     m_install_page->GetSizer()->Add(m_terminal, wxSizerFlags(1).Expand());
     m_log->Hide();
     SetState(State::kSystemPackages,
@@ -1029,6 +1033,7 @@ void clAddLibraryDlg::SetState(State state, const wxString& message)
     m_state = state;
     m_book->ChangeSelection(state == State::kChoose ? 0 : 1);
     m_install_text->SetLabel(message);
+    m_install_text->Wrap(-1);
     m_install_text->Wrap(std::max(m_install_page->GetClientSize().GetWidth(), Scale(500)));
     UpdateResult();
     m_install_page->Layout();

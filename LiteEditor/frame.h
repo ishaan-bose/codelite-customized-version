@@ -34,6 +34,7 @@
 #include "clCaptionBar.hpp"
 #include "clDockingManager.h"
 #include "clInfoBar.h"
+#include "clNewProjectDlg.hpp"
 #include "clStatusBar.h"
 #include "clToolBar.h"
 #include "cl_aui_tool_stickness.h"
@@ -102,6 +103,13 @@ inline const char* const kFrameTitleDefaultPattern = "$filename - $project - Cod
 class clMainFrame : public wxFrame
 {
 public:
+    /// Build the open Rust project with one of the commands of clCargoProject: "tests" or "clippy"
+    void StartCargoCommand(const wxString& command);
+    /// Close the open project, and open this folder instead
+    void OpenProject(const wxString& path);
+    /// Build this test, and start it in the debugger
+    void DebugRustTest(const wxString& filename, const wxString& test);
+
     static bool m_initCompleted;
 
     void Raise() override;
@@ -422,12 +430,17 @@ protected:
     void OnShowTabBarUI(wxUpdateUIEvent& event);
     void OnProjectNewWorkspace(wxCommandEvent& event);
     void OnNewCppProject(wxCommandEvent& event);
+    void OnNewRustProject(wxCommandEvent& event);
+    void OnSetupRust(wxCommandEvent& event);
+    void OnRunAllTests(wxCommandEvent& event);
+    void OnCheckWithClippy(wxCommandEvent& event);
+    void OnCargoCommandUI(wxUpdateUIEvent& event);
     void OnSetupXmake(wxCommandEvent& event);
-    void ShowNewProjectWindow(bool select_other_type);
+    void ShowNewProjectWindow(clNewProjectDlg::Type type);
     /// Open this folder as the project. Asks first when another one is open
-    void OpenXmakeFolder(const wxString& path);
+    void OpenProjectFolder(const wxString& path);
     /// Build the open Xmake project, and start the program when there are no errors. False: there is no such project
-    bool BuildAndStartXmakeProject(bool debug);
+    bool BuildAndStartProject(bool debug);
     void OnBuildNotStarted(clBuildEvent& event);
     void OnProjectNewProject(wxCommandEvent& event);
     void OnReloadWorkspace(wxCommandEvent& event);
@@ -565,6 +578,7 @@ protected:
 
     void OnManagePlugins(wxCommandEvent& e);
     void OnCppContextMenu(wxCommandEvent& e);
+    void OnCppContextMenuUI(wxUpdateUIEvent& e);
 
     void OnConfigureAccelerators(wxCommandEvent& e);
     void OnStartPageEvent(wxCommandEvent& e);
@@ -636,7 +650,7 @@ protected:
     DECLARE_EVENT_TABLE()
 
 private:
-    enum class ePostBuildEndAction { kNone, kRunProject, kRebuildProject, kRunXmakeProject, kDebugXmakeProject };
+    enum class ePostBuildEndAction { kNone, kRunProject, kRebuildProject, kStartAfterBuild, kDebugAfterBuild };
 
     // make our frame's constructor private
     clMainFrame(wxWindow* pParent,
@@ -701,7 +715,7 @@ private:
     TagsOptionsData m_tagsOptionsData;
     DebuggerPane* m_debuggerPane;
     ePostBuildEndAction m_postBuildEndAction{ePostBuildEndAction::kNone};
-    wxString m_droppedXmakeFolder;
+    wxString m_droppedProjectFolder;
     GeneralInfo m_frameGeneralInfo;
     std::map<int, std::pair<wxString, std::function<void()>>> m_panes;
     bool m_highlightWord{false};

@@ -6,6 +6,7 @@
 #include "AgentTools.hpp"
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "Platform/Platform.hpp"
+#include "Rust/clCargo.hpp"
 #include "StringUtils.h"
 #include "Xmake/clXmake.hpp"
 #include "clWorkspaceManager.h"
@@ -325,7 +326,35 @@ wxString AgentManager::GetHomeOfBuilds() const
     return IsOn() && !m_project.folders.empty() && m_project.build_in_lock ? GetRunHome() : wxString();
 }
 
+wxArrayString AgentManager::GetRustFolders()
+{
+    // Not the complete ~/.cargo: it can have the login of crates.io and the settings of the user. Outside of the lock
+    // only the user downloads libraries, see clCrateInstaller
+    wxArrayString folders;
+    const wxString cargo = clCargo::GetCargoHome();
+    for (const wxString& folder : {cargo + "/bin", cargo + "/registry", cargo + "/git", clCargo::GetRustupHome()}) {
+        std::string why;
+        if (wxDirExists(folder) &&
+            AgentRules::CheckFolder(ToPath(folder), ToPath(wxGetHomeDir()), AgentRules::Share::kReadOnly, why)) {
+            folders.Add(folder);
+        }
+    }
+    return folders;
+}
+
 wxArrayString AgentManager::GetLibraryFolders() const
+{
+    if (clCargo::IsProject(m_project.folder)) {
+        wxArrayString folders = GetRustFolders();
+        for (const wxString& folder : GetXmakeFolders()) {
+            folders.Add(folder);
+        }
+        return folders;
+    }
+    return GetXmakeFolders();
+}
+
+wxArrayString AgentManager::GetXmakeFolders()
 {
     // Outside of the lock only the user installs libraries there, see clXmake::GetInstallCommand()
     wxArrayString folders = clXmake::GetSharedFolders();
@@ -345,6 +374,12 @@ AgentLocks::Spec AgentManager::MakeRunSpec(const wxString& label, const wxString
     spec.folder = folder.empty() ? m_project.folders[0] : folder;
     spec.writable = m_project.folders;
     spec.shared = m_project.shared;
+    if (clCargo::IsProject(m_project.folder)) {
+        // The same as for Xmake below: one copy of each library for all projects, and no build can change it
+        for (const wxString& path : GetRustFolders()) {
+            AddOnce(spec.shared, path);
+        }
+    }
     if (clXmake::IsProject(m_project.folder)) {
         // Not a part of the list of the user: Xmake can be installed after the AI was switched on
         const wxString program = clXmake::FindProgram();
@@ -357,7 +392,7 @@ AgentLocks::Spec AgentManager::MakeRunSpec(const wxString& label, const wxString
         }
         // All projects share one copy of each library. The lock can only read it, so a build can not change the
         // libraries of other projects. Xmake wants to write a note into each library that it uses
-        for (const wxString& path : GetLibraryFolders()) {
+        for (const wxString& path : GetXmakeFolders()) {
             AddOnce(spec.own_folders, path);
         }
         spec.own_scratch = clXmake::GetNoteFiles();
@@ -441,6 +476,15 @@ std::optional<wxArrayString> AgentManager::PrepareAgent(const AgentDescription& 
     for (const wxString& path : GetProgramFolders(program)) {
         AddOnce(spec.shared, path);
     }
+    if (clCargo::IsProject(m_project.folder)) {
+        // Rust can be installed after the AI was switched on. The agent reads the code of the libraries there
+        for (const wxString& path : GetRustFolders()) {
+            AddOnce(spec.shared, path);
+        }
+        spec.env["CARGO_NET_OFFLINE"] = "true"; // a clear message at once, because the internet is closed
+        spec.env["CARGO_HOME"] = clCargo::GetCargoHome();
+        spec.env["RUSTUP_HOME"] = clCargo::GetRustupHome();
+    }
     spec.own_folders.Add(GetAgentResources());
     // Never the real home folder. The agent logs in here once, for all projects
     spec.home = AgentProject::MakeDataFolder("homes") + "/" + agent.id;
@@ -460,6 +504,9 @@ std::optional<wxArrayString> AgentManager::PrepareAgent(const AgentDescription& 
     spec.env["BROWSER"] = "/run/codelite-bin/xdg-open";
     spec.env["PATH"] = "/run/codelite-bin:" + wxFileName(program).GetPath() +
                        ":/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin";
+    if (const wxString cargo = clCargo::FindProgram(); clCargo::IsProject(m_project.folder) && !cargo.empty()) {
+        spec.env["PATH"] << ":" << wxFileName(cargo).GetPath();
+    }
 
     AgentFiles::WriteInside(spec.home, wxFileName(GetReferencePath()).GetFullName(), ToPath(reference));
 
@@ -775,6 +822,9 @@ bool AgentManager::Wrap(wxArrayString& args, const wxString& working_directory, 
         if (!ResolveInside(working_directory, {}, real)) {
             spec.folder = m_project.folders[0];
         }
+        // It can not change the libraries, and Cargo would wait long for an internet that is closed. All the others
+        // that use Cargo then wait too
+        spec.env["CARGO_NET_OFFLINE"] = "true";
         break;
     }
     }

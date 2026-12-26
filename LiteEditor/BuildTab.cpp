@@ -1,5 +1,6 @@
 #include "BuildTab.hpp"
 
+#include "Rust/clCargoProject.hpp"
 #include "StringUtils.h"
 #include "Xmake/clXmakeProject.hpp"
 #include "build_settings_config.h"
@@ -79,7 +80,18 @@ void BuildTab::OnBuildStarted(clBuildEvent& e)
         m_activeCompiler = std::make_shared<Compiler>(nullptr, Compiler::kRegexGNU);
     }
     m_viewStc->Initialise(m_activeCompiler, m_buildTabSettings.IsSkipWarnings(), e.GetProjectName());
-    if (!has_toolchain && clWorkspaceManager::Get().IsWorkspaceOpened() && !clXmakeProject::Get().HasBuildCommand()) {
+    const auto& cargo = clCargoProject::Get();
+    if (cargo.IsBuilding() || toolchain == "rustc") {
+        wxArrayString folders;
+        if (cargo.IsBuilding()) {
+            folders.Add(cargo.GetFolder());
+            if (cargo.GetInfo()) {
+                folders.Add(cargo.GetInfo()->workspace_root);
+            }
+        }
+        m_viewStc->SetRustOutput(folders);
+    } else if (!has_toolchain && clWorkspaceManager::Get().IsWorkspaceOpened() &&
+               !clXmakeProject::Get().HasBuildCommand()) {
         clDEBUG() << "Compiler not selected in the workspace build settings or not available" << endl;
 
         // toolchain not selected in build configuration or unavailable
@@ -123,13 +135,17 @@ void BuildTab::OnBuildEnded(clBuildEvent& e)
     m_buildInProgress = false;
     ProcessBuffer(true);
 
-    m_buildFailed = clXmakeProject::Get().IsBuildFailed();
+    m_buildFailed = clXmakeProject::Get().IsBuildFailed() || clCargoProject::Get().IsBuildFailed();
     wxString text = CreateSummaryLine();
     m_buffer.swap(text);
     ProcessBuffer(true);
 
     if (m_buildTabSettings.GetScrollTo() == BuildTabSettingsData::SCROLL_TO_FIRST_ERROR) {
-        m_viewStc->SelectFirstErrorOrWarning(0, m_buildTabSettings.IsSkipWarnings(), true);
+        // Cargo often shows harmless warnings before the error or the failed test. After tests, the result is what
+        // counts
+        const auto* rust = m_viewStc->GetRustOutput();
+        const bool errors_only = rust && (rust->HasTests() || m_viewStc->GetErrorCount() > 0);
+        m_viewStc->SelectFirstErrorOrWarning(0, errors_only || m_buildTabSettings.IsSkipWarnings(), true);
     }
 
     // notify the plugins that the build has ended
@@ -232,6 +248,16 @@ wxString BuildTab::CreateSummaryLine()
 
         // at this point, m_buffer is empty
         text << "\n";
+        const auto* rust = m_viewStc->GetRustOutput();
+        if (rust && rust->HasTests()) {
+            // The number of errors says little here
+            text = _("==== tests ");
+            text << (m_buildFailed ? WrapLineInColour(_("failed"), AnsiColours::Red(), true)
+                                   : WrapLineInColour(_("passed"), AnsiColours::Green(), true));
+            text << " (" << rust->GetPassedTests() << _(" passed, ") << rust->GetFailedTests() << _(" failed)")
+                 << total_time << " ===";
+            return text;
+        }
         if (m_viewStc->GetErrorCount()) {
             text = _("==== build ended with ");
             text << WrapLineInColour(_("errors"), AnsiColours::Red(), true);
