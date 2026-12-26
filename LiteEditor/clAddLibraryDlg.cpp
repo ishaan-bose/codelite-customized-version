@@ -67,6 +67,9 @@ wxString FormatSize(double mb)
     if (mb < 0) {
         return _("size not known");
     }
+    if (mb > 0 && mb < 0.1) {
+        return _("under 0.1 MB");
+    }
     return mb < 10 ? wxString::Format("%.1f MB", mb) : wxString::Format("%.0f MB", mb);
 }
 
@@ -843,8 +846,19 @@ void clAddLibraryDlg::UpdateNewLines()
                            .GetNewLines(chosen, GetOptions())
                            .value_or(clXmakeFile::GetLines(chosen, GetOptions()));
     wxString text;
+    // A description of a package or of a rule is long: only its frame is shown, the whole text is in the tooltip
+    wxString all;
     for (const auto& line : lines.root_lines) {
-        text << ToWx(line) << "\n";
+        all << ToWx(line) << "\n";
+    }
+    if (lines.root_lines.size() > 2) {
+        text << ToWx(lines.root_lines.front()) << "\n    "
+             << wxString::Format(
+                    _("... %d lines: how to get and use it"), static_cast<int>(lines.root_lines.size()) - 2)
+             << "\n"
+             << ToWx(lines.root_lines.back()) << "\n";
+    } else {
+        text << all;
     }
     if (!lines.requires_line.empty()) {
         text << ToWx(lines.requires_line) << "\n";
@@ -854,6 +868,7 @@ void clAddLibraryDlg::UpdateNewLines()
     }
     text.Trim();
     m_new_lines->SetLabelText(text);
+    m_new_lines->SetToolTip(all);
     // wxWidgets 3.3.2 does nothing for a width that it had before, also when the text is new
     m_new_lines->Wrap(-1);
     m_new_lines->Wrap(Scale(kDetailsWidth));

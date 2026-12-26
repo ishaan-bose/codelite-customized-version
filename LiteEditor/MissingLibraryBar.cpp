@@ -49,7 +49,9 @@ bool IsSameCrate(std::string a, std::string b)
 wxString GetDownloadText(const clLibraryState::Download& download)
 {
     wxString size;
-    if (download.mb > 0) {
+    if (download.mb > 0 && download.mb < 0.1 && download.unknown == 0) {
+        size = _("under 0.1 MB");
+    } else if (download.mb > 0) {
         size = wxString::Format(download.mb < 10 ? "%.1f MB" : "%.0f MB", download.mb);
         size = wxString::Format(download.unknown > 0 ? _("more than %s") : _("about %s"), size);
     } else {
