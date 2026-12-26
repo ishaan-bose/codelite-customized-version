@@ -58,6 +58,7 @@ private:
     void OnThemeChanged(clCommandEvent& event);
     void OnShow(wxShowEvent& event);
     void UpdateFolders();
+    void AddTitle(wxSizer* sizer, const wxString& text);
     void AddLink(wxSizer* sizer, const wxString& bitmap, const wxString& text, const wxString& command);
 
     wxStaticText* m_text = nullptr;

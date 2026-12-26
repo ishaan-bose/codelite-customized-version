@@ -28,6 +28,7 @@ public:
     bool HasBuildCommand() const;
     bool HasProgram() const;
 
+    wxString GetFolder() const;
     /// What Cargo knows about the project. Empty: it was not read yet
     const std::optional<clCargo::Info>& GetInfo() const { return m_info; }
 
@@ -54,10 +55,10 @@ public:
     void StopPreparing();
     /// Did the last build work? The text of the output does not always tell it
     bool IsLastBuildOk() const;
+    /// Is this project building? Still true in the events at the end of the build
+    bool IsBuilding() const { return m_is_building; }
     /// Only in the events at the end of a build: a build of this project ended, and it did not work
     bool IsBuildFailed() const { return m_is_building && !IsLastBuildOk(); }
-    /// The same, and the build ran the tests
-    bool IsTesting() const { return m_is_building && m_build_target == "tests"; }
 
     /// Does this file belong to the project?
     bool HasSource(const wxString& filename) const;
@@ -86,9 +87,10 @@ private:
     void NotStarted();
     /// Ask in a window, because the user wants to build now
     bool ConfirmTrust();
+    /// Ask before the libraries that are missing are downloaded
+    bool ConfirmDownload();
     std::vector<wxString> GetCommand(const wxString& action) const;
     bool WriteScript() const;
-    wxString GetFolder() const;
     wxString GetDataFolder() const;
     bool IsRelease() const;
     bool IsStale() const;
@@ -112,11 +114,15 @@ private:
 
     std::optional<clCargo::Info> m_info;
     IProcess* m_process = nullptr;
-    wxTimer m_timer;           // waits a moment after a change, because changes often come in groups
-    bool m_is_stale = true;    // something changed after the last time that the project was read
-    time_t m_read_time = 0;    // the time of Cargo.toml when it was read
-    wxString m_waiting_target; // build this when the project was read
-    wxString m_build_target;   // the last build
+    wxTimer m_timer;              // waits a moment after a change, because changes often come in groups
+    bool m_is_stale = true;       // something changed after the last time that the project was read
+    time_t m_read_time = 0;       // the time of Cargo.toml when it was read
+    time_t m_lock_time = 0;       // the same for Cargo.lock
+    wxString m_info_text;         // the text of m_info
+    wxArrayString m_missing;      // the libraries that are not on this computer
+    bool m_is_incomplete = false; // the last time, it could not be read, or libraries were missing
+    wxString m_accepted;          // the user agreed to this download
+    wxString m_waiting_target;    // build this when the project was read
     bool m_is_building = false;
 
     // What the next build is for. StartBuild() uses them up

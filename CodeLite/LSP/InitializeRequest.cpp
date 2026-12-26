@@ -58,6 +58,15 @@ nlohmann::json LSP::InitializeRequest::ToJSON() const
     for (int kind = CompletionItem::kKindText; kind <= CompletionItem::kKindTypeParameter; ++kind) {
         completionItemKinds.push_back(kind);
     }
+    if (m_withRust) {
+        // Offer names that need a new "use" line too. That line comes with completionItem/resolve
+        auto& completionItem = textDocumentCapabilities["completion"]["completionItem"];
+        completionItem["resolveSupport"]["properties"] = nlohmann::json::array({"additionalTextEdits"});
+        completionItem["labelDetailsSupport"] = true;
+        // It can answer before it has read the whole project
+        capabilities["workspace"]["inlayHint"]["refreshSupport"] = true;
+        capabilities["workspace"]["semanticTokens"]["refreshSupport"] = true;
+    }
     // A clangd extension: replace the text next to the caret too, for example `.` with `->`
     textDocumentCapabilities["completion"]["editsNearCursor"] = true;
     textDocumentCapabilities["documentHighlight"]["dynamicRegistration"] = false;

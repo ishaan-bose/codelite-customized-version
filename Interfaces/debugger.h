@@ -290,6 +290,7 @@ public:
     bool isSSHDebugging = false;      /// Debugging over SSH
     wxString sshAccountName;          /// When isSSHDebugging is set true, holds the ssh account name
     wxString init_file_content;       /// content to place in a .gdbinit like file
+    wxString main_function = "main";  /// the first function of the user. In Rust it has the name of the program too
 };
 
 class IDebuggerObserver;

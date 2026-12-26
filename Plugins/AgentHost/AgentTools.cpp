@@ -1000,7 +1000,7 @@ std::optional<AgentTools::Reply> AgentTools::DoBuild(const Request& request)
     m_buildJob = AddJob(std::move(job));
     m_manager->SetBuildOfAgent(true);
     SendFrameCommand(clean               ? "clean_active_project"
-                     : check == "tests"  ? "run_rust_tests"
+                     : check == "tests"  ? "run_all_tests"
                      : check == "clippy" ? "check_with_clippy"
                                          : "build_active_project");
     return std::nullopt;

@@ -25,6 +25,7 @@ std::vector<Error> Parse(const std::string& text)
     static const std::regex re_python_error{R"re(^([A-Za-z_][\w.]*)(: .*)?$)re"};
     static const std::regex re_assert{R"re(^\S+: (/[^:]+):(\d+): .*(Assertion .* failed)\.?$)re"};
     static const std::regex re_sanitizer{R"re(^(/[^:]+):(\d+):(\d+): (runtime error: .*)$)re"};
+    static const std::regex re_rust_panic{R"re(^thread '.*' (?:\(\d+\) )?panicked at ([^:]+):(\d+):(\d+):$)re"};
     // std::regex is recursive: a very long line can use the whole stack
     constexpr size_t kMaxLineLength = 1000;
 
@@ -37,6 +38,7 @@ std::vector<Error> Parse(const std::string& text)
 
     std::optional<Error> frame; // the last line of the traceback, a line of the user's code if there is one
     bool in_traceback = false;
+    std::optional<Error> panic; // its message is in the next line
     std::istringstream stream{text};
     std::string line;
     while (std::getline(stream, line)) {
@@ -48,7 +50,11 @@ std::vector<Error> Parse(const std::string& text)
         }
 
         std::smatch match;
-        if (line.starts_with("Traceback (most recent call last)")) {
+        if (panic) {
+            panic->message = line;
+            add(*panic);
+            panic.reset();
+        } else if (line.starts_with("Traceback (most recent call last)")) {
             frame.reset();
             in_traceback = true;
         } else if (line[0] == ' ') {
@@ -64,6 +70,11 @@ std::vector<Error> Parse(const std::string& text)
             }
             frame.reset();
             in_traceback = false;
+        } else if (std::regex_match(line, match, re_rust_panic) && match.length(2) < 9 && match.length(3) < 9) {
+            // A place in the library of Rust does not help the user
+            if (!match.str(1).starts_with("/rustc/") && match.str(1).find("/rustlib/src/") == std::string::npos) {
+                panic = Error{match.str(1), std::stoi(match.str(2)), std::stoi(match.str(3)), {}};
+            }
         } else if (std::regex_match(line, match, re_assert) && match.length(2) < 9) {
             add({match.str(1), std::stoi(match.str(2)), 0, match.str(3)});
         } else if (std::regex_match(line, match, re_sanitizer) && match.length(2) < 9 && match.length(3) < 9) {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Rust/clRustOutput.hpp"
 #include "clEditorEditEventsHandler.h"
 #include "compiler.h"
 
@@ -40,6 +41,11 @@ public:
     /// Initialise the view, preparing it for the next build process. This method should be called when a new build
     /// is starting
     void Initialise(CompilerPtr compiler, bool only_errors, const wxString& project);
+    /// The output comes from Cargo or rustc. `folders`: the relative paths start from one of them. Call this after
+    /// Initialise()
+    void SetRustOutput(const wxArrayString& folders);
+    /// The last build has the output of Rust. nullptr: it has not
+    const clRustOutput* GetRustOutput() const { return m_rust ? &*m_rust : nullptr; }
 
     size_t GetErrorCount() const { return m_errorCount; }
     size_t GetWarnCount() const { return m_warnCount; }
@@ -67,11 +73,18 @@ protected:
     void InitialiseView();
     void OnThemeChanged(wxCommandEvent& e);
 
+    /// Find the errors in a line of Rust. `clean_line` has no colours. Returns nullptr when it is another line
+    std::shared_ptr<LineClientData> ParseRustLine(const wxString& clean_line, size_t line_number);
+
     /// Attempt to convert 'filepath' into absolute path
     wxString MakeAbsolute(const wxString& filepath);
 
 private:
     std::map<size_t, std::shared_ptr<LineClientData>> m_lineInfo;
+    /// Other lines that name a place in a file. A click opens it, but they are not problems on their own
+    std::map<size_t, std::shared_ptr<LineClientData>> m_places;
+    std::optional<clRustOutput> m_rust;
+    std::shared_ptr<LineClientData> m_rustMessage; // the last error or warning, its place is on a later line
     CompilerPtr m_activeCompiler;
     bool m_onlyErrors = false;
     size_t m_errorCount = 0;

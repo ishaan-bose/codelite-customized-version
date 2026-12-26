@@ -2,6 +2,7 @@
 
 #include "ClangFormatFile.hpp"
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
+#include "Rust/clCargo.hpp"
 #include "StringUtils.h"
 #include "clDirChanger.hpp"
 #include "clRemoteHost.hpp"
@@ -11,6 +12,7 @@
 #include "environmentconfig.h"
 #include "file_logger.h"
 #include "fileutils.h"
+#include "fmtRustfmt.hpp"
 #include "globals.h"
 #include "imanager.h"
 #include "macromanager.h"
@@ -173,8 +175,23 @@ bool GenericFormatter::DoFormatFile(const wxString& filepath, wxEvtHandler* sink
         cmd << " --style=LLVM";
     }
 
+    const bool is_rustfmt = GetName() == fmtRustfmt::kName && !m_command.empty() && m_command[0] == fmtRustfmt::kName;
+    if (is_rustfmt) {
+        const wxString program = clCargo::FindTool(fmtRustfmt::kName);
+        if (program.empty()) {
+            clGetManager()->SetStatusMessage(_("rustfmt is not installed: use the menu Tools, Set Up Rust"), 5);
+            return false;
+        }
+        cmd = "\"" + program + "\"" + cmd.Mid(wxStrlen(fmtRustfmt::kName));
+        cmd.Replace(fmtRustfmt::kEditionMacro, clCargo::GetEdition(filepath));
+    }
+
     cmd = replace_macros(cmd, filepath);
     wxString wd = replace_macros(GetWorkingDirectory(), filepath);
+    if (is_rustfmt) {
+        // Its warnings (for example about a setting that it does not know) must not get into the source code
+        cmd = "(" + cmd + " 2>/dev/null)";
+    }
 
     wxBusyCursor bc;
     if (sink) {

@@ -1,7 +1,5 @@
 #include "RunDebugManager.h"
 
-#include "Problems/RunErrors.hpp"
-
 #include "AsyncProcess/processreaderthread.h"
 #include "BreakpointsView.hpp"
 #include "Debugger/debuggermanager.h"
@@ -11,8 +9,10 @@
 #include "LSP/PythonTools.hpp"
 #include "MovedPath.hpp"
 #include "Platform/Platform.hpp"
+#include "Problems/RunErrors.hpp"
 #include "RunDebug/InlineValuesView.hpp"
 #include "RunDebug/ShellText.hpp"
+#include "Rust/clCargoProject.hpp"
 #include "StringUtils.h"
 #include "Xmake/clXmakeProject.hpp"
 #include "bookmark_manager.h"
@@ -70,6 +70,8 @@ wxString GetDefaultOptions(Lang lang)
         return "-g -O0 -Wall";
     case Lang::CXX:
         return "-g -O0 -Wall -std=c++20";
+    case Lang::RUST:
+        return "-g";
     default:
         return wxEmptyString;
     }
@@ -175,6 +177,14 @@ RunDebugManager::RunDebugManager()
     frame->Bind(wxEVT_MENU, &RunDebugManager::OnHitCount, this, XRCID("set_breakpoint_hit_count"));
     frame->Bind(wxEVT_MENU, &RunDebugManager::OnToggleStepMyCode, this, XRCID("toggle_step_my_code_only"));
     frame->Bind(wxEVT_MENU, &RunDebugManager::OnToggleInlineValues, this, XRCID("toggle_inline_values"));
+
+    frame->GetMessageBar()->Bind(
+        wxEVT_BUTTON,
+        [this](wxCommandEvent& event) {
+            event.Skip(); // this closes the message
+            clMainFrame::Get()->OpenProject(m_offered_project);
+        },
+        XRCID("open_rust_project_of_file"));
 
     // No default keys: F5, Ctrl-F5 and F7 already work on the current file when there is no
     // workspace, or only a folder
@@ -324,13 +334,68 @@ bool RunDebugManager::Start(Action action)
     return true;
 }
 
-bool RunDebugManager::DoStart(clEditor* editor, Action action)
+wxArrayString RunDebugManager::GetCompileCommand(const Session& session, wxString* toolchain) const
+{
+    const wxString& options =
+        session.config.compiler_options.empty() ? GetDefaultOptions(session.language) : session.config.compiler_options;
+    wxArrayString command;
+    if (session.language == Lang::RUST) {
+        const wxString compiler = clCargo::FindTool("rustc");
+        if (compiler.empty()) {
+            return command;
+        }
+        *toolchain = "rustc";
+        command.Add(compiler);
+        command.Add("--color=always");
+        command.Add("--edition=" + clCargo::GetEdition(session.filename));
+        // The name of the file is not always a name for the compiler
+        command.Add("--crate-name=" + clCargo::GetCrateName(wxFileName(session.executable).GetName()));
+        if (!session.test.empty()) {
+            command.Add("--test");
+        }
+    } else {
+        command = StringUtils::BuildArgv(GetCompilerCommand(session.language, toolchain));
+        if (command.empty()) {
+            return command;
+        }
+    }
+
+    // <compiler> <file> -o <program> <options>. The options come last, so they can contain libraries
+    command.Add(session.filename);
+    command.Add("-o");
+    command.Add(session.executable);
+    for (const wxString& option : StringUtils::BuildArgv(options)) {
+        command.Add(option);
+    }
+    if (IsC(session.language)) {
+        command.Add("-lm");
+        command.Add("-pthread");
+    }
+    return command;
+}
+
+bool RunDebugManager::OfferProject(const wxString& filename)
+{
+    const wxString project = m_use_current_file ? wxString() : clCargo::FindProject(filename);
+    if (project.empty()) {
+        return false;
+    }
+    m_offered_project = project;
+    clMainFrame::Get()->GetMessageBar()->DisplayMessage(
+        wxString::Format(_("This file is a part of the Rust project \"%s\". To build and start it, open the project."),
+                         project.AfterLast('/')),
+        wxICON_INFORMATION,
+        {{XRCID("open_rust_project_of_file"), _("Open Project")}, {wxID_CLOSE, _("Not Now")}});
+    return true;
+}
+
+bool RunDebugManager::DoStart(clEditor* editor, Action action, const wxString& test)
 {
     if (!editor || editor->IsRemoteFile()) {
         return false;
     }
     if (GetLanguage(editor->GetFileName().GetFullName()) == Lang::NONE) {
-        SetStatusMessage(_("Only C, C++ and Python files can be started without a project"));
+        SetStatusMessage(_("Only C, C++, Rust and Python files can be started without a project"));
         return false;
     }
     if (ManagerST::Get()->IsBuildInProgress()) {
@@ -339,6 +404,10 @@ bool RunDebugManager::DoStart(clEditor* editor, Action action)
     }
     if (action == Action::DEBUG && IsDebuggerRunning()) {
         SetStatusMessage(_("The debugger is already running"));
+        return false;
+    }
+    if (GetLanguage(editor->GetFileName().GetFullName()) == Lang::RUST &&
+        OfferProject(editor->GetFileName().GetFullPath())) {
         return false;
     }
     using Purpose = clProcessLock::Purpose;
@@ -356,6 +425,10 @@ bool RunDebugManager::DoStart(clEditor* editor, Action action)
     session.language = GetLanguage(session.filename);
     session.action = action;
     session.config = GetConfiguration(session.filename);
+    session.test = test;
+    if (!test.empty()) {
+        session.config.args = test + " --exact --nocapture --test-threads=1";
+    }
 
     if (!session.config.working_dir.empty() && !wxFileName::DirExists(session.config.working_dir)) {
         ShowError(_("The working directory does not exist:\n") + session.config.working_dir);
@@ -381,34 +454,25 @@ bool RunDebugManager::DoStart(clEditor* editor, Action action)
         return true;
     }
 
+    const wxFileName executable = GetExecutable(session.filename);
+    session.executable = executable.GetFullPath();
     wxString toolchain;
-    wxArrayString command = StringUtils::BuildArgv(GetCompilerCommand(session.language, &toolchain));
+    const wxArrayString command = GetCompileCommand(session, &toolchain);
+    if (command.empty() && session.language == Lang::RUST) {
+        wxCommandEvent setup(wxEVT_MENU, XRCID("setup_rust"));
+        clMainFrame::Get()->GetEventHandler()->AddPendingEvent(setup);
+        return false;
+    }
     if (command.empty()) {
         ShowError(_("No C / C++ compiler was found. Install it with:\n\nsudo apt install build-essential gdb"));
         return false;
     }
 
-    const wxFileName executable = GetExecutable(session.filename);
     executable.Mkdir(wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL);
-    session.executable = executable.GetFullPath();
     if (executable.FileExists() && !::wxRemoveFile(session.executable)) {
         ShowError(_("Could not replace the program:\n") + session.executable);
         return false;
     }
-
-    // <compiler> <file> -o <program> <options>. The options come last, so they can contain libraries
-    wxString options = session.config.compiler_options;
-    if (options.empty()) {
-        options = GetDefaultOptions(session.language);
-    }
-    command.Add(session.filename);
-    command.Add("-o");
-    command.Add(session.executable);
-    for (const wxString& option : StringUtils::BuildArgv(options)) {
-        command.Add(option);
-    }
-    command.Add("-lm");
-    command.Add("-pthread");
 
     m_session = session;
     m_process = ::CreateAsyncProcess(this, command, IProcessCreateDefault | IProcessBuildInLock, wxFileName(session.filename).GetPath());
@@ -588,6 +652,10 @@ void RunDebugManager::DoDebug()
         SetStatusMessage(_("Debugging ") + wxFileName(m_session.filename).GetFullName());
         event.SetDebuggerName(GDB_NAME);
         event.SetExecutableName("\"" + m_session.executable + "\"");
+        if (m_session.language == Lang::RUST) {
+            event.SetStartupCommands(clCargo::GetGdbCommands());
+            event.SetString(clCargo::GetMainFunction(m_session.executable)); // to stop there
+        }
     }
 
     wxArrayString environment;
@@ -605,7 +673,7 @@ void RunDebugManager::DoDebug()
     event.SetEnvironment(environment);
     event.SetArguments(m_session.config.args);
     event.SetWorkingDirectory(GetWorkingDirectory());
-    event.SetBreakAtMain(!HasBreakpoints(m_session.filename));
+    event.SetBreakAtMain(m_session.test.empty() && !HasBreakpoints(m_session.filename));
     EventNotifier::Get()->ProcessEvent(event);
 }
 
@@ -624,9 +692,15 @@ void RunDebugManager::UpdateRunIcon(clEditor* editor)
         editor->UpdateRunMargin();
         return;
     }
-    const int line = SourceScan::FindMainLine(editor->GetText().ToStdString(wxConvUTF8), lang);
+    const std::string text = editor->GetText().ToStdString(wxConvUTF8);
+    const int line = SourceScan::FindMainLine(text, lang);
     if (line >= 0) {
         editor->MarkerAdd(line, smt_run_main);
+    }
+    if (lang == Lang::RUST) {
+        for (const auto& test : SourceScan::FindRustTests(text)) {
+            editor->MarkerAdd(test.line, smt_run_main);
+        }
     }
     editor->UpdateRunMargin();
 }
@@ -650,11 +724,24 @@ void RunDebugManager::OnRunIconClicked(clEditorEvent& event)
     clEditor* editor = GetActiveEditor();
     CHECK_PTR_RET(editor);
 
-    enum { ID_BREAKPOINT = wxID_HIGHEST + 1 };
+    enum { ID_BREAKPOINT = wxID_HIGHEST + 1, ID_RUN_TEST, ID_DEBUG_TEST };
+    wxString test;
+    if (GetLanguage(editor->GetFileName().GetFullName()) == Lang::RUST) {
+        for (const auto& entry : SourceScan::FindRustTests(editor->GetText().ToStdString(wxConvUTF8))) {
+            if (entry.line == event.GetLineNumber()) {
+                test = wxString::FromUTF8(entry.name);
+            }
+        }
+    }
     wxMenu menu;
-    menu.Append(XRCID("run_current_file"), _("Run"));
-    menu.Append(XRCID("debug_current_file"), _("Debug"));
-    menu.Append(XRCID("run_configurations"), _("Run Configurations..."));
+    if (test.empty()) {
+        menu.Append(XRCID("run_current_file"), _("Run"));
+        menu.Append(XRCID("debug_current_file"), _("Debug"));
+        menu.Append(XRCID("run_configurations"), _("Run Configurations..."));
+    } else {
+        menu.Append(ID_RUN_TEST, _("Run Test"));
+        menu.Append(ID_DEBUG_TEST, _("Debug Test"));
+    }
     menu.AppendSeparator();
     menu.Append(ID_BREAKPOINT, _("Toggle Breakpoint"));
 
@@ -662,6 +749,8 @@ void RunDebugManager::OnRunIconClicked(clEditorEvent& event)
     const int id = editor->GetPopupMenuSelectionFromUser(menu);
     if (id == ID_BREAKPOINT) {
         editor->ToggleBreakpoint(event.GetLineNumber());
+    } else if (id == ID_RUN_TEST || id == ID_DEBUG_TEST) {
+        StartTest(editor, test, id == ID_DEBUG_TEST);
     } else if (id != wxID_NONE) {
         wxCommandEvent menu_event(wxEVT_MENU, id);
         clMainFrame::Get()->GetEventHandler()->AddPendingEvent(menu_event);
@@ -672,12 +761,33 @@ void RunDebugManager::OnRunIconClicked(clEditorEvent& event)
 // Commands
 // ---------------------------------------------------------------------------
 
+void RunDebugManager::StartTest(clEditor* editor, const wxString& test, bool debug)
+{
+    const wxString filename = editor->GetFileName().GetFullPath();
+    auto& project = clCargoProject::Get();
+    if (!project.HasSource(filename)) {
+        DoStart(editor, debug ? Action::DEBUG : Action::RUN, test);
+    } else if (debug) {
+        clMainFrame::Get()->DebugRustTest(filename, test);
+    } else if (!ManagerST::Get()->IsBuildInProgress()) {
+        project.PrepareTest(filename, test, false);
+        clMainFrame::Get()->StartCargoCommand("tests");
+    } else {
+        SetStatusMessage(_("A build is already in progress"));
+    }
+}
+
 bool RunDebugManager::StartProjectOfFile(const char* command)
 {
     // Without the other files and the libraries of the project, this file does not build
     const clEditor* editor = GetActiveEditor();
-    if (!editor || m_use_current_file || !clXmakeProject::Get().HasProgram() ||
-        !clXmakeProject::Get().HasSource(editor->GetFileName().GetFullPath())) {
+    if (!editor || m_use_current_file) {
+        return false;
+    }
+    const wxString filename = editor->GetFileName().GetFullPath();
+    const auto& xmake = clXmakeProject::Get();
+    const auto& cargo = clCargoProject::Get();
+    if (!(xmake.HasProgram() && xmake.HasSource(filename)) && !(cargo.HasProgram() && cargo.HasSource(filename))) {
         return false;
     }
     wxCommandEvent event(wxEVT_MENU, wxXmlResource::GetXRCID(command));
@@ -710,7 +820,7 @@ void RunDebugManager::OnRunConfigurations(wxCommandEvent& event)
         const Lang lang = GetLanguage(editor->GetFileName().GetFullName());
         if (lang != Lang::NONE) {
             data.filename = editor->GetFileName().GetFullPath();
-            data.default_options = IsC(lang) ? GetDefaultOptions(lang) : wxString();
+            data.default_options = GetDefaultOptions(lang);
             data.config = GetConfiguration(data.filename);
         }
     }

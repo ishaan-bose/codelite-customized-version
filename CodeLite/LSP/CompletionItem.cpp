@@ -6,6 +6,13 @@ void LSP::CompletionItem::FromJSON(const JSONItem& json)
     m_kind = json.namedObject("kind").toInt(m_kind);
     m_detail = json.namedObject("detail").toString();
     m_module = json["labelDetails"]["description"].toString();
+    // Rust: "(use std::collections::HashMap)". This says more than the description, which is the same as the detail
+    if (json["data"].hasNamedObject("imports")) {
+        m_module = json["labelDetails"]["detail"].toString();
+        if (m_module.StartsWith("(") && m_module.EndsWith(")")) {
+            m_module = m_module.Mid(1, m_module.length() - 2);
+        }
+    }
 
     // parse the documentation
     auto doc = json.namedObject("documentation");
@@ -21,7 +28,8 @@ void LSP::CompletionItem::FromJSON(const JSONItem& json)
     }
 
     m_resolveJson.clear();
-    if (!doc.isOk() && json.hasNamedObject("data")) {
+    m_hasLazyEdits = json["data"].hasNamedObject("imports") && !json.hasNamedObject("additionalTextEdits");
+    if ((!doc.isOk() || m_hasLazyEdits) && json.hasNamedObject("data")) {
         m_resolveJson = json.format(false);
     }
 

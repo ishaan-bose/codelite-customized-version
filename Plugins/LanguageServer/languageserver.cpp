@@ -8,6 +8,7 @@
 #include "LSP/LanguageServerConfig.h"
 #include "LSP/LanguageServerSettingsDlg.h"
 #include "LSP/PythonTools.hpp"
+#include "LSP/RustAnalyzer.hpp"
 #include "StringUtils.h"
 #include "clEditorBar.h"
 #include "clInfoBar.h"
@@ -267,7 +268,13 @@ void LanguageServerPlugin::OnInitDone(wxCommandEvent& event)
         thr.detach();
     }
 
+    if (!servers.empty()) {
+        // Else ConfigureLSPs() does it
+        RustAnalyzer::Configure(false);
+    }
+
     // The file that was opened from the command line
+    LSP::Manager::GetInstance().UpdateRustServer();
     LSP::Manager::GetInstance().StartServersForEditor(m_mgr->GetActiveEditor());
     OfferPythonSetup();
 }

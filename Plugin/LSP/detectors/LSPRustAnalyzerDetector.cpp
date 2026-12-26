@@ -1,6 +1,6 @@
 #include "LSPRustAnalyzerDetector.hpp"
 
-#include "Platform/Platform.hpp"
+#include "Rust/clCargo.hpp"
 #include "StringUtils.h"
 
 LSPRustAnalyzerDetector::LSPRustAnalyzerDetector()
@@ -10,14 +10,13 @@ LSPRustAnalyzerDetector::LSPRustAnalyzerDetector()
 
 bool LSPRustAnalyzerDetector::DoLocate()
 {
-    const auto analyzer_path = ThePlatform->Which("rust-analyzer");
-    if (!analyzer_path) {
+    const auto analyzer_path = clCargo::FindTool("rust-analyzer");
+    if (analyzer_path.empty()) {
         return false;
     }
 
-    // we check for the binary in both
     wxString command;
-    command << *analyzer_path;
+    command << analyzer_path;
     StringUtils::WrapWithQuotes(command);
     SetCommand(command);
 

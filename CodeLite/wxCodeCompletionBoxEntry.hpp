@@ -52,6 +52,7 @@ protected:
     wxString m_text;
     wxString m_comment;
     wxString m_resolveJson; // see LSP::CompletionItem::GetResolveJson()
+    bool m_hasLazyEdits = false;
     wxString m_insertText;
     wxString m_filterText;
     wxString m_kindName;
@@ -214,6 +215,9 @@ public:
     const wxString& GetComment() const { return m_comment; }
     void SetResolveJson(const wxString& json) { this->m_resolveJson = json; }
     const wxString& GetResolveJson() const { return m_resolveJson; }
+    /// See LSP::CompletionItem::HasLazyEdits()
+    void SetHasLazyEdits(bool b) { m_hasLazyEdits = b; }
+    bool HasLazyEdits() const { return m_hasLazyEdits; }
     void SetAlternateBitmap(const wxBitmap& alternateBitmap) { this->m_alternateBitmap = alternateBitmap; }
     const wxBitmap& GetAlternateBitmap() const { return m_alternateBitmap; }
 };

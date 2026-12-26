@@ -165,6 +165,10 @@ void PluginManager::Load()
                 // don't attempt to load a library
                 continue;
             }
+            if (fnDLL.GetName() == "Rust") {
+                // Rust is a part of CodeLite now. An older version can have left this file in the folder
+                continue;
+            }
 #endif
 
             clDynamicLibrary* dl = new clDynamicLibrary();

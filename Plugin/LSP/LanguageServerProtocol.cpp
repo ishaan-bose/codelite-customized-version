@@ -310,6 +310,18 @@ void LanguageServerProtocol::FindDefinition(IEditor& editor)
     QueueMessage(req);
 }
 
+void LanguageServerProtocol::FindImplementation(IEditor& editor)
+{
+    CHECK_COND_RET(IsImplementationSupported() && ShouldHandleFile(editor));
+    SendOpenOrChangeRequest(editor, editor.GetEditorText(), GetLanguageId(editor));
+
+    // The question and the answer look the same as for the definition
+    LSP::MessageWithParams::Ptr_t req = LSP::MessageWithParams::MakeRequest(new LSP::GotoDefinitionRequest(
+        GetEditorFilePath(editor), editor.GetCurrentLine(), editor.GetColumnInChars(editor.GetCurrentPosition())));
+    req->SetMethod("textDocument/implementation");
+    QueueMessage(req);
+}
+
 bool LanguageServerProtocol::SendOpenOrChangeRequest(IEditor& editor,
                                                      const wxString& fileContent,
                                                      const wxString& languageId)
@@ -644,6 +656,9 @@ void LanguageServerProtocol::OnNetConnected(clCommandEvent& event)
         // without a workspace there is no folder to search for modules, and the temporary folder is not one
         req->As<LSP::InitializeRequest>()->SetWithWorkspaceFolder(clWorkspaceManager::Get().IsWorkspaceOpened());
     }
+    if (IsLanguageSupported("rust") && !IsHelper()) {
+        req->As<LSP::InitializeRequest>()->SetWithRust(true);
+    }
     LSP_DEBUG() << GetLogPrefix() << "Sending initialize request. Root URI:" << root_uri;
 
     // Temporarily set the state to "kInitialized" so we can send out the "initialize" request
@@ -750,6 +765,11 @@ void LanguageServerProtocol::DrainOutputBuffer()
             // the server is requesting us to apply an edit. LSP::Manager::OnApplyEdits sends the reply
             HandleWorkspaceEdit(json_item["params"]["edit"], json_item["id"].toSize_t(0));
 
+        } else if (message_method == "workspace/inlayHint/refresh" ||
+                   message_method == "workspace/semanticTokens/refresh") {
+            SendAck(json_item["id"].toSize_t(0));
+            LSP::Manager::GetInstance().OnRefreshNeeded(GetName());
+
         } else if (message_method == "workspace/configuration") {
             SendConfiguration(json_item);
 
@@ -807,6 +827,7 @@ void LanguageServerProtocol::DrainOutputBuffer()
 
                     CheckCapability(res, "documentSymbolProvider", "textDocument/documentSymbol");
                     CheckCapability(res, "declarationProvider", "textDocument/declaration");
+                    CheckCapability(res, "implementationProvider", "textDocument/implementation");
                     CheckCapability(res, "workspaceSymbolProvider", "workspace/symbol");
                     CheckCapability(res, "renameProvider", "textDocument/rename");
                     CheckCapability(res, "referencesProvider", "textDocument/references");
@@ -1336,6 +1357,11 @@ bool LanguageServerProtocol::IsDeclarationSupported() const
     return IsCapabilitySupported("textDocument/declaration");
 }
 
+bool LanguageServerProtocol::IsImplementationSupported() const
+{
+    return IsCapabilitySupported("textDocument/implementation");
+}
+
 bool LanguageServerProtocol::IsSemanticTokensSupported() const
 {
     return IsCapabilitySupported("textDocument/semanticTokens/full");
@@ -1624,7 +1650,8 @@ void LanguageServerProtocol::CheckFilesOnDisk()
 
 void LanguageServerProtocol::SendCompletionResolveRequest(const wxString& item)
 {
-    if (IsCapabilitySupported("completionItem/resolve")) {
+    // rust-analyzer does it always, but it does not say so
+    if (IsCapabilitySupported("completionItem/resolve") || IsLanguageSupported("rust")) {
         QueueMessage(LSP::MessageWithParams::MakeRequest(new LSP::CompletionResolveRequest(item)));
     }
 }

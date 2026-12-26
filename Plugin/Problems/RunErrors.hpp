@@ -7,7 +7,7 @@
 #include <vector>
 
 /// Finds the errors of a program in the text that it printed: an uncaught Python exception, a failed `assert()` of C
-/// and C++ and the messages of the undefined behaviour sanitizer
+/// and C++, a panic of Rust and the messages of the undefined behaviour sanitizer
 namespace RunErrors
 {
 struct Error {

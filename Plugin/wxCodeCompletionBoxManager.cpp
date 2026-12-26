@@ -1,5 +1,6 @@
 #include "wxCodeCompletionBoxManager.h"
 
+#include "LSP/LSPManager.hpp"
 #include "cc_box_tip_window.h"
 #include "clSTCHelper.hpp"
 #include "clSnippetManager.hpp"
@@ -139,6 +140,8 @@ wxCodeCompletionBoxManager::wxCodeCompletionBoxManager()
     EventNotifier::Get()->Bind(wxEVT_EDITOR_CLOSING, &wxCodeCompletionBoxManager::OnDismissBox, this);
     EventNotifier::Get()->Bind(wxEVT_ALL_EDITORS_CLOSING, &wxCodeCompletionBoxManager::OnDismissBox, this);
 
+    EventNotifier::Get()->Bind(wxEVT_LSP_COMPLETION_RESOLVED, &wxCodeCompletionBoxManager::OnLateEdits, this);
+
     wxTheApp->Bind(wxEVT_STC_MODIFIED, &wxCodeCompletionBoxManager::OnStcModified, this);
     wxTheApp->Bind(wxEVT_STC_CHARADDED, &wxCodeCompletionBoxManager::OnStcCharAdded, this);
     wxTheApp->Bind(wxEVT_ACTIVATE_APP, &wxCodeCompletionBoxManager::OnAppActivate, this);
@@ -150,6 +153,8 @@ wxCodeCompletionBoxManager::~wxCodeCompletionBoxManager()
     EventNotifier::Get()->Unbind(wxEVT_ACTIVE_EDITOR_CHANGED, &wxCodeCompletionBoxManager::OnDismissBox, this);
     EventNotifier::Get()->Unbind(wxEVT_EDITOR_CLOSING, &wxCodeCompletionBoxManager::OnDismissBox, this);
     EventNotifier::Get()->Unbind(wxEVT_ALL_EDITORS_CLOSING, &wxCodeCompletionBoxManager::OnDismissBox, this);
+
+    EventNotifier::Get()->Unbind(wxEVT_LSP_COMPLETION_RESOLVED, &wxCodeCompletionBoxManager::OnLateEdits, this);
 
     wxTheApp->Unbind(wxEVT_STC_MODIFIED, &wxCodeCompletionBoxManager::OnStcModified, this);
     wxTheApp->Unbind(wxEVT_STC_CHARADDED, &wxCodeCompletionBoxManager::OnStcCharAdded, this);
@@ -439,6 +444,15 @@ void wxCodeCompletionBoxManager::InsertLSPSelection(wxStyledTextCtrl* ctrl, cons
     }
     const int before_word = std::max(0, word_start - start);
 
+    m_lateEdits = {};
+    if (entry.HasLazyEdits()) {
+        // The user was faster than the server. Ask before the text changes: the server answers only for the same text
+        if (!entry.GetResolveJson().empty()) {
+            LSP::Manager::GetInstance().ResolveCompletion(clGetManager()->GetActiveEditor(), entry.GetResolveJson());
+        }
+        m_lateEdits = {ctrl, entry.GetText(), ctrl->GetTextRange(0, start)};
+    }
+
     ctrl->BeginUndoAction();
     const int lines_added_above = ApplyAdditionalEdits(ctrl, entry.GetAdditionalEdits(), start, caret);
     const int shift = ctrl->GetCurrentPos() - caret;
@@ -497,6 +511,36 @@ void wxCodeCompletionBoxManager::InsertLSPSelection(wxStyledTextCtrl* ctrl, cons
         // A folder in an #include statement: show what is in it
         wxCommandEvent complete_event{wxEVT_MENU, XRCID("complete_word")};
         EventNotifier::Get()->TopFrame()->GetEventHandler()->AddPendingEvent(complete_event);
+    }
+}
+
+void wxCodeCompletionBoxManager::OnLateEdits(LSPEvent& event)
+{
+    event.Skip();
+    if (!m_lateEdits.ctrl || event.GetCompletions().empty() ||
+        event.GetCompletions()[0]->GetLabel() != m_lateEdits.label) {
+        return;
+    }
+    const LateEdits late = m_lateEdits;
+    m_lateEdits = {};
+    // The positions are right only when nothing changed above the inserted text
+    auto* ctrl = late.ctrl.get();
+    const int length = static_cast<int>(late.text_before.utf8_str().length());
+    if (ctrl->GetLength() < length || ctrl->GetTextRange(0, length) != late.text_before) {
+        return;
+    }
+    std::vector<LSP::TextEdit> edits;
+    for (const auto& edit : event.GetCompletions()[0]->GetAdditionalText()) {
+        if (clSTCHelper::PositionFromLSP(ctrl, edit->GetRange().GetEnd()) <= length) {
+            edits.push_back(*edit);
+        }
+    }
+    const int first_visible_line = ctrl->GetFirstVisibleLine();
+    ctrl->BeginUndoAction();
+    const int lines_added_above = ApplyAdditionalEdits(ctrl, edits, length, length);
+    ctrl->EndUndoAction();
+    if (lines_added_above > 0 && first_visible_line > 0) {
+        ctrl->SetFirstVisibleLine(first_visible_line + lines_added_above);
     }
 }
 

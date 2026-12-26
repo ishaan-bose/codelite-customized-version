@@ -232,9 +232,9 @@ AgentTools::Reply AgentTools::SuggestLibrary(const Request& request, const wxStr
     if (!reason.empty()) {
         clGetManager()->SetStatusMessage(_("The AI says: ") + reason, 30);
     }
-    return {
-        true,
-        "The Add Library window is open, with this library selected (if it exists). Nothing is installed: the user "
-        "decides, and the window then adds it to xmake.lua or Cargo.toml, so do not add it yourself. Tell the user in the chat "
-        "why you suggest it, and go on when the user says that it is installed."};
+    return {true,
+            "The Add Library window is open, with this library selected (if it exists). Nothing is installed: the user "
+            "decides, and the window then adds it to xmake.lua or Cargo.toml, so do not add it yourself. Tell the user "
+            "in the chat "
+            "why you suggest it, and go on when the user says that it is installed."};
 }

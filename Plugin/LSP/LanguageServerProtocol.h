@@ -253,6 +253,12 @@ public:
     void FindDeclaration(IEditor& editor, bool for_add_missing_header);
 
     /**
+     * @brief find the code of a trait or interface method. The answer is the same event as for the definition
+     */
+    void FindImplementation(IEditor& editor);
+    bool IsImplementationSupported() const;
+
+    /**
      * @brief perform code completion for a given editor
      */
     void CodeComplete(IEditor& editor, bool userTriggered);

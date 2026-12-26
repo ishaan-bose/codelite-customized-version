@@ -1022,6 +1022,14 @@ void wxCodeCompletionBox::OnCompletionResolved(LSPEvent& event)
         return; // the reply is for another entry
     }
     LSP::CompletionItem item = *event.GetCompletions()[0];
+    if (m_resolvingEntry->HasLazyEdits() && !item.GetAdditionalText().empty()) {
+        std::vector<LSP::TextEdit> edits;
+        for (const auto& edit : item.GetAdditionalText()) {
+            edits.push_back(*edit);
+        }
+        m_resolvingEntry->SetAdditionalEdits(edits);
+        m_resolvingEntry->SetHasLazyEdits(false);
+    }
     LSP::MarkupContent documentation = item.GetDocumentation();
     if (documentation.GetKind() == "plaintext") {
         // `*` and `**` are parameters in Python, not a style
@@ -1063,6 +1071,7 @@ wxCodeCompletionBox::LSPCompletionsToEntries(const LSP::CompletionItem::Vec_t& c
 
         const wxString comment = GetCommentFromLSP(*completion);
         entry->SetResolveJson(completion->GetResolveJson());
+        entry->SetHasLazyEdits(completion->HasLazyEdits());
 
         // if 'insertText' is provided, use it instead of the label
         wxString insertText;
