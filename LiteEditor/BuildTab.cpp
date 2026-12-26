@@ -141,7 +141,11 @@ void BuildTab::OnBuildEnded(clBuildEvent& e)
     ProcessBuffer(true);
 
     if (m_buildTabSettings.GetScrollTo() == BuildTabSettingsData::SCROLL_TO_FIRST_ERROR) {
-        m_viewStc->SelectFirstErrorOrWarning(0, m_buildTabSettings.IsSkipWarnings(), true);
+        // Cargo often shows harmless warnings before the error or the failed test. After tests, the result is what
+        // counts
+        const auto* rust = m_viewStc->GetRustOutput();
+        const bool errors_only = rust && (rust->HasTests() || m_viewStc->GetErrorCount() > 0);
+        m_viewStc->SelectFirstErrorOrWarning(0, errors_only || m_buildTabSettings.IsSkipWarnings(), true);
     }
 
     // notify the plugins that the build has ended
