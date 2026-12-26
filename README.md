@@ -141,7 +141,7 @@ A dense summary. Each title links to the full page. The keys are those of the de
 
 - **[C++ projects with libraries](docs/docs/fork/cpp-projects.md)**: a new C++ project is one name and one click. `F5` builds and
   starts it, Xmake downloads the libraries, and completion works at once. CodeLite sets up Xmake after one question.
-- **[Add Library](docs/docs/fork/cpp-projects.md#add-a-library)**: search 2,222 C and C++ libraries, see what is downloaded and how big it is,
+- **[Add Library](docs/docs/fork/cpp-projects.md#add-a-library)**: search 2,177 C and C++ libraries, see what is downloaded and how big it is,
   and click. Or press `Alt+Enter` on an `#include` that is not found.
 - **[Completion and editing](docs/docs/fork/completion-and-editing.md)**: the list opens at the first letter, matches initials and
   parts of words, ranks better and shows the kind of each entry. Tab steps through the arguments, and the `#include` is added for you.
@@ -154,14 +154,15 @@ A dense summary. Each title links to the full page. The keys are those of the de
   Run Configurations, logpoints, hit counts, values shown next to the code, Debug Console, breakpoints that you can drag.
 - **[Problems and language tools](docs/docs/fork/problems-and-language-tools.md)**: one Problems list for live, build and run
   errors. clangd starts and refreshes by itself. Extra C++ checks, and formatting with your `.clang-format`.
-- **[AI agents](docs/docs/AI/agent_host.md)** (Linux): Claude Code, Codex and OpenCode run in a lock (bubblewrap) that shows them only
+- **[AI agents](docs/docs/AI/agent_host.md)** (Linux), off until you switch them on with `AI` > `Use AI`: Claude Code, Codex and OpenCode run in a lock (bubblewrap) that shows them only
   your project and only their own AI company. They can build, read errors, help you debug, rename symbols, look up and change options. Downloads ask you each time.
-  Stop AI (`Ctrl+Alt+Shift+X`) ends everything, and changes can be undone. Needs `scripts/install-agent-tools.sh` once.
+  In Xmake projects they can look for libraries and suggest one, and you decide.
+  Force Stop (`Ctrl+Alt+Shift+X`) ends everything, and changes can be undone. Needs `scripts/install-agent-tools.sh` once.
 - **[Python](docs/docs/fork/python.md)**: one button installs completion, type checks, quick fixes and formatting. Virtual
   environments are found automatically.
 - **[Keyboard](docs/docs/fork/keyboard.md)**: VS Code, Visual Studio, CLion and CodeLite Classic keymaps, several shortcuts for one
   command, and two-step shortcuts.
-- **[Menus](docs/docs/fork/menus.md)**: File, Edit, Selection, View, Go, Code, Build, Run, Tools, Help. Rare entries are under
+- **[Menus](docs/docs/fork/menus.md)**: File, Edit, Selection, View, Go, Code, Build, Run, Debug, Tools, AI, Help. Rare entries are under
   `Additional`, and nothing is lost.
 - **[Search and Command Palette](docs/docs/fork/search-and-palette.md)**: a find bar in the editor, a Search view in the side
   bar, and a palette for all commands, files, symbols and settings (`Ctrl+Shift+P`).

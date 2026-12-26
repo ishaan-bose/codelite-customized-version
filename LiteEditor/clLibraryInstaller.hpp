@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AsyncProcess/asyncprocess.h"
+#include "Xmake/clXmake.hpp"
 #include "cl_command_event.h"
 
 #include <vector>
@@ -32,7 +33,7 @@ public:
 
     struct Job {
         wxString project; ///< the folder with xmake.lua
-        wxString xmake;   ///< the program
+        wxString line;    ///< the add_requires() line of the library
         wxString vcpkg;   ///< the folder of vcpkg, or empty when it is not needed
         bool write_compile_commands = false;
     };
@@ -57,6 +58,7 @@ public:
     static wxString GetVcpkgFolder();
 
 private:
+    bool StartInstall(const wxString& folder, clXmake::Install what, size_t flags);
     static wxString GetScript(const wxString& name);
     void OnOutput(clProcessEvent& event);
     void OnTerminated(clProcessEvent& event);
@@ -70,5 +72,7 @@ private:
     IProcess* m_install = nullptr;
     wxString m_install_output; ///< the last line, as long as it is not complete
     bool m_is_ok = false;
+    wxString m_completion_project; ///< write compile_commands.json for this project at the end
+    wxString m_vcpkg;
     SystemPackages m_system;
 };

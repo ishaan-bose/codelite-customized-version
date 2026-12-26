@@ -66,6 +66,12 @@ TEST_CASE("xmake.lua: options of a library")
           "add_requires(\"sfml 2.6.x\", {configs = {shared = true}})");
     // A version that would break the file is ignored
     CHECK(clXmakeFile::GetLines(library, {"1\")", {}}).requires_line == "add_requires(\"sfml\")");
+    const auto own = clXmakeFile::GetLines(library, {"2.6.x", {}, "My Game"});
+    CHECK(own.requires_line == "add_requires(\"sfml~My-Game 2.6.x\", {alias = \"sfml\"})");
+    CHECK(own.target_lines == std::vector<std::string>{"add_packages(\"sfml\")"});
+    CHECK(clXmakeFile{own.requires_line}.HasRequires(library));
+    CHECK(clXmakeFile::GetLines(Make("vcpkg::muparser"), {"", {}, "My Game"}).requires_line ==
+          "add_requires(\"vcpkg::muparser\", {alias = \"muparser\"})");
     library = Make("gtk4");
     library.system_copy = true;
     CHECK(clXmakeFile::GetLines(library, {}).requires_line == "add_requires(\"gtk4\", {system = true})");

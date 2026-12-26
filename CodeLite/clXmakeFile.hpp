@@ -21,6 +21,7 @@ public:
     struct Options {
         std::string version; ///< for example "2.6.x". Empty: the newest one
         Linking linking = Linking::kDefault;
+        std::string own_copy; ///< the name of the project, when it gets a copy that other projects do not use
     };
 
     /// The lines that a library needs

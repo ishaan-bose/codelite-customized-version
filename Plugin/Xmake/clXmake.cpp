@@ -2,11 +2,13 @@
 
 #include "Platform/Platform.hpp"
 #include "clProcessLock.hpp"
+#include "cl_standard_paths.h"
 #include "fileutils.h"
 #include "procutils.h"
 
 #include <algorithm>
 #include <assistant/common/json.hpp>
+#include <filesystem>
 #include <map>
 #include <wx/dir.h>
 #include <wx/filename.h>
@@ -83,6 +85,43 @@ const Program& GetProgramInfo(const wxString& path)
         program.is_ok = version->first >= kMinMajorVersion;
     }
     return program;
+}
+
+/// The line that installs this library outside of the lock of the AI. The text comes from the xmake.lua of a project,
+/// and an AI can have written that. So only names from the official lists, versions, and switches (on or off) are
+/// accepted: texts such as compiler flags, own package descriptions or addresses could start a program
+std::optional<wxString> GetInstallLine(const nlohmann::json& library)
+{
+    static const wxRegEx re_name{
+        R"(^(vcpkg::[a-z0-9][a-z0-9-]*(\[[a-z0-9,-]+\])?|[a-z0-9][a-z0-9_+.-]*(~[A-Za-z0-9_-]+)?)"
+        R"(( [vV0-9][vV0-9x.]*| [0-9x.*^~<>=| -]+)?)$)"};
+    // A longer version can be the number of a commit, and that can be from a copy of the project that anybody made
+    constexpr size_t kMaxVersion = 30;
+    static const wxRegEx re_key{"^[a-z][a-z0-9_]*$"};
+
+    const auto text_iter = library.find("text");
+    if (text_iter == library.end() || !text_iter->is_string()) {
+        return std::nullopt;
+    }
+    const wxString text = wxString::FromUTF8(text_iter->get<std::string>());
+    if (!re_name.Matches(text) || text.Contains("\n") || text.AfterFirst(' ').length() > kMaxVersion ||
+        library.value("special", nlohmann::json(true)) != false) {
+        return std::nullopt;
+    }
+    wxString configs;
+    if (const auto iter = library.find("configs"); iter != library.end()) {
+        if (!iter->is_object() && !(iter->is_array() && iter->empty())) {
+            return std::nullopt;
+        }
+        for (const auto& [key, value] : iter->items()) {
+            if (!re_key.Matches(wxString::FromUTF8(key)) || !value.is_boolean()) {
+                return std::nullopt;
+            }
+            configs << (configs.empty() ? "" : ", ") << wxString::FromUTF8(key) << " = "
+                    << (value.get<bool>() ? "true" : "false");
+        }
+    }
+    return "add_requires(\"" + text + "\"" + (configs.empty() ? wxString() : ", {configs = {" + configs + "}}") + ")";
 }
 } // namespace
 
@@ -212,6 +251,91 @@ wxString CreateProject(const wxString& folder, const wxString& name, Language la
     return main.GetFullPath();
 }
 
+wxString GetNewVcpkgFolder() { return wxGetHomeDir() + "/.local/share/vcpkg"; }
+
+wxString FindVcpkg()
+{
+    const auto is_vcpkg = [](const wxString& folder) {
+        return !folder.empty() && wxFileName::IsFileExecutable(folder + "/vcpkg");
+    };
+    // The setting that "xmake global --vcpkg=..." writes
+    wxString text;
+    const wxFileName config{wxGetHomeDir() + "/.xmake/xmake.conf"};
+    if (config.FileExists() && FileUtils::ReadFileContent(config, text)) {
+        static const wxRegEx setting{"vcpkg = \"([^\"]+)\""};
+        if (setting.Matches(text) && is_vcpkg(setting.GetMatch(text, 1))) {
+            return setting.GetMatch(text, 1);
+        }
+    }
+    if (wxString folder; ::wxGetEnv("VCPKG_ROOT", &folder) && is_vcpkg(folder)) {
+        return folder;
+    }
+    return is_vcpkg(GetNewVcpkgFolder()) ? GetNewVcpkgFolder() : wxString();
+}
+
+wxArrayString GetSharedFolders()
+{
+    wxArrayString folders;
+    const wxString data = wxGetHomeDir() + "/.xmake";
+    if (wxFileName::DirExists(data + "/packages")) {
+        folders.Add(data + "/packages");
+    }
+    // The list of the libraries. An Xmake that is newer than it wants to download it again, so it needs an own one then
+    const wxString list = data + "/repositories/xmake-repo";
+    const wxString program = FindProgram();
+    if (!program.empty() && wxFileName::FileExists(list + "/updated") &&
+        wxFileModificationTime(list + "/updated") >= wxFileModificationTime(program)) {
+        folders.Add(list);
+    }
+    return folders;
+}
+
+wxArrayString GetNoteFiles()
+{
+    // ~/.xmake/packages/f/fmt/VERSION/HASH/references.txt
+    wxArrayString files;
+    std::error_code ec;
+    const std::filesystem::path packages{(wxGetHomeDir() + "/.xmake/packages").ToStdString(wxConvUTF8)};
+    std::filesystem::recursive_directory_iterator iter{packages, ec};
+    for (; !ec && iter != std::filesystem::recursive_directory_iterator{}; iter.increment(ec)) {
+        if (iter.depth() == 3) {
+            iter.disable_recursion_pending();
+            const auto file = iter->path() / "references.txt";
+            std::error_code ignored;
+            if (std::filesystem::is_regular_file(std::filesystem::symlink_status(file, ignored))) {
+                files.Add(wxString::FromUTF8(file.string()));
+            }
+        }
+    }
+    return files;
+}
+
+wxString WriteInstallProject(const wxString& name, const wxArrayString& lines)
+{
+    // It stays there: Xmake remembers which folders use a library, and removes the ones that nobody uses when the user
+    // asks for that
+    const wxFileName folder{clStandardPaths::Get().GetUserDataDir() + "/xmake-install/" + name, wxEmptyString};
+    const wxString text = "-- Written by CodeLite to install libraries\n" + wxJoin(lines, '\n', 0) + "\n";
+    if ((!folder.DirExists() && !folder.Mkdir(wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL)) ||
+        !FileUtils::WriteFileContent(wxFileName(folder.GetPath(), kProjectFile), text)) {
+        return {};
+    }
+    return folder.GetPath();
+}
+
+std::vector<wxString> GetInstallCommand(const wxString& folder, const wxString& vcpkg, Install what)
+{
+    return {"/bin/bash",
+            clStandardPaths::Get().GetDataDir() + "/cpp-libraries/install-library.sh",
+            folder,
+            FindProgram(),
+            vcpkg.empty() ? wxString("-") : vcpkg,
+            what == Install::kLibraries                ? "libraries"
+            : what == Install::kLibrariesOfBuild       ? "build"
+            : what == Install::kLibrariesAndCompletion ? "libraries+completion"
+                                                       : "completion"};
+}
+
 std::optional<Info> ParseInfo(const wxString& text)
 {
     using nlohmann::json;
@@ -237,7 +361,20 @@ std::optional<Info> ParseInfo(const wxString& text)
     };
 
     Info info;
-    info.missing = get_list(root, "missing");
+    if (const auto missing = root.find("missing"); missing != root.end() && missing->is_array()) {
+        for (const auto& library : *missing) {
+            const wxString text = library.is_object() ? get_text(library, "text") : wxString();
+            if (text.empty()) {
+                continue;
+            }
+            info.missing.Add(text);
+            if (const auto line = GetInstallLine(library)) {
+                info.install_lines.Add(*line);
+            } else {
+                info.not_shared.Add(text);
+            }
+        }
+    }
     if (root["targets"].is_array()) {
         for (const auto& item : root["targets"]) {
             if (!item.is_object()) {

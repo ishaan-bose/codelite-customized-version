@@ -11,3 +11,14 @@ dialog	Cancel	The Settings window, now built in the source code: the same button
 dialog	Apply	The Settings window, now built in the source code: the same button
 code-setting	Mouse scroll switch bewtween tabs	The same option, with the spelling corrected: "Mouse scroll switches tabs"
 code-setting	Update...	Settings > Code: the same button, its label is made at run time
+code-entry	Review with Claude Code	The same entry, its label is made at run time
+code-entry	Review with Codex	The same entry, its label is made at run time
+code-entry	Review with Kiro CLI	Removed: Kiro is not supported any more
+command	Launch Kiro Cli	Removed: Kiro is not supported any more
+command	Launch OpenCode	AI agents: OpenCode is started like the other agents
+menu	Tools > Agent Host > Launch Kiro Cli	Removed: Kiro is not supported any more
+menu	Tools > Agent Host > Launch OpenCode	AI agents: OpenCode is started like the other agents
+menu	Help > Check for Updates...	Removed on purpose: a new base CodeLite would replace this one
+setting	Not installed	Settings > Code: the status text of the Python tools, it depends on the computer
+code-entry	Agent Host	The AI menu
+code-entry	Stop AI	AI > Force Stop

@@ -31,6 +31,8 @@ public:
         wxArrayString shared;
         wxArrayString own_folders;
         wxArrayString own_writable;
+        /// Files in own_folders that a program wants to write. In the lock, the text is thrown away
+        wxArrayString own_scratch;
         wxString home;
         std::map<wxString, wxString> env;
         /// Files that have this content in the lock, whatever the agent does with them now: the user agreed to it

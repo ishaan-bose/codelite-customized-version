@@ -90,7 +90,7 @@ tables were made from the source code, for Linux.
 | Command | All keymaps |
 |---|---|
 | Launch an AI Agent | `Ctrl+Shift+C` |
-| Stop AI | `Ctrl+Alt+Shift+X` |
+| Force Stop | `Ctrl+Alt+Shift+X` |
 
 ### Editing
 

@@ -18,7 +18,7 @@
 /// Something happened that the activity list shows. GetFileName() is the kind ("site", "program", ...), GetString() the
 /// text
 wxDECLARE_EVENT(wxEVT_AGENT_ACTIVITY, clCommandEvent);
-/// Stop AI: all the locks have ended. The pages of the agents show what can be done now
+/// Force Stop: all the locks have ended. The pages of the agents show what can be done now
 wxDECLARE_EVENT(wxEVT_AGENT_STOPPED, clCommandEvent);
 /// AI was switched on or off for the project, or its rights changed
 wxDECLARE_EVENT(wxEVT_AGENT_PROJECT_CHANGED, clCommandEvent);
@@ -35,8 +35,14 @@ public:
     AgentManager();
     ~AgentManager() override;
 
-    /// Is a local workspace open, and is AI on for it?
-    bool IsOn() const { return m_project.enabled; }
+    /// The switch of the user for the whole program. Off until the user wants AI: then there is nothing of the AI to
+    /// see, except the menu with this switch
+    bool IsAiOn() const { return m_aiOn; }
+    void SetAiOn(bool on);
+
+    /// Is AI on, is a local workspace open, and is AI on for it?
+    bool IsOn() const { return m_aiOn && m_project.enabled; }
+    bool IsAgentRunning() const;
     /// Can agents be used here at all? Otherwise `why` is one sentence
     bool CanUse(wxString& why) const;
     const AgentProject& GetProject() const { return m_project; }
@@ -86,6 +92,7 @@ public:
     bool MayStart(Purpose purpose) override;
     bool Wrap(wxArrayString& args, const wxString& working_directory, Purpose purpose, wxString& why) override;
     wxString GetHomeOfBuilds() const override;
+    wxArrayString GetLibraryFolders() const override;
     /// The program of the active project of a CodeLite workspace, as a command for a shell
     static wxString GetProjectProgram(wxString& folder);
 
@@ -107,9 +114,14 @@ private:
     void OnTimer(wxTimerEvent& event);
     void LoadProject();
     void RestartLanguageServers();
+    /// End all the locks. False: a program did not end
+    bool EndLocks();
+    /// Tell the pages of the agents that the locks have ended
+    void SendStopped(bool ended);
     void ReadGateLog(const AgentLocks::Lock& lock);
     void ReadPrograms(const AgentLocks::Lock& lock);
 
+    bool m_aiOn = false;
     AgentProject m_project;
     AgentPoints m_points;
     std::map<wxString, std::unique_ptr<AgentDoor>> m_doors; // by the id of the lock

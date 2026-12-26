@@ -5,6 +5,7 @@
 AgentHostSettgingsDlg::AgentHostSettgingsDlg(wxWindow* parent)
     : AgentHostSettgingsBaseDlg(parent)
 {
+    SetTitle(_("AI Settings"));
     for (const AgentDescription& agent : AgentDescription::GetAll()) {
         m_notebook->AddPage(new AgentHostLaunchPage(m_notebook, agent), agent.name, m_notebook->GetPageCount() == 0);
     }

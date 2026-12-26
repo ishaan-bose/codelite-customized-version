@@ -33,6 +33,7 @@
 #include "codelite_events.h"
 #include "debuggergdb.h"
 #include "event_notifier.h"
+#include "fileutils.h"
 #include "gdb_parser_incl.h"
 #include "gdbmi.hpp"
 #include "gdbmi_parse_thread_info.h"
@@ -187,6 +188,28 @@ void DbgCmdHandlerAsyncCmd::UpdateGotControl(DebuggerReasons reason, const wxStr
     m_observer->UpdateGotControl(reason, func);
 }
 
+/// GDB moves a breakpoint on a line without code to the next line that has code, for example from the "{" of main() to
+/// its first statement. Return true if a breakpoint in line `from` ends in line `to`
+static bool IsMovedToLine(const wxString& filename, long from, long to)
+{
+    if (from == to) {
+        return true;
+    }
+    wxLogNull no_log;
+    wxString content;
+    if (from < 1 || from > to || !FileUtils::ReadFileContent(wxFileName(filename), content)) {
+        return false;
+    }
+    const wxArrayString lines = ::wxStringTokenize(content, "\n", wxTOKEN_RET_EMPTY_ALL);
+    for (long i = from; i < to && i <= static_cast<long>(lines.size()); ++i) {
+        // This line has code, or it is the end of another function
+        if (lines[i - 1].BeforeFirst('/').find_first_of(";}") != wxString::npos) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool DbgCmdHandlerAsyncCmd::ProcessOutput(const wxString& line)
 {
     //*stopped,reason="end-stepping-range",thread-id="1",frame={addr="0x0040156b",func="main",args=[{name="argc",value="1"},{name="argv",value="0x3e2c50"}],file="a.cpp",line="46"}
@@ -292,7 +315,7 @@ bool DbgCmdHandlerAsyncCmd::ProcessOutput(const wxString& line)
 
                         wxString bpFile = fn.GetFullPath();
                         wxString gdbLine = curfile.GetFullPath();
-                        if (bpFile == gdbLine && curline == lineNo) {
+                        if (bpFile == gdbLine && IsMovedToLine(bpFile, lineNo, curline)) {
                             hasBreakOnMain = true;
                             break;
                         }

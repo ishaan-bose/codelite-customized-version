@@ -40,6 +40,7 @@ namespace
 {
 AgentManager* g_manager = nullptr;
 
+const wxString kAiOn = "ai/enabled";
 constexpr int kTimerMs = 1000;
 /// Also without a sign that a new task begins: the user can always go back some minutes
 constexpr int kTicksBetweenPoints = 180;
@@ -104,7 +105,8 @@ void AddArguments(wxArrayString& command, const wxArrayString& args, const wxStr
 AgentManager* AgentManager::Get() { return g_manager; }
 
 AgentManager::AgentManager()
-    : m_timer(this)
+    : m_aiOn(clConfig::Get().Read(kAiOn, false))
+    , m_timer(this)
 {
     g_manager = this;
     wxEnvVariableHashMap environment;
@@ -159,8 +161,32 @@ void AgentManager::LoadProject()
     m_project = CanUse(why) ? AgentProject::Load(clWorkspaceManager::Get().GetWorkspace()->GetDir()) : AgentProject();
 }
 
+bool AgentManager::IsAgentRunning() const
+{
+    return std::ranges::any_of(AgentLocks::Get().GetRunning(), &AgentLocks::Lock::is_agent);
+}
+
+void AgentManager::SetAiOn(bool on)
+{
+    if (on == m_aiOn) {
+        return;
+    }
+    if (!on && IsAgentRunning()) {
+        StopAll();
+    }
+    m_aiOn = on;
+    clConfig::Get().Write(kAiOn, on);
+    if (m_project.enabled) {
+        RestartLanguageServers(); // in the lock, or without it
+    }
+    clCommandEvent event{wxEVT_AGENT_PROJECT_CHANGED};
+    EventNotifier::Get()->AddPendingEvent(event);
+}
+
 void AgentManager::SetProject(const AgentProject& project)
 {
+    const bool ends_agents = IsOn() && !project.enabled && IsAgentRunning();
+    const bool ended = ends_agents && EndLocks();
     const bool lock_changed = project.enabled != m_project.enabled || project.folders != m_project.folders ||
                               project.shared != m_project.shared;
     m_project = project;
@@ -176,6 +202,9 @@ void AgentManager::SetProject(const AgentProject& project)
     m_project.Save();
     if (lock_changed) {
         RestartLanguageServers();
+    }
+    if (ends_agents) {
+        SendStopped(ended);
     }
     clCommandEvent event{wxEVT_AGENT_PROJECT_CHANGED};
     EventNotifier::Get()->AddPendingEvent(event);
@@ -296,6 +325,19 @@ wxString AgentManager::GetHomeOfBuilds() const
     return IsOn() && !m_project.folders.empty() && m_project.build_in_lock ? GetRunHome() : wxString();
 }
 
+wxArrayString AgentManager::GetLibraryFolders() const
+{
+    // Outside of the lock only the user installs libraries there, see clXmake::GetInstallCommand()
+    wxArrayString folders = clXmake::GetSharedFolders();
+    if (const wxString vcpkg = clXmake::FindVcpkg(); !vcpkg.empty()) {
+        std::string why;
+        if (AgentRules::CheckFolder(ToPath(vcpkg), ToPath(wxGetHomeDir()), AgentRules::Share::kReadOnly, why)) {
+            folders.Add(vcpkg);
+        }
+    }
+    return folders;
+}
+
 AgentLocks::Spec AgentManager::MakeRunSpec(const wxString& label, const wxString& folder) const
 {
     AgentLocks::Spec spec;
@@ -304,8 +346,7 @@ AgentLocks::Spec AgentManager::MakeRunSpec(const wxString& label, const wxString
     spec.writable = m_project.folders;
     spec.shared = m_project.shared;
     if (clXmake::IsProject(m_project.folder)) {
-        // Not a part of the list of the user: Xmake can be installed after the AI was switched on. The libraries go in
-        // the home folder of the lock, so a build can not change those of other projects
+        // Not a part of the list of the user: Xmake can be installed after the AI was switched on
         const wxString program = clXmake::FindProgram();
         for (const wxString& path : GetProgramFolders(program)) {
             AddOnce(spec.shared, path);
@@ -314,6 +355,12 @@ AgentLocks::Spec AgentManager::MakeRunSpec(const wxString& label, const wxString
         if (data.StartsWith(wxGetHomeDir() + "/") && wxDirExists(data)) {
             AddOnce(spec.shared, data);
         }
+        // All projects share one copy of each library. The lock can only read it, so a build can not change the
+        // libraries of other projects. Xmake wants to write a note into each library that it uses
+        for (const wxString& path : GetLibraryFolders()) {
+            AddOnce(spec.own_folders, path);
+        }
+        spec.own_scratch = clXmake::GetNoteFiles();
         // Xmake asks dpkg for the files of an Ubuntu package like "apt::libcaca-dev". The names of the packages are no
         // secret in the lock: /usr/share/doc shows them too
         for (const wxString path : {"/var/lib/dpkg/info", "/var/lib/dpkg/status"}) {
@@ -325,6 +372,9 @@ AgentLocks::Spec AgentManager::MakeRunSpec(const wxString& label, const wxString
     // A home folder that is kept, or each build would fill its caches again
     spec.home = GetRunHome();
     spec.env = GetRunEnvironment();
+    if (const wxString vcpkg = clXmake::FindVcpkg(); spec.own_folders.Index(vcpkg) != wxNOT_FOUND) {
+        spec.env["VCPKG_ROOT"] = vcpkg;
+    }
     return spec;
 }
 
@@ -357,14 +407,14 @@ std::optional<wxArrayString> AgentManager::PrepareAgent(const AgentDescription& 
                                                         wxString& why)
 {
     if (!IsOn() || m_project.folders.empty()) {
-        why = _("AI is off for this project.");
+        why = m_aiOn ? _("AI is off for this project. Switch it on: AI > Use AI in This Project.")
+                     : _("AI is off. Switch it on: AI > Use AI.");
         return std::nullopt;
     }
     const wxString program = agent.FindProgram();
     if (program.empty()) {
-        why = wxString::Format(
-            _("%s was not found. Install it, or choose the program in Tools > Additional > Agent Host > Settings."),
-            agent.name);
+        why =
+            wxString::Format(_("%s was not found. Install it, or choose the program in AI > AI Settings."), agent.name);
         return std::nullopt;
     }
 
@@ -375,9 +425,7 @@ std::optional<wxArrayString> AgentManager::PrepareAgent(const AgentDescription& 
         key = AgentSecrets::Load("agents", agent.id + "-" + provider.id);
         if (key.empty()) {
             why = wxString::Format(
-                _("There is no key for %s. Enter it in Tools > Additional > Agent Host > Settings, page %s."),
-                provider.name,
-                agent.name);
+                _("There is no key for %s. Enter it in AI > AI Settings, page %s."), provider.name, agent.name);
             return std::nullopt;
         }
     }
@@ -624,8 +672,8 @@ bool AgentManager::AskAboutStart(Purpose purpose)
     } else if (project.start_command != command) {
         AgentQuestion question;
         question.title = _("The start command changed");
-        question.text = _("This is not the same command that you started the last time. If it was not you who changed "
-                          "it, it was the AI. Read it before you go on.");
+        question.text = _("This is not the same command that you started the last time. You, another program or the AI "
+                          "may have changed it. Read it before you go on.");
         question.code = _("Now:") + "\n" + command + "\n\n" + _("Before:") + "\n" + project.start_command;
         question.yes = _("Start it");
         if (!AskAgentQuestion(question)) {
@@ -671,7 +719,7 @@ bool AgentManager::Wrap(wxArrayString& args, const wxString& working_directory, 
         return true;
     }
     if (m_project.unchecked) {
-        why = _("You stopped the AI. First look at its changes: Tools > Additional > Agent Host > Show Changes.");
+        why = _("You stopped the AI, and it may have changed files. First look at the changes: AI > Show Changes.");
         return false;
     }
 
@@ -757,21 +805,31 @@ bool AgentManager::Wrap(wxArrayString& args, const wxString& working_directory, 
 // Stop, changes, safe points
 // ---------------------------------------------------------------------------
 
-void AgentManager::StopAll()
+bool AgentManager::EndLocks()
 {
     m_doors.clear(); // no more requests
-    const bool ended = AgentLocks::Get().StopAll();
     m_buildOfAgent = false;
+    return AgentLocks::Get().StopAll();
+}
+
+void AgentManager::SendStopped(bool ended)
+{
+    Log("stop", ended ? _("Everything of the AI has ended") : _("A program of the AI did not end"));
+    clCommandEvent event{wxEVT_AGENT_STOPPED};
+    event.SetInt(ended ? 1 : 0);
+    EventNotifier::Get()->ProcessEvent(event);
+}
+
+void AgentManager::StopAll()
+{
+    const bool ended = EndLocks();
     if (IsOn()) {
         AgentProject project = m_project;
         project.unchecked = project.worked && !project.last_point.empty();
         project.run_allowed = false;
         SetProject(project);
     }
-    Log("stop", ended ? _("Stop AI: everything has ended") : _("Stop AI: a program did not end"));
-    clCommandEvent event{wxEVT_AGENT_STOPPED};
-    event.SetInt(ended ? 1 : 0);
-    EventNotifier::Get()->ProcessEvent(event);
+    SendStopped(ended);
 }
 
 void AgentManager::SetChecked()

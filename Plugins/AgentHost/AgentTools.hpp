@@ -83,6 +83,8 @@ private:
     /// The answer of an action, also when the user needed long for a question
     void AnswerAction(const Request& request, const std::optional<Reply>& reply);
     bool MayBother(wxString& why);
+    /// The same for a window. It is counted, so that an agent cannot open one after the other
+    bool MayOpenWindow(wxString& why);
 
     // The actions. No result: the answer comes later
     std::optional<Reply> DoStatus(const Request& request);
@@ -112,6 +114,11 @@ private:
     std::optional<Reply> DoShowWindow(const Request& request);
     std::optional<Reply> DoRequestFolder(const Request& request);
     std::optional<Reply> DoWait(const Request& request);
+    // AgentToolsXmake.cpp
+    std::optional<Reply> DoLibraries(const Request& request);
+    std::optional<Reply> DoAddLibrary(const Request& request);
+    /// What an Xmake project builds, and what is missing
+    static wxString GetXmakeStatus();
 
     std::optional<Reply> StartProgram(const Request& request,
                                       const wxString& command,

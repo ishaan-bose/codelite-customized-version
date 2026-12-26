@@ -19,6 +19,13 @@ set(BisonSrcs
     "${BISON_CppScopeGrammarYacc_OUTPUTS}" "${BISON_TypedefGrammarYacc_OUTPUTS}"
     "${BISON_CppVariablesGrammarYacc_OUTPUTS}" "${BISON_ExprGrammarYacc_OUTPUTS}" "${BISON_CppFuncParserYacc_OUTPUTS}")
 
+# Every parser has its own version of these types. With the same name, they break the "one definition rule" of C++
+foreach(PARSER TypedefGrammarYacc CppVariablesGrammarYacc ExprGrammarYacc CppFuncParserYacc)
+    set_source_files_properties(
+        ${BISON_${PARSER}_OUTPUTS} PROPERTIES COMPILE_DEFINITIONS
+                                              "yytokentype=${PARSER}_token;yysymbol_kind_t=${PARSER}_symbol")
+endforeach()
+
 # Flex files
 flex_target(CppFlex "${CMAKE_SOURCE_DIR}/CxxParser/cpp.l" "${CMAKE_CURRENT_BINARY_DIR}/cpp.cpp"
             COMPILE_FLAGS "-Pcl_scope_ --noline --yylineno --batch")

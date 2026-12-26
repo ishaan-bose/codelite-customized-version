@@ -29,6 +29,12 @@ This folder is the security part of the AI agents, for Linux. It has no windows 
 - The environment of the user is not copied into the lock.
 - The end: CodeLite says stop, CodeLite is closed or crashed, or it gave no sign for 15 seconds. The guard then ends process 1 of the lock, and Linux ends all the others.
 
+## Shared libraries
+
+`own_folders` are folders that the lock can read and never change, for example `~/.xmake/packages`, the libraries of all projects. Xmake stops when it cannot write a note (`references.txt`) into each library. For these files (`own_scratch`) the lock gets an empty file of its own in their place, which is thrown away. The real ones stay as they are, because an Xmake outside of the lock reads them.
+
+Libraries are installed outside of the lock, after a click of the user, see `GetInstallLine()` in `Plugin/Xmake/clXmake.cpp`: only names from the official lists, versions and on/off settings get there. Be strict when you change it: a compiler flag such as `-fplugin=` is a program.
+
 ## Files that act outside the lock
 
 The agent can write every file of the project, and some programs that CodeLite starts for the user read these files. These ways were found and closed. Think of them when CodeLite starts a new program:

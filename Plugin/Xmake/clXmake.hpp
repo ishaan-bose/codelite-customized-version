@@ -32,6 +32,10 @@ struct Target {
 struct Info {
     std::vector<Target> targets;
     wxArrayString missing; // the libraries that are not on this computer, as they are written in xmake.lua
+    /// The lines for WriteInstallProject() that install them. `not_shared`: those of `missing` that have no line,
+    /// because only the xmake.lua of the project itself can install them
+    wxArrayString install_lines;
+    wxArrayString not_shared;
 };
 
 /// Is there an xmake.lua at the top of this folder?
@@ -61,6 +65,35 @@ WXDLLIMPEXP_SDK wxString CreateProject(const wxString& folder,
 
 /// Read the file that the script of clXmakeProject writes
 WXDLLIMPEXP_SDK std::optional<Info> ParseInfo(const wxString& json);
+
+// All projects share one copy of each library, in ~/.xmake and in the folder of vcpkg. When the AI is on for a project,
+// its builds run in a lock (see clProcessLock), and there these folders can only be read. So the user installs
+// libraries outside of the lock, but never with the xmake.lua of the project: an AI can have written it, and it is a
+// program. CodeLite writes a small one of its own, which has only the names of the libraries.
+
+/// The folder of the vcpkg that Xmake uses, or an empty text
+WXDLLIMPEXP_SDK wxString FindVcpkg();
+/// The place where CodeLite installs vcpkg when there is none
+WXDLLIMPEXP_SDK wxString GetNewVcpkgFolder();
+
+/// The folders of Xmake with the shared libraries, only those that exist and that a build can use without changing them
+WXDLLIMPEXP_SDK wxArrayString GetSharedFolders();
+/// Xmake writes into these files of the shared libraries which project uses them. It stops when it can not
+WXDLLIMPEXP_SDK wxArrayString GetNoteFiles();
+
+/// Write an xmake.lua with these add_requires() lines, and return its folder. `name`: each user of it has an own one
+WXDLLIMPEXP_SDK wxString WriteInstallProject(const wxString& name, const wxArrayString& lines);
+
+enum class Install {
+    kLibraries,              ///< install the libraries of the project
+    kLibrariesOfBuild,       ///< the same, as the first part of a build
+    kLibrariesAndCompletion, ///< the same, and write compile_commands.json
+    kCompletion,             ///< only write compile_commands.json
+};
+/// The command that installs the libraries of the project in `folder`. `vcpkg`: its folder, or empty when no library
+/// needs it. A folder without a vcpkg gets one. After success there is a file kInstalledFile in `folder`
+WXDLLIMPEXP_SDK std::vector<wxString> GetInstallCommand(const wxString& folder, const wxString& vcpkg, Install what);
+constexpr const char* kInstalledFile = ".xmake/codelite-installed";
 
 /// The program to start: the one that `source` is a part of, or the first one. nullptr: there is no program
 WXDLLIMPEXP_SDK const Target* FindTargetToRun(const Info& info, const wxString& source);

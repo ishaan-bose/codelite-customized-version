@@ -387,6 +387,21 @@ void clSideBarCtrl::UpdateActionButtonTooltip(const wxString& action_name)
     }
 }
 
+void clSideBarCtrl::RemoveActionButton(const wxString& action_name)
+{
+    auto tb = m_buttonsBar->GetButtonsToolBar();
+    for (size_t i = 0; i < tb->GetToolCount(); ++i) {
+        const int tool_id = tb->FindToolByIndex(i)->GetId();
+        const auto data = m_buttonsBar->GetActionButtonData(tool_id);
+        if (data.has_value() && data->action_name_ == action_name) {
+            tb->DeleteTool(tool_id);
+            m_buttonsBar->RemoveActionButtonData(tool_id);
+            Realize();
+            return;
+        }
+    }
+}
+
 void clSideBarCtrl::AddPage(wxWindow* page, const wxString& label, const wxString& bmpname, bool selected)
 {
     page->Reparent(m_book);

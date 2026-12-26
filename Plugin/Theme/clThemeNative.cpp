@@ -132,6 +132,7 @@ menu menuitem:hover accelerator { color: @cl_selection_text; }
 menu separator, .menu separator { background-color: @cl_border; margin: $4px 0; min-height: 1px; }
 menuitem check, menuitem radio, menuitem check:checked, menuitem radio:checked {
     background: none; border: none; color: @cl_text; box-shadow: none; }
+menuitem check:disabled, menuitem radio:disabled { background: none; border: none; color: @cl_disabled; }
 
 popover, popover.background, popover:backdrop { background-image: none; background-color: @cl_popup; color: @cl_text; border: 1px solid @cl_input_border; box-shadow: none; }
 tooltip, tooltip.background, .tooltip { background-image: none; background-color: @cl_popup; color: @cl_text; border: 1px solid @cl_input_border; border-radius: $3px; box-shadow: none; }

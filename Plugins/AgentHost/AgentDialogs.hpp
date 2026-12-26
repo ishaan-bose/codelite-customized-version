@@ -14,7 +14,7 @@ struct AgentQuestion {
     wxString code;   ///< the exact command or address, never shortened. Strange characters are made visible
     wxString yes;
 };
-/// Stop AI is also possible in the window. False: No
+/// Force Stop is also possible in the window. False: No
 bool AskAgentQuestion(const AgentQuestion& question);
 
 /// "Run normally" or "Run in the lock". kAsk: the user cancelled
@@ -25,7 +25,11 @@ AgentProject::StartMode AskHowToStart(const AgentProject& project);
 bool ShowAgentChanges(bool must_check);
 
 /// What the AI may do in this project. `first_time`: before the first agent starts here. False: cancelled
-bool ShowAgentProject(bool first_time);
+/// `switch_on`: the check box "AI is on for this project" is already ticked
+bool ShowAgentProject(bool first_time, bool switch_on = false);
+
+/// AI will be switched off: ask first when an agent is running. False: the user does not want to end it
+bool AskEndAgents(wxWindow* parent);
 
 /// Fill the question about a web page. False: this is not a normal web address
 bool MakeLinkQuestion(const wxString& address, AgentQuestion& question);

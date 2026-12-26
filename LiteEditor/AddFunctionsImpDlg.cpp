@@ -83,7 +83,7 @@ wxString AddFunctionsImpDlg::GetFileName() const { return m_filePicker->GetPath(
 wxString AddFunctionsImpDlg::GetText() const
 {
     wxString text;
-    for (unsigned i = 0; i < m_dvListCtrl->GetItemCount() && i < m_implArr.size(); ++i) {
+    for (int i = 0; i < m_dvListCtrl->GetItemCount() && i < static_cast<int>(m_implArr.size()); ++i) {
         if (m_dvListCtrl->GetToggleValue(i, kColCheck)) {
             if (text.IsEmpty())
                 text << "\n";
@@ -105,7 +105,7 @@ void AddFunctionsImpDlg::OnUncheckAll(wxCommandEvent& event) { DoCheckAll(false)
 void AddFunctionsImpDlg::OnOKUI(wxUpdateUIEvent& event)
 {
     event.Enable(false);
-    for (unsigned i = 0; i < m_dvListCtrl->GetItemCount(); ++i) {
+    for (int i = 0; i < m_dvListCtrl->GetItemCount(); ++i) {
         if (m_dvListCtrl->GetToggleValue(i, kColCheck)) {
             event.Enable(true);
             return;
@@ -115,7 +115,7 @@ void AddFunctionsImpDlg::OnOKUI(wxUpdateUIEvent& event)
 
 void AddFunctionsImpDlg::DoCheckAll(bool checked)
 {
-    for (unsigned i = 0; i < m_dvListCtrl->GetItemCount(); ++i) {
+    for (int i = 0; i < m_dvListCtrl->GetItemCount(); ++i) {
         m_dvListCtrl->SetToggleValue(checked, i, kColCheck);
     }
 }

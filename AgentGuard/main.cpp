@@ -66,6 +66,8 @@ struct Spec {
     std::vector<std::string> readonly;    // shared by the user
     std::vector<std::string> ownFolders;  // read-only folders of CodeLite itself (language server settings, tools)
     std::vector<std::string> ownWritable; // folders of CodeLite itself for the results of a build. Not for agents
+    // Files in ownFolders that programs insist on writing. In the lock, the text goes to a file that is thrown away
+    std::vector<std::string> ownScratch;
     std::vector<std::pair<std::string, std::string>> snapshots; // file to show -> place in the lock, read-only
     std::string home; // a folder that becomes the home folder of the lock. Empty: a new one
     std::map<std::string, std::string> env;
@@ -105,6 +107,7 @@ Spec ReadSpec(const std::string& path)
         s.readonly = j.value("readonly", s.readonly);
         s.ownFolders = j.value("own_folders", s.ownFolders);
         s.ownWritable = j.value("own_writable", s.ownWritable);
+        s.ownScratch = j.value("own_scratch", s.ownScratch);
         s.snapshots = j.value("snapshots", s.snapshots);
         s.home = j.value("home", "");
         s.env = j.value("env", s.env);
@@ -368,6 +371,20 @@ std::vector<std::string> LockOptions(const Spec& s, const std::string& emptyFold
     }
     for (const auto& folder : s.ownFolders) {
         add({"--ro-bind-try", folder, folder});
+    }
+    if (!s.ownScratch.empty()) {
+        // Never the real file: other programs outside of the lock read it. It is empty at each start
+        const fs::path scratch = fs::path(s.runtime) / "scratch.txt";
+        WriteFile(scratch, "");
+        for (const auto& file : s.ownScratch) {
+            struct stat st {
+            };
+            const bool inside = std::ranges::any_of(
+                s.ownFolders, [&](const std::string& folder) { return AgentRules::IsInside(file, folder); });
+            if (inside && lstat(file.c_str(), &st) == 0 && S_ISREG(st.st_mode)) {
+                add({"--bind", scratch.string(), file});
+            }
+        }
     }
     for (const auto& folder : s.ownWritable) {
         add({"--bind-try", folder, folder});

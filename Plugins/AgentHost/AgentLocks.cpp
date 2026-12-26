@@ -191,6 +191,7 @@ std::optional<wxArrayString> AgentLocks::Prepare(const Spec& spec, wxString& id,
     object["readonly"] = ToJson(spec.shared);
     object["own_folders"] = ToJson(spec.own_folders);
     object["own_writable"] = ToJson(spec.own_writable);
+    object["own_scratch"] = ToJson(spec.own_scratch);
     object["home"] = spec.home.ToStdString(wxConvUTF8);
     object["network"] = spec.network == Spec::Network::kNone    ? "none"
                         : spec.network == Spec::Network::kHosts ? "hosts"

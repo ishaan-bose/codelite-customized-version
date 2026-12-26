@@ -20,6 +20,9 @@
 **Limits:** clangd checks only open files. The "Last run" error is found only for programs that were started with Run, not in
 the debugger.
 
+In the editor, an error has a red wavy line under it and a warning has a yellow one, for example under an `#include` whose file
+is not found. The arrow at the left of the line is still there too.
+
 ## More checks for C and C++
 
 These switches are in `Settings` > `Code` > `Checks while you type`, in the `Additional` part. All are **off** by default.

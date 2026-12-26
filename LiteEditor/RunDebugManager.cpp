@@ -180,8 +180,9 @@ RunDebugManager::RunDebugManager()
     // workspace, or only a folder
     clKeyboardManager::Get()->AddAccelerator(_("Run"),
                                              {{"run_configurations", _("Run Configurations...")},
-                                              {"run_current_file", _("Run Current File")},
-                                              {"debug_current_file", _("Debug Current File")},
+                                              {"run_current_file", _("Run Current File")}});
+    clKeyboardManager::Get()->AddAccelerator(_("Debug"),
+                                             {{"debug_current_file", _("Debug Current File")},
                                               {"insert_logpoint", _("Add or Edit Logpoint...")},
                                               {"set_breakpoint_hit_count", _("Set Breakpoint Hit Count...")},
                                               {"toggle_step_my_code_only", _("Toggle Step Into My Code Only")},

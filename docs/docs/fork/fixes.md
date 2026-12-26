@@ -92,6 +92,7 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
 - Stop did nothing while the Python debugger was starting. The window was blocked during this time.
 - `Enable All` and `Disable All Breakpoints` did nothing in a session.
 - Base: two lines of gdb output could be joined, so the debugger hung at the start or lost a logpoint line.
+- Base: a breakpoint on the line of `main()` or on its `{` did nothing. The program ran past it.
 - Base: with "raise CodeLite" off, the program was seen as running after a breakpoint.
 - Base: a fast second command in the Debug Console lost the first answer.
 - Two files with the same name shared one Run tab. Special characters in folder names broke the `cd` command.
@@ -166,12 +167,16 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
 
 ## AI agents and what was found while testing them
 
-- The Command Palette did nothing for commands that a plugin handles in its own menu, for example those of Agent Host.
+- The Command Palette did nothing for commands that a plugin handles in its own menu, for example those of the AI agents.
 - Base: build output with letters that are not ASCII, such as the quotes of gcc, lost whole parts of an error message.
 - The agents were not found when they are in `~/.local/bin`, `~/.opencode/bin` or a folder of npm.
 - The login of an agent could not open the browser, and a click on a link in the tab of the agent did nothing.
 - A page that opened while the Welcome page was visible stayed behind it.
 - `Check for Risks` of Review Buddy did not tell you when it found something and the agent removed it.
+
+- Questions said that the AI had changed the project, also when it had not. Now they say that it may have, and they appear only in projects
+  where you started an agent.
+- An agent went on in its lock after AI was switched off for the project. Now this ends it.
 
 ## Projects and builds
 
