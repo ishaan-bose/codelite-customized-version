@@ -6,6 +6,7 @@
 #include "clCrateInstaller.hpp"
 #include "clInfoBar.h"
 #include "clProcessLock.hpp"
+#include "clProjectLibraries.hpp" // wxEVT_LIBRARIES_CHANGED
 #include "cl_config.h"
 #include "codelite_events.h"
 #include "event_notifier.h"
@@ -389,6 +390,9 @@ void clCargoProject::OnReadTerminated(clProcessEvent& event)
 
 void clCargoProject::ReadEnded()
 {
+    clCommandEvent changed{wxEVT_LIBRARIES_CHANGED};
+    EventNotifier::Get()->AddPendingEvent(changed);
+
     if (IsPreparingBuild()) {
         if (IsStale()) {
             // It changed while it was read

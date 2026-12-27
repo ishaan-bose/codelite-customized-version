@@ -64,7 +64,7 @@ or folder that is renamed in CodeLite.
 
 ## Debugging Python
 
-- It needs `debugpy`: `sudo apt install python3-debugpy`.
+- It needs `debugpy`: `sudo apt install python3-debugpy`. If it is missing, a message shows the command for your system.
 - The packages of a virtual environment next to the file are found, if it has the same Python version.
 - The window is not blocked while the debugger starts, and you can stop it during this time.
 

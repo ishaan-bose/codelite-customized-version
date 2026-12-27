@@ -12,7 +12,10 @@ AI before keep their settings, and use them again when you switch AI on.
     This version of the plugin is for **Linux**, and for projects on your own computer. Projects on another computer (SSH) are
     refused for now.
 
-## Setup (Ubuntu)
+## Setup
+
+The easy way: `Tools` > `Set Up This Computer...`, tick `AI agents`, and choose one. The window shows the command for step 1, and does
+step 2 for you. See [Set up this computer](../fork/set-up.md). By hand:
 
 **1. The safety tools.** Run this once, in the folder with the source code of CodeLite. It asks for your password, because it
 installs packages:
@@ -177,8 +180,8 @@ Please read this part. The lock stops the usual accidents and simple attacks, no
 
 | Message or problem | What to do |
 |---|---|
-| A tool is missing, or `bubblewrap` is not allowed | Run `scripts/install-agent-tools.sh` again |
-| `... was not found` | Install the agent. If it is in an unusual folder, choose the program in `AI Settings...` |
+| A tool is missing, or `bubblewrap` is not allowed | Use `Tools` > `Set Up This Computer...` and tick `AI agents` |
+| `... was not found` | Install the agent with the same window. If it is in an unusual folder, choose the program in `AI Settings...` |
 | `There is no key for ...` | Enter it in `AI Settings...`, on the page of the agent |
 | The agent ends at once | Its last words are shown in the tab. Often the key or the name of the model is wrong |
 | A library outside of the project is not found | Add its folder to `Shared read-only` |

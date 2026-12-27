@@ -46,7 +46,7 @@ sudo fc-cache -fv
 
 You do not need to install wxWidgets.
 
-**2. Install the tools for completion and debugging**
+**2. Install the tools for completion and debugging** (CodeLite can also do this for you at the first start: `Set Up This Computer`)
 
 ```bash
 sudo apt install clangd gdb python3-debugpy
@@ -139,15 +139,19 @@ Detailed guides from the CodeLite project are also available for each supported 
 
 A dense summary. Each title links to the full page. The keys are those of the default VS Code keymap.
 
+- **[Set up this computer](docs/docs/fork/set-up.md)**: at the first start, one window installs what is missing for C++, Rust and AI agents.
+  It has the commands for Ubuntu, Fedora, Arch and openSUSE, and you press Enter for everything that needs a password.
 - **[C++ projects with libraries](docs/docs/fork/cpp-projects.md)**: a new C++ project is one name and one click. `F5` builds and
   starts it, Xmake downloads the libraries, and completion works at once. CodeLite sets up Xmake after one question.
-- **[Add Library](docs/docs/fork/cpp-projects.md#add-a-library)**: search 2,177 C and C++ libraries, see what is downloaded and how big it is,
+- **[Add Library](docs/docs/fork/cpp-projects.md#add-a-library)**: search 2,177 C and C++ libraries, a bar above the code offers the one that is missing, see what is downloaded and how big it is,
   and click. Or press `Alt+Enter` on an `#include` that is not found.
 - **[Rust projects](docs/docs/fork/rust-projects.md)**: one window sets up Rust, then a new project is one name and one click. `F5`, tests, Clippy
   and completion work at once. `Add Library` searches crates.io, the official list, live: versions, features, documentation and licence are shown.
 - **[Completion and editing](docs/docs/fork/completion-and-editing.md)**: the list opens at the first letter, matches initials and
   parts of words, ranks better and shows the kind of each entry. Tab steps through the arguments, and the `#include` is added for you.
   Multiple cursors with Ctrl+Click and `Ctrl+D`, expand selection, go to definition with Alt+Click.
+- **[Light bulbs](docs/docs/fork/problems-and-language-tools.md#quick-fixes)**: a bulb in the margin where CodeLite can fix or change the code, with one
+  menu for all fixes and refactorings (Alt+Enter).
 - **[Editor view](docs/docs/fork/editor-view.md)**: sticky scroll, coloured bracket pairs, inlay hints, unused code in grey,
   highlight of the symbol at the caret, peek definition and references (`Alt+F12`), Call Hierarchy (`Alt+Shift+H`).
 - **[Git and local history](docs/docs/fork/git-and-history.md)**: change marks in the margin while you type, with a small
@@ -159,7 +163,7 @@ A dense summary. Each title links to the full page. The keys are those of the de
 - **[AI agents](docs/docs/AI/agent_host.md)** (Linux), off until you switch them on with `AI` > `Use AI`: Claude Code, Codex and OpenCode run in a lock (bubblewrap) that shows them only
   your project and only their own AI company. They can build, read errors, help you debug, rename symbols, look up and change options. Downloads ask you each time.
   In Xmake and Rust projects they can suggest a library, and you decide.
-  Force Stop (`Ctrl+Alt+Shift+X`) ends everything, and changes can be undone. Needs `scripts/install-agent-tools.sh` once.
+  Force Stop (`Ctrl+Alt+Shift+X`) ends everything, and changes can be undone. `Set Up This Computer` installs what they need.
 - **[Python](docs/docs/fork/python.md)**: one button installs completion, type checks, quick fixes and formatting. Virtual
   environments are found automatically.
 - **[Keyboard](docs/docs/fork/keyboard.md)**: VS Code, Visual Studio, CLion and CodeLite Classic keymaps, several shortcuts for one

@@ -85,6 +85,8 @@ public:
 #define kConfigStickyScroll "StickyScroll"
 #define kConfigBracketPairColours "BracketPairColours"
 #define kConfigGreyUnusedCode "GreyUnusedCode"
+#define kConfigShowLightBulbs "ShowLightBulbs"
+#define kConfigShowMissingLibraries "ShowMissingLibraries"
 #define kConfigCheckBugs "ClangTidyBugs"
 #define kConfigCheckPerformance "ClangTidyPerformance"
 #define kConfigCheckModernize "ClangTidyModernize"

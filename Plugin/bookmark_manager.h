@@ -72,6 +72,8 @@ enum sci_marker_types {
                         smt_line_marker,                          // 18
                         smt_hover_breakpoint = 19, // A click here adds a breakpoint, or drops the dragged one
                         // 20-21 are free
+                        smt_light_bulb = 20,     // There are code actions for the line of the caret
+                        smt_light_bulb_fix = 21, // There is a fix for a problem in this line
                         smt_git_added = 22, // The strip that shows the git changes, see clChangeMarkers
                         smt_git_modified = 23,
                         smt_git_deleted = 24,
@@ -104,6 +106,7 @@ enum marker_mask_type {
     mmt_compiler = mmt_warning | mmt_error, // Compiler errors and warnings
     mmt_line_marker = 1 << 18,              // Mask for the 18th bit (smt_line_marker)
     mmt_hover_breakpoint = 1 << 19,
+    mmt_all_light_bulbs = (1 << 20) | (1 << 21),
     mmt_all_git = (1 << 22) | (1 << 23) | (1 << 24),
     mmt_folds = wxSTC_MASK_FOLDERS          /* 0xFE000000 */
 };

@@ -44,6 +44,12 @@ cl_install_plugin(${PLUGIN_NAME})
 
 # The descriptions of the agents, the list of actions and the help texts
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/" DESTINATION "${CL_RESOURCES_DIR}/agent")
+# The installer of the safety tools, for the window "Set Up This Computer"
+if(UNIX AND NOT APPLE)
+  install(PROGRAMS "${CL_SRC_ROOT}/scripts/install-agent-tools.sh" DESTINATION "${CL_RESOURCES_DIR}/agent")
+  install(FILES "${CL_SRC_ROOT}/AgentGuard/gate/go.mod" "${CL_SRC_ROOT}/AgentGuard/gate/go.sum"
+          DESTINATION "${CL_RESOURCES_DIR}/agent/gate")
+endif()
 # The same pages as on the web, for the agents to read
 install(
   DIRECTORY "${CL_SRC_ROOT}/docs/docs/fork/"

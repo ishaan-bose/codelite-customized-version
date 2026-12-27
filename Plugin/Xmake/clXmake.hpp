@@ -76,7 +76,11 @@ WXDLLIMPEXP_SDK wxString FindVcpkg();
 /// The place where CodeLite installs vcpkg when there is none
 WXDLLIMPEXP_SDK wxString GetNewVcpkgFolder();
 
-/// The folders of Xmake with the shared libraries, only those that exist and that a build can use without changing them
+/// The files of small libraries, before they are copied into a project
+WXDLLIMPEXP_SDK wxString GetLibraryFilesFolder();
+
+/// The folders of Xmake with the shared libraries, and GetLibraryFilesFolder(): only those that exist and that a build
+/// can use without changing them
 WXDLLIMPEXP_SDK wxArrayString GetSharedFolders();
 /// Xmake writes into these files of the shared libraries which project uses them. It stops when it can not
 WXDLLIMPEXP_SDK wxArrayString GetNoteFiles();

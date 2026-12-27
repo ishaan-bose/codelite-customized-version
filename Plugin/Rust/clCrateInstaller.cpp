@@ -6,6 +6,8 @@
 #include "cl_standard_paths.h"
 #include "fileutils.h"
 
+#include <map>
+#include <set>
 #include <wx/filename.h>
 #include <wx/intl.h>
 #include <wx/tokenzr.h>
@@ -14,6 +16,7 @@
 wxDEFINE_EVENT(wxEVT_CRATES_CHECKED, clCommandEvent);
 wxDEFINE_EVENT(wxEVT_CRATES_OUTPUT, clCommandEvent);
 wxDEFINE_EVENT(wxEVT_CRATES_DONE, clCommandEvent);
+wxDEFINE_EVENT(wxEVT_CRATES_MEASURED, clCommandEvent);
 
 namespace
 {
@@ -26,6 +29,13 @@ std::vector<clCrates::Locked> ReadLock(const wxString& folder)
     return file.FileExists() && FileUtils::ReadFileContent(file, text)
                ? clCrates::ParseLock(text.ToStdString(wxConvUTF8))
                : std::vector<clCrates::Locked>();
+}
+
+/// The sizes on crates.io, by "serde-1.0.230". They never change
+std::map<std::string, long long>& GetKnownSizes()
+{
+    static std::map<std::string, long long> sizes;
+    return sizes;
 }
 } // namespace
 
@@ -40,7 +50,7 @@ clCrateInstaller::clCrateInstaller(wxEvtHandler* owner)
 clCrateInstaller::~clCrateInstaller()
 {
     Stop();
-    for (IProcess** process : {&m_check, &m_work}) {
+    for (IProcess** process : {&m_check, &m_work, &m_measure}) {
         if (*process) {
             (*process)->Detach();
             wxDELETE(*process);
@@ -103,7 +113,7 @@ wxArrayString clCrateInstaller::GetMissing() const
     return clCrates::GetMissing(*m_project, m_locked, clCrates::GetInstalled(clCargo::GetCargoHome()));
 }
 
-wxString clCrateInstaller::WriteProject(const Change* change) const
+wxString clCrateInstaller::WriteProject(const wxString& name, const Change* change) const
 {
     std::vector<clCrates::Dependency> dependencies;
     if (m_project) {
@@ -124,17 +134,95 @@ wxString clCrateInstaller::WriteProject(const Change* change) const
                                 change->features,
                                 change->use_default_features});
     }
-    return clCrates::WriteDownloadProject("add-library", dependencies, m_locked);
+    return clCrates::WriteDownloadProject(name, dependencies, m_locked);
 }
 
 void clCrateInstaller::Download(const Change* change)
 {
-    m_download_folder = WriteProject(change);
+    m_download_folder = WriteProject("add-library", change);
     if (m_download_folder.empty()) {
         Send(wxEVT_CRATES_DONE, wxEmptyString, 0);
         return;
     }
     StartWork(GetCommand("download", m_download_folder), 0);
+}
+
+void clCrateInstaller::StopMeasuring()
+{
+    if (m_measure) {
+        // Its end is ignored, see OnTerminated()
+        wxKill(m_measure->GetPid(), wxSIGTERM, nullptr, wxKILL_CHILDREN);
+        m_measure = nullptr;
+    }
+}
+
+void clCrateInstaller::Measure(const Change& change)
+{
+    StopMeasuring();
+    m_size = 0;
+    m_is_resolved = false;
+    m_measure_output.clear();
+    m_measure_folder = WriteProject("measure", &change);
+    if (!m_measure_folder.empty()) {
+        m_measure = ::CreateAsyncProcess(this, GetCommand("resolve", m_measure_folder), kProcessFlags);
+    }
+    if (!m_measure) {
+        Send(wxEVT_CRATES_MEASURED, wxEmptyString, 0);
+    }
+}
+
+void clCrateInstaller::OnMeasured()
+{
+    bool is_ok = false;
+    std::set<std::string> settings;
+    auto& sizes = GetKnownSizes();
+    for (const wxString& line : ::wxStringTokenize(m_measure_output, "\r\n", wxTOKEN_STRTOK)) {
+        wxString rest;
+        long long bytes = 0;
+        if (line.StartsWith("@@cfg ", &rest)) {
+            settings.insert(rest.ToStdString(wxConvUTF8));
+        } else if (line.StartsWith("@@size ", &rest) && rest.AfterFirst(' ').ToLongLong(&bytes)) {
+            sizes[rest.BeforeFirst(' ').ToStdString(wxConvUTF8)] = bytes;
+        }
+        is_ok = is_ok || line == "@@done";
+    }
+    m_measure_output.clear();
+
+    if (!m_is_resolved) {
+        if (!is_ok) {
+            Send(wxEVT_CRATES_MEASURED, wxEmptyString, 0);
+            return;
+        }
+        m_is_resolved = true;
+        m_measure_names.clear();
+        const wxString cargo_home = clCargo::GetCargoHome();
+        wxString questions;
+        for (const auto& library : clCrates::GetToDownload(
+                 ReadLock(m_measure_folder), clCrates::GetInstalled(cargo_home), cargo_home, settings)) {
+            const std::string name = library.name + "-" + library.version;
+            m_measure_names.push_back(name);
+            if (!sizes.contains(name)) {
+                wxString file = wxString::FromUTF8(name);
+                file.Replace("+", "%2B");
+                questions << wxString::FromUTF8(name) << " https://static.crates.io/crates/"
+                          << wxString::FromUTF8(library.name) << "/" << file << ".crate\n";
+            }
+        }
+        if (!questions.empty() && FileUtils::WriteFileContent(wxFileName(m_measure_folder, "sizes.txt"), questions)) {
+            m_measure = ::CreateAsyncProcess(this, GetCommand("sizes", m_measure_folder), kProcessFlags);
+            if (m_measure) {
+                return;
+            }
+        }
+    }
+
+    bool is_complete = true;
+    for (const auto& name : m_measure_names) {
+        const auto iter = sizes.find(name);
+        is_complete = is_complete && iter != sizes.end();
+        m_size += iter == sizes.end() ? 0 : iter->second;
+    }
+    Send(wxEVT_CRATES_MEASURED, wxEmptyString, is_complete ? 1 : 0);
 }
 
 std::vector<clCrates::Locked> clCrateInstaller::GetDownloaded() const { return ReadLock(m_download_folder); }
@@ -211,6 +299,8 @@ void clCrateInstaller::OnOutput(clProcessEvent& event)
 {
     if (event.GetProcess() == m_check) {
         m_check_output << event.GetOutput();
+    } else if (event.GetProcess() == m_measure) {
+        m_measure_output << event.GetOutput();
     } else if (event.GetProcess() == m_work) {
         m_work_output << event.GetOutput();
         SendLines(false);
@@ -223,6 +313,9 @@ void clCrateInstaller::OnTerminated(clProcessEvent& event)
     if (process == m_check) {
         m_check = nullptr;
         ReadCheck();
+    } else if (process == m_measure) {
+        m_measure = nullptr;
+        OnMeasured();
     } else if (process == m_work) {
         m_work = nullptr;
         SendLines(true);

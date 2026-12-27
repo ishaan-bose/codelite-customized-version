@@ -31,6 +31,8 @@ public:
     wxString GetFolder() const;
     /// What Cargo knows about the project. Empty: it was not read yet
     const std::optional<clCargo::Info>& GetInfo() const { return m_info; }
+    /// The libraries that a build has to download first. Empty when the project was not read yet
+    const wxArrayString& GetMissing() const { return m_missing; }
 
     /// The Cargo.toml of the package that the active file belongs to. Without such a file, the one of the project
     wxString GetProjectFile() const;

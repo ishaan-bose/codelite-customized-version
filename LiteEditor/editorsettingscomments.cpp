@@ -124,6 +124,16 @@ EditorSettingsComments::EditorSettingsComments(clPropertiesPage* page, OptionsCo
                 clConfig::Get().Read(kConfigGreyUnusedCode, true),
                 UPDATE_CLCONFIG_BOOL_CB(kConfigGreyUnusedCode));
     Describe(_("Names and includes that nothing uses."), _("gray dead"));
+    AddProperty(_("Light bulb for fixes"),
+                clConfig::Get().Read(kConfigShowLightBulbs, true),
+                UPDATE_CLCONFIG_BOOL_CB(kConfigShowLightBulbs));
+    Describe(_("Show a light bulb beside the line numbers where CodeLite can fix or change the code."),
+             _("lightbulb code action quick fix intention"));
+    AddProperty(_("Offer missing libraries"),
+                clConfig::Get().Read(kConfigShowMissingLibraries, true),
+                UPDATE_CLCONFIG_BOOL_CB(kConfigShowMissingLibraries));
+    Describe(_("Show a bar above the code when a library is missing. Nothing is downloaded without a click."),
+             _("include crate package bar"));
 #ifdef __WXGTK__
     AddProperty(_("C++: missing includes"),
                 clConfig::Get().Read(kConfigCheckMissingIncludes, false),

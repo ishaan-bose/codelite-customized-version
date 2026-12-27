@@ -56,6 +56,7 @@ public:
 
 private:
     void OnThemeChanged(clCommandEvent& event);
+    void WrapText();
     void OnShow(wxShowEvent& event);
     void UpdateFolders();
     void AddTitle(wxSizer* sizer, const wxString& text);

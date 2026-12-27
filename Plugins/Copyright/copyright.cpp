@@ -27,6 +27,7 @@
 #include "Cxx/cpp_scanner.h"
 #include "Cxx/y.tab.h"
 #include "Keyboard/clKeyboardManager.h"
+#include "TextFile.hpp"
 #include "copyrights_options_dlg.h"
 #include "copyrights_proj_sel_dlg.h"
 #include "copyrightsconfigdata.h"
@@ -271,7 +272,9 @@ void Copyright::MassUpdate(const std::vector<std::pair<wxString, std::vector<wxF
             wxString file_content;
             wxString _content =
                 ExpandAllVariables(content, m_mgr->GetWorkspace(), projectName, wxEmptyString, fn.GetFullPath());
-            if (ReadFileWithConversion(fn.GetFullPath(), file_content)) {
+            // Keep the encoding of the file
+            wxFontEncoding encoding = EditorConfigST::Get()->GetOptions()->GetFileFontEncoding();
+            if (TextFile::Read(fn, file_content, encoding) && !file_content.empty()) {
 
                 wxString msg;
 
@@ -293,12 +296,15 @@ void Copyright::MassUpdate(const std::vector<std::pair<wxString, std::vector<wxF
                         return;
                     }
 
-                    file_content.Prepend(_content);
+                    // The mark of UTF-16 and UTF-8 files stays at the start
+                    file_content.insert(file_content.StartsWith(L"\uFEFF") ? 1 : 0, _content);
                     if (data.GetBackupFiles() && !FileUtils::Backup(fn.GetFullPath())) {
                         continue;
                     }
-                    wxCSConv fontEncConv(EditorConfigST::Get()->GetOptions()->GetFileFontEncoding());
-                    FileUtils::WriteFileContent(fn.GetFullPath(), file_content, fontEncConv);
+                    if (!TextFile::Write(fn, file_content, encoding)) {
+                        clWARNING() << "Could not write the file:" << fn << endl;
+                        continue;
+                    }
 
                     if (auto* editor = m_mgr->FindEditor(fn.GetFullPath())) {
                         editor->ReloadFromDisk();

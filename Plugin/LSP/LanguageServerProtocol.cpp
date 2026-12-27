@@ -422,7 +422,8 @@ void LanguageServerProtocol::SendSaveRequest(IEditor& editor, const wxString& fi
 void LanguageServerProtocol::SendCodeActionRequest(IEditor& editor,
                                                    const LSP::Range& range,
                                                    const std::vector<LSP::Diagnostic>& diags,
-                                                   const wxArrayString& only)
+                                                   const wxArrayString& only,
+                                                   int id)
 {
     LSP_DEBUG() << "Sending Code Action for file:" << GetEditorFilePath(editor) << endl;
     if (ShouldHandleFile(editor)) {
@@ -431,7 +432,7 @@ void LanguageServerProtocol::SendCodeActionRequest(IEditor& editor,
 
         wxString filename = GetEditorFilePath(editor);
         LSP::CodeActionRequest::Ptr_t req = LSP::MessageWithParams::MakeRequest(
-            new LSP::CodeActionRequest(LSP::TextDocumentIdentifier(filename), range, diags, only));
+            new LSP::CodeActionRequest(LSP::TextDocumentIdentifier(filename), range, diags, only, id));
         QueueMessage(req);
     }
 }

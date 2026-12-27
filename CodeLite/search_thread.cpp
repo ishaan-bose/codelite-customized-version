@@ -25,6 +25,7 @@
 #include "search_thread.h"
 
 #include "StringUtils.h"
+#include "TextFile.hpp"
 #include "clFilesCollector.h"
 #include "clWildMatch.hpp"
 #include "file_logger.h"
@@ -340,7 +341,8 @@ void SearchThread::DoSearchFile(const wxString& fileName, const SearchData* data
     const auto read_file = [&](const wxMBConv& conv) {
         return FileUtils::ReadFileContent(fileName, fileData, conv) && !fileData.empty();
     };
-    if (!read_file(fontEncConv) &&
+    // UTF-16, also when the settings say UTF-8. The columns must be the same as in TextFile::Read()
+    if (!TextFile::ReadIfWide(fileName, fileData) && !read_file(fontEncConv) &&
         // One wrong byte is enough to refuse a file in UTF-8. This encoding accepts every file
         !(enc == wxFONTENCODING_UTF8 && read_file(wxConvISO8859_1))) {
         m_summary.GetFailedFiles().Add(fileName);

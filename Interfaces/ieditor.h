@@ -33,6 +33,7 @@
 
 #include <list>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 #include <wx/colour.h>
@@ -533,6 +534,17 @@ public:
      * @brief delete all compiler markers (warnings/errors)
      */
     virtual void DelAllCompilerMarkers() = 0;
+
+    /**
+     * @brief show a light bulb in the margin of these lines, and in no others: there is a fix for a problem in them
+     */
+    virtual void ShowFixBulbs(const std::set<int>& lines) = 0;
+
+    /**
+     * @brief show a light bulb in the line of the caret, or in no line (wxNOT_FOUND). A line that has one for a fix
+     * keeps that one
+     */
+    virtual void ShowCaretBulb(int line) = 0;
 
     //-------------------------------------------------
     // Provide a user client data API

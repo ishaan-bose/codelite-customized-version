@@ -8,7 +8,9 @@
 LSP::CodeActionRequest::CodeActionRequest(const LSP::TextDocumentIdentifier& textDocument,
                                           const LSP::Range& range,
                                           const std::vector<LSP::Diagnostic>& diags,
-                                          const wxArrayString& only)
+                                          const wxArrayString& only,
+                                          int id)
+    : m_id(id)
 {
     SetMethod("textDocument/codeAction");
     m_params.reset(new CodeActionParams());
@@ -62,6 +64,7 @@ std::optional<LSPEvent> LSP::CodeActionRequest::OnResponse(const LSP::ResponseMe
     LSP_DEBUG() << "Read" << actions.size() << "code actions" << endl;
     event.SetServerName(GetServerName());
     event.SetFileName(m_params->As<CodeActionParams>()->GetTextDocument().GetPath());
+    event.SetInt(m_id);
     EventNotifier::Get()->AddPendingEvent(event);
     return event;
 }
@@ -73,5 +76,6 @@ void LSP::CodeActionRequest::HandleError(const LSP::ResponseMessage& response, [
     LSPEvent event{wxEVT_LSP_CODE_ACTIONS};
     event.SetServerName(GetServerName());
     event.SetFileName(m_params->As<CodeActionParams>()->GetTextDocument().GetPath());
+    event.SetInt(m_id);
     EventNotifier::Get()->AddPendingEvent(event);
 }

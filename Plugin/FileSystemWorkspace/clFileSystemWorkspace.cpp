@@ -22,6 +22,7 @@
 #include "clProcessLock.hpp"
 #include "clSFTPEvent.h"
 #include "clShellHelper.hpp"
+#include "clSystemPackages.hpp"
 #include "clWorkspaceManager.h"
 #include "clWorkspaceView.h"
 #include "clangd/CompileCommandsGenerator.h"
@@ -1283,10 +1284,10 @@ void clFileSystemWorkspace::OnDebug(clDebugEvent& event)
     //    envmap.insert(envlist.begin(), envlist.end());
     if (!dbgr->Start(session_info, &envlist)) {
         m_debuggerTerminal.Clear();
-        ::clMessageBox(_("The debugger could not start. Is gdb installed? You can install it with:\n\n"
-                         "sudo apt install gdb"),
-                       "CodeLite",
-                       wxICON_WARNING | wxCENTER);
+        ::clMessageBox(
+            _("The debugger could not start. Is gdb installed?") + " " + clSystemPackages::GetInstallHint({"gdb"}),
+            "CodeLite",
+            wxICON_WARNING | wxCENTER);
         return;
     }
 

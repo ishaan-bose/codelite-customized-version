@@ -42,21 +42,27 @@
 #include "assistant/common/magic_enum.hpp"
 
 #include <algorithm>
+#include <optional>
 #include <thread>
 #include <tuple>
 #include <wx/app.h>
 #include <wx/arrstr.h>
 #include <wx/choicdlg.h>
+#include <wx/menu.h>
 #include <wx/regex.h>
-#include <wx/richmsgdlg.h>
 #include <wx/stc/stc.h>
 #include <wx/wupdlock.h>
+#ifdef __WXGTK__
+#include <gtk/gtk.h>
+#endif
 
 namespace LSP
 {
 
 namespace
 {
+constexpr int kLightBulbInterval = 300;
+
 struct SymbolClientData : public wxClientData {
     SymbolClientData(const LSP::Location& loc) { location = loc; }
     LSP::Location location;
@@ -233,6 +239,9 @@ Manager::Manager()
     EventNotifier::Get()->Bind(wxEVT_LSP_CODE_ACTIONS, &Manager::OnCodeActionAvailable, this);
     EventNotifier::Get()->Bind(wxEVT_LSP_CODE_ACTION_RESOLVED, &Manager::OnCodeActionResolved, this);
     m_codeActionsTimer.Bind(wxEVT_TIMER, &Manager::OnCodeActionsTimeout, this);
+    EventNotifier::Get()->Bind(wxEVT_EDITOR_LIGHT_BULB_CLICKED, &Manager::OnLightBulbClicked, this);
+    m_bulbs.timer.Bind(wxEVT_TIMER, &Manager::OnLightBulbTimer, this);
+    m_bulbs.timer.Start(kLightBulbInterval);
 
     Bind(wxEVT_LSP_DEFINITION, &Manager::OnSymbolFound, this);
     Bind(wxEVT_LSP_COMPLETION_READY, &Manager::OnCompletionReady, this);
@@ -302,6 +311,8 @@ Manager::~Manager()
     EventNotifier::Get()->Unbind(wxEVT_EDITOR_MARGIN_CLICKED, &Manager::OnMarginClicked, this);
     EventNotifier::Get()->Unbind(wxEVT_LSP_CODE_ACTIONS, &Manager::OnCodeActionAvailable, this);
     EventNotifier::Get()->Unbind(wxEVT_LSP_CODE_ACTION_RESOLVED, &Manager::OnCodeActionResolved, this);
+    EventNotifier::Get()->Unbind(wxEVT_EDITOR_LIGHT_BULB_CLICKED, &Manager::OnLightBulbClicked, this);
+    m_bulbs.timer.Stop();
 
     Unbind(wxEVT_LSP_SHOW_QUICK_OUTLINE_DLG, &Manager::OnShowQuickOutlineDlg, this);
     Unbind(wxEVT_LSP_DEFINITION, &Manager::OnSymbolFound, this);
@@ -1847,6 +1858,7 @@ void Manager::OnSetDiagnostics(LSPEvent& event)
                 break;
             }
         }
+        m_bulbs.new_problems.insert(editor->GetRemotePathOrLocal());
         // The server parsed the file: the types may be different now
         RequestInlayHints(editor);
     } else {
@@ -1866,6 +1878,7 @@ void Manager::OnClearDiagnostics(LSPEvent& event)
     if (editor) {
         editor->DelAllCompilerMarkers();
         m_diagnostics.erase(editor->GetRemotePathOrLocal());
+        m_bulbs.new_problems.insert(editor->GetRemotePathOrLocal());
         RequestInlayHints(editor);
         ShowUnusedCode(editor);
         UnderlineProblems(editor);
@@ -1879,6 +1892,7 @@ void Manager::ClearEditorsDiagnostics()
     clGetManager()->GetAllEditors(editors);
     for (IEditor* editor : editors) {
         editor->DelAllCompilerMarkers();
+        m_bulbs.new_problems.insert(editor->GetRemotePathOrLocal());
         ShowUnusedCode(editor);
         UnderlineProblems(editor);
     }
@@ -1956,7 +1970,9 @@ void Manager::OnEditorConfigChanged(wxCommandEvent& event)
     clGetManager()->GetAllEditors(editors);
     for (IEditor* editor : editors) {
         ShowUnusedCode(editor);
+        m_bulbs.new_problems.insert(editor->GetRemotePathOrLocal());
     }
+    m_bulbs.caret_path.clear();
 
     // The checks were switched on or off
     if (m_shutdown_in_progress || m_remoteHelper->IsRemoteWorkspaceOpened() || !ClangdChecks::WriteConfig()) {
@@ -2196,6 +2212,7 @@ void Manager::OnEditorClosed(clCommandEvent& event)
     m_diagnostics.erase(event.GetFileName());
     m_serverDiagnostics.erase(event.GetFileName());
     m_sentFiles.erase(event.GetFileName());
+    m_bulbs.new_problems.erase(event.GetFileName());
     m_documentLinks.erase(event.GetFileName());
     m_pendingDocumentLinks.erase(event.GetFileName());
 }
@@ -2322,10 +2339,10 @@ void Manager::OnMarginClicked(clEditorEvent& event)
     auto editor = clGetManager()->GetActiveEditor();
 
     CHECK_PTR_RET(editor);
-    // only offer fixes for the clicked diagnostic, not refactorings
+    // only offer fixes for the clicked line, not refactorings
     wxArrayString only;
     only.Add("quickfix");
-    RequestCodeActions(editor, cd->diagnostic.GetRange(), {cd->diagnostic}, only);
+    RequestActionsInLine(editor, event.GetLineNumber(), only);
 }
 
 void Manager::OnCodeActions(wxCommandEvent& event)
@@ -2333,7 +2350,37 @@ void Manager::OnCodeActions(wxCommandEvent& event)
     wxUnusedVar(event);
     IEditor* editor = clGetManager()->GetActiveEditor();
     CHECK_PTR_RET(editor);
+    editor->GetCtrl()->EnsureCaretVisible();
+    RequestActionsAtCaret(editor);
+}
 
+void Manager::RequestActionsInLine(IEditor* editor, int line, const wxArrayString& only)
+{
+    auto ctrl = editor->GetCtrl();
+    if (ctrl->GetCurrentLine() != line) {
+        int pos = ctrl->GetLineIndentPosition(line);
+        const auto iter = m_diagnostics.find(editor->GetRemotePathOrLocal());
+        if (iter != m_diagnostics.end()) {
+            int column = -1;
+            for (const auto& diag : iter->second) {
+                const auto& start = diag.GetRange().GetStart();
+                if (start.GetLine() == line && (column == -1 || start.GetCharacter() < column)) {
+                    column = start.GetCharacter();
+                }
+            }
+            if (column != -1) {
+                pos = std::min(ctrl->PositionRelativeCodeUnits(ctrl->PositionFromLine(line), column),
+                               ctrl->GetLineEndPosition(line));
+            }
+        }
+        ctrl->GotoPos(pos);
+    }
+    editor->SetActive();
+    RequestActionsAtCaret(editor, only);
+}
+
+void Manager::RequestActionsAtCaret(IEditor* editor, const wxArrayString& only)
+{
     // the selection, or the caret position when nothing is selected
     auto ctrl = editor->GetCtrl();
     int start_pos = ctrl->GetSelectionStart();
@@ -2345,37 +2392,21 @@ void Manager::OnCodeActions(wxCommandEvent& event)
 
     // send the diagnostics that overlap the range, so the server can offer fixes for them
     std::vector<LSP::Diagnostic> diags;
+    std::vector<LSP::Diagnostic> others; // the other problems of the line
     auto iter = m_diagnostics.find(editor->GetRemotePathOrLocal());
     if (iter != m_diagnostics.end()) {
         for (const auto& diag : iter->second) {
             if (diag.GetRange().GetStart() <= range.GetEnd() && range.GetStart() <= diag.GetRange().GetEnd()) {
                 diags.push_back(diag);
-            }
-        }
-
-        // The caret is not on a problem: use the problems of its line
-        if (diags.empty() && start_pos == end_pos) {
-            for (const auto& diag : iter->second) {
-                if (diag.GetRange().GetStart().GetLine() != range.GetStart().GetLine()) {
-                    continue;
-                }
-                // The first problem of the line
-                if (diags.empty() || diag.GetRange().GetStart() < diags[0].GetRange().GetStart()) {
-                    diags = {diag};
-                }
-            }
-            if (!diags.empty()) {
-                range = diags[0].GetRange();
+            } else if (start_pos == end_pos && diag.GetRange().GetStart().GetLine() == range.GetStart().GetLine()) {
+                others.push_back(diag);
             }
         }
     }
-    RequestCodeActions(editor, range, diags);
+    RequestCodeActions(editor, range, diags, only, others);
 }
 
-namespace
-{
-/// The other places in `path`, the file of this problem, that the server names for it
-std::vector<LSP::Range> GetRelatedRanges(const LSP::Diagnostic& diagnostic, const wxString& path)
+std::vector<LSP::Range> Manager::GetRelatedRanges(const LSP::Diagnostic& diagnostic, const wxString& path)
 {
     std::vector<LSP::Range> ranges;
     const nlohmann::json json = diagnostic.ToJSON();
@@ -2394,41 +2425,51 @@ std::vector<LSP::Range> GetRelatedRanges(const LSP::Diagnostic& diagnostic, cons
     }
     return ranges;
 }
-} // namespace
 
 void Manager::RequestCodeActions(IEditor* editor,
                                  const LSP::Range& range,
                                  const std::vector<LSP::Diagnostic>& diags,
-                                 const wxArrayString& only)
+                                 const wxArrayString& only,
+                                 const std::vector<LSP::Diagnostic>& others)
 {
     constexpr int kTimeoutMs = 3000;
+    constexpr size_t kMaxOthers = 8;
     m_codeActionsTimer.Stop(); // it belongs to the last request
     m_pendingCodeActions = {};
     m_pendingCodeActions.path = editor->GetRemotePathOrLocal();
     m_pendingCodeActions.modification_count = editor->GetModificationCount();
-    for (const auto& diagnostic : diags) {
-        if (m_pendingCodeActions.missing_header.empty()) {
+    for (const auto* problems : {&diags, &others}) {
+        for (const auto& diagnostic : *problems) {
+            if (!m_pendingCodeActions.missing_header.empty()) {
+                break;
+            }
             m_pendingCodeActions.missing_header = GetMissingHeader(diagnostic);
-        }
-        if (m_pendingCodeActions.missing_header.empty()) {
-            m_pendingCodeActions.missing_header = GetMissingCrate(diagnostic);
-            m_pendingCodeActions.is_crate = !m_pendingCodeActions.missing_header.empty();
+            if (m_pendingCodeActions.missing_header.empty()) {
+                m_pendingCodeActions.missing_header = GetMissingCrate(diagnostic);
+                m_pendingCodeActions.is_crate = !m_pendingCodeActions.missing_header.empty();
+            }
         }
     }
+    wxArrayString only_fixes;
+    only_fixes.Add("quickfix");
     for (const auto& server : GetServersForEditor(*editor)) {
         if (server->IsInitialized() && server->IsCodeActionSupported()) {
             m_pendingCodeActions.servers.insert(server->GetName());
             server->SendCodeActionRequest(*editor, range, diags, only);
+            for (size_t i = 0; i < std::min(others.size(), kMaxOthers); ++i) {
+                m_pendingCodeActions.servers.insert(server->GetName());
+                server->SendCodeActionRequest(*editor, others[i].GetRange(), {others[i]}, only_fixes);
+            }
             if (server->GetName() != RustAnalyzer::NAME) {
                 continue;
             }
             // The compiler of Rust says "`x` is not mutable" where x is changed, and has the fix where x is declared
-            wxArrayString only_fixes;
-            only_fixes.Add("quickfix");
-            for (const auto& diagnostic : diags) {
-                for (const auto& related : GetRelatedRanges(diagnostic, m_pendingCodeActions.path)) {
-                    m_pendingCodeActions.servers.insert(server->GetName());
-                    server->SendCodeActionRequest(*editor, related, {}, only_fixes);
+            for (const auto* problems : {&diags, &others}) {
+                for (const auto& diagnostic : *problems) {
+                    for (const auto& related : GetRelatedRanges(diagnostic, m_pendingCodeActions.path)) {
+                        m_pendingCodeActions.servers.insert(server->GetName());
+                        server->SendCodeActionRequest(*editor, related, {}, only_fixes);
+                    }
                 }
             }
         }
@@ -2444,6 +2485,10 @@ void Manager::RequestCodeActions(IEditor* editor,
 void Manager::OnCodeActionAvailable(LSPEvent& event)
 {
     event.Skip();
+    if (event.GetInt() != 0) {
+        OnLightBulbActions(event);
+        return;
+    }
     const auto waiting = m_pendingCodeActions.servers.find(event.GetServerName());
     if (event.GetFileName() != m_pendingCodeActions.path || waiting == m_pendingCodeActions.servers.end()) {
         return; // too late, or the reply to an older request
@@ -2489,85 +2534,126 @@ bool Manager::IsTextUnchanged(const wxString& path, wxUint64 modification_count)
     return false;
 }
 
+namespace
+{
+enum class ActionGroup {
+    kFix,      // for a problem at the caret
+    kRefactor, // everything that changes the code at the caret
+    kFile,     // for the whole file
+    kHide,     // comments that hide a problem
+};
+
+ActionGroup GetActionGroup(const LSP::CodeAction& action)
+{
+    const wxString& title = action.GetTitle();
+    if (title.Contains("# pyright: ignore") || title.EndsWith("Disable for this line")) {
+        return ActionGroup::kHide;
+    }
+    const wxString& kind = action.GetKind();
+    return kind.StartsWith("source.") ? ActionGroup::kFile
+                                      : (kind.StartsWith("quickfix") ? ActionGroup::kFix : ActionGroup::kRefactor);
+}
+} // namespace
+
+int Manager::ChooseCodeAction(IEditor* editor, const PendingCodeActions& pending)
+{
+    constexpr int kMaxLength = 90;
+    struct Group {
+        wxString title;
+        const char* bitmap;
+    };
+    const std::map<ActionGroup, Group> groups = {{ActionGroup::kFix, {_("Quick Fix"), "lightbulb"}},
+                                                 {ActionGroup::kRefactor, {_("Refactor"), "wand"}},
+                                                 {ActionGroup::kFile, {_("Whole File"), "mime-txt"}},
+                                                 {ActionGroup::kHide, {_("Hide the Problem"), "minus"}}};
+    wxMenu menu;
+    const auto add = [&menu](int id, const wxString& title, const wxString& bitmap) {
+        const wxString text =
+            static_cast<int>(title.length()) > kMaxLength ? title.Left(kMaxLength) + wxUniChar(0x2026) : title;
+        auto* item = new wxMenuItem(&menu, id, wxControl::EscapeMnemonics(text));
+        item->SetBitmap(clGetManager()->GetStdIcons()->LoadBitmap(bitmap));
+        menu.Append(item);
+    };
+    const auto add_title = [&menu](const wxString& title) {
+        if (menu.GetMenuItemCount() > 0) {
+            menu.AppendSeparator();
+        }
+        menu.Append(wxID_ANY, title)->Enable(false);
+    };
+
+    // The ids are not the indexes: 0 is also "nothing chosen"
+    constexpr int kFirstId = 1;
+    const int count = static_cast<int>(pending.actions.size());
+    if (!pending.missing_header.empty()) {
+        add_title(_("Library"));
+        add(kFirstId + count,
+            wxString::Format(pending.is_crate ? _("Add the library \"%s\"...") : _("Add the library for <%s>..."),
+                             pending.missing_header),
+            "download");
+    }
+    std::optional<ActionGroup> last;
+    for (int i = 0; i < count; ++i) {
+        const auto& action = pending.actions[i].second;
+        const auto group = GetActionGroup(action);
+        if (group != last) {
+            add_title(groups.at(group).title);
+            last = group;
+        }
+        add(kFirstId + i, action.GetTitle(), groups.at(group).bitmap);
+    }
+
+    // Below the line of the caret, so that the code stays visible
+    auto ctrl = editor->GetCtrl();
+    wxPoint pt = ctrl->PointFromPosition(ctrl->GetCurrentPos());
+    pt.x = std::clamp(pt.x, 0, ctrl->GetClientSize().x);
+    pt.y = std::clamp(pt.y + ctrl->TextHeight(ctrl->GetCurrentLine()), 0, ctrl->GetClientSize().y);
+#ifdef __WXGTK__
+    // Enter takes the first one
+    wxTheApp->CallAfter([shell = GTK_MENU_SHELL(g_object_ref(menu.m_menu))] {
+        gtk_menu_shell_select_first(shell, TRUE);
+        g_object_unref(shell);
+    });
+#endif
+    const int id = ctrl->GetPopupMenuSelectionFromUser(menu, pt);
+    return id == wxID_NONE ? wxNOT_FOUND : id - kFirstId;
+}
+
 void Manager::ShowCodeActions()
 {
     m_codeActionsTimer.Stop();
     PendingCodeActions pending;
     std::swap(pending, m_pendingCodeActions);
 
-    // prompt the user
     auto& actions = pending.actions;
-    if (actions.empty() && !pending.missing_header.empty()) {
-        AddLibrary(pending.missing_header, pending.is_crate);
-        return;
-    }
-    if (actions.empty()) {
+    // Not an action of a server, so it is not in the list of actions
+    const bool can_add_library = !pending.missing_header.empty();
+    if (actions.empty() && !can_add_library) {
         clGetManager()->SetStatusMessage(_("No code actions available"), 3);
         return;
     }
 
     // The edits are for the text that was sent to the servers
+    IEditor* editor = clGetManager()->GetActiveEditor();
+    if (!editor || editor->GetRemotePathOrLocal() != pending.path) {
+        return; // the user went to another file in the meantime
+    }
     if (!IsTextUnchanged(pending.path, pending.modification_count)) {
         return;
     }
 
-    // The fixes at the caret first, then the actions for the whole file, and last the comments that hide a problem
     std::ranges::stable_sort(actions, std::less<>{}, [](const auto& p) {
-        const wxString& title = p.second.GetTitle();
-        if (title.Contains("# pyright: ignore") || title.EndsWith("Disable for this line")) {
-            return 3;
-        }
-        const wxString& kind = p.second.GetKind();
-        return kind.StartsWith("source.") ? 2 : (kind.StartsWith("quickfix") ? 0 : 1);
+        return std::pair{GetActionGroup(p.second), !p.second.IsPreferred()};
     });
-
-    // Not an action of a server, so it is not in the list of actions
-    const bool can_add_library = !pending.missing_header.empty();
-    size_t selected = 0;
-    if (actions.size() > 1 || can_add_library) {
-        // multiple actions available, choose one
-        wxArrayString choices;
-        choices.reserve(actions.size());
-        int preferred = wxNOT_FOUND;
-        for (const auto& [_, action] : actions) {
-            if (action.IsPreferred() && preferred == wxNOT_FOUND) {
-                preferred = static_cast<int>(choices.size());
-            }
-            choices.Add(action.GetTitle());
-        }
-        if (can_add_library) {
-            choices.Add(
-                wxString::Format(pending.is_crate ? _("Add the library \"%s\"...") : _("Add the library for <%s>..."),
-                                 pending.missing_header));
-        }
-
-        // prompt the user to choose an action
-        int selection = wxGetSingleChoiceIndex(_("Choose a code action to apply:"),
-                                               "CodeLite",
-                                               choices,
-                                               std::max(preferred, 0),
-                                               EventNotifier::Get()->TopFrame());
-        if (selection == wxNOT_FOUND) {
-            return; // user hit cancel
-        }
-        selected = selection;
-        if (selected >= actions.size()) {
-            AddLibrary(pending.missing_header, pending.is_crate);
-            return;
-        }
-    } else {
-        wxRichMessageDialog dlg(wxTheApp->GetTopWindow(),
-                                _("A code action is available"),
-                                "CodeLite",
-                                wxOK | wxCANCEL | wxOK_DEFAULT | wxCENTER | wxICON_QUESTION);
-        dlg.SetExtendedMessage(actions[0].second.GetTitle());
-        dlg.SetOKCancelLabels(_("Apply"), _("Cancel"));
-        if (dlg.ShowModal() != wxID_OK) {
-            return;
-        }
+    const int selected = ChooseCodeAction(editor, pending);
+    if (selected == wxNOT_FOUND) {
+        return;
+    }
+    if (selected >= static_cast<int>(actions.size())) {
+        AddLibrary(pending.missing_header, pending.is_crate);
+        return;
     }
 
-    // The file can be loaded again from the disk while the list is open
+    // The file can be loaded again from the disk while the menu is open
     if (!IsTextUnchanged(pending.path, pending.modification_count)) {
         return;
     }

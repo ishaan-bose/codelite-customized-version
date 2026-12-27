@@ -170,7 +170,6 @@ clStartPanel::clStartPanel(wxWindow* parent)
     auto* sizer = new wxBoxSizer(wxVERTICAL);
     const int padding = clTheme::Get(clThemeSize::kPadding);
     m_text = new wxStaticText(this, wxID_ANY, _("No folder or workspace is open. Drop a folder here, or:"));
-    m_text->Wrap(clTheme::Scale(220));
     sizer->Add(m_text, wxSizerFlags().Expand().Border(wxALL, padding));
     AddLink(sizer, "folder-yellow-opened", _("Open Folder..."), "open_folder");
     AddLink(sizer, "workspace-button", _("Open Workspace..."), "switch_to_workspace");
@@ -185,6 +184,11 @@ clStartPanel::clStartPanel(wxWindow* parent)
     SetSizer(sizer);
     UpdateFolders();
 
+    WrapText();
+    Bind(wxEVT_SIZE, [this](wxSizeEvent& event) {
+        event.Skip();
+        WrapText();
+    });
     Bind(wxEVT_SHOW, &clStartPanel::OnShow, this);
     EventNotifier::Get()->Bind(wxEVT_SYS_COLOURS_CHANGED, &clStartPanel::OnThemeChanged, this);
 }
@@ -199,8 +203,20 @@ void clStartPanel::OnThemeChanged(clCommandEvent& event)
     event.Skip();
     SetBackgroundColour(clSystemSettings::GetDefaultPanelColour());
     // The zoom may be new too
-    m_text->Wrap(clTheme::Scale(220));
+    WrapText();
     Refresh();
+}
+
+void clStartPanel::WrapText()
+{
+    // The panel can be narrower than the text, above all at a large zoom
+    const int padding = 2 * clTheme::Get(clThemeSize::kPadding);
+    const int width = std::clamp(GetClientSize().x - padding, clTheme::Scale(80), clTheme::Scale(220));
+    // wxWidgets 3.3.2 does nothing for a width that it had before, also when the font is new
+    m_text->Wrap(-1);
+    m_text->Wrap(width);
+    m_text->InvalidateBestSize();
+    Layout();
 }
 
 void clStartPanel::OnShow(wxShowEvent& event)

@@ -30,6 +30,7 @@
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "SelectFileTypesDialog.hpp"
 #include "StringUtils.h"
+#include "TextFile.hpp"
 #include "Theme/clTheme.hpp"
 #include "clDataViewListCtrl.h"
 #include "clGetTextFromUserDialog.h"
@@ -97,72 +98,6 @@ void MSWSetWindowDarkTheme(wxWindow* win)
 #include <unistd.h>
 #endif
 
-static bool IsBOMFile(const char* file_name)
-{
-    bool res(false);
-    FILE* fp = fopen(file_name, "rb");
-    if (fp) {
-        struct stat buff;
-        if (stat(file_name, &buff) == 0) {
-
-            // Read the first 4 bytes (or less)
-            size_t size = buff.st_size;
-            if (size > 4) {
-                size = 4;
-            }
-            char* buffer = new char[size];
-            if (fread(buffer, sizeof(char), size, fp) == size) {
-                BOM bom(buffer, size);
-                res = (bom.Encoding() != wxFONTENCODING_SYSTEM);
-            }
-            delete[] buffer;
-        }
-        fclose(fp);
-    }
-    return res;
-}
-
-static bool ReadBOMFile(const char* file_name, wxString& content, BOM& bom)
-{
-    content.Empty();
-
-    FILE* fp = fopen(file_name, "rb");
-    if (fp) {
-        struct stat buff;
-        if (stat(file_name, &buff) == 0) {
-            size_t size = buff.st_size;
-            char* buffer = new char[size + 1];
-            if (fread(buffer, sizeof(char), size, fp) == size) {
-                buffer[size] = 0;
-
-                wxFontEncoding encoding(wxFONTENCODING_SYSTEM);
-                size_t bomSize(size);
-
-                if (bomSize > 4) {
-                    bomSize = 4;
-                }
-                bom.SetData(buffer, bomSize);
-                encoding = bom.Encoding();
-
-                if (encoding != wxFONTENCODING_SYSTEM) {
-                    wxCSConv conv(encoding);
-                    // Skip the BOM
-                    char* ptr = buffer;
-                    ptr += bom.Len();
-                    content = wxString(ptr, conv);
-
-                    if (content.IsEmpty()) {
-                        content = wxString::From8BitData(ptr);
-                    }
-                }
-            }
-            delete[] buffer;
-        }
-        fclose(fp);
-    } // From8BitData
-    return content.IsEmpty() == false;
-}
-
 static bool ReadFile8BitData(const char* file_name, wxString& content)
 {
     content.Empty();
@@ -214,7 +149,8 @@ wxString GetColumnText(const wxListCtrl* list, long index, long column)
     return list_item.GetText();
 }
 
-bool ReadFileWithConversion(const wxString& fileName, wxString& content, wxFontEncoding encoding, BOM* bom)
+bool ReadFileWithConversion(
+    const wxString& fileName, wxString& content, wxFontEncoding encoding, BOM* bom, wxFontEncoding* wide_encoding)
 {
     wxLogNull noLog;
     content.Clear();
@@ -223,10 +159,33 @@ bool ReadFileWithConversion(const wxString& fileName, wxString& content, wxFontE
     const wxCharBuffer name = _C(fileName);
     if (file.IsOpened()) {
 
-        // If we got a BOM pointer, test to see whether the file is BOM file
-        if (bom && IsBOMFile(name.data())) {
-            return ReadBOMFile(name.data(), content, *bom);
+        std::string bytes(file.Length() > 0 ? static_cast<size_t>(file.Length()) : 0, '\0');
+        if (!bytes.empty() && file.Read(bytes.data(), bytes.length()) == static_cast<ssize_t>(bytes.length())) {
+            size_t mark_length = 0;
+            const wxFontEncoding unicode = TextFile::DetectUnicode(bytes.data(), bytes.length(), &mark_length);
+            const char* text = bytes.data() + mark_length;
+            const size_t length = bytes.length() - mark_length;
+            if (TextFile::IsWideEncoding(unicode)) {
+                if (bom && mark_length > 0) {
+                    bom->SetData(bytes.data(), mark_length);
+                }
+                if (wide_encoding) {
+                    *wide_encoding = unicode;
+                }
+                content = TextFile::DecodeUnicode(text, length, unicode);
+                return !content.empty();
+            }
+            // If we got a BOM pointer, the caller wants to know about the BOM
+            if (bom && mark_length > 0) {
+                bom->SetData(bytes.data(), mark_length);
+                content = wxString(text, wxConvUTF8, length);
+                if (content.empty()) {
+                    content = wxString::From8BitData(text, length);
+                }
+                return !content.empty();
+            }
         }
+        file.Seek(0);
 
         if (encoding == wxFONTENCODING_DEFAULT) {
             encoding = EditorConfigST::Get()->GetOptions()->GetFileFontEncoding();
@@ -242,6 +201,7 @@ bool ReadFileWithConversion(const wxString& fileName, wxString& content, wxFontE
 
         if (content.IsEmpty()) {
             // now try the Utf8
+            file.Seek(0);
             file.ReadAll(&content, wxConvUTF8);
             if (content.IsEmpty()) {
                 // try local 8 bit data
@@ -465,65 +425,13 @@ wxArrayString ReturnWithStringPrepended(const wxArrayString& oldarray, const wxS
 
 BOM::BOM(const char* buffer, size_t len) { m_bom.AppendData(buffer, len); }
 
-wxFontEncoding BOM::Encoding()
+wxFontEncoding BOM::Encoding() const
 {
-    wxFontEncoding encoding = Encoding((const char*)m_bom.GetData());
-    if (encoding != wxFONTENCODING_SYSTEM) {
-        switch (encoding) {
-
-        case wxFONTENCODING_UTF32BE:
-        case wxFONTENCODING_UTF32LE:
-            m_bom.SetDataLen(4);
-            break;
-
-        case wxFONTENCODING_UTF8:
-            m_bom.SetDataLen(3);
-            break;
-
-        case wxFONTENCODING_UTF16BE:
-        case wxFONTENCODING_UTF16LE:
-        default:
-            m_bom.SetDataLen(2);
-            break;
-        }
-    }
-    return encoding;
-}
-
-wxFontEncoding BOM::Encoding(const char* buff)
-{
-    // Support for BOM:
-    //----------------------------------
-    // 00 00 FE FF UTF-32, big-endian
-    // FF FE 00 00 UTF-32, little-endian
-    // FE FF       UTF-16, big-endian
-    // FF FE       UTF-16, little-endian
-    // EF BB BF    UTF-8
-    //----------------------------------
-    wxFontEncoding encoding = wxFONTENCODING_SYSTEM; /* -1 */
-
-    static const char UTF32be[] = {0x00, 0x00, (char)0xfe, (char)0xff};
-    static const char UTF32le[] = {(char)0xff, (char)0xfe, 0x00, 0x00};
-    static const char UTF16be[] = {(char)0xfe, (char)0xff};
-    static const char UTF16le[] = {(char)0xff, (char)0xfe};
-    static const char UTF8[] = {(char)0xef, (char)0xbb, (char)0xbf};
-
-    if (memcmp(buff, UTF32be, sizeof(UTF32be)) == 0) {
-        encoding = wxFONTENCODING_UTF32BE;
-
-    } else if (memcmp(buff, UTF32le, sizeof(UTF32le)) == 0) {
-        encoding = wxFONTENCODING_UTF32LE;
-
-    } else if (memcmp(buff, UTF16be, sizeof(UTF16be)) == 0) {
-        encoding = wxFONTENCODING_UTF16BE;
-
-    } else if (memcmp(buff, UTF16le, sizeof(UTF16le)) == 0) {
-        encoding = wxFONTENCODING_UTF16LE;
-
-    } else if (memcmp(buff, UTF8, sizeof(UTF8)) == 0) {
-        encoding = wxFONTENCODING_UTF8;
-    }
-    return encoding;
+    size_t mark_length = 0;
+    const auto* bytes = static_cast<const char*>(m_bom.GetData());
+    const wxFontEncoding encoding =
+        m_bom.IsEmpty() ? wxFONTENCODING_DEFAULT : TextFile::DetectUnicode(bytes, m_bom.GetDataLen(), &mark_length);
+    return mark_length > 0 ? encoding : wxFONTENCODING_SYSTEM;
 }
 
 void BOM::SetData(const char* buffer, size_t len)

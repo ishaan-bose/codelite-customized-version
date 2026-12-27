@@ -117,3 +117,87 @@ TEST_CASE("TextFile: permissions and links are kept")
     ::wxRemoveFile(link);
 }
 #endif
+
+#ifndef _WIN32
+namespace
+{
+std::string ToBytes(const std::u16string& text, bool is_big_endian)
+{
+    std::string bytes;
+    for (const char16_t unit : text) {
+        const char low = static_cast<char>(unit & 0xFF);
+        const char high = static_cast<char>(unit >> 8);
+        bytes += is_big_endian ? high : low;
+        bytes += is_big_endian ? low : high;
+    }
+    return bytes;
+}
+} // namespace
+
+TEST_CASE("UTF-16 files: reading and writing gives the same bytes")
+{
+    // ASCII, two bytes, three bytes and a character outside of the first 65536
+    const std::u16string text = u"int main()\r\n{ return 0; } // \u00E9 \u4F60 \U0001F600\r\n";
+    for (const bool is_big_endian : {false, true}) {
+        for (const bool has_mark : {false, true}) {
+            CAPTURE(is_big_endian);
+            CAPTURE(has_mark);
+            TempFile file{ToBytes(has_mark ? u"\uFEFF" + text : text, is_big_endian)};
+            const std::string before = file.GetBytes();
+            wxString data;
+            wxFontEncoding encoding = wxFONTENCODING_UTF8;
+            REQUIRE(TextFile::Read(file.path, data, encoding));
+            CHECK(encoding == (is_big_endian ? wxFONTENCODING_UTF16BE : wxFONTENCODING_UTF16LE));
+            CHECK(data.Contains(wxString::FromUTF8("return 0; } // \xC3\xA9 \xE4\xBD\xA0 \xF0\x9F\x98\x80")));
+            CHECK(TextFile::ReadIfWide(file.path, data));
+            REQUIRE(TextFile::Write(file.path, data, encoding));
+            CHECK(file.GetBytes() == before);
+        }
+    }
+}
+
+TEST_CASE("UTF-32 files with a mark: reading and writing gives the same bytes")
+{
+    using namespace std::string_literals;
+    TempFile file{"\xFF\xFE\0\0a\0\0\0\x00\xF6\x01\0"s};
+    const std::string before = file.GetBytes();
+    wxString data;
+    wxFontEncoding encoding = wxFONTENCODING_UTF8;
+    REQUIRE(TextFile::Read(file.path, data, encoding));
+    CHECK(encoding == wxFONTENCODING_UTF32LE);
+    REQUIRE(TextFile::Write(file.path, data, encoding));
+    CHECK(file.GetBytes() == before);
+}
+
+TEST_CASE("Unicode detection does not take other files for UTF-16")
+{
+    using namespace std::string_literals;
+    const auto detect = [](const std::string& bytes) { return TextFile::DetectUnicode(bytes.data(), bytes.length()); };
+    CHECK(detect("") == wxFONTENCODING_DEFAULT);
+    CHECK(detect("a") == wxFONTENCODING_DEFAULT);
+    CHECK(detect("int main() {}\n") == wxFONTENCODING_DEFAULT);
+    CHECK(detect("text with one zero\0 in it."s) == wxFONTENCODING_DEFAULT);
+    CHECK(detect("\x7F"
+                 "ELF\2\1\1\0\0\0\0\0\0\0\0\0"s) == wxFONTENCODING_DEFAULT);
+    CHECK(detect("\1\0\2\0\3\0\4\0"s) == wxFONTENCODING_DEFAULT);
+    CHECK(detect("\xEF\xBB\xBFhello") == wxFONTENCODING_UTF8);
+    CHECK(detect("\xFF\xFE") == wxFONTENCODING_UTF16LE);
+    CHECK(detect("h\0i\0\n\0"s) == wxFONTENCODING_UTF16LE);
+}
+
+TEST_CASE("UTF-16 with a wrong place: the rest is kept, and the file is not changed silently")
+{
+    using namespace std::string_literals;
+    bool is_exact = true;
+    const std::string bytes = "a\0\x00\xD8"
+                              "b\0c"s;
+    const wxString text = TextFile::DecodeUnicode(bytes.data(), bytes.length(), wxFONTENCODING_UTF16LE, &is_exact);
+    CHECK_FALSE(is_exact);
+    CHECK(text == wxString(L"a\uFFFDb\uFFFD"));
+
+    TempFile file{"\xFF\xFE"s + bytes};
+    wxString data;
+    wxFontEncoding encoding = wxFONTENCODING_UTF8;
+    CHECK_FALSE(TextFile::Read(file.path, data, encoding));
+}
+#endif

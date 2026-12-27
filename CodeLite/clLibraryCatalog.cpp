@@ -4,6 +4,7 @@
 #include <assistant/common/json.hpp>
 #include <cctype>
 #include <fstream>
+#include <optional>
 
 namespace
 {
@@ -63,6 +64,56 @@ bool IsPackageName(const std::string& name)
     });
 }
 
+/// The switches go into xmake.lua: a name, and on, off or a list of simple words
+bool IsConfig(const std::string& name, const std::string& value)
+{
+    const auto is_good = [](unsigned char c) { return std::islower(c) || std::isdigit(c) || c == '_'; };
+    return !name.empty() && std::ranges::all_of(name, is_good) && !value.empty() &&
+           std::ranges::all_of(value, [&](unsigned char c) { return is_good(c) || c == ',' || c == '-' || c == '.'; });
+}
+
+/// nullopt: there is a mistake in it
+std::optional<clCppLibrary::Configs> GetConfigs(const nlohmann::json& item)
+{
+    clCppLibrary::Configs configs;
+    auto iter = item.find("configs");
+    if (iter == item.end() || iter->is_null()) {
+        return configs;
+    }
+    if (!iter->is_object()) {
+        return std::nullopt;
+    }
+    for (const auto& [name, value] : iter->items()) {
+        if (value.is_boolean() && IsConfig(name, "true")) {
+            configs[name] = value.get<bool>();
+        } else if (value.is_string() && IsConfig(name, value.get<std::string>())) {
+            configs[name] = value.get<std::string>();
+        } else {
+            return std::nullopt;
+        }
+    }
+    return configs;
+}
+
+/// The name of a folder or a path in it. Never above it, and never a hidden one
+bool IsSafePath(const std::string& path)
+{
+    return !path.empty() && path.find("//") == std::string::npos && path.back() != '/' && path[0] != '/' &&
+           path[0] != '.' && path.find("/.") == std::string::npos && path[0] != '-' &&
+           std::ranges::all_of(path, [](unsigned char c) {
+               return std::isalnum(c) || std::string_view{"-_.+/"}.find(static_cast<char>(c)) != std::string_view::npos;
+           });
+}
+
+void AddMissing(std::vector<std::string>& list, const std::vector<std::string>& more)
+{
+    for (const auto& item : more) {
+        if (std::ranges::find(list, item) == list.end()) {
+            list.push_back(item);
+        }
+    }
+}
+
 /// Is it a word of its own in this text? For example "json" in "nlohmann/json"
 bool HasWholeWord(const std::string& text, const std::string& word)
 {
@@ -113,7 +164,10 @@ clCppLibrary::Source clCppLibrary::GetSource() const
     if (package.starts_with("vcpkg::")) {
         return Source::kVcpkg;
     }
-    if (system_copy || package.starts_with("apt::") || package.starts_with("pkgconfig::")) {
+    if (!copy.empty()) {
+        return Source::kCopy;
+    }
+    if (package.empty() || system_copy || package.starts_with("apt::") || package.starts_with("pkgconfig::")) {
         return Source::kSystem;
     }
     return Source::kXmake;
@@ -124,7 +178,9 @@ std::vector<std::string> clCppLibrary::GetSystemPackages() const
     std::vector<std::string> packages = system_packages;
     if (GetSource() == Source::kVcpkg) {
         // A new Ubuntu has no curl, and vcpkg stops without these
-        for (const char* tool : {"git", "curl", "zip", "unzip", "tar", "pkg-config"}) {
+        std::vector<std::string> tools{"git", "curl", "zip", "unzip", "tar"};
+        tools.push_back(system == "rpm" ? "/usr/bin/pkg-config" : system == "pacman" ? "pkgconf" : "pkg-config");
+        for (const auto& tool : tools) {
             if (std::ranges::find(packages, tool) == packages.end()) {
                 packages.push_back(tool);
             }
@@ -141,12 +197,54 @@ std::string clCppLibrary::GetAlias() const
     return alias.substr(0, alias.find('['));
 }
 
+clCppLibrary clCppLibrary::WithParts(const std::vector<size_t>& chosen) const
+{
+    clCppLibrary result = *this;
+    for (size_t index : chosen) {
+        if (index >= parts.size()) {
+            continue;
+        }
+        const Part& part = parts[index];
+        for (const auto& [name, value] : part.configs) {
+            auto& now = result.configs[name];
+            const auto* more = std::get_if<std::string>(&value);
+            const auto* old = std::get_if<std::string>(&now);
+            // Lists are joined: "s3" and "sqs" give "s3,sqs"
+            now = more && old && !old->empty() ? *old + "," + *more : value;
+        }
+        AddMissing(result.target_lines, part.target_lines);
+        AddMissing(result.part_lines, part.target_lines);
+        AddMissing(result.system_packages, part.system_packages);
+        AddMissing(result.needs, part.needs);
+    }
+    return result;
+}
+
+std::vector<size_t> clCppLibrary::GetFirstParts(const std::string& header) const
+{
+    std::vector<size_t> with_header;
+    std::vector<size_t> normal;
+    for (size_t i = 0; i < parts.size(); ++i) {
+        if (!header.empty() && std::ranges::find(parts[i].headers, header) != parts[i].headers.end()) {
+            with_header.push_back(i);
+        }
+        if (parts[i].is_default) {
+            normal.push_back(i);
+        }
+    }
+    return with_header.empty() ? normal : with_header;
+}
+
 std::string clLibraryCatalog::Load(const std::filesystem::path& folder, const std::filesystem::path& user_file)
 {
     m_libraries.clear();
     m_sizes.clear();
+    m_copies.clear();
 
-    std::string error = LoadLibraries(folder / "cpp-libraries.json");
+    std::string error = LoadCopies(folder / "copied-files.json");
+    if (error.empty()) {
+        error = LoadLibraries(folder / "cpp-libraries.json");
+    }
     std::error_code ec;
     if (error.empty() && !user_file.empty() && std::filesystem::exists(user_file, ec)) {
         error = LoadLibraries(user_file);
@@ -171,6 +269,78 @@ std::string clLibraryCatalog::Load(const std::filesystem::path& folder, const st
         }
     }
     return error;
+}
+
+void clLibraryCatalog::UseSystem(const std::filesystem::path& folder, const std::string& system)
+{
+    if (system != "rpm" && system != "pacman") {
+        return;
+    }
+    std::ifstream file{folder / "system-packages.json"};
+    const auto table = nlohmann::json::parse(file, nullptr, false);
+    const auto find = [&](const std::string& package) {
+        const auto item = table.is_object() ? table.find(package) : table.end();
+        return item != table.end() && item->is_object() ? *item : nlohmann::json::object();
+    };
+
+    // Change the names of Ubuntu into the ones of this system. Those that nobody knows are added to `unknown`
+    const auto translate = [&](std::vector<std::string>& list, std::string& unknown) {
+        std::vector<std::string> packages;
+        for (const auto& package : list) {
+            const auto item = find(package);
+            std::vector<std::string> names = GetStrings(item, system.c_str());
+            if (names.empty() && system == "rpm" && !item.contains("rpm") && item.contains("pkgconfig")) {
+                names.push_back("pkgconfig(" + GetString(item, "pkgconfig") + ")");
+            }
+            if (names.empty() && (!item.contains(system) || item[system].is_null())) {
+                unknown += (unknown.empty() ? "" : ", ") + package;
+            }
+            for (auto& name : names) {
+                if (std::ranges::find(packages, name) == packages.end()) {
+                    packages.push_back(std::move(name));
+                }
+            }
+        }
+        list = std::move(packages);
+    };
+
+    for (auto& library : m_libraries) {
+        library.system = system;
+        for (auto& part : library.parts) {
+            std::string unknown;
+            translate(part.system_packages, unknown);
+            if (!unknown.empty()) {
+                library.note += (library.note.empty() ? "" : " ") + std::string("The part \"") + part.name +
+                                "\" also needs what Ubuntu calls " + unknown +
+                                ": install it with your package manager.";
+            }
+        }
+        std::string unknown;
+        translate(library.system_packages, unknown);
+
+        // Xmake finds these with the name of the .pc file
+        bool is_known = true;
+        if (library.package.starts_with("apt::")) {
+            const std::string pc = GetString(find(library.package.substr(5)), "pkgconfig");
+            is_known = !pc.empty() && unknown.empty();
+            if (is_known) {
+                library.package = "pkgconfig::" + pc;
+            } else if (unknown.empty()) {
+                unknown = library.package.substr(5);
+            }
+        } else if (library.GetSource() == clCppLibrary::Source::kSystem) {
+            is_known = unknown.empty();
+        }
+        if (library.install != clCppLibrary::Install::kAuto || unknown.empty()) {
+            continue;
+        }
+        if (!is_known) {
+            library.install = clCppLibrary::Install::kByHand;
+        }
+        library.note = (is_known ? "It also needs what Ubuntu calls " : "Ubuntu calls it ") + unknown +
+                       ". CodeLite does not know the name on your system: install it with your package manager." +
+                       (library.note.empty() ? "" : " " + library.note);
+    }
 }
 
 std::string clLibraryCatalog::LoadLibraries(const std::filesystem::path& path)
@@ -213,12 +383,43 @@ std::string clLibraryCatalog::LoadLibraries(const std::filesystem::path& path)
         library.only_for = GetString(item, "only_for");
         library.homepage = GetString(item, "homepage");
 
+        library.target_lines = GetStrings(item, "target_lines");
+        library.root_lines = GetStrings(item, "root_lines");
+        library.needs = GetStrings(item, "needs");
+        library.copy = GetString(item, "copy");
+        auto configs = GetConfigs(item);
+        bool is_good = configs.has_value();
+        library.configs = configs.value_or(clCppLibrary::Configs{});
+        if (auto parts = item.find("parts"); parts != item.end() && parts->is_array()) {
+            for (const auto& entry : *parts) {
+                configs = entry.is_object() ? GetConfigs(entry) : std::nullopt;
+                if (!configs) {
+                    is_good = false;
+                    continue;
+                }
+                clCppLibrary::Part part;
+                part.name = GetString(entry, "name");
+                part.headers = GetStrings(entry, "headers");
+                part.is_default = GetBool(entry, "default");
+                part.configs = std::move(*configs);
+                part.target_lines = GetStrings(entry, "target_lines");
+                part.system_packages = GetStrings(entry, "system_packages");
+                part.needs = GetStrings(entry, "needs");
+                is_good = is_good && !part.name.empty() && std::ranges::all_of(part.system_packages, IsPackageName);
+                library.parts.push_back(std::move(part));
+            }
+        }
+
         const std::string install = GetString(item, "install");
         if (install == "auto") {
             library.install = clCppLibrary::Install::kAuto;
-            if (!IsPackageName(library.package) || !std::ranges::all_of(library.system_packages, IsPackageName) ||
+            // Without a package there must be something else that changes the project
+            const bool has_work = !library.package.empty() || !library.copy.empty() || !library.target_lines.empty();
+            if (!is_good || !has_work || (!library.package.empty() && !IsPackageName(library.package)) ||
+                (!library.copy.empty() && !m_copies.contains(library.copy)) ||
+                !std::ranges::all_of(library.system_packages, IsPackageName) ||
                 !std::ranges::all_of(library.links, IsPackageName)) {
-                error = path.string() + ": " + library.name + " has a wrong package name";
+                error = path.string() + ": " + library.name + " has a mistake in its package, parts or files";
                 continue;
             }
         } else if (install == "none") {
@@ -233,6 +434,45 @@ std::string clLibraryCatalog::LoadLibraries(const std::filesystem::path& path)
         }
     }
     return error;
+}
+
+std::string clLibraryCatalog::LoadCopies(const std::filesystem::path& path)
+{
+    std::ifstream file{path};
+    const auto list = nlohmann::json::parse(file, nullptr, false);
+    if (!list.is_object()) {
+        return "Could not read " + path.string();
+    }
+    for (const auto& [name, item] : list.items()) {
+        Copy copy;
+        const std::string url = GetString(item, "url");
+        copy.from = GetString(item, "from");
+        bool is_good = IsSafePath(name) && name.find('/') == std::string::npos && url.starts_with("https://");
+        double bytes = 0;
+        // Each one is [the path on the server, the path in the folder, sha256, size]
+        for (const auto& entry : item.value("files", nlohmann::json::array())) {
+            if (!entry.is_array() || entry.size() != 4 || !entry[0].is_string() || !entry[1].is_string() ||
+                !entry[2].is_string() || !entry[3].is_number() || !IsSafePath(entry[1].get<std::string>())) {
+                is_good = false;
+                break;
+            }
+            copy.files.push_back(
+                {url + entry[0].get<std::string>(), entry[1].get<std::string>(), entry[2].get<std::string>()});
+            bytes += entry[3].get<double>();
+        }
+        if (!is_good || copy.files.empty()) {
+            return path.string() + ": " + name + " has a mistake";
+        }
+        copy.mb = bytes / (1000 * 1000);
+        m_copies.emplace(name, std::move(copy));
+    }
+    return {};
+}
+
+const clLibraryCatalog::Copy* clLibraryCatalog::GetCopy(const clCppLibrary& library) const
+{
+    auto iter = library.copy.empty() ? m_copies.end() : m_copies.find(library.copy);
+    return iter == m_copies.end() ? nullptr : &iter->second;
 }
 
 std::vector<const clCppLibrary*> clLibraryCatalog::Search(const std::string& text) const
@@ -314,9 +554,14 @@ std::vector<clLibraryCatalog::Download> clLibraryCatalog::GetDownloads(const clC
         return result;
     }
 
-    // A package that is new in the list has no size yet
-    std::string package = library.package.substr(0, library.package.find('['));
+    if (const Copy* copy = GetCopy(library)) {
+        result.push_back({library.copy, copy->from, copy->mb, false});
+    }
+
     auto add = [&](const std::string& name) {
+        if (std::ranges::find(result, name, &Download::package) != result.end()) {
+            return;
+        }
         Download download{name};
         if (auto iter = m_sizes.find(name); iter != m_sizes.end()) {
             download.mb = iter->second.mb;
@@ -325,14 +570,23 @@ std::vector<clLibraryCatalog::Download> clLibraryCatalog::GetDownloads(const clC
         }
         result.push_back(std::move(download));
     };
-    add(package);
-    if (auto iter = m_sizes.find(package); iter != m_sizes.end()) {
-        for (const auto& name : iter->second.needs) {
-            // Size 0: it comes from the system
-            if (auto need = m_sizes.find(name); need == m_sizes.end() || need->second.mb != 0) {
-                add(name);
+    auto add_with_needs = [&](const std::string& package) {
+        add(package);
+        if (auto iter = m_sizes.find(package); iter != m_sizes.end()) {
+            for (const auto& name : iter->second.needs) {
+                // Size 0: it comes from the system
+                if (auto need = m_sizes.find(name); need == m_sizes.end() || need->second.mb != 0) {
+                    add(name);
+                }
             }
         }
+    };
+    if (!library.package.empty()) {
+        // A package that is new in the list has no size yet
+        add_with_needs(library.package.substr(0, library.package.find('[')));
+    }
+    for (const auto& name : library.needs) {
+        add_with_needs(name);
     }
     return result;
 }

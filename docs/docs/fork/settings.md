@@ -69,6 +69,8 @@ is under `Additional`.
 | **new** Go to definition with | Alt+Click, Ctrl+Click or Ctrl+Alt+Click. Replaces two check boxes |
 | Doc comment templates (A) | |
 | **new** Show unused code in grey | On |
+| **new** Light bulb for fixes | On |
+| **new** Offer missing libraries | On |
 | **new** C++: missing includes, more possible bugs, slow code, modern C++ style (A) | All off. See [Problems](problems-and-language-tools.md#more-checks-for-c-and-c) |
 | Indentation: smart indentation, tabs, widths | |
 | **new** Use the .clang-format file | On |

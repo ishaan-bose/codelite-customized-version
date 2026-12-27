@@ -15,12 +15,14 @@ wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_CRATES_CHECKED, clCommandEvent);
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_CRATES_OUTPUT, clCommandEvent);
 /// Download() or Add() ended. GetInt() is 1 when it worked
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_CRATES_DONE, clCommandEvent);
+/// Measure() ended. GetInt() is 1 when all sizes are known. See GetSize()
+wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_SDK, wxEVT_CRATES_MEASURED, clCommandEvent);
 
 /// Finds out which libraries a Cargo project uses, downloads them, and adds new ones. It runs the script
 /// Runtime/rust-libraries/crates.sh. The events go to `owner`.
 ///
-/// Nothing here runs code of the project or of a library, so it needs no question about trust. Only Download() uses the
-/// internet: call it after the user agreed.
+/// Nothing here runs code of the project or of a library, so it needs no question about trust. Only Download()
+/// downloads libraries: call it after the user agreed. Measure() only asks crates.io for names, versions and sizes.
 class WXDLLIMPEXP_SDK clCrateInstaller : public wxEvtHandler
 {
 public:
@@ -51,6 +53,12 @@ public:
     /// Download what the project of the last Check() needs, and the library of `change`, if there is one. The files of
     /// the project are not changed
     void Download(const Change* change = nullptr);
+    /// How much does Download() download? A new question replaces the one that runs
+    void Measure(const Change& change);
+    void StopMeasuring();
+    /// The answer in bytes: everything that is not on this computer yet
+    long long GetSize() const { return m_size; }
+
     /// All libraries with their versions, after Download()
     std::vector<clCrates::Locked> GetDownloaded() const;
     /// Write the library into this Cargo.toml. After Download(), this needs no internet
@@ -72,7 +80,8 @@ public:
 
 private:
     static std::vector<wxString> GetCommand(const wxString& what, const wxString& place);
-    wxString WriteProject(const Change* change) const;
+    wxString WriteProject(const wxString& name, const Change* change) const;
+    void OnMeasured();
     void StartWork(const std::vector<wxString>& command, size_t flags);
     void OnOutput(clProcessEvent& event);
     void OnTerminated(clProcessEvent& event);
@@ -88,6 +97,13 @@ private:
     bool m_is_complete = false;
     wxString m_error;
     std::string m_rust;
+
+    IProcess* m_measure = nullptr;
+    bool m_is_resolved = false; ///< the versions are known, and now the sizes are asked
+    wxString m_measure_output;
+    wxString m_measure_folder;
+    std::vector<std::string> m_measure_names; ///< "serde-1.0.230"
+    long long m_size = 0;
 
     IProcess* m_work = nullptr;
     wxString m_work_output; ///< the last line, as long as it is not complete

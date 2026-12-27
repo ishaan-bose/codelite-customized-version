@@ -114,6 +114,17 @@ WXDLLIMPEXP_SDK wxArrayString GetMissing(const Project& project,
                                          const std::vector<Locked>& locked,
                                          const List& installed);
 
+/// Is this true on this computer? `target` is like "cfg(all(unix, not(target_os = \"macos\")))", or the name of a
+/// system. `settings`: the output of "rustc --print cfg", and that name
+WXDLLIMPEXP_SDK bool IsForSystem(const std::string& target, const std::set<std::string>& settings);
+/// What "cargo fetch" downloads for the project of WriteDownloadProject(). Libraries that only other systems need are
+/// not in it: Cargo.lock names them too, and only the list of crates.io, which Cargo keeps in `cargo_home`, tells the
+/// difference
+WXDLLIMPEXP_SDK std::vector<Locked> GetToDownload(const std::vector<Locked>& locked,
+                                                  const List& installed,
+                                                  const wxString& cargo_home,
+                                                  const std::set<std::string>& settings);
+
 /// The packages of the system that these libraries need to be built. `json`:
 /// Runtime/rust-libraries/system-packages.json, `system`: "apt", "rpm" or "pacman"
 WXDLLIMPEXP_SDK std::vector<std::string>
