@@ -41,11 +41,28 @@ def choose(text):
         return True
     user32.EnumWindows(proc(top), 0)
     print("combo boxes with", text, len(found))
+    # As a user does it: open the list with the mouse, type the name, press Enter
     for hwnd, index in found[:1]:
-        user32.SendMessageW(hwnd, 0x014E, index, 0)  # CB_SETCURSEL
-        identifier = user32.GetDlgCtrlID(hwnd) & 0xFFFF
-        user32.PostMessageW(user32.GetParent(hwnd), 0x0111, identifier | (1 << 16), hwnd)  # CBN_SELCHANGE
+        rect = wt.RECT()
+        user32.SetForegroundWindow(user32.GetAncestor(hwnd, 2))
+        time.sleep(1)
+        user32.GetWindowRect(hwnd, ctypes.byref(rect))
+        user32.SetCursorPos(rect.right - 12, (rect.top + rect.bottom) // 2)
+        user32.mouse_event(2, 0, 0, 0, 0)
+        user32.mouse_event(4, 0, 0, 0, 0)
+        time.sleep(1)
+        steps = index - user32.SendMessageW(hwnd, 0x0147, 0, 0)  # CB_GETCURSEL
+        for _ in range(abs(steps)):
+            key(0x28 if steps > 0 else 0x26)
+        key(0x0D)
     time.sleep(12)
+    data = json.load(open(conf, encoding="utf-8"))
+    print("saved scheme:", data["General"].get("theme/app_scheme"))
+
+def key(code):
+    user32.keybd_event(code, 0, 0, 0)
+    user32.keybd_event(code, 0, 2, 0)
+    time.sleep(0.1)
 
 def stop(p):
     subprocess.run(["taskkill", "/f", "/t", "/pid", str(p.pid)])
