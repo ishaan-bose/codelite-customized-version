@@ -224,10 +224,10 @@ void ArrangeSizer(wxSizer* sizer, bool outer)
     for (wxSizerItem* item : sizer->GetChildren()) {
         if (const int border = item->GetBorder(); border > 0) {
             // Many borders were made with FromDIP(), which is larger than the number on a scaled Windows screen
-            const int wanted = border <= wxWindow::FromDIP(DEFAULT_BORDER, nullptr)
-                                   ? (outer ? SMALLEST_BORDER + 2 : SMALLEST_BORDER)
-                                   : border;
-            item->SetBorder(clTheme::Scale(wanted));
+            // A larger one has the screen scaling already, so it only needs the zoom
+            item->SetBorder(border <= wxWindow::FromDIP(DEFAULT_BORDER, nullptr)
+                                ? clTheme::Scale(outer ? SMALLEST_BORDER + 2 : SMALLEST_BORDER)
+                                : clTheme::ScaleDIP(border));
         }
         if (grid && grid->GetCols() == 2 && index % 2 == 0 && dynamic_cast<wxStaticText*>(item->GetWindow())) {
             item->SetFlag((item->GetFlag() & ~(wxALIGN_RIGHT | wxALIGN_CENTRE_HORIZONTAL | wxEXPAND)) |

@@ -58,12 +58,22 @@ wxString clProcessLock::GetRealPath(const wxString& path)
 {
     const wxString home = g_lock ? g_lock->GetHomeOfBuilds() : wxString();
     wxString rest;
-    if (home.empty() || !path.StartsWith(::wxGetHomeDir() + "/", &rest)) {
+    wxString unix_path = path;
+    wxString user_home = ::wxGetHomeDir();
+#ifdef __WXMSW__
+    unix_path.Replace("\\", "/");
+    user_home.Replace("\\", "/");
+#endif
+    if (home.empty() || !unix_path.StartsWith(user_home + "/", &rest)) {
         return path;
     }
     const wxArrayString shared = g_lock->GetLibraryFolders();
     const bool is_shared = std::any_of(shared.begin(), shared.end(), [&](const wxString& folder) {
-        return path == folder || path.StartsWith(folder + "/");
+        wxString unix_folder = folder;
+#ifdef __WXMSW__
+        unix_folder.Replace("\\", "/");
+#endif
+        return unix_path == unix_folder || unix_path.StartsWith(unix_folder + "/");
     });
     return is_shared ? path : home + "/" + rest;
 }

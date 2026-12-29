@@ -353,6 +353,9 @@ void clThemeNative::Apply(const clThemePalette* palette, bool dark, const clThem
 
 #elif defined(__WXMSW__)
 
+#include "globals.h"
+#include "imanager.h"
+
 #include <wx/msw/darkmode.h>
 #include <wx/pen.h>
 #include <wx/window.h>
@@ -442,8 +445,15 @@ void ReplaceFont(wxWindow* window, const wxFont& old_font, const wxFont& new_fon
             ReplaceFont(child, old_font, new_font);
         }
     }
-    if (window->GetFont() == old_font) {
+    const wxFont font = window->GetFont();
+    if (font == old_font) {
         window->SetFont(new_font);
+    } else if (font.GetFaceName() == old_font.GetFaceName()) {
+        // A font that was made from it, like a bold heading: keep its style and give it the new zoom
+        wxFont scaled = font;
+        scaled.SetFractionalPointSize(font.GetFractionalPointSize() * new_font.GetFractionalPointSize() /
+                                      old_font.GetFractionalPointSize());
+        window->SetFont(scaled);
     }
 }
 
@@ -503,6 +513,16 @@ void clThemeNative::Apply(const clThemePalette* palette, bool dark, const clThem
         for (wxWindow* window : wxTopLevelWindows) {
             ReplaceFont(window, old_font, new_font);
         }
+    }
+
+    // The first call is at the start of the program. Later, say it when a restart is needed
+    static bool first = true;
+    static bool started_dark = false;
+    if (first) {
+        first = false;
+        started_dark = palette && dark;
+    } else if (started_dark != (palette && dark) && clGetManager()) {
+        clGetManager()->SetStatusMessage(_("Restart CodeLite to finish the change between dark and light."), 10);
     }
 
     // The native controls take the dark or light look when they are created: after a change between dark and light,

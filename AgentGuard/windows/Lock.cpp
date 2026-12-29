@@ -7,6 +7,7 @@
 
 #include <fstream>
 #include <iostream>
+#include <regex>
 #include <winsock2.h>
 #include <ws2tcpip.h>
 
@@ -74,6 +75,30 @@ bool CanReach(DWORD process)
     return static_cast<bool>(h);
 }
 
+/// npm installs a program as a .cmd file that starts "node <script>.js" or a .exe. Replace args[0] with these
+bool UnpackNpmScript(std::vector<std::string>& args)
+{
+    const fs::path script(Wide(args.at(0)));
+    std::ifstream in(script, std::ios::binary);
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    static const std::regex target(R"#("%(?:~dp0|dp0%)\\?([^"%]+\.(?:js|cjs|mjs|exe))"\s+%\*)#");
+    std::smatch match;
+    if (!std::regex_search(text, match, target)) {
+        return false;
+    }
+    const fs::path program = script.parent_path() / fs::path(Wide(match[1].str()));
+    std::error_code ec;
+    if (!fs::is_regular_file(program, ec)) {
+        return false;
+    }
+    args[0] = Text(program);
+    if (_wcsicmp(program.extension().c_str(), L".exe") != 0) {
+        const fs::path node = script.parent_path() / "node.exe"; // the shim of npm prefers this one
+        args.insert(args.begin(), fs::exists(node, ec) ? Text(node) : std::string("node.exe"));
+    }
+    return true;
+}
+
 int RunPlain(const std::vector<std::string>& command)
 {
     std::vector<std::string> args = command;
@@ -81,16 +106,27 @@ int RunPlain(const std::vector<std::string>& command)
     const std::string& program = args.at(0);
     const bool script = program.size() > 4 && (_stricmp(program.c_str() + program.size() - 4, ".cmd") == 0 ||
                                                _stricmp(program.c_str() + program.size() - 4, ".bat") == 0);
+    // cmd.exe cuts an argument at a new line, and reads some letters as commands. So start the program behind the
+    // .cmd file of npm ourselves
+    const bool direct = script && UnpackNpmScript(args);
     std::wstring line = Wide(MxcPolicy::CommandLine(args));
-    if (script) {
+    if (script && !direct) {
         line = L"cmd.exe /d /s /c \"" + line + L"\"";
     }
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     PROCESS_INFORMATION info{};
     const std::wstring comspec = Env(L"ComSpec");
-    if (!CreateProcessW(
-            script ? comspec.c_str() : nullptr, line.data(), nullptr, nullptr, TRUE, 0, nullptr, nullptr, &si, &info)) {
+    if (!CreateProcessW(script && !direct ? comspec.c_str() : nullptr,
+                        line.data(),
+                        nullptr,
+                        nullptr,
+                        TRUE,
+                        0,
+                        nullptr,
+                        nullptr,
+                        &si,
+                        &info)) {
         std::cerr << "CodeLite: could not start " << program << std::endl;
         return 127;
     }
