@@ -1,4 +1,4 @@
-# Test steps: UI and bug fixes (29 December 2026)
+# Test steps: UI fixes, bug fixes and Python (29 December 2026)
 
 Build and install first (`./build.sh --cmake`, then `cd .build-release && sudo make install`).
 
@@ -52,3 +52,48 @@ printf '// %s END\n' "$(printf 'x%.0s' {1..2000})" > /tmp/sheet/long.cpp
 | 3 | Click `Add Library...` and type `gSOAP`. | No entry called gSOAP (12 libraries that needed setup by hand are removed). |
 
 Part E step 1 and 2 were NOT run with the real Xmake. Please tell us what you see.
+
+## F. Python: set up and new project
+
+| # | Do this | You should see |
+|---|---|---|
+| 1 | `Tools` > `Set Up This Computer...`. Tick `Python`, untick the rest, click `Download and Install`. (If Python already says `Ready`, skip this.) | After a minute or so, Python says `Ready`. No password is asked. |
+| 2 | `File` > `New Python Project...`. Keep the name `my_project` (or pick a new one) and click `Create`. | `main.py`, `pyproject.toml`, `.gitignore` and `.venv`. A green run icon next to `if __name__ == "__main__"`. |
+| 3 | Press Ctrl+F5. | `Hello from Python!` in the terminal. |
+| 4 | Click in the line with `print`, press F9, then F5. | The program stops on that line. Press Shift+F5 to stop. Press F9 again. |
+
+## G. Python: libraries
+
+| # | Do this | You should see |
+|---|---|---|
+| 1 | In `main.py`, type `import requests` and `import cv2` on the first two lines and save. | A bar: `The library requests is not in your project.` |
+| 2 | Click `Add...` on the bar, then `Add` in the window. | `requests is in your project now.` and `pyproject.toml` lists it. Close the window. |
+| 3 | Look at `main.py`. | `cv2` has a magenta mark and the bar names the library `opencv-python`. |
+| 4 | Click on `cv2` and press Alt+Enter. | The first entry is `Add the library "cv2"...`. It opens the window with `opencv-python`. Click `Close`. |
+| 5 | Click the `Libraries` icon on the left. | `requests` with its version. |
+| 6 | Remove the line `import cv2`, then click the `pyproject.toml` tab (open the file first) and press F5. | `main.py` comes to the front and runs. |
+
+## H. Python: tests
+
+| # | Do this | You should see |
+|---|---|---|
+| 1 | Make a new file `test_math.py` in the project with the text below this table, and save. | A green run icon next to `def test_add`. |
+| 2 | Click the icon, `Run Test`. | A message that pytest is needed. Click `Add pytest...`, then `Add`, then `Close`. |
+| 3 | Click the icon, `Run Test` again. | `1 passed` in the terminal. |
+| 4 | Click in the `assert` line, press F9, click the icon, `Debug Test`. | It stops on that line. Press Shift+F5. |
+| 5 | `Run` > `Run All Tests`. | A `Tests` terminal with `1 passed`. |
+
+```python
+def add(a: int, b: int) -> int:
+    return a + b
+
+
+def test_add() -> None:
+    assert add(2, 3) == 5
+```
+
+## I. A project that you did not make
+
+| # | Do this | You should see |
+|---|---|---|
+| 1 | In a terminal: `cp -r ~/Projects/my_project ~/py-copy` (change the path if your project is elsewhere). Then `File` > `Open Folder...`, pick `py-copy`, and open its `main.py`. | A question: `... Do you trust this project?` with `Trust It` and `Not Now`. |

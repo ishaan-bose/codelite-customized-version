@@ -1,7 +1,7 @@
 #include "clAddPythonDlg.hpp"
 
-#include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "AsyncProcess/processreaderthread.h"
+#include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "LSP/PythonTools.hpp"
 #include "Python/clPython.hpp"
 #include "Rust/clCargoProject.hpp"
@@ -45,10 +45,7 @@ wxWeakRef<clAddPythonDlg> the_python_dialog;
 
 wxString ToWx(const std::string& text) { return wxString::FromUTF8(text); }
 
-wxString GetDataFile(const wxString& name)
-{
-    return clStandardPaths::Get().GetDataDir() + "/python-libraries/" + name;
-}
+wxString GetDataFile(const wxString& name) { return clStandardPaths::Get().GetDataDir() + "/python-libraries/" + name; }
 
 wxString GetNamesFile() { return clStandardPaths::Get().GetUserDataDir() + "/pypi-names.json"; }
 
@@ -153,6 +150,7 @@ clAddPythonDlg::clAddPythonDlg(wxWindow* parent)
                wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER)
     , m_search_timer(this)
 {
+    SetName("AddPythonDlg"); // the AI tools look for an open window by this name
     auto* sizer = new wxBoxSizer(wxVERTICAL);
     const auto flags = wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxTOP, 10);
     m_search = new wxSearchCtrl(this, wxID_ANY);
@@ -184,7 +182,8 @@ clAddPythonDlg::clAddPythonDlg(wxWindow* parent)
     m_log->Hide();
 
     auto* bottom = new wxBoxSizer(wxHORIZONTAL);
-    m_project_label = new wxStaticText(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_MIDDLE);
+    m_project_label =
+        new wxStaticText(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_MIDDLE);
     bottom->Add(m_project_label, wxSizerFlags(1).CenterVertical());
     bottom->Add(new wxStaticText(this, wxID_ANY, _("Version:")), wxSizerFlags().CenterVertical().Border(wxLEFT, 10));
     m_version = new wxChoice(this, wxID_ANY);
@@ -251,16 +250,16 @@ void clAddPythonDlg::ReadNames()
         m_all.push_back(text.substr(begin + 1, end - begin - 1));
     }
     const wxFileName saved{GetNamesFile()};
-    if (!saved.FileExists() || wxDateTime::Now().GetTicks() - saved.GetModificationTime().GetTicks() > kNamesAge) {
-        CallAfter(&clAddPythonDlg::RefreshNames);
-    }
+    m_names_are_old =
+        !saved.FileExists() || wxDateTime::Now().GetTicks() - saved.GetModificationTime().GetTicks() > kNamesAge;
 }
 
 void clAddPythonDlg::RefreshNames()
 {
-    if (m_process) {
+    if (m_process || !m_names_are_old) {
         return;
     }
+    m_names_are_old = false; // try once for each window
     m_job = Job::kNames;
     m_output.clear();
     const std::vector<wxString> command = {"curl",
@@ -442,8 +441,8 @@ void clAddPythonDlg::UpdateDetails()
     }
     if (is_loaded) {
         add(ToWx(m_summary));
-        sizer->Add(clSizeTag::Create(m_details, std::max(m_size_mb, 0.0), m_size_mb < 0),
-                   wxSizerFlags().Border(wxBOTTOM, 6));
+        sizer->Add(
+            clSizeTag::Create(m_details, std::max(m_size_mb, 0.0), m_size_mb < 0), wxSizerFlags().Border(wxBOTTOM, 6));
         add(wxString::Format(_("Newest version: %s"), m_versions[0]), false, true);
         if (!m_python.empty()) {
             add(wxString::Format(_("Needs Python %s"), ToWx(m_python)), false, true);
@@ -457,7 +456,8 @@ void clAddPythonDlg::UpdateDetails()
             true);
         for (const wxString& url : {address, ToWx(m_home)}) {
             if (url.StartsWith("https://") || url.StartsWith("http://")) {
-                auto* link = new wxStaticText(m_details, wxID_ANY, url, wxDefaultPosition, wxSize(width, -1), wxST_ELLIPSIZE_END);
+                auto* link = new wxStaticText(
+                    m_details, wxID_ANY, url, wxDefaultPosition, wxSize(width, -1), wxST_ELLIPSIZE_END);
                 link->SetForegroundColour(clTheme::Get(clThemeColour::kLink));
                 link->SetCursor(wxCURSOR_HAND);
                 link->Bind(wxEVT_LEFT_UP, [url](wxMouseEvent&) { ::wxLaunchDefaultBrowser(url); });
@@ -536,13 +536,13 @@ void clAddPythonDlg::Add()
     m_steps.clear();
     if (wxFileName::FileExists(m_project + "/" + clPython::kProjectFile)) {
         // uv writes it into pyproject.toml, makes the environment and installs it
-        m_steps.push_back({uv, "add", name + (is_newest ? wxString() : "==" + version)});
+        m_steps.push_back({uv, "add", "--no-progress", name + (is_newest ? wxString() : "==" + version)});
     } else {
         const wxString python = clPython::GetEnvironmentPython(m_project);
         if (!wxFileName::FileExists(python)) {
-            m_steps.push_back({uv, "venv", clPython::kEnvironment});
+            m_steps.push_back({uv, "venv", "--no-progress", clPython::kEnvironment});
         }
-        m_steps.push_back({uv, "pip", "install", "--python", python, name + "==" + version});
+        m_steps.push_back({uv, "pip", "install", "--no-progress", "--python", python, name + "==" + version});
     }
     m_job = Job::kAdd;
     m_status->SetLabel(wxString::Format(_("Adding %s %s..."), name, version));
@@ -636,9 +636,8 @@ void clAddPythonDlg::OnTerminated(clProcessEvent& event)
             if (json.contains("releases") && json["releases"].is_object()) {
                 for (const auto& [version, files] : json["releases"].items()) {
                     const bool is_yanked =
-                        !files.is_array() || files.empty() || std::ranges::all_of(files, [](const auto& f) {
-                            return f.value("yanked", false);
-                        });
+                        !files.is_array() || files.empty() ||
+                        std::ranges::all_of(files, [](const auto& f) { return f.value("yanked", false); });
                     if (IsRelease(version) && !is_yanked) {
                         m_versions.push_back(version);
                     }
@@ -676,6 +675,7 @@ void clAddPythonDlg::OnTerminated(clProcessEvent& event)
         return;
     }
     UpdateDetails();
+    RefreshNames(); // nothing waits now
 }
 
 void clAddPythonDlg::Finish()
@@ -687,8 +687,8 @@ void clAddPythonDlg::Finish()
     if (is_ok) {
         const wxString requirements = m_project + "/" + clPython::kRequirementsFile;
         wxString text;
-        if (!wxFileName::FileExists(m_project + "/" + clPython::kProjectFile) &&
-            wxFileName::FileExists(requirements) && FileUtils::ReadFileContent(wxFileName(requirements), text)) {
+        if (!wxFileName::FileExists(m_project + "/" + clPython::kProjectFile) && wxFileName::FileExists(requirements) &&
+            FileUtils::ReadFileContent(wxFileName(requirements), text)) {
             const auto listed = clPython::ParseRequirements(text.ToStdString(wxConvUTF8));
             if (std::ranges::none_of(
                     listed, [this](const auto& r) { return clPython::Normalise(r.name) == m_selected; })) {

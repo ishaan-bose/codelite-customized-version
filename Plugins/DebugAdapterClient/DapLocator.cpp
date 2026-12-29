@@ -1,8 +1,7 @@
 #include "DapLocator.hpp"
 
-#include "Python/clPython.hpp"
-
 #include "Platform/Platform.hpp"
+#include "Python/clPython.hpp"
 #include "file_logger.h"
 #include "procutils.h"
 

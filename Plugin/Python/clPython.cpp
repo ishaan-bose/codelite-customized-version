@@ -102,6 +102,7 @@ std::vector<clPython::Step> clPython::GetSetupSteps()
                          {}});
         steps.push_back({_("Checking the file..."), {"sha256sum", archive}, {}, sum});
         steps.push_back({_("Unpacking uv..."), {"tar", "xzf", archive, "-C", folder, "--strip-components=1"}, uv, {}});
+        steps.push_back({_("Unpacking uv..."), {"rm", "-f", archive}, {}, {}});
     }
 
     const wxString tools = Join(clStandardPaths::Get().GetUserDataDir(), "python-tools");
@@ -111,10 +112,11 @@ std::vector<clPython::Step> clPython::GetSetupSteps()
                      {uv, "pip", "install", "--python", python, "--upgrade", "basedpyright", "ruff"},
                      tools + "/" + SCRIPTS_FOLDER + "/ruff" + EXE,
                      {}});
-    steps.push_back({_("Downloading the debugger (debugpy)..."),
-                     {uv, "pip", "install", "--python", python, "--target", GetDebuggerFolder(), "--upgrade", "debugpy"},
-                     Join(GetDebuggerFolder(), "debugpy"),
-                     {}});
+    steps.push_back(
+        {_("Downloading the debugger (debugpy)..."),
+         {uv, "pip", "install", "--python", python, "--target", GetDebuggerFolder(), "--upgrade", "debugpy"},
+         Join(GetDebuggerFolder(), "debugpy"),
+         {}});
     return steps;
 }
 
@@ -127,10 +129,9 @@ wxString clPython::FindInterpreter(const wxString& folder) { return PythonTools:
 
 bool clPython::IsProject(const wxString& folder)
 {
-    return !folder.empty() &&
-           (wxFileName::FileExists(folder + "/" + kProjectFile) ||
-            wxFileName::FileExists(folder + "/" + kRequirementsFile) ||
-            wxFileName::FileExists(folder + "/" + kEnvironment + "/pyvenv.cfg"));
+    return !folder.empty() && (wxFileName::FileExists(folder + "/" + kProjectFile) ||
+                               wxFileName::FileExists(folder + "/" + kRequirementsFile) ||
+                               wxFileName::FileExists(folder + "/" + kEnvironment + "/pyvenv.cfg"));
 }
 
 wxString clPython::FindProject(const wxString& path, const wxString& top)
@@ -138,7 +139,8 @@ wxString clPython::FindProject(const wxString& path, const wxString& top)
     if (path.empty()) {
         return {};
     }
-    wxFileName folder = wxFileName::DirExists(path) ? wxFileName::DirName(path) : wxFileName::DirName(wxFileName(path).GetPath());
+    wxFileName folder =
+        wxFileName::DirExists(path) ? wxFileName::DirName(path) : wxFileName::DirName(wxFileName(path).GetPath());
     while (true) {
         const wxString current = folder.GetPath();
         if (IsProject(current)) {

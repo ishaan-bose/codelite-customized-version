@@ -27,7 +27,8 @@ public:
     static void OpenXmake(wxWindow* parent);
     static void OpenRust(wxWindow* parent);
     static void OpenPython(wxWindow* parent);
-    /// "Set Up This Computer": the user ticks C++, Rust, Python and AI agents, and the window installs all that is missing
+    /// "Set Up This Computer": the user ticks C++, Rust, Python and AI agents, and the window installs all that is
+    /// missing
     static void OpenComputer(wxWindow* parent);
 
 protected:

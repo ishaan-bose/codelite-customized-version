@@ -36,10 +36,10 @@
 #include "DAPWatchesView.h"
 #include "DapDebuggerSettingsDlg.h"
 #include "DapLocator.hpp"
-#include "Python/clPython.hpp"
 #include "DapLogger.hpp"
 #include "Debugger/debuggermanager.h"
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
+#include "Python/clPython.hpp"
 #include "RunDebug/InlineValuesView.hpp"
 #include "RunDebug/ShellText.hpp"
 #include "StringUtils.h"
@@ -516,7 +516,6 @@ void DebugAdapterClient::OnDebugStart(clDebugEvent& event)
     // fetch the requested debugger details
     DapEntry dap_server;
     m_dap_store.Get(event.GetDebuggerName(), &dap_server);
-
 
     DAP_DEBUG() << "working directory is:" << ::wxGetCwd() << endl;
 
@@ -1058,7 +1057,8 @@ void DebugAdapterClient::OnDebugQuickDebug(clDebugEvent& event)
         if (event.GetString().empty() || !clPython::HasDebugger()) {
             return;
         }
-        dap_server.SetCommand("\"" + event.GetString() + "\" \"" + clPython::GetDebuggerFolder() + "/debugpy/adapter\"");
+        dap_server.SetCommand("\"" + event.GetString() + "\" \"" + clPython::GetDebuggerFolder() +
+                              "/debugpy/adapter\"");
         dap_server.SetConnectionString("stdio");
         dap_server.SetLaunchType(DapLaunchType::LAUNCH);
     } else if (event.GetDebuggerName() == "debugpy") {
@@ -1085,8 +1085,8 @@ void DebugAdapterClient::OnDebugQuickDebug(clDebugEvent& event)
     }
     m_session.break_at_main = event.IsBreakAtMain();
     m_session.in_lock = is_locked_python;
-    m_session.run_script = !m_session.in_lock &&
-        m_session.IsDebugpy() && !m_session.debug_over_ssh && fnExepath.GetExt().CmpNoCase("py") == 0;
+    m_session.run_script = !m_session.in_lock && m_session.IsDebugpy() && !m_session.debug_over_ssh &&
+                           fnExepath.GetExt().CmpNoCase("py") == 0;
     StartAndConnectToDapServer();
 }
 

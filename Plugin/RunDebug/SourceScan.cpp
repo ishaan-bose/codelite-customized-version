@@ -1,9 +1,9 @@
 #include "SourceScan.hpp"
 
-#include <sstream>
-#include <regex>
 #include <algorithm>
 #include <cctype>
+#include <regex>
+#include <sstream>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -573,8 +573,8 @@ std::vector<Test> FindPythonTests(const std::string& text)
     static const std::regex function_line(R"(^(\s*)(async\s+)?def\s+(test\w*)\s*\()");
     std::istringstream stream{MaskNonCode(text, Language::PYTHON)};
     std::string line;
-    std::string klass;          // the class of tests that the next lines are in
-    size_t method_indent = 0;   // of its methods. 0: not known yet
+    std::string klass;        // the class of tests that the next lines are in
+    size_t method_indent = 0; // of its methods. 0: not known yet
     for (int number = 0; std::getline(stream, line); ++number) {
         const size_t indent = line.find_first_not_of(" \t\r");
         if (indent == std::string::npos) {

@@ -49,11 +49,11 @@ You do not need to install wxWidgets.
 **2. Install the tools for completion and debugging** (CodeLite can also do this for you at the first start: `Set Up This Computer`)
 
 ```bash
-sudo apt install clangd gdb python3-debugpy
+sudo apt install clangd gdb
 ```
 
 `clangd` gives completion and errors for C and C++ (version 16 or newer, and 20 or newer to see which functions a function
-calls). `gdb` debugs C and C++, and `python3-debugpy` debugs Python. The Python completion is installed later from inside CodeLite, with
+calls). `gdb` debugs C and C++. The Python tools and debugger are installed later from inside CodeLite, with
 one button.
 
 **3. Download the source code**
@@ -164,8 +164,8 @@ A dense summary. Each title links to the full page. The keys are those of the de
   your project and only their own AI company. They can build, read errors, help you debug, rename symbols, look up and change options. Downloads ask you each time.
   In Xmake and Rust projects they can suggest a library, and you decide.
   Force Stop (`Ctrl+Alt+Shift+X`) ends everything, and changes can be undone. `Set Up This Computer` installs what they need.
-- **[Python](docs/docs/fork/python.md)**: one button installs completion, type checks, quick fixes and formatting. Virtual
-  environments are found automatically.
+- **[Python](docs/docs/fork/python.md)**: one button installs completion, the debugger and the tools. New projects with their
+  own `.venv`, Add Library from pypi.org, run and debug of tests.
 - **[Keyboard](docs/docs/fork/keyboard.md)**: VS Code, Visual Studio, CLion and CodeLite Classic keymaps, several shortcuts for one
   command, and two-step shortcuts.
 - **[Menus](docs/docs/fork/menus.md)**: File, Edit, Selection, View, Go, Code, Build, Run, Debug, Tools, AI, Help. Rare entries are under

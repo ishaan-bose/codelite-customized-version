@@ -269,9 +269,10 @@ AgentTools::Reply AgentTools::GetPythonLibraries(const Request& request)
         return {true, text.empty() ? wxString("The environment of this project has no libraries yet.") : text};
     }
     if (action == "find") {
-        return Refuse("For Python, CodeLite has no list of its own: the libraries are the ones of pypi.org. Suggest one "
-                      "with its exact name: codelite-tools add-library \"<name>\" \"<reason>\". The user sees its "
-                      "description, version and size before anything happens.");
+        return Refuse(
+            "For Python, CodeLite has no list of its own: the libraries are the ones of pypi.org. Suggest one "
+            "with its exact name: codelite-tools add-library \"<name>\" \"<reason>\". The user sees its "
+            "description, version and size before anything happens.");
     }
     return Refuse("Use: codelite-tools libraries installed");
 }
@@ -301,7 +302,8 @@ AgentTools::Reply AgentTools::SuggestLibrary(const Request& request, const wxStr
     }
     return {true,
             "The Add Library window is open, with this library selected (if it exists). Nothing is installed: the user "
-            "decides, and the window then adds it to xmake.lua, Cargo.toml or pyproject.toml, so do not add it yourself. Tell the user "
+            "decides, and the window then adds it to xmake.lua, Cargo.toml or pyproject.toml, so do not add it "
+            "yourself. Tell the user "
             "in the chat "
             "why you suggest it, and go on when the user says that it is installed."};
 }

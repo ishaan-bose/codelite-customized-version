@@ -64,8 +64,8 @@ or folder that is renamed in CodeLite.
 
 ## Debugging Python
 
-- It needs `debugpy`: `sudo apt install python3-debugpy`. If it is missing, a message shows the command for your system.
-- The packages of a virtual environment next to the file are found, if it has the same Python version.
+- CodeLite has its own copy of `debugpy`, see [Python](python.md#set-up). No `sudo`, and the Python version of the
+  environment does not matter.
 - The window is not blocked while the debugger starts, and you can stop it during this time.
 
 ## Breakpoints

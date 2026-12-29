@@ -117,10 +117,7 @@ clNewProjectDlg::clNewProjectDlg(wxWindow* parent, const wxArrayString& types, T
         m_others.front()->SetValue(true);
         m_others.front()->SetFocus();
     } else {
-        (selected == Type::kCargo    ? m_cargo
-         : selected == Type::kPython ? m_python
-                                     : m_xmake)
-            ->SetValue(true);
+        (selected == Type::kCargo ? m_cargo : selected == Type::kPython ? m_python : m_xmake)->SetValue(true);
         m_name->SetFocus();
     }
     UpdateState();

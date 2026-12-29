@@ -1,6 +1,6 @@
 # Set up this computer
 
-One window installs what CodeLite needs for C++, Rust and AI agents. It opens by itself the first time that you start CodeLite. Later you
+One window installs what CodeLite needs for C++, Rust, Python and AI agents. It opens by itself the first time that you start CodeLite. Later you
 find it in `Tools` > `Set Up This Computer...`, and on the Welcome page.
 
 1. Tick what you want to use. C and C++ is ticked already. Behind each entry you see `Ready` or `Something is missing`.
@@ -14,10 +14,11 @@ find it in `Tools` > `Set Up This Computer...`, and on the Welcome page.
 |---|---|---|
 | C and C++ | A C++ compiler, `make`, `gdb`, `git`, `curl`, `unzip`, `clangd` (completion) | [Xmake](cpp-projects.md#set-up-xmake) |
 | Rust | A C compiler (it links the programs), `gdb` | [Rust with its tools](rust-projects.md#set-up-rust) |
+| Python | `curl` and `tar`, if missing | [uv and the Python tools](python.md#set-up) |
 | AI agents | The [safety tools](../AI/agent_host.md): `bubblewrap`, `socat`, `git`, `libsecret`, Go, and the internet gate | Claude Code, Codex or OpenCode, with the installer of its maker |
 
 Only what is missing is installed. You can close the window at any time and do it later. To install only one thing, use
-`Set Up Xmake...` or `Set Up Rust...` in the same menu. Python has its own button, see [Python](python.md).
+`Set Up Xmake...`, `Set Up Rust...` or `Set Up Python...` in the same menu.
 
 AI stays off after this, until you switch it on in the `AI` menu.
 

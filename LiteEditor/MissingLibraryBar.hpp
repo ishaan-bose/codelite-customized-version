@@ -61,7 +61,7 @@ private:
         kShowLibrary,
         kAddPython, ///< the same for Python
         kAddCrate,  ///< the same for Rust
-        kBuild,    ///< it is in the project, and the build downloads it
+        kBuild,     ///< it is in the project, and the build downloads it
     };
 
     struct Offer {

@@ -1,7 +1,6 @@
 // The actions of codelite-tools for the debugger, the code and the parts of CodeLite that the user has to allow
 #include "AgentDialogs.hpp"
 #include "AgentTools.hpp"
-#include "Python/clPython.hpp"
 #include "ColoursAndFontsManager.h"
 #include "Debugger/debuggermanager.h"
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
@@ -10,6 +9,7 @@
 #include "Keyboard/clKeyboardManager.h"
 #include "LSP/LSPEvent.h"
 #include "LSP/LSPManager.hpp"
+#include "Python/clPython.hpp"
 #include "build_settings_config.h"
 #include "clSettingsAccess.hpp"
 #include "clWorkspaceManager.h"
@@ -349,8 +349,8 @@ std::optional<AgentTools::Reply> AgentTools::DoDebug(const Request& request)
     }
     auto& folder = clFileSystemWorkspace::Get();
     const auto config = folder.IsOpen() ? folder.GetSettings().GetSelectedConfig() : nullptr;
-    const bool is_python = (config && IsPython(config->GetExecutable())) || (IsPythonProject() && config &&
-                                                                              config->GetExecutable().empty());
+    const bool is_python = (config && IsPython(config->GetExecutable())) ||
+                           (IsPythonProject() && config && config->GetExecutable().empty());
     if (is_python) {
         return DebugPython(request, state);
     }
@@ -377,7 +377,8 @@ std::optional<AgentTools::Reply> AgentTools::DebugPython(const Request& request,
     const wxString folder = clFileSystemWorkspace::Get().GetDir();
     const wxString name = request.args.size() > 1 ? request.args[1] : wxString("main.py");
     wxString file;
-    if (!m_manager->ResolveInside(name, request.folder, file) || !wxFileName::FileExists(file) || !file.EndsWith(".py")) {
+    if (!m_manager->ResolveInside(name, request.folder, file) || !wxFileName::FileExists(file) ||
+        !file.EndsWith(".py")) {
         return Refuse("Say which Python file of the project: codelite-tools debug <file.py>");
     }
     const wxString interpreter = clPython::FindInterpreter(wxFileName(file).GetPath());

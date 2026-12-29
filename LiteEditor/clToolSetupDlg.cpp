@@ -1,9 +1,9 @@
 #include "clToolSetupDlg.hpp"
 
 #include "AsyncProcess/processreaderthread.h"
+#include "LSP/PythonTools.hpp"
 #include "Platform/Platform.hpp"
 #include "Rust/clCargo.hpp"
-#include "LSP/PythonTools.hpp"
 #include "Rust/clCargoProject.hpp"
 #include "Theme/clTheme.hpp"
 #include "Xmake/clXmake.hpp"
@@ -697,8 +697,8 @@ private:
              << "\n\n"
              << _("If you agree, CodeLite does this now:") << "\n"
              << L"  \u2022 "
-             << wxString::Format(_("downloads uv %s from github.com/astral-sh/uv (17 MB), if you have none"),
-                                 clPython::kUvVersion)
+             << wxString::Format(
+                    _("downloads uv %s from github.com/astral-sh/uv (17 MB), if you have none"), clPython::kUvVersion)
              << "\n"
              << L"  \u2022 " << _("downloads Python, only if this computer has none (about 35 MB)") << "\n"
              << L"  \u2022 " << _("downloads from pypi.org the tools that complete, check and debug your code (60 MB)")
@@ -711,10 +711,7 @@ private:
     wxString GetDoneText() const override { return _("Python is ready."); }
     std::vector<clPython::Step> GetSteps() const override { return clPython::GetSetupSteps(); }
     void SendDone() const override { PythonIsReady(); }
-    Programs GetMissingPrograms(bool needed) const override
-    {
-        return needed ? GetMissingForPython() : Programs{};
-    }
+    Programs GetMissingPrograms(bool needed) const override { return needed ? GetMissingForPython() : Programs{}; }
 };
 
 // ---------------------------------------------------------------------------
@@ -852,7 +849,10 @@ private:
         return _("CodeLite downloads this into your home folder. It needs no password:") + text;
     }
 
-    bool IsNothingTicked() const { return !m_cpp->GetValue() && !m_rust->GetValue() && !m_python->GetValue() && !m_ai->GetValue(); }
+    bool IsNothingTicked() const
+    {
+        return !m_cpp->GetValue() && !m_rust->GetValue() && !m_python->GetValue() && !m_ai->GetValue();
+    }
 
     wxString GetDoneText() const override
     {

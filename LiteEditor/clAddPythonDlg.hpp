@@ -85,6 +85,7 @@ private:
     // One program at a time
     enum class Job { kNone, kNames, kInfo, kAdd };
     Job m_job = Job::kNone;
+    bool m_names_are_old = false;
     IProcess* m_process = nullptr;
     std::string m_output;
     std::vector<std::vector<wxString>> m_steps; // of an "add" that did not run yet

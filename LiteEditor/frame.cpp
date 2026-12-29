@@ -27,11 +27,6 @@
 
 #include "frame.h"
 
-#include "LSP/PythonTools.hpp"
-#include "Python/clPython.hpp"
-#include "clProjectLibraries.hpp"
-#include <wx/progdlg.h>
-
 #include "BlockTimer.hpp"
 #include "BreakpointsView.hpp"
 #include "ColoursAndFontsManager.h"
@@ -44,11 +39,13 @@
 #include "FindBar.h"
 #include "Keyboard/clCommandRunner.hpp"
 #include "LSP/LSPManager.hpp"
+#include "LSP/PythonTools.hpp"
 #include "MissingLibraryBar.hpp"
 #include "Notebook.h"
 #include "NotebookNavigationDlg.h"
 #include "OpenMenus.hpp"
 #include "PaletteSettings.hpp"
+#include "Python/clPython.hpp"
 #include "ResetDlg.hpp"
 #include "RunDebugManager.h"
 #include "Rust/clCargoProject.hpp"
@@ -70,8 +67,8 @@
 #include "build_settings_config.h"
 #include "clAboutDialog.h"
 #include "clAddCrateDlg.hpp"
-#include "clAddPythonDlg.hpp"
 #include "clAddLibraryDlg.hpp"
+#include "clAddPythonDlg.hpp"
 #include "clBootstrapWizard.h"
 #include "clCustomiseToolBarDlg.h"
 #include "clEditorBar.h"
@@ -82,6 +79,7 @@
 #include "clMenuBarButton.hpp"
 #include "clNewProjectDlg.hpp"
 #include "clProcessLock.hpp"
+#include "clProjectLibraries.hpp"
 #include "clSTCHelper.hpp"
 #include "clSingleChoiceDialog.h"
 #include "clStrings.h"
@@ -143,6 +141,7 @@
 #include <wx/bookctrl.h>
 #include <wx/busyinfo.h>
 #include <wx/msgdlg.h>
+#include <wx/progdlg.h>
 #include <wx/richmsgdlg.h>
 #include <wx/settings.h>
 #include <wx/stc/stc.h>
@@ -3554,6 +3553,9 @@ void clMainFrame::OnImportMSVS(wxCommandEvent& e)
 void clMainFrame::OnDebug(wxCommandEvent& e)
 {
     wxUnusedVar(e);
+    if (!IsDebuggerRunning()) {
+        m_runDebugManager->OpenPythonMain();
+    }
     if (!IsDebuggerRunning() && !m_runDebugManager->IsCurrentFileMode(RunDebugManager::Action::DEBUG) &&
         BuildAndStartProject(true)) {
         return;
