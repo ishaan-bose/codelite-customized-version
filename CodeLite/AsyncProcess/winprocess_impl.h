@@ -89,6 +89,7 @@ public:
     void Terminate() override;
     void Detach() override;
     void Signal(wxSignal sig) override;
+    std::optional<int> GetExitCode() const override;
 
 private:
     // Creating process related handles

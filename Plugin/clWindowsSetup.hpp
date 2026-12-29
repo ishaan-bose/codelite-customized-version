@@ -28,6 +28,9 @@ constexpr const char* kMsysReadyFile = ".codelite-ready";
 /// How much room the C and C++ tools need, in GB
 constexpr int kCppNeededGb = 4;
 
+/// Is there a Visual Studio with the C++ tools? A Rust for the Microsoft compiler needs its linker
+WXDLLIMPEXP_SDK bool HasMsvcTools();
+
 /// Are g++, gdb, make, clangd and Xmake in this MSYS2?
 WXDLLIMPEXP_SDK bool HasCppTools(const wxString& msys);
 
@@ -40,9 +43,9 @@ GetDownloadSteps(const wxString& text, const wxString& url, const wxString& sha2
 WXDLLIMPEXP_SDK std::vector<clPython::Step> GetCppSteps(const wxString& tools, bool with_git);
 
 /// Rust with rust-analyzer, rustfmt and clippy. `cargo_home`: the folder ".cargo". `toolchain`: the default one of
-/// rustup, or empty when there is none. `has_visual_studio`: then a Rust for the Microsoft compiler stays the default
+/// rustup, or empty when there is none. `has_msvc_tools`: then a Rust for the Microsoft compiler stays the default
 WXDLLIMPEXP_SDK std::vector<clPython::Step>
-GetRustSteps(const wxString& tools, const wxString& cargo_home, const wxString& toolchain, bool has_visual_studio);
+GetRustSteps(const wxString& tools, const wxString& cargo_home, const wxString& toolchain, bool has_msvc_tools);
 
 /// A program of Windows itself, for example "curl.exe". The PATH can have others with the same name
 WXDLLIMPEXP_SDK wxString GetSystemProgram(const wxString& name);

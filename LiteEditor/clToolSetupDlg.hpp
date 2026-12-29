@@ -90,6 +90,7 @@ private:
     wxString m_command; // installs the missing programs of the system
     wxString m_missing_text;
     bool m_can_install = false;
+    std::optional<int> m_exit_code; ///< of the step that ended last
     bool m_is_stopped = false;
     wxBoxSizer* m_top = nullptr; // for the controls of a subclass
     wxStaticText* m_text = nullptr;

@@ -31,6 +31,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 #include <wx/event.h>
 #include <wx/string.h>
@@ -155,6 +156,9 @@ public:
     // so it will invoke the 'Cleanup' procedure and the process
     // termination event will be sent out
     virtual void Terminate() = 0;
+
+    /// The exit code of a process that has ended. Only known on Windows
+    virtual std::optional<int> GetExitCode() const { return std::nullopt; }
 
     void SetPid(int pid) { this->m_pid = pid; }
 
