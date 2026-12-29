@@ -37,7 +37,7 @@ On other systems the window names the programs, and you install them with your s
 
 ## Windows
 
-**Not tried on Windows yet.** The window works without a terminal and without a password. It downloads fixed versions, checks them, and
+**Not tried on a real PC yet** (the C and C++ setup runs on GitHub's Windows machines). The window works without a terminal and without a password. It downloads fixed versions, checks them, and
 puts them into folders of your user.
 
 | Entry | What is downloaded | Where it goes |
@@ -46,7 +46,10 @@ puts them into folders of your user.
 | Rust | Rust for MinGW with `rustup` (about 175 MB) | `.cargo` and `.rustup` in your user folder |
 | Python | uv (17 MB), Python if needed, and the Python tools | CodeLite's settings folder |
 
-To remove the C and C++ tools, delete their folder.
+If a setup fails or you press `Stop`, what it had only partly installed is removed again. Programs that you had before are not touched.
+
+When you uninstall CodeLite, it asks `Also remove the tools CodeLite downloaded?`. `Yes` removes the folder of the tools, Python tools,
+and Rust if CodeLite installed it.
 
 `Add Library` uses the same tools. Some C and C++ libraries are taken ready from MSYS2. Others have no version for Windows, and the
 window says so. Packages of MSYS2 need no password: the command is written in a terminal, and you press ++enter++.
