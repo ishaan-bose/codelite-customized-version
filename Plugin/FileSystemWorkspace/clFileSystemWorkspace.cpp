@@ -928,6 +928,13 @@ bool clFileSystemWorkspace::StartBuild(const std::vector<wxString>& command,
         return false;
     }
     m_nextBuildCommand.clear();
+#ifdef __WXMSW__
+    // Windows can not replace a program that runs: stop it, and its window, before the build
+    if (m_execPID != wxNOT_FOUND) {
+        ::clKill(m_execPID, wxSIGKILL, true);
+        m_execPID = wxNOT_FOUND;
+    }
+#endif
     if (prepare.empty()) {
         m_buildProcess = CreateBuildProcess(command);
     } else {

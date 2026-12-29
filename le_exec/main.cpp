@@ -1,101 +1,88 @@
+// codelite-exec [--title "Text"] <command line>
+// Runs a program in this console window, then keeps the window open until a key is pressed.
 #include <conio.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <time.h>
+#include <wchar.h>
 #include <windows.h>
-#define wait_key getch
-#include <iomanip>
-#include <iostream>
-#include <string.h>
 
-bool hasSpaces(const char* str)
+namespace
 {
-    char last = 0;
-    while (str && *str) {
-        if ((*str == ' ' || *str == '\t') && last != '\\')
-            return true;
-        last = *str++;
+/// The end of the first word of a command line, with the spaces after it
+const wchar_t* skip_word(const wchar_t* text)
+{
+    bool quoted = false;
+    for (; *text && (quoted || (*text != L' ' && *text != L'\t')); ++text) {
+        if (*text == L'"') {
+            quoted = !quoted;
+        }
     }
-    return false;
+    while (*text == L' ' || *text == L'\t') {
+        ++text;
+    }
+    return text;
 }
 
-int main(int argc, char** argv)
+/// Ctrl+C stops the program. This window stays, to show what happened
+BOOL WINAPI ignore_ctrl_c(DWORD type) { return type == CTRL_C_EVENT || type == CTRL_BREAK_EVENT; }
+} // namespace
+
+int main()
 {
-    if (argc < 2) {
-        std::cout << "Usage: codelite-exec <program_name> [arguments...]" << std::endl;
+    // The command line is used as it is: "main" with arguments would lose the quotes and every letter that is not in
+    // the code page of Windows
+    const wchar_t* command = skip_word(GetCommandLineW());
+    wchar_t title[260] = L"";
+    if (wcsncmp(command, L"--title ", 8) == 0) {
+        const wchar_t* start = command + 8;
+        command = skip_word(start);
+        const wchar_t quote = L'"';
+        if (*start == quote) {
+            ++start;
+        }
+        size_t length = 0;
+        while (start[length] && start[length] != quote && length + 1 < 260) {
+            ++length;
+        }
+        wmemcpy(title, start, length);
+    }
+    if (!*command) {
+        printf("Usage: codelite-exec <program_name> [arguments...]\n");
         return 1;
     }
+    SetConsoleTitleW(*title ? title : command);
+    // Programs write UTF-8
+    SetConsoleOutputCP(CP_UTF8);
+    // CodeLite can start us with Ctrl+C switched off, and the program would get that too
+    SetConsoleCtrlHandler(nullptr, FALSE);
+    SetConsoleCtrlHandler(ignore_ctrl_c, TRUE);
 
-    // count size of arguments
-    int fullsize = 0;
-    for (int i = 1; i < argc; ++i) {
-        fullsize += strlen(argv[i]);
-    }
-    // add some slack for spaces between args plus quotes around executable
-    fullsize += argc + 32;
-
-    char* cmdline = new char[fullsize];
-    memset(cmdline, 0, fullsize);
-
-    // 1st arg (executable) enclosed in quotes to support filenames with spaces
-    bool sp = hasSpaces(argv[1]);
-    if (sp)
-        strcat(cmdline, "\"");
-    strcat(cmdline, argv[1]);
-    if (sp)
-        strcat(cmdline, "\"");
-    strcat(cmdline, " ");
-
-    for (int i = 2; i < argc; ++i) {
-        sp = hasSpaces(argv[i]);
-        if (sp)
-            strcat(cmdline, "\"");
-        strcat(cmdline, argv[i]);
-        if (sp)
-            strcat(cmdline, "\"");
-        strcat(cmdline, " ");
-    }
-
-    // Windows's system() seems to not be able to handle parentheses in
-    // the path, so we have to launch the program a different way.
-
-    SetConsoleTitle(cmdline);
-
-    STARTUPINFO si;
+    STARTUPINFOW si;
     PROCESS_INFORMATION pi;
-
     ZeroMemory(&si, sizeof(si));
     si.cb = sizeof(si);
     ZeroMemory(&pi, sizeof(pi));
 
-    DWORD tickStart = ::GetTickCount();
-    // Start the child process.
-    CreateProcess(nullptr, TEXT(cmdline), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi);
+    const ULONGLONG start_time = GetTickCount64();
+    wchar_t* writable = _wcsdup(command); // CreateProcessW changes it
+    DWORD ret = 1;
+    if (CreateProcessW(nullptr, writable, nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+        WaitForSingleObject(pi.hProcess, INFINITE);
+        GetExitCodeProcess(pi.hProcess, &ret);
+        CloseHandle(pi.hProcess);
+        CloseHandle(pi.hThread);
+    } else {
+        printf("Could not start the program. Windows error %lu\n", GetLastError());
+    }
+    free(writable);
 
-    // Wait until child process exits.
-    WaitForSingleObject(pi.hProcess, INFINITE);
-
-    DWORD tickEnd = ::GetTickCount();
-
-    size_t totalElpasedInMS = tickEnd - tickStart;
-    size_t seconds = totalElpasedInMS / 1000;
-    size_t ms = totalElpasedInMS % 1000;
-    size_t minutes = seconds / 60;
-    seconds = seconds % 60;
-
-    // Get the return value of the child process
-    DWORD ret;
-    GetExitCodeProcess(pi.hProcess, &ret);
-
-    std::cout << "\r\n==== Program exited with exit code: " << ret << " ====" << std::endl;
-    std::cout << "Time elapsed: " << std::setfill('0') << std::setw(3) << minutes << ":" << std::setw(2) << seconds
-              << "." << std::setw(3) << ms << " (MM:SS.MS) " << std::endl;
-    std::cout << "Press any key to continue..." << std::endl;
-    wait_key();
-
-    // Close process and thread handles.
-    CloseHandle(pi.hProcess);
-    CloseHandle(pi.hThread);
-    delete[] cmdline;
+    const unsigned long long elapsed = GetTickCount64() - start_time;
+    // Windows uses these numbers when it stops a program that did something wrong
+    const bool crashed = ret >= 0xC0000000 && ret != 0xC000013A /* Ctrl+C */;
+    printf("\r\n==== Program exited with exit code: %lu%s ====\n", ret, crashed ? " (the program crashed)" : "");
+    printf("Time elapsed: %02llu:%02llu.%03llu (MM:SS.MS)\n", elapsed / 60000, (elapsed / 1000) % 60, elapsed % 1000);
+    printf("Press any key to continue...\n");
+    fflush(stdout);
+    _getch();
     return ret;
 }
