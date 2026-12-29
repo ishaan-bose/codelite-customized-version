@@ -77,7 +77,8 @@ public:
     /// May the Rust tools start here? True when it is trusted, or when there is nothing of a project that they run
     static bool MayStartTools(const wxString& folder);
     /// Ask in the message bar. Only once for each folder, until CodeLite is closed or the project is opened again
-    void AskTrust(const wxString& folder);
+    /// `text`: the question, when it is not about a Rust project
+    void AskTrust(const wxString& folder, const wxString& text = wxEmptyString);
 
 private:
     clCargoProject();

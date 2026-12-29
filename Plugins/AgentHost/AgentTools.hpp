@@ -60,6 +60,8 @@ private:
         std::optional<int> code; ///< the exit code of the program, from its lock
         long long ended = 0;     ///< when its output ended
         wxString output;
+        size_t lines = 60;    ///< kProgram: how many lines of the end of the output the answer has
+        bool is_read = false; ///< kProgram: it only reads, its output is not the one of "program-output"
         Reply reply;
         wxString what;    ///< kInspect: what to read from the debugger. kLanguage: the old name of a rename
         int asked_by = 0; ///< kQuestion: the number of the request
@@ -101,6 +103,7 @@ private:
     std::optional<Reply> DoSetupProject(const Request& request);
     std::optional<Reply> DoRun(const Request& request);
     std::optional<Reply> DoStopRun(const Request& request);
+    std::optional<Reply> DoDisassembly(const Request& request);
     std::optional<Reply> DoProgramOutput(const Request& request);
     std::optional<Reply> DoBreakpoint(const Request& request);
     std::optional<Reply> DoProblems(const Request& request);
@@ -121,6 +124,8 @@ private:
     static wxString GetXmakeStatus();
     /// Open the "Add Library" window with this library. `command`: "suggest_library" or "suggest_crate"
     Reply SuggestLibrary(const Request& request, const wxString& name, const wxString& command);
+    static bool IsPythonProject();
+    Reply GetPythonLibraries(const Request& request);
 
     // AgentToolsCargo.cpp
     static wxString GetCargoStatus();
@@ -138,6 +143,9 @@ private:
     // AgentToolsCode.cpp
     std::optional<Reply> DoInspect(const Request& request);
     std::optional<Reply> DoDebug(const Request& request);
+    /// The arguments for the program in "debug [arguments]", or "" for the ones of the project
+    static wxString GetDebugArguments(const wxArrayString& args);
+    std::optional<Reply> DebugPython(const Request& request, const DebugState& state);
     std::optional<Reply> DoBreakpoints(const Request& request);
     std::optional<Reply> DoSymbol(const Request& request);
     std::optional<Reply> DoReferences(const Request& request);
@@ -183,6 +191,8 @@ private:
     /// The end of the output and the exit code come in any order
     void FinishProgram(int number);
     void OnRunOutput(clCommandEvent& event);
+    void OnIsProgramRunning(clExecuteEvent& event);
+    void OnStopProgram(clExecuteEvent& event);
     void OnDiagnostics(wxCommandEvent& event);
     void OnAgentStopped(clCommandEvent& event);
     void OnProjectChanged(clCommandEvent& event);

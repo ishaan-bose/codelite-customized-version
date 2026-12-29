@@ -46,8 +46,6 @@
 #include <wx/simplebook.h>
 #endif
 
-class FilesModifiedDlg;
-
 class IEditor;
 class MessagePane;
 class clEditorBar;
@@ -215,10 +213,9 @@ public:
 
     bool SaveAll(bool askUser, bool includeUntitled);
 
-    /// Reload the files that another program changed. Files with unsaved changes: ask first, or skip them if `prompt`
-    /// is false
-    void ReloadExternallyModified(bool prompt);
-    void DoReloadExternallyModified(bool prompt);
+    /// Reload the files that another program changed, without asking. Unsaved changes stay in the undo history
+    void ReloadExternallyModified();
+    void DoReloadExternallyModified();
 
     bool ClosePage(const wxString& text);
 
@@ -281,7 +278,6 @@ public:
 #endif
 
 private:
-    FilesModifiedDlg* GetFilesModifiedDlg();
     void DoShowTabLabelContextMenu(size_t tabIdx);
     void CreateGuiControls();
     void ConnectEvents();
@@ -533,15 +529,11 @@ private:
     MainNotebook* m_book{nullptr};
     bool m_useBuffereLimit{true};
     bool m_isWorkspaceReloading{false};
-    // ReloadExternallyModified() is running / was called again while it was running
-    bool m_reloadingModifiedFiles{false};
-    bool m_reloadModifiedFilesAgain{false};
     bool m_reloadingDoRaise{true};  // Prevents multiple Raises() during RestoreSession()
     bool m_restoringSession{false}; // True while DoRestoreSession() opens the files (no focus changes)
     bool m_openingPreview{false};   // True until the tab of a preview is ready (no focus changes)
     bool m_tabFoldersPending{false};
     wxWeakRef<wxWindow> m_focusBeforePreview;
-    FilesModifiedDlg* m_filesModifiedDlg{nullptr};
     std::unique_ptr<clLocalHistory> m_localHistory;
     std::unordered_map<wxString, TagEntryPtr> m_currentNavBarTags;
     WelcomePage* m_welcomePage{nullptr};

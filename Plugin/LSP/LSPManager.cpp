@@ -11,6 +11,7 @@
 #include "LSP/RustAnalyzer.hpp"
 #include "LSPOutlineViewDlg.h"
 #include "LanguageServerConfig.h"
+#include "Python/clPython.hpp"
 #include "Rust/clCargoProject.hpp"
 #include "StringUtils.h"
 #include "clEditorBar.h"
@@ -879,6 +880,9 @@ void Manager::HoverTip(IEditor* editor)
 {
     CHECK_PTR_RET(editor);
 
+    if (ShowProblemTip(editor)) {
+        return;
+    }
     if (clSTCHelper::IsPositionInComment(editor->GetCtrl())) {
         return;
     }
@@ -1845,6 +1849,9 @@ void Manager::OnSetDiagnostics(LSPEvent& event)
                 // The grey text is enough
                 continue;
             }
+            if (IsNote(d)) {
+                continue;
+            }
             // LSP uses 1 based line numbers
             CompilerMessage cm{d.GetMessage(), std::make_unique<DiagnosticsData>(d)};
             switch (d.GetSeverity()) {
@@ -1933,7 +1940,7 @@ void Manager::ShowUnusedCode(IEditor* editor)
 void Manager::UnderlineProblems(IEditor* editor)
 {
     auto ctrl = editor->GetCtrl();
-    for (int indicator : {INDICATOR_PROBLEM_WARNING, INDICATOR_PROBLEM_ERROR}) {
+    for (int indicator : {INDICATOR_PROBLEM_WARNING, INDICATOR_PROBLEM_ERROR, INDICATOR_PROBLEM_FIXABLE}) {
         ctrl->SetIndicatorCurrent(indicator);
         ctrl->IndicatorClearRange(0, ctrl->GetLength());
     }
@@ -1943,24 +1950,76 @@ void Manager::UnderlineProblems(IEditor* editor)
         return;
     }
     for (const LSP::Diagnostic& diagnostic : iter->second) {
+        if (diagnostic.GetSeverity() == LSP::DiagnosticSeverity::Hint || IsNote(diagnostic)) {
+            continue;
+        }
+        const auto [start, end] = GetProblemRange(ctrl, diagnostic);
+        int indicator = INDICATOR_PROBLEM_WARNING;
+        if (diagnostic.GetSeverity() == LSP::DiagnosticSeverity::Error) {
+            const auto fixable = m_fixable.find(editor->GetRemotePathOrLocal());
+            indicator = fixable != m_fixable.end() && fixable->second.contains(GetProblemKey(diagnostic))
+                            ? INDICATOR_PROBLEM_FIXABLE
+                            : INDICATOR_PROBLEM_ERROR;
+        }
+        ctrl->SetIndicatorCurrent(indicator);
+        ctrl->IndicatorFillRange(start, end - start);
+    }
+}
+
+std::pair<int, int> Manager::GetProblemRange(wxStyledTextCtrl* ctrl, const LSP::Diagnostic& diagnostic)
+{
+    int start = clSTCHelper::PositionFromLSP(ctrl, diagnostic.GetRange().GetStart());
+    int end = clSTCHelper::PositionFromLSP(ctrl, diagnostic.GetRange().GetEnd());
+    if (end <= start) {
+        // Only a place: take the word there, or the character before it, for example at the end of a line
+        end = ctrl->WordEndPosition(start, true);
+        if (end <= start) {
+            end = start;
+            start = ctrl->PositionBefore(start);
+        }
+    }
+    return {start, end};
+}
+
+bool Manager::ShowProblemTip(IEditor* editor)
+{
+    const int pos = editor->GetPosAtMousePointer();
+    const auto iter = m_diagnostics.find(editor->GetRemotePathOrLocal());
+    if (pos == wxNOT_FOUND || iter == m_diagnostics.end()) {
+        return false;
+    }
+
+    auto ctrl = editor->GetCtrl();
+    wxString tip;
+    int fix_line = wxNOT_FOUND;
+    for (const LSP::Diagnostic& diagnostic : iter->second) {
         if (diagnostic.GetSeverity() == LSP::DiagnosticSeverity::Hint) {
             continue;
         }
-        int start = clSTCHelper::PositionFromLSP(ctrl, diagnostic.GetRange().GetStart());
-        int end = clSTCHelper::PositionFromLSP(ctrl, diagnostic.GetRange().GetEnd());
-        if (end <= start) {
-            // Only a place: take the word there, or the character before it, for example at the end of a line
-            end = ctrl->WordEndPosition(start, true);
-            if (end <= start) {
-                end = start;
-                start = ctrl->PositionBefore(start);
-            }
+        const auto [start, end] = GetProblemRange(ctrl, diagnostic);
+        if (pos < start || pos >= end) {
+            continue;
         }
-        ctrl->SetIndicatorCurrent(diagnostic.GetSeverity() == LSP::DiagnosticSeverity::Error
-                                      ? INDICATOR_PROBLEM_ERROR
-                                      : INDICATOR_PROBLEM_WARNING);
-        ctrl->IndicatorFillRange(start, end - start);
+        wxString message = diagnostic.GetMessage();
+        message.Replace(" (fix available)", wxEmptyString);
+        message.Replace(" (fixes available)", wxEmptyString);
+        StringUtils::DisableMarkdownStyling(message);
+        tip << (tip.empty() ? "" : "\n\n") << message;
+        const int line = diagnostic.GetRange().GetStart().GetLine();
+        const auto fixable = m_fixable.find(editor->GetRemotePathOrLocal());
+        if ((m_bulbs.path == editor->GetRemotePathOrLocal() && m_bulbs.lines.contains(line)) ||
+            (fixable != m_fixable.end() && fixable->second.contains(GetProblemKey(diagnostic)))) {
+            fix_line = line;
+        }
     }
+    if (tip.empty()) {
+        return false;
+    }
+    if (fix_line != wxNOT_FOUND) {
+        tip << "\n---\n" << _("Click here for a quick fix (Alt+Enter)");
+    }
+    editor->ShowProblemTip(tip, fix_line);
+    return true;
 }
 
 void Manager::OnEditorConfigChanged(wxCommandEvent& event)
@@ -2259,6 +2318,12 @@ void Manager::OnCargoTrusted(clCommandEvent& event)
 {
     event.Skip();
     UpdateRustServer();
+    if (clPython::IsProject(event.GetFileName())) {
+        // The server must learn the Python of the environment now
+        clLanguageServerEvent restart(wxEVT_LSP_RESTART);
+        restart.SetLspName(PythonTools::BASEDPYRIGHT);
+        EventNotifier::Get()->AddPendingEvent(restart);
+    }
 }
 
 void Manager::OnCargoSetupDone(clCommandEvent& event)
@@ -2448,6 +2513,10 @@ void Manager::RequestCodeActions(IEditor* editor,
                 m_pendingCodeActions.missing_header = GetMissingCrate(diagnostic);
                 m_pendingCodeActions.is_crate = !m_pendingCodeActions.missing_header.empty();
             }
+            if (m_pendingCodeActions.missing_header.empty()) {
+                m_pendingCodeActions.missing_header = GetMissingModule(diagnostic);
+                m_pendingCodeActions.is_python = !m_pendingCodeActions.missing_header.empty();
+            }
         }
     }
     wxArrayString only_fixes;
@@ -2587,7 +2656,8 @@ int Manager::ChooseCodeAction(IEditor* editor, const PendingCodeActions& pending
     if (!pending.missing_header.empty()) {
         add_title(_("Library"));
         add(kFirstId + count,
-            wxString::Format(pending.is_crate ? _("Add the library \"%s\"...") : _("Add the library for <%s>..."),
+            wxString::Format(pending.is_crate || pending.is_python ? _("Add the library \"%s\"...")
+                                                                   : _("Add the library for <%s>..."),
                              pending.missing_header),
             "download");
     }
@@ -2649,7 +2719,7 @@ void Manager::ShowCodeActions()
         return;
     }
     if (selected >= static_cast<int>(actions.size())) {
-        AddLibrary(pending.missing_header, pending.is_crate);
+        AddLibrary(pending.missing_header, pending.is_crate, pending.is_python);
         return;
     }
 
@@ -2676,9 +2746,12 @@ void Manager::ShowCodeActions()
     ApplyCodeAction(server_name, pending.path, action);
 }
 
-void Manager::AddLibrary(const wxString& header, bool is_crate)
+void Manager::AddLibrary(const wxString& header, bool is_crate, bool is_python)
 {
-    wxCommandEvent event{wxEVT_MENU, is_crate ? XRCID("add_crate") : XRCID("add_library")};
+    wxCommandEvent event{wxEVT_MENU,
+                         is_crate    ? XRCID("add_crate")
+                         : is_python ? XRCID("add_pypi")
+                                     : XRCID("add_library")};
     event.SetString(header);
     EventNotifier::Get()->TopFrame()->GetEventHandler()->AddPendingEvent(event);
 }

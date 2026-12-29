@@ -559,6 +559,10 @@ wxString clAddLibraryDlg::GetProblem() const
     const std::string target = GetTarget().ToStdString(wxConvUTF8);
     const clXmakeFile file{m_project_text};
     if (!target.empty() && file.HasLibrary(target, chosen)) {
+        if (clXmakeProject::Get().IsMissing(m_project, chosen.package)) {
+            return _("It is in your project already, but Xmake has not built it for the settings of your xmake.lua. "
+                     "Press F7 (Build) to do that.");
+        }
         return m_library->parts.empty() ? _("It is in your project already.")
                                         : _("It is in your project already. Tick more parts to add them.");
     }

@@ -39,6 +39,8 @@
 #include "LSP/SignatureHelpRequest.h"
 #include "LSP/WorkspaceExecuteCommand.hpp"
 #include "LSP/WorkspaceSymbolRequest.hpp"
+#include "Platform/Platform.hpp"
+#include "Rust/clCargoProject.hpp"
 #include "StringUtils.h"
 #include "clWorkspaceManager.h"
 #include "cl_exception.h"
@@ -649,6 +651,10 @@ void LanguageServerProtocol::OnNetConnected(clCommandEvent& event)
                                                                  : clStandardPaths::Get().GetTempDir();
     }
     req->As<LSP::InitializeRequest>()->SetRootUri(root_uri);
+    if (m_network->IsInLock()) {
+        // A server ends itself when it can not find the process that started it, and from inside the lock it can't
+        req->As<LSP::InitializeRequest>()->SetProcessId(wxNOT_FOUND);
+    }
     req->As<LSP::InitializeRequest>()->SetInitOptions(m_initOptions);
     if (IsLanguageSupported("python") && !IsHelper()) {
         req->As<LSP::InitializeRequest>()->SetConfigurationSupport(true);
@@ -1212,8 +1218,17 @@ void LanguageServerProtocol::UpdatePythonInterpreter(const IEditor& editor)
     // Each project with its own virtual environment is a folder of the server, so the files of two projects can be open
     // together
     const wxString folder = editor.GetFileName().GetPath();
-    const wxString interpreter = PythonTools::FindInterpreter(folder);
-    const wxString project = PythonTools::GetProjectFolder(folder, interpreter);
+    wxString interpreter = PythonTools::FindInterpreter(folder);
+    wxString project = PythonTools::GetProjectFolder(folder, interpreter);
+    if (!project.empty() && !clCargoProject::IsTrusted(project)) {
+        // The server would start the Python of that environment, and this is a program of the project
+        clCargoProject::Get().AskTrust(
+            project,
+            _("This Python project has its own environment (.venv). To complete your code, CodeLite has to run its "
+              "Python, which is a program of the project. Do you trust this project?"));
+        interpreter = ThePlatform->AnyWhich({"python3", "python"}).value_or(wxString());
+        project.clear();
+    }
     auto iter = m_pythonFolders.find(project);
     if (iter != m_pythonFolders.end()) {
         if (iter->second == interpreter) {

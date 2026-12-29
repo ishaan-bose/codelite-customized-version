@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <array>
 #include <fstream>
+#include <ranges>
 #include <sstream>
 #include <wx/dir.h>
 #include <wx/filename.h>
@@ -375,6 +376,8 @@ AgentTools::AgentTools(AgentManager* manager)
     notifier->Bind(wxEVT_BUILD_ENDED, &AgentTools::OnBuildEnded, this);
     notifier->Bind(wxEVT_BUILD_NOT_STARTED, &AgentTools::OnBuildNotStarted, this);
     notifier->Bind(wxEVT_RUN_OUTPUT_CHANGED, &AgentTools::OnRunOutput, this);
+    notifier->Bind(wxEVT_CMD_IS_PROGRAM_RUNNING, &AgentTools::OnIsProgramRunning, this);
+    notifier->Bind(wxEVT_CMD_STOP_EXECUTED_PROGRAM, &AgentTools::OnStopProgram, this);
     notifier->Bind(wxEVT_LSP_SET_DIAGNOSTICS, &AgentTools::OnDiagnostics, this);
     notifier->Bind(wxEVT_LSP_CLEAR_DIAGNOSTICS, &AgentTools::OnDiagnostics, this);
     notifier->Bind(wxEVT_AGENT_STOPPED, &AgentTools::OnAgentStopped, this);
@@ -391,6 +394,8 @@ AgentTools::~AgentTools()
     notifier->Unbind(wxEVT_BUILD_ENDED, &AgentTools::OnBuildEnded, this);
     notifier->Unbind(wxEVT_BUILD_NOT_STARTED, &AgentTools::OnBuildNotStarted, this);
     notifier->Unbind(wxEVT_RUN_OUTPUT_CHANGED, &AgentTools::OnRunOutput, this);
+    notifier->Unbind(wxEVT_CMD_IS_PROGRAM_RUNNING, &AgentTools::OnIsProgramRunning, this);
+    notifier->Unbind(wxEVT_CMD_STOP_EXECUTED_PROGRAM, &AgentTools::OnStopProgram, this);
     notifier->Unbind(wxEVT_LSP_SET_DIAGNOSTICS, &AgentTools::OnDiagnostics, this);
     notifier->Unbind(wxEVT_LSP_CLEAR_DIAGNOSTICS, &AgentTools::OnDiagnostics, this);
     notifier->Unbind(wxEVT_AGENT_STOPPED, &AgentTools::OnAgentStopped, this);
@@ -414,6 +419,7 @@ const std::map<wxString, AgentTools::Action>& AgentTools::GetActions()
         {"build-type", &AgentTools::DoBuildType},
         {"setup-project", &AgentTools::DoSetupProject},
         {"run", &AgentTools::DoRun},
+        {"disassembly", &AgentTools::DoDisassembly},
         {"stop-run", &AgentTools::DoStopRun},
         {"program-output", &AgentTools::DoProgramOutput},
         {"breakpoint", &AgentTools::DoBreakpoint},
@@ -473,7 +479,13 @@ void AgentTools::OnRequest(wxThreadEvent& event)
     }
     const auto action = GetActions().find(request.args[0]);
     if (action == GetActions().end()) {
-        Answer(request, Refuse("There is no action with this name. Search the list: codelite-tools find <word>"));
+        // Menu commands are asked for as actions, too: say how they are run
+        const std::string name = request.args[0].ToStdString(wxConvUTF8);
+        Answer(
+            request,
+            Refuse(m_commands.contains(name)
+                       ? "This is a command of the menus. Use: codelite-tools do " + request.args[0]
+                       : wxString("There is no action with this name. Search the list: codelite-tools find <word>")));
         return;
     }
     if (request.args.size() == 2 && (request.args[1] == "--help" || request.args[1] == "-h")) {
@@ -777,7 +789,11 @@ std::optional<AgentTools::Reply> AgentTools::DoStatus(const Request& request)
                                                      : clCargoProject::Get().GetProgram();
         }
         text << "program: " << program << " " << config->GetArgs() << "\n";
-        text << "compiler: " << config->GetCompiler() << ", debugger: " << config->GetDebugger() << "\n";
+        if (IsPythonProject() && config->GetExecutable().empty()) {
+            text << "language: Python, debug with: codelite-tools debug <file.py> [test name]\n";
+        } else {
+            text << "compiler: " << config->GetCompiler() << ", debugger: " << config->GetDebugger() << "\n";
+        }
     }
     if (clCxxWorkspaceST::Get()->IsOpen()) {
         text << "files: this project has a list of its files. After you made a new file: codelite-tools project-file "
@@ -840,9 +856,8 @@ bool AgentTools::IsPython(const wxString& program)
 
 wxString AgentTools::GetPythonHelp()
 {
-    return "Start a Python file with: codelite-tools run 'python3 <file>' (or .venv/bin/python). Only the user can "
-           "start the Python debugger: set a breakpoint, open the file with codelite-tools show <file>:<line>, and ask "
-           "the user to press F5. Then you can step and read the variables.";
+    return "Start a Python file with: codelite-tools run 'python3 <file>' (or .venv/bin/python). Debug one with: "
+           "codelite-tools debug <file.py>, after a breakpoint is set.";
 }
 
 std::optional<AgentTools::Reply> AgentTools::DoSetupProject(const Request& request)
@@ -964,6 +979,10 @@ std::optional<AgentTools::Reply> AgentTools::DoBuild(const Request& request)
     if (m_manager->GetProject().unchecked) {
         return Refuse("The user has to look at your changes first.");
     }
+    // The debugger's plugin would stop here to ask the user if the debugger may end
+    if (GetDebugState().running) {
+        return Refuse("The debugger is running. End it first: codelite-tools do stop-debugging");
+    }
     const bool clean = request.args.size() > 1 && request.args[1] == "clean";
     // Not a build type: only Rust projects have it, and clippy does not run the program
     const wxString check = request.args.size() == 2 && clCargoProject::Get().HasBuildCommand() &&
@@ -1043,12 +1062,21 @@ void AgentTools::OnBuildEnded(clBuildEvent& event)
         const wxString output = GetBuildText();
         const bool ok = errors == 0 && clGetManager()->IsBuildEndedSuccessfully();
         wxString text;
-        text << (ok ? "Build finished." : "Build FAILED.");
+        const bool test_failed = output.Contains("test result: FAILED");
+        text << (ok ? "Build finished." : test_failed ? "The build finished, but a test FAILED." : "Build FAILED.");
         // A project folder reports its end without the numbers
         if (errors > 0 || warnings > 0) {
             text << " " << errors << " errors, " << warnings << " warnings.";
         }
         text << "\n";
+        // "build tests" of a Rust project: say how many tests passed, also when all of them did
+        for (const wxString& line : GetLines(output)) {
+            // "Running ..." names the program of the tests, for "debug --program="
+            if (line.Contains("test result:") || line.Contains("Running unittests") ||
+                line.Contains("Running tests/")) {
+                text << line.Left(400) << "\n";
+            }
+        }
         static const std::array kSigns = {" error:",
                                           " error ",
                                           "undefined reference",
@@ -1185,8 +1213,10 @@ void AgentTools::FinishProgram(int number)
     } else {
         text << "Ended with exit code " << code << ".\n";
     }
-    text << GetEnd(job.output, 60);
-    m_runOutput = job.output;
+    text << GetEnd(job.output, job.lines);
+    if (!job.is_read) {
+        m_runOutput = job.output;
+    }
     Finish(number, {code == 0, text});
 }
 
@@ -1223,6 +1253,50 @@ std::optional<AgentTools::Reply> AgentTools::DoRun(const Request& request)
         request, command, folder, project.run_internet, project.run_secrets, _("Program of the AI"), 10);
 }
 
+std::optional<AgentTools::Reply> AgentTools::DoDisassembly(const Request& request)
+{
+    long first = 1;
+    if (request.args.size() < 2 || request.args.size() > 3 ||
+        (request.args.size() == 3 && (!request.args[2].ToLong(&first) || first < 1 || first > 1000000))) {
+        return Refuse("Use: codelite-tools disassembly '<function>' [first line]. One function, for example main, "
+                      "'sales::Book::total' or in Rust mycrate::main. See also: codelite-tools call-stack");
+    }
+    wxString program;
+    wxString folder;
+    if (const auto config = GetFolderConfig()) {
+        wxString args;
+        clFileSystemWorkspace::Get().GetExecutable(program, args, folder);
+        if (!program.empty() && wxFileName(program).IsRelative()) {
+            wxFileName full(program);
+            full.MakeAbsolute(folder.empty() ? clFileSystemWorkspace::Get().GetDir() : folder);
+            program = full.GetFullPath();
+        }
+    } else {
+        program = AgentManager::GetProjectProgram(folder, false);
+    }
+    if (program.empty()) {
+        return Refuse("The project has no program yet. Build it first: codelite-tools build. Or set it: "
+                      "codelite-tools setup-project program=<path>");
+    }
+    // In the lock, without internet and secrets. The program itself is only read, so "run" is not needed
+    wxString command = "bash " + clProcessLock::Quote(GetAgentResources() + "/disassembly.sh") + " " +
+                       clProcessLock::Quote(request.args[1]) + " " + wxString::Format("%ld", first) + " " +
+                       clProcessLock::Quote(program);
+    // The function can be in another target of an Xmake project, for example in its tests
+    for (const wxString& other : clXmakeProject::Get().GetPrograms()) {
+        if (other != program) {
+            command << " " << clProcessLock::Quote(other);
+        }
+    }
+    auto reply = StartProgram(request, command, folder, false, {}, _("Assembly for the AI"), 2);
+    if (!reply) {
+        Job& job = m_jobs[m_jobCount];
+        job.is_read = true;
+        job.lines = 320;
+    }
+    return reply;
+}
+
 std::optional<AgentTools::Reply> AgentTools::DoStopRun(const Request& request)
 {
     wxUnusedVar(request);
@@ -1247,10 +1321,42 @@ std::optional<AgentTools::Reply> AgentTools::DoProgramOutput(const Request& requ
     if (GetDebugState().running && EventNotifier::Get()->ProcessEvent(debugger) && debugger.IsAnswer()) {
         return Reply{true, GetEnd(debugger.GetString(), std::clamp(count, 1L, 300L))};
     }
+    // A program that the AI started and that still runs has its output in its job, not yet in m_runOutput
+    for (const auto& [number, job] : m_jobs | std::views::reverse) {
+        if (!job.done && job.kind == Job::Kind::kProgram) {
+            wxString text = GetEnd(job.output, std::clamp(count, 1L, 300L));
+            text << "\n(This program is still running. Stop it with: codelite-tools stop-run)";
+            return Reply{true, text};
+        }
+    }
     if (m_runOutput.empty()) {
         return Reply{true, "There is no output of a program yet. While the user debugs, it is in the Debug tab."};
     }
     return Reply{true, GetEnd(m_runOutput, std::clamp(count, 1L, 300L))};
+}
+
+void AgentTools::OnIsProgramRunning(clExecuteEvent& event)
+{
+    // Only for the Stop command: the Run commands of the user stay usable while the AI's program runs
+    const bool running = std::ranges::any_of(
+        m_jobs, [](const auto& entry) { return !entry.second.done && entry.second.kind == Job::Kind::kProgram; });
+    if (event.GetString() == "stop" && running) {
+        event.SetAnswer(true);
+        return;
+    }
+    event.Skip();
+}
+
+void AgentTools::OnStopProgram(clExecuteEvent& event)
+{
+    event.Skip(); // Stop ends the user's own program too
+    for (auto& [number, job] : m_jobs) {
+        if (!job.done && job.kind == Job::Kind::kProgram) {
+            job.output << "\n(stopped by the user)\n";
+            clGetManager()->AppendOutputTabText(kOutputTab_Output, "\n(stopped by you)\n", false);
+            AgentLocks::Get().Stop(job.lock_id);
+        }
+    }
 }
 
 void AgentTools::OnRunOutput(clCommandEvent& event)

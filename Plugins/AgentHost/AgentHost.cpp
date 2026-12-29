@@ -13,6 +13,7 @@
 #include "cl_config.h"
 #include "globals.h"
 
+#include <algorithm>
 #include <vector>
 #include <wx/dirdlg.h>
 #include <wx/xrc/xmlres.h>
@@ -112,6 +113,7 @@ void AgentHost::CreatePluginMenu(wxMenu* pluginsMenu)
     menu->AppendSeparator();
     add(kForceStop, _("Force Stop"), "Ctrl-Alt-Shift-X", _("End all AI agents and everything that they started"));
     menu->Bind(wxEVT_MENU, &AgentHost::OnStopAI, this, XRCID(kForceStop));
+    wxTheApp->Bind(wxEVT_CHAR_HOOK, &AgentHost::OnStopKey, this);
     add("agent_show_changes", _("Show Changes..."), wxEmptyString, _("What changed since a safe point, and undo it"));
     menu->Bind(wxEVT_MENU, &AgentHost::OnShowChanges, this, XRCID("agent_show_changes"));
     add("agent_project_settings",
@@ -138,6 +140,7 @@ void AgentHost::CreatePluginMenu(wxMenu* pluginsMenu)
 
 void AgentHost::UnPlug()
 {
+    wxTheApp->Unbind(wxEVT_CHAR_HOOK, &AgentHost::OnStopKey, this);
     m_tools.reset();
     m_manager.reset();
 }
@@ -304,6 +307,17 @@ void AgentHost::OnSettings(wxCommandEvent& event)
     dlg.ShowModal();
 }
 
+void AgentHost::OnStopKey(wxKeyEvent& event)
+{
+    const auto shortcuts = clKeyboardManager::Get()->GetShortcutsForCommand(XRCID(kForceStop));
+    if (std::ranges::none_of(shortcuts, [&event](const auto& shortcut) { return shortcut.IsPressed(event); })) {
+        event.Skip();
+        return;
+    }
+    wxCommandEvent stop(wxEVT_MENU, XRCID(kForceStop));
+    OnStopAI(stop);
+}
+
 void AgentHost::OnStopAI(wxCommandEvent& event)
 {
     wxUnusedVar(event);
@@ -369,7 +383,7 @@ void AgentHost::ShowSideBarButton()
     m_hasSideBarButton = m_manager->IsAiOn();
     if (m_hasSideBarButton) {
         sidebar->AddActionButton(
-            "claude-code", _("Launch an AI Agent for the Current Workspace"), kLaunchAgentAction, m_showAgentsDialog);
+            "chat-bot", _("Launch an AI Agent for the Current Workspace"), kLaunchAgentAction, m_showAgentsDialog);
     } else {
         sidebar->RemoveActionButton(kLaunchAgentAction);
     }

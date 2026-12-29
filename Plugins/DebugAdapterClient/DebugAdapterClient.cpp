@@ -39,6 +39,7 @@
 #include "DapLogger.hpp"
 #include "Debugger/debuggermanager.h"
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
+#include "Python/clPython.hpp"
 #include "RunDebug/InlineValuesView.hpp"
 #include "RunDebug/ShellText.hpp"
 #include "StringUtils.h"
@@ -534,6 +535,13 @@ void DebugAdapterClient::OnDebugStart(clDebugEvent& event)
     wxString exepath = command->argv[0];
     command->argv.erase(command->argv.begin());
     wxString args = StringUtils::BuildCommandFromArray(command->argv);
+    // "codelite-tools debug" of an AI: it can name the arguments, and another program of the project
+    if (event.IsInLock() && !event.GetExecutableName().empty()) {
+        exepath = event.GetExecutableName();
+        args = event.GetArguments();
+    } else if (event.IsInLock() && !event.GetArguments().empty()) {
+        args = event.GetArguments();
+    }
     clEnvList_t env = workspace->GetEnvironment();
     wxString ssh_account = workspace->IsRemote() ? workspace->GetSshAccount() : wxString{};
 
@@ -1049,6 +1057,32 @@ void DebugAdapterClient::OnDebugQuickDebug(clDebugEvent& event)
     DapEntry dap_server;
     m_dap_store.Get(event.GetDebuggerName(), &dap_server);
 
+    const bool is_locked_python = event.GetDebuggerName() == "debugpy" && event.IsInLock();
+    if (is_locked_python) {
+        // An AI started it: the adapter talks over its input and output, so nothing crosses the wall of the lock. It
+        // starts the program itself
+        if (event.GetString().empty() || !clPython::HasDebugger()) {
+            return;
+        }
+        dap_server.SetCommand("\"" + event.GetString() + "\" \"" + clPython::GetDebuggerFolder() +
+                              "/debugpy/adapter\"");
+        dap_server.SetConnectionString("stdio");
+        dap_server.SetLaunchType(DapLaunchType::LAUNCH);
+    } else if (event.GetDebuggerName() == "debugpy") {
+        // GetString(): the Python of the project. GetStartupCommands(): a test to run instead of the file
+        wxString command = dap_server.GetCommand(false);
+        const int where = command.Find(" -m debugpy");
+        if (where != wxNOT_FOUND && !event.GetString().empty()) {
+            command = "\"" + event.GetString() + "\"" + command.Mid(where);
+        }
+        if (!event.GetStartupCommands().empty()) {
+            if (command.Replace("\"$(CurrentFileFullPath)\"", event.GetStartupCommands()) == 0) {
+                command.Replace("$(CurrentFileFullPath)", event.GetStartupCommands());
+            }
+        }
+        dap_server.SetCommand(command);
+    }
+
     auto env = PrepareEnvForFileSystemWorkspace(dap_server, !event.IsSSHDebugging());
     for (const wxString& variable : event.GetEnvironment()) {
         env.push_back({variable.BeforeFirst('='), variable.AfterFirst('=')});
@@ -1057,8 +1091,9 @@ void DebugAdapterClient::OnDebugQuickDebug(clDebugEvent& event)
         return;
     }
     m_session.break_at_main = event.IsBreakAtMain();
-    m_session.run_script =
-        m_session.IsDebugpy() && !m_session.debug_over_ssh && fnExepath.GetExt().CmpNoCase("py") == 0;
+    m_session.in_lock = is_locked_python;
+    m_session.run_script = !m_session.in_lock && m_session.IsDebugpy() && !m_session.debug_over_ssh &&
+                           fnExepath.GetExt().CmpNoCase("py") == 0;
     StartAndConnectToDapServer();
 }
 
@@ -1705,7 +1740,8 @@ void DebugAdapterClient::StartSession(dap::Transport* transport)
     init_request_args.clientID = "CodeLite";
     init_request_args.linesStartAt1 = true;
     init_request_args.clientName = "CodeLite IDE";
-    init_request_args.supportsRunInTerminalRequest = true;
+    // In the lock, nothing may start outside of it: the program writes into the output of the debugger
+    init_request_args.supportsRunInTerminalRequest = !m_session.in_lock;
     init_request_args.supportsArgsCanBeInterpretedByShell = true;
     m_client.Initialize(std::move(init_request_args));
 }

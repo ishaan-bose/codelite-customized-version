@@ -4,6 +4,7 @@
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "clInfoBar.h"
 #include "clProcessLock.hpp"
+#include "clProjectLibraries.hpp"
 #include "clSystemPackages.hpp"
 #include "cl_config.h"
 #include "clangd/CompileCommandsGenerator.h"
@@ -238,6 +239,19 @@ wxString clXmakeProject::GetProgram() const
     return target ? target->file : wxString();
 }
 
+wxArrayString clXmakeProject::GetPrograms() const
+{
+    wxArrayString programs;
+    if (m_info) {
+        for (const auto& target : m_info->targets) {
+            if (target.kind == "binary" && !target.file.empty()) {
+                programs.Add(target.file);
+            }
+        }
+    }
+    return programs;
+}
+
 bool clXmakeProject::HasSource(const wxString& filename) const
 {
     return IsOpen() && m_info && clXmake::HasSource(*m_info, GetRealPath(filename));
@@ -278,6 +292,17 @@ bool clXmakeProject::IsStale() const
     // The event of a file that was just saved can arrive later than the command to build
     return m_is_stale || m_read_mode != GetMode() ||
            m_read_time != GetFileTime(GetFolder() + "/" + clXmake::kProjectFile);
+}
+
+bool clXmakeProject::IsMissing(const wxString& folder, const std::string& package) const
+{
+    if (!m_info || package.empty() || folder != GetFolder()) {
+        return false;
+    }
+    // The entries are written as in xmake.lua, for example "fmt 10.x"
+    return std::ranges::any_of(m_info->missing, [&package](const wxString& require) {
+        return require.BeforeFirst(' ').ToStdString(wxConvUTF8) == package;
+    });
 }
 
 void clXmakeProject::Update()
@@ -340,6 +365,9 @@ void clXmakeProject::OnReadTerminated(clProcessEvent& event)
     if (file.FileExists() && FileUtils::ReadFileContent(file, text)) {
         m_info = clXmake::ParseInfo(text);
     }
+    // What is missing can be different now: the windows that show libraries read them again
+    clCommandEvent libraries_changed{wxEVT_LIBRARIES_CHANGED};
+    EventNotifier::Get()->AddPendingEvent(libraries_changed);
     if (old_time != m_compile_commands_time) {
         clCommandEvent generated(wxEVT_COMPILE_COMMANDS_JSON_GENERATED);
         EventNotifier::Get()->AddPendingEvent(generated);

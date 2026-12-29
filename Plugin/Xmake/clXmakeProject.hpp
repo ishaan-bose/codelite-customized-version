@@ -32,8 +32,14 @@ public:
     /// The targets and the missing libraries. Empty: the project was not read yet
     const std::optional<clXmake::Info>& GetInfo() const { return m_info; }
 
+    /// Did Xmake say that it has to download or build this package before the project in `folder` can be built? A copy
+    /// of the package on this computer is not enough: each combination of settings in xmake.lua needs its own build
+    bool IsMissing(const wxString& folder, const std::string& package) const;
+
     /// The program to start. Empty: it is not known, or the project has only libraries
     wxString GetProgram() const;
+    /// The files that all programs of the project are built into
+    wxArrayString GetPrograms() const;
 
     /// Build ("build") or clean ("clean") the project. It ends with wxEVT_BUILD_ENDED or wxEVT_BUILD_NOT_STARTED
     void Build(const wxString& target);

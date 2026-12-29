@@ -432,7 +432,13 @@ protected:
     void OnProjectNewWorkspace(wxCommandEvent& event);
     void OnNewCppProject(wxCommandEvent& event);
     void OnNewRustProject(wxCommandEvent& event);
+    void OnNewPythonProject(wxCommandEvent& event);
+    void OnRunAllTestsUI(wxUpdateUIEvent& event);
+    /// Of the project that was just made: m_newPythonProject
+    void CreatePythonEnvironment();
+    wxString m_newPythonProject;
     void OnSetupRust(wxCommandEvent& event);
+    void OnSetupPython(wxCommandEvent& event);
     void OnSetupComputer(wxCommandEvent& event);
     void OnRunAllTests(wxCommandEvent& event);
     void OnCheckWithClippy(wxCommandEvent& event);
@@ -718,6 +724,8 @@ private:
     DebuggerPane* m_debuggerPane;
     ePostBuildEndAction m_postBuildEndAction{ePostBuildEndAction::kNone};
     wxString m_droppedProjectFolder;
+    wxTimer m_sizeCheckTimer; // looks at the window size a few times after the start
+    int m_sizeChecks = 0;
     GeneralInfo m_frameGeneralInfo;
     std::map<int, std::pair<wxString, std::function<void()>>> m_panes;
     bool m_highlightWord{false};

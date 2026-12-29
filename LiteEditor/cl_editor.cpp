@@ -98,6 +98,7 @@
 #include <optional>
 #include <set>
 #include <tuple>
+#include <utility>
 #include <wx/dataobj.h>
 #include <wx/display.h>
 #include <wx/ffile.h>
@@ -184,8 +185,8 @@ constexpr int FOLD_MARGIN_ID = 0;
 constexpr int NUMBER_MARGIN_ID = 1;
 constexpr int CHANGES_MARGIN_ID = 2; // added, modified and deleted lines (git)
 constexpr int SYMBOLS_MARGIN_ID = 3;
-constexpr int BULB_MARGIN_ID = 4; // the light bulb of the code actions, beside the arrow of an error
-constexpr int RUN_MARGIN_ID = 5;  // the "run" icon next to main()
+constexpr int RUN_MARGIN_ID = 4;  // the "run" icon next to main()
+constexpr int BULB_MARGIN_ID = 5; // the light bulb of the code actions, always right beside the code
 constexpr int SYMBOLS_MARGIN_SEP_ID = 6;
 constexpr int LAST_MARGIN_ID = 6;
 constexpr int MARGIN_WIDTH = 16;
@@ -195,6 +196,8 @@ constexpr int CHANGES_MARGIN_WIDTH_HOVER = 9;
 constexpr int CHANGES_MARGIN_TOLERANCE = 3;
 // The strip grows into this margin: keep space for a full icon
 constexpr int SYMBOLS_MARGIN_WIDTH = MARGIN_WIDTH + CHANGES_MARGIN_WIDTH_HOVER - CHANGES_MARGIN_WIDTH;
+// Of Scintilla, wxSTC has no method for it
+constexpr int SCI_INDICSETSTROKEWIDTH = 2751;
 constexpr int CALLTIP_TIMER_INTERVAL_MS = 50;
 constexpr int CALLTIP_CLOSE_DELAY_TICKS = 6; // 300 ms
 
@@ -809,6 +812,10 @@ void clEditor::SetProperties()
     SetCaretStyle(options->HasOption(OptionsConfig::Opt_UseBlockCaret) ? wxSTC_CARETSTYLE_BLOCK
                                                                        : wxSTC_CARETSTYLE_LINE);
     SetWrapMode(options->GetWordWrap() ? wxSTC_WRAP_WORD : wxSTC_WRAP_NONE);
+    // The horizontal scroll bar is as wide as the longest line that was shown. Without this it stops after 2000
+    // pixels, and only the keyboard reaches the end of a longer line
+    SetScrollWidth(1);
+    SetScrollWidthTracking(true);
     SetViewWhiteSpace(options->GetShowWhitespaces());
     SetMouseDwellTime(500);
     SetProperty(wxT("fold"), wxT("1"));
@@ -1237,11 +1244,18 @@ void clEditor::SetProperties()
                                     wxColour::AlphaBlend(default_text.Blue(), default_bg.Blue(), kUnusedCodeOpacity)));
 
     // The problems that the language server found
-    for (const auto& [indicator, colour] : {std::pair{INDICATOR_PROBLEM_WARNING, clThemeColour::kWarning},
-                                            std::pair{INDICATOR_PROBLEM_ERROR, clThemeColour::kError}}) {
+    // Red: an error to fix by hand. Magenta: an error with a fix that can be trusted. Yellow: a warning
+    const wxColour fixable_colour = DrawingUtils::IsDark(default_bg) ? wxColour("#E879F9") : wxColour("#C026D3");
+    const std::tuple<int, wxColour, int> underlines[] = {
+        {INDICATOR_PROBLEM_WARNING, clTheme::Get(clThemeColour::kWarning), 110},
+        {INDICATOR_PROBLEM_ERROR, clTheme::Get(clThemeColour::kError), 160},
+        {INDICATOR_PROBLEM_FIXABLE, fixable_colour, 160}};
+    for (const auto& [indicator, colour, width] : underlines) {
         IndicatorSetStyle(indicator, wxSTC_INDIC_SQUIGGLE);
-        IndicatorSetForeground(indicator, clTheme::Get(colour));
+        IndicatorSetForeground(indicator, colour);
         IndicatorSetUnder(indicator, true);
+        // Scintilla: the width of the line in 1/100 of a pixel
+        SendMsg(SCI_INDICSETSTROKEWIDTH, indicator, FromDIP(width));
     }
 
     IndicatorSetForeground(1, options->GetBookmarkBgColour(smt_find_bookmark - smt_FIRST_BMK_TYPE));
@@ -1745,19 +1759,15 @@ void clEditor::OnMarginClick(wxStyledTextEvent& event)
     int nLine = LineFromPosition(event.GetPosition());
     switch (event.GetMargin()) {
     case RUN_MARGIN_ID:
-        if (ClickRunIcon(nLine)) {
-            return;
-        }
-        // Not on the icon: same as the breakpoints margin next to it
-        [[fallthrough]];
     case BULB_MARGIN_ID:
-        if (event.GetMargin() == BULB_MARGIN_ID && (MarkerGet(nLine) & mmt_all_light_bulbs)) {
-            clEditorEvent event_clicked{wxEVT_EDITOR_LIGHT_BULB_CLICKED};
-            event_clicked.SetFileName(GetRemotePathOrLocal());
-            event_clicked.SetLineNumber(nLine);
-            EventNotifier::Get()->QueueEvent(event_clicked.Clone());
+        // These icons open a menu. It must not open while the button is down: the release would close it again,
+        // so OnLeftUp() does the click
+        if (IsMarginButton(event.GetMargin(), MarkerGet(nLine))) {
+            m_pressedIconMargin = event.GetMargin();
+            m_pressedIconLine = nLine;
             break;
         }
+        // Not on an icon: same as the breakpoints margin next to it
         [[fallthrough]];
     case SYMBOLS_MARGIN_ID:
         // symbols / breakpoints margin
@@ -3823,6 +3833,17 @@ void clEditor::OnLeftUp(wxMouseEvent& event)
         return;
     }
 
+    if (m_pressedIconLine != wxNOT_FOUND) {
+        const int line = std::exchange(m_pressedIconLine, wxNOT_FOUND);
+        // As with every button: only when the mouse is still on it
+        if (GetMarginAt(event.GetPosition()) == m_pressedIconMargin && GetLineAtY(event.GetY()) == line) {
+            // Not now: GTK must be done with this event before a menu opens
+            CallAfter(&clEditor::ClickMarginIcon, m_pressedIconMargin, line);
+        }
+        event.Skip();
+        return;
+    }
+
     PostCmdEvent(wxEVT_EDITOR_CLICKED);
     if (m_ignoreLeftUp) {
         // Scintilla did not get the button down event, so it does not get the button up event either
@@ -4030,6 +4051,18 @@ void clEditor::ShowCaretBulb(int line)
     }
     if (!(MarkerGet(line) & (1 << smt_light_bulb_fix))) {
         MarkerAdd(line, smt_light_bulb);
+    }
+}
+
+void clEditor::ClickMarginIcon(int margin, int line)
+{
+    if (margin == RUN_MARGIN_ID) {
+        ClickRunIcon(line);
+    } else if (MarkerGet(line) & mmt_all_light_bulbs) {
+        clEditorEvent event_clicked{wxEVT_EDITOR_LIGHT_BULB_CLICKED};
+        event_clicked.SetFileName(GetRemotePathOrLocal());
+        event_clicked.SetLineNumber(line);
+        EventNotifier::Get()->QueueEvent(event_clicked.Clone());
     }
 }
 
@@ -4507,6 +4540,31 @@ void clEditor::ToggleBreakpoint(int lineno)
     } else {
         DelBreakpoint(lineno);
     }
+}
+
+void clEditor::ShowProblemTip(const wxString& tip, int fix_line)
+{
+    DoShowCalltip(wxNOT_FOUND, wxEmptyString, tip, false);
+    m_problemTipLine = fix_line;
+    if (fix_line == wxNOT_FOUND) {
+        return;
+    }
+    // The text of the tip is drawn on its child
+    for (wxWindow* child : m_calltip->GetChildren()) {
+        child->SetCursor(wxCURSOR_HAND);
+        child->Bind(wxEVT_LEFT_UP, &clEditor::OnProblemTipClicked, this);
+    }
+}
+
+void clEditor::OnProblemTipClicked(wxMouseEvent& event)
+{
+    wxUnusedVar(event);
+    // The tip that sent this event is destroyed by the click: do it after the event
+    CallAfter(&clEditor::DoCancelCalltip);
+    clEditorEvent event_clicked{wxEVT_EDITOR_LIGHT_BULB_CLICKED};
+    event_clicked.SetFileName(GetRemotePathOrLocal());
+    event_clicked.SetLineNumber(m_problemTipLine);
+    EventNotifier::Get()->QueueEvent(event_clicked.Clone());
 }
 
 void clEditor::SetWarningMarker(int lineno, CompilerMessage&& msg)
@@ -7170,8 +7228,8 @@ void clEditor::OnFileModifiedExternally(clFileSystemEvent& event)
     }
 
     if (GetModify() && !IsRemoteFile()) {
-        // There are unsaved changes here: ask first. This does nothing when the content is the same
-        clMainFrame::Get()->GetMainBook()->CallAfter(&MainBook::ReloadExternallyModified, true);
+        // There are unsaved changes here: MainBook tells the user that Ctrl+Z brings them back
+        clMainFrame::Get()->GetMainBook()->CallAfter(&MainBook::ReloadExternallyModified);
         return;
     }
     ReloadFromDisk(true); // keep file history

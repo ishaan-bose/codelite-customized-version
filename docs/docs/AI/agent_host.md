@@ -46,7 +46,7 @@ a file.
 
 ## Start
 
-Switch AI on once: `AI` > `Use AI`. Then press ++ctrl+shift+c++, or the button at the bottom of the left bar.
+Switch AI on once: `AI` > `Use AI`. Then press ++ctrl+shift+c++, or the robot icon below the other icons of the left bar.
 
 1. If no project is open, CodeLite asks for the folder of your project.
 2. Choose the agent.
@@ -90,6 +90,10 @@ install anything: you decide in the window. It cannot change the selection while
 A [Rust project](../fork/rust-projects.md#with-an-ai-agent) works in the same way. The agent can also run its tests, and check it with Clippy
 (`codelite-tools build clippy`). For a library it opens `Add Library` with the name selected.
 
+The agent can read the assembly of a C, C++ or Rust function (`codelite-tools disassembly <function>`). This reads the built
+program and does not start it, so build first. It can also give your program arguments when it debugs
+(`codelite-tools debug <arguments>`), and debug another program of the project, for example one test.
+
 The builds that the agent starts have no internet, unless you tick `With internet` in the project settings.
 
 ## Force Stop
@@ -130,7 +134,7 @@ Folders that a build or a package manager can make again (for example `node_modu
 | `AI is on for this project` | Off: no agent, no lock and no question in this project. The same as `AI` > `Use AI in This Project` |
 | `Permitted folders` | The agent can do everything in them. Do not keep passwords there |
 | `Shared read-only` | Libraries and tools outside of the project |
-| `Allow run` | The AI can start your program. Force Stop switches this off again |
+| `Allow run` | The AI can start your program. `Run` > `Stop Running Program` ends it. Force Stop switches this off again |
 | `With internet` | For what the AI runs and builds |
 | `Secrets` | Tokens for your program, as environment variables. The AI sees only the names. A ticked secret is also given to the program when the AI runs it |
 | `Build in the lock` | Your own builds also see only the project. On by default, because a build file can contain commands of the AI |

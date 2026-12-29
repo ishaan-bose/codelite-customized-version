@@ -17,7 +17,7 @@ The menu bar has twelve menus. They have the order and the names that VS Code an
 | AI | `Use AI` (off at first, the other entries are grey until then), `Use AI in This Project`, starting an agent, `Force Stop`, changes, and settings. See [AI agents](../AI/agent_host.md) |
 | Help | Shortcuts, setup wizard, Reset CodeLite, About |
 
-A **Settings** button is at the right end of the menu bar (on Linux. On other systems it is in the main toolbar).
+A **Settings** button is between `Edit` and `Selection` in the menu bar (on Linux. On other systems it is in the main toolbar).
 
 ## The rule for rare entries
 

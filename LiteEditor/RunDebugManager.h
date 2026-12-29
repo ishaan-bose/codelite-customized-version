@@ -41,6 +41,13 @@ public:
     /// continue with the project
     bool Start(Action action);
 
+    /// In a Python project with no code file in front, for example pyproject.toml: open main.py, so that F5 and
+    /// Ctrl+F5 start it
+    void OpenPythonMain();
+
+    /// The tests of the Python project that is open. False: no Python project is open
+    bool RunAllTests();
+
 private:
     struct Session;
     /// `test`: start only this test of the file (Rust)

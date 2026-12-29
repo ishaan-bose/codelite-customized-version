@@ -3,6 +3,7 @@
 #include "Platform/Platform.hpp"
 #include "clSystemPackages.hpp"
 #include "clXmake.hpp"
+#include "clXmakeProject.hpp"
 #include "cl_standard_paths.h"
 #include "file_logger.h"
 #include "fileutils.h"
@@ -135,7 +136,9 @@ bool clLibraryState::IsInstalled(const clCppLibrary& library, const wxString& pr
     if (library.GetSource() == clCppLibrary::Source::kCopy) {
         return !project.empty() && wxDirExists(project + "/" + ToWx(library.GetCopyFolder()));
     }
-    return IsPackageInstalled(library.package, library.configs);
+    // Xmake knows better than the folders: after a change of xmake.lua the package may have to be built again
+    return !clXmakeProject::Get().IsMissing(project, library.package) &&
+           IsPackageInstalled(library.package, library.configs);
 }
 
 clLibraryState::Download clLibraryState::GetDownload(const clCppLibrary& library, const wxString& project)

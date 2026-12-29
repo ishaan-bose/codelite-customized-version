@@ -70,5 +70,10 @@ public:
      * @brief are we connected to the LSP server?
      */
     virtual bool IsConnected() const = 0;
+
+    /**
+     * @brief does the server run in the lock of an AI project? It can not see the processes outside of the lock
+     */
+    virtual bool IsInLock() const { return false; }
 };
 

@@ -83,14 +83,21 @@ public:
 class DbgCmdHandlerDisassemble : public DbgCmdHandler
 {
 public:
-    DbgCmdHandlerDisassemble(IDebuggerObserver* observe, DbgGdb* gdbr)
+    DbgCmdHandlerDisassemble(IDebuggerObserver* observe, DbgGdb* gdbr, bool is_fallback = false)
         : DbgCmdHandler(observe)
+        , m_gdb(gdbr)
+        , m_isFallback(is_fallback)
     {
     }
 
     ~DbgCmdHandlerDisassemble() override = default;
+    bool WantsErrors() const override { return !m_isFallback; }
 
     bool ProcessOutput(const wxString& line) override;
+
+private:
+    DbgGdb* m_gdb = nullptr;
+    bool m_isFallback = false;
 };
 
 class DbgCmdHandlerDisassembleCurLine : public DbgCmdHandler

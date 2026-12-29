@@ -27,6 +27,7 @@
 #include "SearchView.hpp"
 #include "SecondarySideBar.hpp"
 #include "Theme/clTheme.hpp"
+#include "clProjectLibraries.hpp"
 #include "clWorkspaceView.h"
 #include "cl_config.h"
 #include "codelite_events.h"
@@ -63,6 +64,7 @@ namespace
 wxString WorkspaceLabel() { return _("Workspace"); }
 wxString ExplorerLabel() { return _("Explorer"); }
 wxString TabsLabel() { return _("Tabs"); }
+wxString LibrariesLabel() { return _("Libraries"); }
 const wxString kConfigCollapsed = "sidebar/collapsed";
 const wxString kConfigWidth = "sidebar/width-without-zoom"; // before it was collapsed
 } // namespace
@@ -164,6 +166,12 @@ void SideBar::CreateGUIControls()
     m_tabs.emplace(TabsLabel(), Tab(TabsLabel(), m_openWindowsPane));
     mgr->AddWorkspaceTab(TabsLabel());
     // #endif
+
+    // Add the libraries of the project
+    auto* libraries = new clLibrariesPanel(m_book);
+    m_book->AddPage(libraries, LibrariesLabel(), "libraries-button");
+    m_tabs.emplace(LibrariesLabel(), Tab(LibrariesLabel(), libraries));
+    mgr->AddWorkspaceTab(LibrariesLabel());
 
     if (m_book->GetPageCount() > 0) {
         m_book->SetSelection((size_t)0);

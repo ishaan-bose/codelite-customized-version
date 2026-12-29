@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AsyncProcess/asyncprocess.h"
+#include "Python/clPython.hpp"
 #include "cl_command_event.h"
 #include "terminal_view.h"
 
@@ -25,7 +26,9 @@ public:
     /// Show the window. There is only one for each tool
     static void OpenXmake(wxWindow* parent);
     static void OpenRust(wxWindow* parent);
-    /// "Set Up This Computer": the user ticks C++, Rust and AI agents, and the window installs all that is missing
+    static void OpenPython(wxWindow* parent);
+    /// "Set Up This Computer": the user ticks C++, Rust, Python and AI agents, and the window installs all that is
+    /// missing
     static void OpenComputer(wxWindow* parent);
 
 protected:
@@ -39,9 +42,11 @@ protected:
     /// What the window installs, from where, to which folder, and how large it is
     virtual wxString GetDescription() const = 0;
     virtual wxString GetDoneText() const = 0;
-    /// A shell script and its arguments. It writes its steps as lines that start with "@"
-    virtual wxString GetScript() const = 0;
+    /// A shell script and its arguments. It writes its steps as lines that start with "@". Empty: there is no script
+    virtual wxString GetScript() const { return {}; }
     virtual std::vector<wxString> GetScriptArguments() const { return {}; }
+    /// Programs that start after the script, without a shell
+    virtual std::vector<clPython::Step> GetSteps() const { return {}; }
     /// The script ended, and something is new. Tell the others about it
     virtual void SendDone() const = 0;
     using Programs = std::vector<wxString>;
@@ -77,6 +82,8 @@ private:
     void OnTerminated(clProcessEvent& event);
     void OnTimer(wxTimerEvent& event);
     void TypeCommand();
+    bool StartStep();
+    bool StartNextStep();
 
     wxString m_tool;
     State m_state = State::kReady;
@@ -96,6 +103,8 @@ private:
     wxButton* m_install = nullptr;
     wxButton* m_cancel = nullptr;
     IProcess* m_process = nullptr;
+    std::vector<clPython::Step> m_steps; // that did not end yet, the first one runs
+    wxString m_step_output;
     wxTimer m_timer;
     wxWeakRef<wxTerminalViewCtrl> m_new_terminal; // m_command is not written in it yet
     int m_ticks_to_type = 0;

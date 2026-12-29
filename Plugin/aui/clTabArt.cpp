@@ -303,6 +303,13 @@ int clTabArt::DrawPageTab(wxDC& dc, wxWindow* wnd, wxAuiNotebookPage& page, cons
         }
         if (pinned) {
             DrawIcon(dc, "pin", button.rect);
+            if (state.modified) {
+                // A pinned file with changes has both: the pin, and a small dot at its corner
+                const int radius = clTheme::Scale(kDotRadius) * 3 / 4;
+                dc.SetPen(wxPen(clTheme::Get(page.active ? clThemeColour::kEditorBg : clThemeColour::kPanelBg)));
+                dc.SetBrush(text);
+                dc.DrawCircle(button.rect.GetRight() - radius, button.rect.GetY() + radius, radius + 1);
+            }
         } else if (state.modified && !button_hover) {
             dc.SetPen(*wxTRANSPARENT_PEN);
             dc.SetBrush(text);

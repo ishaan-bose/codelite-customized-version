@@ -9,6 +9,9 @@
 #include "Keyboard/clKeyboardManager.h"
 #include "LSP/LSPEvent.h"
 #include "LSP/LSPManager.hpp"
+#include "Python/clPython.hpp"
+#include "RunDebug/SourceScan.hpp"
+#include "StringUtils.h"
 #include "build_settings_config.h"
 #include "clSettingsAccess.hpp"
 #include "clWorkspaceManager.h"
@@ -335,6 +338,36 @@ void AgentTools::CheckDebugJob(int number)
     }
 }
 
+wxString AgentTools::GetDebugArguments(const wxArrayString& args)
+{
+    wxArrayString words;
+    for (size_t i = 1; i < args.size(); ++i) {
+        // Also as one text: debug "input.csv --all"
+        if (args.size() == 2) {
+            words = StringUtils::BuildArgv(args[i]);
+        } else {
+            words.Add(args[i]);
+        }
+    }
+    // Also with the program in front, as for "run"
+    if (!words.empty()) {
+        wxString program;
+        wxString unused;
+        wxString folder;
+        if (clFileSystemWorkspace::Get().IsOpen()) {
+            clFileSystemWorkspace::Get().GetExecutable(program, unused, folder);
+        }
+        if (!program.empty() && wxFileName(words[0]).GetFullName() == wxFileName(program).GetFullName()) {
+            words.RemoveAt(0);
+        }
+    }
+    wxString text;
+    for (const wxString& word : words) {
+        text << (text.empty() ? "" : " ") << StringUtils::WrapWithDoubleQuotes(word);
+    }
+    return text;
+}
+
 std::optional<AgentTools::Reply> AgentTools::DoDebug(const Request& request)
 {
     if (!m_manager->GetProject().run_allowed) {
@@ -348,12 +381,26 @@ std::optional<AgentTools::Reply> AgentTools::DoDebug(const Request& request)
     }
     auto& folder = clFileSystemWorkspace::Get();
     const auto config = folder.IsOpen() ? folder.GetSettings().GetSelectedConfig() : nullptr;
-    if (config && IsPython(config->GetExecutable())) {
-        return Refuse("This debugger is only for C, C++ and Rust. " + GetPythonHelp());
+    const bool is_python = (config && IsPython(config->GetExecutable())) ||
+                           (IsPythonProject() && config && config->GetExecutable().empty());
+    if (is_python) {
+        return DebugPython(request, state);
     }
     clDebugEvent event(wxEVT_DBG_UI_START);
     event.SetDebuggerName("gdb-dap");
     event.SetInLock(true);
+    // Another program of the project than the one that F5 starts, for example its tests
+    wxArrayString words = request.args;
+    if (words.size() > 1 && words[1].StartsWith("--program=")) {
+        wxString program;
+        if (!m_manager->ResolveInside(words[1].AfterFirst('='), request.folder, program) ||
+            !wxFileName::FileExists(program)) {
+            return Refuse("There is no such program in the project. Build it first.");
+        }
+        event.SetExecutableName(program);
+        words.RemoveAt(1);
+    }
+    event.SetArguments(GetDebugArguments(words));
     if (!EventNotifier::Get()->ProcessEvent(event)) {
         return Refuse("The debugger \"gdb-dap\" is not set up. The user can add it: File > Preferences > Additional > "
                       "Debug Adapter Client > Scan.");
@@ -361,6 +408,82 @@ std::optional<AgentTools::Reply> AgentTools::DoDebug(const Request& request)
     if (!GetDebugState().running) {
         return Refuse("The debugger did not start. Is there a program? See: codelite-tools status, and build first. " +
                       event.GetString() + "\nIs it Python? " + GetPythonHelp());
+    }
+    return WaitForStop(request, state.stops, kDebuggerStartMs);
+}
+
+std::optional<AgentTools::Reply> AgentTools::DebugPython(const Request& request, const DebugState& state)
+{
+    if (!clPython::HasDebugger()) {
+        return Refuse("The Python debugger is not downloaded yet. The user can get it: menu Tools, Set Up This "
+                      "Computer, Python.");
+    }
+    const wxString folder = clFileSystemWorkspace::Get().GetDir();
+    const wxString name = request.args.size() > 1 ? request.args[1] : wxString("main.py");
+    wxString file;
+    if (!m_manager->ResolveInside(name, request.folder, file) || !wxFileName::FileExists(file) ||
+        !file.EndsWith(".py")) {
+        return Refuse("Say which Python file of the project: codelite-tools debug <file.py> [test name]");
+    }
+    // One test of the file instead of the file
+    wxString test = request.args.size() > 2 ? request.args[2] : wxString();
+    if (!test.empty()) {
+        wxString text;
+        FileUtils::ReadFileContent(file, text);
+        const auto tests = SourceScan::FindPythonTests(text.ToStdString(wxConvUTF8));
+        const std::string wanted = test.ToStdString(wxConvUTF8);
+        const auto where = std::ranges::find_if(tests, [&wanted](const SourceScan::Test& found) {
+            return found.name == wanted || found.name.ends_with("::" + wanted);
+        });
+        if (where == tests.end()) {
+            wxString names;
+            for (const auto& found : tests) {
+                names << "\n" << wxString::FromUTF8(found.name);
+            }
+            return Refuse(names.empty() ? wxString("This file has no tests.")
+                                        : "This file has no test with that name. Its tests:" + names);
+        }
+        test = wxString::FromUTF8(where->name);
+    }
+    const wxString interpreter = clPython::FindInterpreter(wxFileName(file).GetPath());
+    if (interpreter.empty()) {
+        return Refuse("There is no Python on this computer yet.");
+    }
+    clDebugEvent event(wxEVT_QUICK_DEBUG);
+    event.SetDebuggerName("debugpy");
+    if (test.empty()) {
+        event.SetExecutableName(file);
+    } else {
+        const bool has_pytest = clPython::ReadInstalled(folder).contains("pytest");
+        if (!has_pytest && test.Contains("::") == false) {
+            return Refuse("A test function needs the library pytest: codelite-tools add-library \"pytest\" "
+                          "\"to run the tests\"");
+        }
+        // The debugger can only start a file, so this one starts the test module like `python -m` does
+        const wxString starter = clPython::GetDebuggerFolder() + "/codelite_test.py";
+        if (!FileUtils::WriteFileContent(starter,
+                                         "import os, runpy, sys\n"
+                                         "sys.path[0] = os.getcwd()\n"
+                                         "module = sys.argv.pop(1)\n"
+                                         "runpy.run_module(module, run_name='__main__', alter_sys=True)\n")) {
+            return Refuse("The test could not be started.");
+        }
+        std::vector<wxString> words;
+        if (has_pytest) {
+            words = {"pytest", "-s", file + "::" + test};
+        } else {
+            words = {"unittest", "-v", "-k", test.AfterLast(':'), file};
+        }
+        event.SetExecutableName(starter);
+        event.SetArguments(StringUtils::BuildCommandFromArray(words));
+        event.SetBreakAtMain(false);
+    }
+    event.SetString(interpreter);
+    event.SetWorkingDirectory(folder);
+    event.SetInLock(true);
+    EventNotifier::Get()->ProcessEvent(event);
+    if (!GetDebugState().running) {
+        return Refuse("The debugger did not start.");
     }
     return WaitForStop(request, state.stops, kDebuggerStartMs);
 }

@@ -24,7 +24,6 @@
 //////////////////////////////////////////////////////////////////////////////
 #include "mainbook.h"
 
-#include "FilesModifiedDlg.h"
 #include "FindBar.h"
 #include "Keyboard/clKeyboardManager.h"
 #include "LSP/LSPManager.hpp"
@@ -285,7 +284,6 @@ MainBook::~MainBook()
     clFileSystemWatcher::Get().Clear();
     clDEBUG() << "File System Watcher Stopped" << endl;
 
-    wxDELETE(m_filesModifiedDlg);
     m_book->Unbind(wxEVT_BOOK_PAGE_CLOSING, &MainBook::OnPageClosing, this);
     m_book->Unbind(wxEVT_BOOK_PAGE_CLOSED, &MainBook::OnPageClosed, this);
     m_book->Unbind(wxEVT_BOOK_PAGE_CHANGED, &MainBook::OnPageChanged, this);
@@ -1133,32 +1131,17 @@ bool MainBook::SaveAll(bool askUser, bool includeUntitled)
     return res;
 }
 
-void MainBook::ReloadExternallyModified(bool prompt)
+void MainBook::ReloadExternallyModified()
 {
     if (m_isWorkspaceReloading)
         return;
 
-    // The dialogs below process events, so we can be called again
-    if (m_reloadingModifiedFiles) {
-        m_reloadModifiedFilesAgain = true;
-        return;
-    }
-    m_reloadingModifiedFiles = true;
-    m_reloadModifiedFilesAgain = false;
-    DoReloadExternallyModified(prompt);
-    m_reloadingModifiedFiles = false;
-
-    if (m_reloadModifiedFilesAgain) {
-        m_reloadModifiedFilesAgain = false;
-        CallAfter(&MainBook::ReloadExternallyModified, prompt);
-    }
+    DoReloadExternallyModified();
 }
 
-void MainBook::DoReloadExternallyModified(bool prompt)
+void MainBook::DoReloadExternallyModified()
 {
-    // filter list of editors for any whose files have been modified
-    clEditor::Vec_t editors;
-    std::vector<std::pair<wxFileName, bool>> files;
+    // Another program (a formatter, git, an AI agent) changed the file on the disk: take its text without asking
     for (clEditor* editor : GetAllEditors()) {
         const time_t diskTime = editor->GetFileLastModifiedTime();
         if (editor->IsRemoteFile() || editor->IsMissingOnDisk() || !editor->GetFileName().FileExists() ||
@@ -1166,80 +1149,21 @@ void MainBook::DoReloadExternallyModified(bool prompt)
             continue;
         }
 
-        // A last check: see if the content of the file has actually changed. This avoids unnecessary reload
-        // offers after e.g. git stash
+        // A last check: see if the content of the file has actually changed. This avoids unnecessary reloads
+        // after e.g. git stash
         if (!editor->IsChangedOnDisk()) {
             editor->SetEditorLastModifiedTime(diskTime);
-        } else if (!editor->GetModify()) {
-            // Nothing can be lost here
-            editor->ReloadFromDisk(true);
-        } else if (prompt) {
-            files.push_back({editor->GetFileName(), false});
-            editors.push_back(editor);
-        }
-        // else: do not drop unsaved changes without asking. The file watcher asks
-    }
-
-    if (editors.empty()) {
-        return;
-    }
-
-    const time_t workspaceModifiedTimeBefore = clCxxWorkspaceST::Get()->GetFileLastModifiedTime();
-
-    // The files as the user sees them in the question
-    std::vector<time_t> diskTimes;
-    for (clEditor* editor : editors) {
-        diskTimes.push_back(editor->GetFileLastModifiedTime());
-    }
-
-    int res = clConfig::Get().GetAnnoyingDlgAnswer("FilesModifiedDlg", wxNOT_FOUND);
-    if (res == wxNOT_FOUND) {
-        // User hasn't previously ticked the 'Remember my answer' checkbox
-        // Show the dialog
-        res = GetFilesModifiedDlg()->ShowModal();
-
-        if (res != wxID_CANCEL && GetFilesModifiedDlg()->GetRememberMyAnswer()) {
-            clConfig::Get().SetAnnoyingDlgAnswer("FilesModifiedDlg", res);
-        }
-    }
-
-    if (res == FilesModifiedDlg::kID_BUTTON_LOAD) {
-        for (auto& [_, reload] : files) {
-            reload = true;
-        }
-    } else if (res == FilesModifiedDlg::kID_BUTTON_CHOOSE) {
-        auto selection = files;
-        if (UserSelectFiles(
-                selection,
-                _("Reload Modified Files"),
-                _("Files have been modified outside the editor.\nChoose which files you would like to reload."),
-                false) &&
-            selection.size() == files.size()) {
-            files.swap(selection);
-        }
-    }
-
-    if (workspaceModifiedTimeBefore != clCxxWorkspaceST::Get()->GetFileLastModifiedTime()) {
-        // a workspace reload occurred between the "Reload Modified Files" and
-        // the "Reload Workspace" dialog, cancel this it's not needed anymore
-        return;
-    }
-
-    // Tabs can be closed while the dialog is open
-    // See issue: https://github.com/eranif/codelite/issues/663
-    const clEditor::Vec_t open_editors = GetAllEditors();
-    for (size_t i = 0; i < editors.size(); ++i) {
-        clEditor* editor = editors[i];
-        if (std::find(open_editors.begin(), open_editors.end(), editor) == open_editors.end()) {
             continue;
         }
 
-        if (files[i].second) {
-            // The undo history is kept, so the user can get the old text back
-            editor->ReloadFromDisk(true);
-        } else {
-            // Don't keep bugging the user over the same file, unless it gets changed again
-            editor->SetEditorLastModifiedTime(diskTimes[i]);
+        const bool hadUnsavedChanges = editor->GetModify();
+        // The undo history is kept, so the user can get the old text back
+        editor->ReloadFromDisk(true);
+        if (hadUnsavedChanges) {
+            clGetManager()->SetStatusMessage(
+                wxString::Format(_("Another program changed '%s'. Ctrl+Z brings your unsaved changes back"),
+                                 editor->GetFileName().GetFullName()),
+                10);
         }
     }
 }
@@ -1838,13 +1762,6 @@ void MainBook::CloseAllVoid(bool cancellable)
     if (!clWorkspaceManager::Get().IsWorkspaceOpened()) {
         ShowWelcomePage(true);
     }
-}
-
-FilesModifiedDlg* MainBook::GetFilesModifiedDlg()
-{
-    if (!m_filesModifiedDlg)
-        m_filesModifiedDlg = new FilesModifiedDlg(clMainFrame::Get());
-    return m_filesModifiedDlg;
 }
 
 void MainBook::CreateSession(SessionEntry& session)

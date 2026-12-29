@@ -66,6 +66,8 @@ protected:
     void OnSettings(wxCommandEvent& event);
     void OnLaunchAgent(wxCommandEvent& event);
     void OnStopAI(wxCommandEvent& event);
+    /// The key of "Force Stop" must work wherever the cursor is, also where the control would use the key itself
+    void OnStopKey(wxKeyEvent& event);
     void OnShowChanges(wxCommandEvent& event);
     void OnProjectSettings(wxCommandEvent& event);
     void OnActivity(clCommandEvent& event);

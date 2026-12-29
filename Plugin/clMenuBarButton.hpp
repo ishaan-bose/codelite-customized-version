@@ -8,15 +8,16 @@
 class clCommandEvent;
 class wxMenuBar;
 
-/// A button at the right end of the menu bar. A click on it does the same as a menu entry
+/// A button between the menus of the menu bar. A click on it does the same as a menu entry
 class WXDLLIMPEXP_SDK clMenuBarButton : public wxEvtHandler
 {
 public:
     /// `icon` is the name of a standard icon. Does nothing on a platform where the menu bar can not have a button
-    static void Create(wxMenuBar* menu_bar, int command, const wxString& icon, const wxString& label);
+    /// `position` is the index of the menu that the button comes before
+    static void Create(wxMenuBar* menu_bar, size_t position, int command, const wxString& icon, const wxString& label);
 
 private:
-    clMenuBarButton(wxMenuBar* menu_bar, int command, const wxString& icon, const wxString& label);
+    clMenuBarButton(wxMenuBar* menu_bar, size_t position, int command, const wxString& icon, const wxString& label);
     ~clMenuBarButton() override;
 
     void UpdateIcon();

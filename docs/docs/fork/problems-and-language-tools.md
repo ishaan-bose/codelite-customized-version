@@ -58,12 +58,24 @@ CodeLite does not add folders named `include` by itself.
 - New: the **indentation while you type** follows this file too, and the status bar shows which file was used.
 - Switch: `Settings` > `Code` > `Use the .clang-format file` (on). When it is off, the LLVM style is used.
 
+## Underlines
+
+| Colour | Meaning |
+|---|---|
+| Red | An error that you fix yourself |
+| Magenta (pink-purple) | An error with a fix that CodeLite trusts: a missing include, import or library, a misspelt name, or a missing `;` |
+| Yellow, thinner | A warning |
+
+Put the mouse on an underlined word to read the message. When there is a fix, click the message to see it.
+
 ## Quick fixes
 
-A **light bulb** in the margin, beside the red or yellow arrow, tells that CodeLite can do something:
+A **light bulb** right beside the code of an underlined line tells that CodeLite can do something:
 
 - A **filled** bulb: there is a fix for a problem in this line, for example `change 'Bitboard' to 'BitBoard'`.
-- An **empty** bulb, only in the line of the caret: the code there can be changed, for example with a refactoring.
+- An **empty** bulb, only in the line of the caret: there is no fix, but the code there can be changed.
+
+Lines without an underline get no bulb. ++alt+enter++ works on every line.
 
 Click the bulb, or press ++alt+enter++ or ++ctrl+period++, to open a menu below the line. The fixes come first, then the
 refactorings, then what changes the whole file. The first entry is selected, so ++enter++ takes it. The menu also has the fixes for

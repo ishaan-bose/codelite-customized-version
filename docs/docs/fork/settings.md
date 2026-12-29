@@ -2,7 +2,7 @@
 
 ## The Settings window
 
-Open it with ++ctrl+comma++, the **Settings** button at the right end of the menu bar, or `File` > `Preferences` >
+Open it with ++ctrl+comma++, the **Settings** button beside `Edit` in the menu bar, or `File` > `Preferences` >
 `Settings...`. It replaces the window with twelve tabs.
 
 - **Search box** at the top. It searches the names, the short texts and extra words. A number next to each page shows how many

@@ -53,15 +53,17 @@ struct clMenuBarButton::Native {
     static void OnDestroy(GtkWidget*, gpointer data) { delete static_cast<clMenuBarButton*>(data); }
 };
 
-void clMenuBarButton::Create(wxMenuBar* menu_bar, int command, const wxString& icon, const wxString& label)
+void clMenuBarButton::Create(
+    wxMenuBar* menu_bar, size_t position, int command, const wxString& icon, const wxString& label)
 {
     if (menu_bar && GTK_IS_MENU_BAR(menu_bar->GetHandle())) {
         // Deletes itself together with the menu bar
-        new clMenuBarButton(menu_bar, command, icon, label);
+        new clMenuBarButton(menu_bar, position, command, icon, label);
     }
 }
 
-clMenuBarButton::clMenuBarButton(wxMenuBar* menu_bar, int command, const wxString& icon, const wxString& label)
+clMenuBarButton::clMenuBarButton(
+    wxMenuBar* menu_bar, size_t position, int command, const wxString& icon, const wxString& label)
     : m_menuBar(menu_bar)
     , m_command(command)
     , m_icon(icon)
@@ -72,16 +74,19 @@ clMenuBarButton::clMenuBarButton(wxMenuBar* menu_bar, int command, const wxStrin
     gtk_box_pack_start(GTK_BOX(box), image, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(box), gtk_label_new(label.utf8_str()), FALSE, FALSE, 0);
 
-    GtkWidget* item = gtk_menu_item_new();
+    // wxWidgets must count the button as a menu, or the menus that plugins insert later land one place off. So it is
+    // an empty menu for wxWidgets, and its native item is made into a button
+    menu_bar->Insert(position, new wxMenu, label);
+    GList* items = gtk_container_get_children(GTK_CONTAINER(menu_bar->GetHandle()));
+    GtkWidget* item = GTK_WIDGET(g_list_nth_data(items, position));
+    g_list_free(items);
+    gtk_menu_item_set_submenu(GTK_MENU_ITEM(item), nullptr);
+    gtk_widget_destroy(gtk_bin_get_child(GTK_BIN(item))); // the text
     gtk_container_add(GTK_CONTAINER(item), box);
-    G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-    gtk_menu_item_set_right_justified(GTK_MENU_ITEM(item), TRUE);
-    G_GNUC_END_IGNORE_DEPRECATIONS
     g_signal_connect(item, "activate", G_CALLBACK(Native::OnActivate), this);
     g_signal_connect(item, "button-press-event", G_CALLBACK(Native::OnButtonPress), this);
     g_signal_connect(item, "button-release-event", G_CALLBACK(Native::OnButtonRelease), this);
     g_signal_connect(item, "destroy", G_CALLBACK(Native::OnDestroy), this);
-    gtk_menu_shell_append(GTK_MENU_SHELL(menu_bar->GetHandle()), item);
     UpdateIcon();
     gtk_widget_show_all(item);
 
@@ -108,5 +113,5 @@ void clMenuBarButton::OnBitmapsUpdated(clCommandEvent& event)
 }
 
 #else
-void clMenuBarButton::Create(wxMenuBar*, int, const wxString&, const wxString&) {}
+void clMenuBarButton::Create(wxMenuBar*, size_t, int, const wxString&, const wxString&) {}
 #endif

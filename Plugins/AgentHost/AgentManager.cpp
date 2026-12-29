@@ -6,6 +6,7 @@
 #include "AgentTools.hpp"
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "Platform/Platform.hpp"
+#include "Python/clPython.hpp"
 #include "Rust/clCargo.hpp"
 #include "StringUtils.h"
 #include "Xmake/clXmake.hpp"
@@ -342,8 +343,24 @@ wxArrayString AgentManager::GetRustFolders()
     return folders;
 }
 
+wxArrayString AgentManager::GetPythonFolders()
+{
+    // The Pythons that uv downloaded. The .venv of a project can point to one of them
+    const wxString pythons = wxGetHomeDir() + "/.local/share/uv/python";
+    wxArrayString folders;
+    std::string why;
+    if (wxDirExists(pythons) &&
+        AgentRules::CheckFolder(ToPath(pythons), ToPath(wxGetHomeDir()), AgentRules::Share::kReadOnly, why)) {
+        folders.Add(pythons);
+    }
+    return folders;
+}
+
 wxArrayString AgentManager::GetLibraryFolders() const
 {
+    if (clPython::IsProject(m_project.folder)) {
+        return GetPythonFolders();
+    }
     if (clCargo::IsProject(m_project.folder)) {
         wxArrayString folders = GetRustFolders();
         for (const wxString& folder : GetXmakeFolders()) {
@@ -377,6 +394,11 @@ AgentLocks::Spec AgentManager::MakeRunSpec(const wxString& label, const wxString
     if (clCargo::IsProject(m_project.folder)) {
         // The same as for Xmake below: one copy of each library for all projects, and no build can change it
         for (const wxString& path : GetRustFolders()) {
+            AddOnce(spec.shared, path);
+        }
+    }
+    if (clPython::IsProject(m_project.folder)) {
+        for (const wxString& path : GetPythonFolders()) {
             AddOnce(spec.shared, path);
         }
     }
@@ -642,7 +664,7 @@ wxString GetDebuggerText(wxString path, wxString commands)
 }
 } // namespace
 
-wxString AgentManager::GetProjectProgram(wxString& folder)
+wxString AgentManager::GetProjectProgram(wxString& folder, bool command_line)
 {
     const ProjectPtr project = clCxxWorkspaceST::Get()->GetActiveProject();
     const BuildConfigPtr config = project ? project->GetBuildConfiguration() : nullptr;
@@ -667,6 +689,9 @@ wxString AgentManager::GetProjectProgram(wxString& folder)
         program.MakeAbsolute(folder);
     }
     program.Normalize(wxPATH_NORM_DOTS);
+    if (!command_line) {
+        return program.GetFullPath();
+    }
     return (clProcessLock::Quote(program.GetFullPath()) + " " + expand(config->GetCommandArguments())).Trim();
 }
 
@@ -807,6 +832,7 @@ bool AgentManager::Wrap(wxArrayString& args, const wxString& working_directory, 
             return false;
         }
         spec.label = _("Debugger of the AI");
+        spec.own_folders.Add(clPython::GetDebuggerFolder());
         spec.network = m_project.run_internet ? AgentLocks::Spec::Network::kPublic : AgentLocks::Spec::Network::kNone;
         for (const wxString& name : m_project.run_secrets) {
             spec.env[name] = AgentSecrets::Load(AgentProject::GetKey(m_project.folder), name);
@@ -832,7 +858,10 @@ bool AgentManager::Wrap(wxArrayString& args, const wxString& working_directory, 
         if (arg.StartsWith("/")) {
             for (const wxString& path : GetProgramFolders(arg)) {
                 wxString inside;
-                if (!path.StartsWith(own_run_folder) && !ResolveInside(path, {}, inside)) {
+                // The lock of the program sees these already. Sharing a file of ~/.codelite would be refused
+                const bool is_own = std::ranges::any_of(
+                    spec.own_folders, [&path](const wxString& folder) { return path.StartsWith(folder + "/"); });
+                if (!is_own && !path.StartsWith(own_run_folder) && !ResolveInside(path, {}, inside)) {
                     AddOnce(spec.shared, path);
                 }
             }

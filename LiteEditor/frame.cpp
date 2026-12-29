@@ -39,11 +39,13 @@
 #include "FindBar.h"
 #include "Keyboard/clCommandRunner.hpp"
 #include "LSP/LSPManager.hpp"
+#include "LSP/PythonTools.hpp"
 #include "MissingLibraryBar.hpp"
 #include "Notebook.h"
 #include "NotebookNavigationDlg.h"
 #include "OpenMenus.hpp"
 #include "PaletteSettings.hpp"
+#include "Python/clPython.hpp"
 #include "ResetDlg.hpp"
 #include "RunDebugManager.h"
 #include "Rust/clCargoProject.hpp"
@@ -66,6 +68,7 @@
 #include "clAboutDialog.h"
 #include "clAddCrateDlg.hpp"
 #include "clAddLibraryDlg.hpp"
+#include "clAddPythonDlg.hpp"
 #include "clBootstrapWizard.h"
 #include "clCustomiseToolBarDlg.h"
 #include "clEditorBar.h"
@@ -76,6 +79,7 @@
 #include "clMenuBarButton.hpp"
 #include "clNewProjectDlg.hpp"
 #include "clProcessLock.hpp"
+#include "clProjectLibraries.hpp"
 #include "clSTCHelper.hpp"
 #include "clSingleChoiceDialog.h"
 #include "clStrings.h"
@@ -137,6 +141,7 @@
 #include <wx/bookctrl.h>
 #include <wx/busyinfo.h>
 #include <wx/msgdlg.h>
+#include <wx/progdlg.h>
 #include <wx/richmsgdlg.h>
 #include <wx/settings.h>
 #include <wx/stc/stc.h>
@@ -482,12 +487,14 @@ EVT_MENU(XRCID("local_workspace_settings"), clMainFrame::OnWorkspaceSettings)
 EVT_MENU(XRCID("new_workspace"), clMainFrame::OnProjectNewWorkspace)
 EVT_MENU(XRCID("new_cpp_project"), clMainFrame::OnNewCppProject)
 EVT_MENU(XRCID("new_rust_project"), clMainFrame::OnNewRustProject)
+EVT_MENU(XRCID("new_python_project"), clMainFrame::OnNewPythonProject)
 EVT_MENU(XRCID("setup_computer"), clMainFrame::OnSetupComputer)
 EVT_MENU(XRCID("setup_xmake"), clMainFrame::OnSetupXmake)
 EVT_MENU(XRCID("setup_rust"), clMainFrame::OnSetupRust)
+EVT_MENU(XRCID("setup_python"), clMainFrame::OnSetupPython)
 EVT_MENU(XRCID("run_all_tests"), clMainFrame::OnRunAllTests)
 EVT_MENU(XRCID("check_with_clippy"), clMainFrame::OnCheckWithClippy)
-EVT_UPDATE_UI(XRCID("run_all_tests"), clMainFrame::OnCargoCommandUI)
+EVT_UPDATE_UI(XRCID("run_all_tests"), clMainFrame::OnRunAllTestsUI)
 EVT_UPDATE_UI(XRCID("check_with_clippy"), clMainFrame::OnCargoCommandUI)
 EVT_UPDATE_UI(XRCID("new_workspace"), clMainFrame::OnNewWorkspaceUI)
 EVT_UPDATE_UI(XRCID("import_from_msvs"), clMainFrame::OnNewWorkspaceUI)
@@ -652,6 +659,7 @@ EVT_MENU(XRCID("reset_codelite"), clMainFrame::OnResetCodeLite)
 EVT_MENU(XRCID("add_library"), clMainFrame::OnAddLibrary)
 EVT_MENU(XRCID("suggest_library"), clMainFrame::OnAddLibrary)
 EVT_MENU(XRCID("add_crate"), clMainFrame::OnAddLibrary)
+EVT_MENU(XRCID("add_pypi"), clMainFrame::OnAddLibrary)
 EVT_MENU(XRCID("suggest_crate"), clMainFrame::OnAddLibrary)
 EVT_MENU(XRCID("show_library"), clMainFrame::OnAddLibrary)
 EVT_MENU(XRCID("show_crate"), clMainFrame::OnAddLibrary)
@@ -808,6 +816,13 @@ clMainFrame::clMainFrame(
         inf.SetFramePosition({100, 100});
     }
 
+    // The window manager sometimes gives the new window the size of its menu bar only, and that size was saved and
+    // used again. So the window has a smallest size, and a smaller saved one is replaced by the default
+    const wxSize min_size = wxWindow::FromDIP(wxSize(600, 400), nullptr);
+    if (inf.GetFrameSize().x < min_size.x || inf.GetFrameSize().y < min_size.y) {
+        inf.SetFrameSize(GeneralInfo().GetDefaultRect().GetSize());
+    }
+
     wxPoint create_point = inf.GetFramePosition();
 #ifdef __WXMSW__
     // on Windows, create the frame outside of the display
@@ -817,6 +832,8 @@ clMainFrame::clMainFrame(
     if (!wxFrame::Create(pParent, id, title, create_point, inf.GetFrameSize(), style)) {
         return;
     }
+
+    SetMinSize(min_size);
 
     // Initialise the bitmaps once.
     clBitmaps::Initialise(this);
@@ -1342,9 +1359,11 @@ void clMainFrame::AddKeyboardAccelerators()
     mgr->AddAccelerator(_("Workspace"),
                         {{"new_cpp_project", _("New C++ Project...")},
                          {"new_rust_project", _("New Rust Project...")},
+                         {"new_python_project", _("New Python Project...")},
                          {"setup_computer", _("Set Up This Computer...")},
                          {"setup_xmake", _("Set Up Xmake...")},
                          {"setup_rust", _("Set Up Rust...")},
+                         {"setup_python", _("Set Up Python...")},
                          {"new_workspace", _("New Workspace...")},
                          {"switch_to_workspace", _("Open Workspace...")},
                          {"close_workspace", _("Close Workspace")},
@@ -1459,8 +1478,10 @@ void clMainFrame::CreateGUIControls()
 #endif
         m_mainMenuBar->Hide();
     }
-    // The same command as File > Preferences > Settings
-    clMenuBarButton::Create(m_mainMenuBar, wxID_PREFERENCES, "settings", _("Settings"));
+    // The same command as File > Preferences > Settings. Between "Edit" and "Selection"
+    const int selection_menu = m_mainMenuBar->FindMenu(_("Selection"));
+    clMenuBarButton::Create(
+        m_mainMenuBar, selection_menu == wxNOT_FOUND ? 2 : selection_menu, wxID_PREFERENCES, "settings", _("Settings"));
 #endif
 
     // Layout the main panel ASAP
@@ -2464,6 +2485,12 @@ void clMainFrame::OnNewCppProject(wxCommandEvent& event)
     ShowNewProjectWindow(clNewProjectDlg::Type::kXmake);
 }
 
+void clMainFrame::OnNewPythonProject(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    ShowNewProjectWindow(clNewProjectDlg::Type::kPython);
+}
+
 void clMainFrame::OnNewRustProject(wxCommandEvent& event)
 {
     wxUnusedVar(event);
@@ -2485,6 +2512,13 @@ void clMainFrame::OnSetupRust(wxCommandEvent& event)
     clToolSetupDlg::OpenRust(this);
 }
 
+void clMainFrame::OnSetupPython(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    GetMessageBar()->Dismiss();
+    clToolSetupDlg::OpenPython(this);
+}
+
 void clMainFrame::OnSetupComputer(wxCommandEvent& event)
 {
     wxUnusedVar(event);
@@ -2494,6 +2528,9 @@ void clMainFrame::OnSetupComputer(wxCommandEvent& event)
 void clMainFrame::OnRunAllTests(wxCommandEvent& event)
 {
     wxUnusedVar(event);
+    if (!clCargoProject::Get().IsOpen() && m_runDebugManager->RunAllTests()) {
+        return;
+    }
     StartCargoCommand("tests");
 }
 
@@ -2529,6 +2566,55 @@ void clMainFrame::DebugRustTest(const wxString& filename, const wxString& test)
     StartCargoCommand("tests");
 }
 
+void clMainFrame::CreatePythonEnvironment()
+{
+    const wxString folder = m_newPythonProject;
+    const wxString uv = clPython::FindUv();
+    if (folder.empty() || uv.empty() || !wxFileName::DirExists(folder)) {
+        return;
+    }
+    m_newPythonProject.clear();
+    if (wxFileName::FileExists(clPython::GetEnvironmentPython(folder))) {
+        return;
+    }
+    // Without a Python on the computer, uv downloads one first
+    wxProgressDialog dialog(_("Python"),
+                            _("Making the environment of the project..."),
+                            100,
+                            this,
+                            wxPD_APP_MODAL | wxPD_CAN_ABORT | wxPD_ELAPSED_TIME);
+    const std::vector<wxString> command = {uv, "venv", clPython::kEnvironment};
+    std::unique_ptr<IProcess> process(
+        ::CreateAsyncProcess(nullptr, command, IProcessCreateDefault | IProcessCreateSync, folder));
+    wxString output;
+    if (process) {
+        process->WaitForTerminate([&](const wxString& out, const wxString& err) {
+            output << out << err;
+            return dialog.Pulse();
+        });
+    }
+    dialog.Hide();
+    if (!wxFileName::FileExists(clPython::GetEnvironmentPython(folder))) {
+        ::wxMessageBox(_("The environment of the project was not made.") + "\n\n" + output,
+                       "CodeLite",
+                       wxOK | wxCENTRE | wxICON_WARNING,
+                       this);
+        return;
+    }
+    clCommandEvent changed{wxEVT_LIBRARIES_CHANGED};
+    EventNotifier::Get()->AddPendingEvent(changed);
+    wxCommandEvent restart{wxEVT_PYTHON_TOOLS_CHANGED};
+    EventNotifier::Get()->AddPendingEvent(restart);
+}
+
+void clMainFrame::OnRunAllTestsUI(wxUpdateUIEvent& event)
+{
+    CHECK_SHUTDOWN();
+    const auto& workspace = clFileSystemWorkspace::Get();
+    event.Enable((clCargoProject::Get().IsOpen() && !ManagerST::Get()->IsBuildInProgress()) ||
+                 (workspace.IsOpen() && clPython::IsProject(workspace.GetDir())));
+}
+
 void clMainFrame::OnCargoCommandUI(wxUpdateUIEvent& event)
 {
     CHECK_SHUTDOWN();
@@ -2545,13 +2631,26 @@ void clMainFrame::ShowNewProjectWindow(clNewProjectDlg::Type type)
     if (selection.empty()) {
         const wxString folder = new_project.GetFolder();
         const bool is_rust = new_project.GetType() == clNewProjectDlg::Type::kCargo;
-        if (is_rust) {
-            clCargoProject::Trust(folder);
+        const bool is_python = new_project.GetType() == clNewProjectDlg::Type::kPython;
+        if (is_rust || is_python) {
+            clCargoProject::Trust(folder); // the trust is one for a folder, whatever the language is
         } else {
             clXmakeProject::Trust(folder);
         }
         clFileSystemWorkspace::Get().New(folder);
         GetMainBook()->OpenFile(new_project.GetSourceFile());
+        if (is_python) {
+            m_newPythonProject = folder;
+            if (clPython::FindUv().empty()) {
+                CallAfter([this]() {
+                    GetMessageBar()->Dismiss();
+                    clToolSetupDlg::OpenPython(this);
+                });
+            } else {
+                CallAfter(&clMainFrame::CreatePythonEnvironment);
+            }
+            return;
+        }
         if (is_rust ? !clCargo::GetMissingTools().empty() : clXmake::FindProgram().empty()) {
             // The project needs it, so do not wait until the first build
             CallAfter([this, is_rust]() {
@@ -3044,6 +3143,7 @@ void clMainFrame::OnStopExecutedProgramUI(wxUpdateUIEvent& event)
     CHECK_SHUTDOWN();
     clExecuteEvent e(wxEVT_CMD_IS_PROGRAM_RUNNING, GetId());
     e.SetEventObject(this);
+    e.SetString("stop"); // also a program that only Stop concerns, such as one of the AI
     e.SetAnswer(false);
     EventNotifier::Get()->ProcessEvent(e);
 
@@ -3454,6 +3554,9 @@ void clMainFrame::OnImportMSVS(wxCommandEvent& e)
 void clMainFrame::OnDebug(wxCommandEvent& e)
 {
     wxUnusedVar(e);
+    if (!IsDebuggerRunning()) {
+        m_runDebugManager->OpenPythonMain();
+    }
     if (!IsDebuggerRunning() && !m_runDebugManager->IsCurrentFileMode(RunDebugManager::Action::DEBUG) &&
         BuildAndStartProject(true)) {
         return;
@@ -3814,6 +3917,24 @@ void clMainFrame::CompleteInitialization()
         wxEVT_BUTTON,
         [this](wxCommandEvent& event) {
             event.Skip();
+            clToolSetupDlg::OpenPython(this);
+        },
+        XRCID("setup_python"));
+    GetMessageBar()->Bind(
+        wxEVT_BUTTON,
+        [this](wxCommandEvent& event) {
+            event.Skip();
+            clAddPythonDlg::Open(this, "pytest");
+        },
+        XRCID("add_pytest"));
+    EventNotifier::Get()->Bind(wxEVT_PYTHON_TOOLS_CHANGED, [this](wxCommandEvent& event) {
+        event.Skip();
+        CallAfter(&clMainFrame::CreatePythonEnvironment);
+    });
+    GetMessageBar()->Bind(
+        wxEVT_BUTTON,
+        [this](wxCommandEvent& event) {
+            event.Skip();
             OpenProject(m_droppedProjectFolder);
         },
         XRCID("open_project_folder"));
@@ -4032,6 +4153,29 @@ void clMainFrame::RestoreFrameSizeAndPosition()
     SetPosition(m_frameGeneralInfo.GetFramePosition());
     SetSize(m_frameGeneralInfo.GetFrameSize());
     Maximize(m_frameGeneralInfo.GetFlags() & CL_MAXIMIZE_FRAME);
+    // Some window managers answer late with a window of the size of the menu bar, in spite of the smallest size
+    m_sizeCheckTimer.Bind(wxEVT_TIMER, [this](wxTimerEvent&) {
+        // Look a few times, then never again: later the user decides the size
+        if (++m_sizeChecks >= 3) {
+            m_sizeCheckTimer.Stop();
+        }
+        if (IsMaximized() || IsFullScreen()) {
+            return;
+        }
+        wxSize size = GetSize();
+#ifdef __WXGTK__
+        // GetSize() can still have the size that was asked for, not the one of the window
+        gtk_window_get_size(GTK_WINDOW(GetHandle()), &size.x, &size.y);
+#endif
+        if (size.x < GetMinSize().x || size.y < GetMinSize().y) {
+            // wxWidgets does nothing for the size that it believes the window has: ask for another one first
+            const wxSize wanted = m_frameGeneralInfo.GetFrameSize();
+            SetSize(wanted - wxSize(0, 1));
+            SetSize(wanted);
+        }
+    });
+    m_sizeCheckTimer.Start(1000);
+    m_sizeChecks = 0;
     if (m_frameGeneralInfo.GetFlags() & CL_FULLSCREEN) {
         ShowFullScreen(
             true, wxFULLSCREEN_NOMENUBAR | wxFULLSCREEN_NOTOOLBAR | wxFULLSCREEN_NOBORDER | wxFULLSCREEN_NOCAPTION);
@@ -4057,7 +4201,7 @@ void clMainFrame::OnAppActivated(wxActivateEvent& e)
         // if workspace or project was modified, don't prompt for
         // file(s) reload
         if (!m_theFrame->ReloadExternallyModifiedProjectFiles()) {
-            m_theFrame->GetMainBook()->CallAfter(&MainBook::ReloadExternallyModified, true);
+            m_theFrame->GetMainBook()->CallAfter(&MainBook::ReloadExternallyModified);
         }
 
         // Notify plugins that we got the focus.
@@ -5131,13 +5275,13 @@ void clMainFrame::OnReloadExternallModified(wxCommandEvent& e)
 {
     wxUnusedVar(e);
     ReloadExternallyModifiedProjectFiles();
-    GetMainBook()->ReloadExternallyModified(true);
+    GetMainBook()->ReloadExternallyModified();
 }
 
 void clMainFrame::OnReloadExternallModifiedNoPrompt(wxCommandEvent& e)
 {
     wxUnusedVar(e);
-    GetMainBook()->ReloadExternallyModified(false);
+    GetMainBook()->ReloadExternallyModified();
 }
 
 bool clMainFrame::ReloadExternallyModifiedProjectFiles()
@@ -5529,6 +5673,12 @@ void clMainFrame::OnAddLibrary(wxCommandEvent& e)
                           : id == XRCID("show_crate")  ? clAddCrateDlg::Mode::kDetails
                                                        : clAddCrateDlg::Mode::kNormal;
         clAddCrateDlg::Open(this, e.GetString(), mode);
+        return;
+    }
+    if (id == XRCID("add_pypi") ||
+        (id == XRCID("add_library") && e.GetString().empty() && clAddPythonDlg::IsForPython())) {
+        // The name of a module of Python: from the code, or from the AI plugin
+        clAddPythonDlg::Open(this, e.GetString());
         return;
     }
     if (id == XRCID("add_library") && e.GetString().empty() && clAddCrateDlg::IsForRust()) {

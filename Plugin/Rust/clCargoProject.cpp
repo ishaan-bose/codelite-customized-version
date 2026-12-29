@@ -253,7 +253,7 @@ void clCargoProject::Trust(const wxString& folder)
     EventNotifier::Get()->AddPendingEvent(trusted);
 }
 
-void clCargoProject::AskTrust(const wxString& folder)
+void clCargoProject::AskTrust(const wxString& folder, const wxString& text)
 {
     const wxString path = WithoutSlash(folder);
     if (path.empty() || m_no_question.Index(path) != wxNOT_FOUND) {
@@ -261,8 +261,9 @@ void clCargoProject::AskTrust(const wxString& folder)
     }
     m_no_question.Add(path);
     m_asked_folder = path;
-    clGetManager()->DisplayMessage(
-        GetTrustText(), wxICON_QUESTION, {{XRCID("trust_rust_project"), _("Trust It")}, {wxID_CLOSE, _("Not Now")}});
+    clGetManager()->DisplayMessage(text.empty() ? GetTrustText() : text,
+                                   wxICON_QUESTION,
+                                   {{XRCID("trust_rust_project"), _("Trust It")}, {wxID_CLOSE, _("Not Now")}});
 }
 
 void clCargoProject::OnTrustButton(wxCommandEvent& event)

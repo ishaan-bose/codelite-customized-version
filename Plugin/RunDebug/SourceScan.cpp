@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <regex>
+#include <sstream>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -559,6 +561,49 @@ int FindMainLine(const std::string& text, Language lang)
         }
     }
     return -1;
+}
+
+std::vector<Test> FindPythonTests(const std::string& text)
+{
+    std::vector<Test> result;
+    if (text.find("test") == std::string::npos) {
+        return result;
+    }
+    static const std::regex class_line(R"(^class\s+([A-Za-z_]\w*)\s*(\(.*\))?\s*:)");
+    static const std::regex function_line(R"(^(\s*)(async\s+)?def\s+(test\w*)\s*\()");
+    std::istringstream stream{MaskNonCode(text, Language::PYTHON)};
+    std::string line;
+    std::string klass;        // the class of tests that the next lines are in
+    size_t method_indent = 0; // of its methods. 0: not known yet
+    for (int number = 0; std::getline(stream, line); ++number) {
+        const size_t indent = line.find_first_not_of(" \t\r");
+        if (indent == std::string::npos) {
+            continue;
+        }
+        std::smatch match;
+        if (indent == 0) {
+            klass.clear();
+            method_indent = 0;
+            if (std::regex_search(line, match, class_line)) {
+                const std::string name = match[1].str();
+                if (name.starts_with("Test") || match[2].str().find("TestCase") != std::string::npos) {
+                    klass = name;
+                }
+            }
+        }
+        if (std::regex_search(line, match, function_line)) {
+            const size_t at = match[1].length();
+            if (at == 0) {
+                result.push_back({number, match[3].str()});
+            } else if (!klass.empty() && (method_indent == 0 || method_indent == at)) {
+                method_indent = at;
+                result.push_back({number, klass + "::" + match[3].str()});
+            }
+        } else if (!klass.empty() && indent > 0 && method_indent == 0 && line.find("def ", indent) == indent) {
+            method_indent = indent;
+        }
+    }
+    return result;
 }
 
 std::vector<Test> FindRustTests(const std::string& text)

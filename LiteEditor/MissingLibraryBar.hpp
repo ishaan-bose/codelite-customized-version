@@ -59,8 +59,9 @@ private:
         kNone,
         kAddLibrary, ///< open the window for C++, and start when nothing is left to decide
         kShowLibrary,
-        kAddCrate, ///< the same for Rust
-        kBuild,    ///< it is in the project, and the build downloads it
+        kAddPython, ///< the same for Python
+        kAddCrate,  ///< the same for Rust
+        kBuild,     ///< it is in the project, and the build downloads it
     };
 
     struct Offer {
@@ -87,6 +88,7 @@ private:
     static Offer Find(clEditor* editor);
     static Offer FindHeader(const wxString& header, const wxString& file);
     static Offer FindNotDownloaded(const wxString& file);
+    static Offer FindPython(const wxString& module, const wxString& file);
     static Offer FindCrate(const wxString& name, const wxString& file);
     static bool IsIgnored(const wxString& project, const wxString& name);
 

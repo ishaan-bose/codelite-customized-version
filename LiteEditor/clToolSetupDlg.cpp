@@ -1,6 +1,7 @@
 #include "clToolSetupDlg.hpp"
 
 #include "AsyncProcess/processreaderthread.h"
+#include "LSP/PythonTools.hpp"
 #include "Platform/Platform.hpp"
 #include "Rust/clCargo.hpp"
 #include "Rust/clCargoProject.hpp"
@@ -402,16 +403,57 @@ void clToolSetupDlg::OnInstall(wxCommandEvent& event)
         return;
     }
     m_is_stopped = false;
-    // CreateAsyncProcess() changes the line breaks of its arguments, so the script is a file. It deletes itself
-    const wxString script = wxFileName::CreateTempFileName("codelite-setup");
-    if (!script.empty() && FileUtils::WriteFileContent(wxFileName(script), GetScript())) {
-        std::vector<wxString> command = {"/bin/sh", script};
-        for (const wxString& argument : GetScriptArguments()) {
-            command.push_back(argument);
+    m_steps = GetSteps();
+    bool started = false;
+    const wxString text = GetScript();
+    if (text.empty()) {
+        started = StartStep();
+    } else {
+        // CreateAsyncProcess() changes the line breaks of its arguments, so the script is a file. It deletes itself
+        const wxString script = wxFileName::CreateTempFileName("codelite-setup");
+        if (!script.empty() && FileUtils::WriteFileContent(wxFileName(script), text)) {
+            std::vector<wxString> command = {"/bin/sh", script};
+            for (const wxString& argument : GetScriptArguments()) {
+                command.push_back(argument);
+            }
+            m_process = ::CreateAsyncProcess(this, command, IProcessCreateDefault, wxGetHomeDir());
+            // The script is a step too: its end starts the next one
+            m_steps.insert(m_steps.begin(), {wxEmptyString, {}, {}, {}});
+            started = m_process != nullptr;
         }
-        m_process = ::CreateAsyncProcess(this, command, IProcessCreateDefault, wxGetHomeDir());
     }
-    SetState(m_process ? State::kRunning : State::kFailed);
+    SetState(started ? State::kRunning : State::kFailed);
+}
+
+/// Start the first of m_steps
+bool clToolSetupDlg::StartStep()
+{
+    if (m_steps.empty()) {
+        return false;
+    }
+    const auto& step = m_steps.front();
+    m_step_output.clear();
+    m_process = ::CreateAsyncProcess(this, step.command, IProcessCreateDefault, wxGetHomeDir());
+    if (m_process) {
+        m_log->AppendText(step.text + "\n");
+        m_status->SetLabel(step.text);
+    } else {
+        m_log->AppendText(wxString::Format(_("Could not start %s"), step.command[0]) + "\n");
+    }
+    return m_process != nullptr;
+}
+
+/// The first step ended: start the next one, when it worked. False: nothing runs now
+bool clToolSetupDlg::StartNextStep()
+{
+    if (m_steps.empty()) {
+        return false;
+    }
+    const auto step = m_steps.front();
+    m_steps.erase(m_steps.begin());
+    const bool worked = (step.file.empty() || wxFileName::Exists(step.file)) &&
+                        (step.output.empty() || m_step_output.Contains(step.output));
+    return !m_is_stopped && worked && StartStep();
 }
 
 void clToolSetupDlg::OnOutput(clProcessEvent& event)
@@ -423,15 +465,21 @@ void clToolSetupDlg::OnOutput(clProcessEvent& event)
             m_status->SetLabel(wxString(line).Trim());
         }
     }
+    m_step_output << event.GetOutput();
     m_log->AppendText(wxJoin(lines, '\n', 0));
 }
 
 void clToolSetupDlg::OnTerminated(clProcessEvent& event)
 {
     if (!event.GetOutput().empty()) {
+        m_step_output << event.GetOutput();
         m_log->AppendText(event.GetOutput());
     }
     wxDELETE(m_process);
+    if (StartNextStep()) {
+        return;
+    }
+    m_steps.clear();
     CheckPrograms();
     if (!IsInstalled()) {
         SetState(m_is_stopped ? State::kReady : State::kFailed);
@@ -609,6 +657,64 @@ private:
 };
 
 // ---------------------------------------------------------------------------
+// Python
+// ---------------------------------------------------------------------------
+
+Programs GetMissingForPython()
+{
+    Programs missing;
+    AddMissing(missing, {"tar"});
+    if (!HasAny({"curl"})) {
+        missing.push_back("curl");
+    }
+    return missing;
+}
+
+/// The Python language servers must be configured and started again
+void PythonIsReady()
+{
+    PythonTools::Configure();
+    wxCommandEvent changed(wxEVT_PYTHON_TOOLS_CHANGED);
+    EventNotifier::Get()->AddPendingEvent(changed);
+}
+
+class PythonSetupDlg : public clToolSetupDlg
+{
+public:
+    explicit PythonSetupDlg(wxWindow* parent)
+        : clToolSetupDlg(parent, "Python", _("Set Up Python"))
+    {
+        Start();
+    }
+
+private:
+    bool IsInstalled() const override { return clPython::IsSetUp(); }
+
+    wxString GetDescription() const override
+    {
+        wxString text;
+        text << _("uv makes the environment of each Python project and downloads the libraries that you choose.")
+             << "\n\n"
+             << _("If you agree, CodeLite does this now:") << "\n"
+             << L"  \u2022 "
+             << wxString::Format(
+                    _("downloads uv %s from github.com/astral-sh/uv (17 MB), if you have none"), clPython::kUvVersion)
+             << "\n"
+             << L"  \u2022 " << _("downloads Python, only if this computer has none (about 35 MB)") << "\n"
+             << L"  \u2022 " << _("downloads from pypi.org the tools that complete, check and debug your code (60 MB)")
+             << "\n\n"
+             << _("It needs no password. It puts them into CodeLite's folder in your home folder, and no project has "
+                  "them in its libraries.");
+        return text;
+    }
+
+    wxString GetDoneText() const override { return _("Python is ready."); }
+    std::vector<clPython::Step> GetSteps() const override { return clPython::GetSetupSteps(); }
+    void SendDone() const override { PythonIsReady(); }
+    Programs GetMissingPrograms(bool needed) const override { return needed ? GetMissingForPython() : Programs{}; }
+};
+
+// ---------------------------------------------------------------------------
 // Set Up This Computer
 // ---------------------------------------------------------------------------
 
@@ -670,6 +776,7 @@ public:
         };
         m_cpp = add(_("C and C++"), m_cpp_status);
         m_rust = add(_("Rust"), m_rust_status);
+        m_python = add(_("Python"), m_python_status);
         m_ai = add(_("AI agents (optional)"), m_ai_status);
         m_cpp->SetValue(true);
 
@@ -692,6 +799,7 @@ public:
 private:
     bool NeedsXmake() const { return m_cpp->GetValue() && clXmake::FindProgram().empty(); }
     bool NeedsRust() const { return m_rust->GetValue() && !clCargo::GetMissingTools().empty(); }
+    bool NeedsPython() const { return m_python->GetValue() && !clPython::IsSetUp(); }
     const Agent& GetAgent() const { return GetAgents()[std::max(0, m_agent->GetSelection())]; }
     bool NeedsAgent() const { return m_ai->GetValue() && !HasAgent(GetAgent()); }
 
@@ -708,7 +816,7 @@ private:
         return m_has_lock;
     }
 
-    bool IsInstalled() const override { return !NeedsXmake() && !NeedsRust() && !NeedsAgent(); }
+    bool IsInstalled() const override { return !NeedsXmake() && !NeedsRust() && !NeedsPython() && !NeedsAgent(); }
 
     wxString GetDescription() const override
     {
@@ -724,6 +832,11 @@ private:
                  << _("Rust with its tools: about 170 MB from static.rust-lang.org, into the folders .cargo and "
                       ".rustup (750 MB), and one line in the settings of your shell");
         }
+        if (NeedsPython()) {
+            text << bullet
+                 << _("uv and the Python tools (basedpyright, ruff, debugpy): about 80 MB from github.com and "
+                      "pypi.org, plus Python itself if there is none");
+        }
         if (NeedsAgent()) {
             text << bullet
                  << wxString::Format(_("%s, with its own installer from %s. You need an account there"),
@@ -736,7 +849,10 @@ private:
         return _("CodeLite downloads this into your home folder. It needs no password:") + text;
     }
 
-    bool IsNothingTicked() const { return !m_cpp->GetValue() && !m_rust->GetValue() && !m_ai->GetValue(); }
+    bool IsNothingTicked() const
+    {
+        return !m_cpp->GetValue() && !m_rust->GetValue() && !m_python->GetValue() && !m_ai->GetValue();
+    }
 
     wxString GetDoneText() const override
     {
@@ -746,6 +862,9 @@ private:
     wxString GetScript() const override
     {
         // Each part is on its own: when one of them fails, the others are still installed
+        if (!NeedsXmake() && !NeedsRust() && !NeedsAgent()) {
+            return {};
+        }
         wxString script = "rm -f \"$0\"\nfailed=0\n";
         const auto add = [&script](const wxString& part, const std::vector<wxString>& arguments) {
             wxString text = part;
@@ -768,6 +887,11 @@ private:
         return script + "exit $failed\n";
     }
 
+    std::vector<clPython::Step> GetSteps() const override
+    {
+        return NeedsPython() ? clPython::GetSetupSteps() : std::vector<clPython::Step>{};
+    }
+
     void SendDone() const override
     {
         if (!clXmake::FindProgram().empty()) {
@@ -775,6 +899,9 @@ private:
         }
         if (clCargo::GetMissingTools().empty()) {
             Send(wxEVT_CARGO_SETUP_DONE);
+        }
+        if (m_python->GetValue() && clPython::IsSetUp()) {
+            PythonIsReady();
         }
     }
 
@@ -796,6 +923,9 @@ private:
         }
         if (m_rust->GetValue()) {
             add(GetMissingForRust(needed));
+        }
+        if (needed && NeedsPython()) {
+            add(GetMissingForPython());
         }
         if (needed && NeedsAgent() && !HasAny({"curl", "wget"})) {
             add({"curl"});
@@ -836,11 +966,12 @@ private:
         show(m_cpp_status,
              !clXmake::FindProgram().empty() && GetMissingForXmake(false).empty() && GetMissingForCpp().empty());
         show(m_rust_status, clCargo::GetMissingTools().empty() && GetMissingForRust(false).empty());
+        show(m_python_status, clPython::IsSetUp());
         m_ai_status->SetLabel(!m_ai->GetValue()                   ? wxString()
                               : HasAgent(GetAgent()) && HasLock() ? _("Ready")
                                                                   : _("Something is missing"));
         m_agent->Show(m_ai->GetValue());
-        for (wxWindow* control : std::initializer_list<wxWindow*>{m_cpp, m_rust, m_ai, m_agent}) {
+        for (wxWindow* control : std::initializer_list<wxWindow*>{m_cpp, m_rust, m_python, m_ai, m_agent}) {
             control->Enable(!IsRunning());
         }
     }
@@ -853,10 +984,12 @@ private:
 
     wxCheckBox* m_cpp = nullptr;
     wxCheckBox* m_rust = nullptr;
+    wxCheckBox* m_python = nullptr;
     wxCheckBox* m_ai = nullptr;
     wxChoice* m_agent = nullptr;
     wxStaticText* m_cpp_status = nullptr;
     wxStaticText* m_rust_status = nullptr;
+    wxStaticText* m_python_status = nullptr;
     wxStaticText* m_ai_status = nullptr;
     wxString m_guard;
     mutable bool m_has_lock = false;
@@ -878,5 +1011,7 @@ void ShowWindow(wxWindow* parent)
 void clToolSetupDlg::OpenXmake(wxWindow* parent) { ShowWindow<XmakeSetupDlg>(parent); }
 
 void clToolSetupDlg::OpenRust(wxWindow* parent) { ShowWindow<RustSetupDlg>(parent); }
+
+void clToolSetupDlg::OpenPython(wxWindow* parent) { ShowWindow<PythonSetupDlg>(parent); }
 
 void clToolSetupDlg::OpenComputer(wxWindow* parent) { ShowWindow<ComputerSetupDlg>(parent); }

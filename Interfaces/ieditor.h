@@ -523,6 +523,10 @@ public:
     /**
      * @brief set a warning marker in the editor with a given text
      */
+    /// Show the message of a problem as a tooltip. A click on it asks for the fixes of the line `fix_line`,
+    /// wxNOT_FOUND: there is nothing to click
+    virtual void ShowProblemTip(const wxString& tip, int fix_line) = 0;
+
     virtual void SetWarningMarker(int lineno, CompilerMessage&& msg) = 0;
 
     /**

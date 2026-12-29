@@ -75,10 +75,12 @@ void LSPNetworkSTDIO::DoStartLocalProcess()
 
     wxArrayString args = m_startupInfo.GetLspServerCommand();
     try {
+        const wxArrayString plain_args = args;
         wxString why;
         if (!clProcessLock::Apply(args, ::wxGetCwd(), clProcessLock::Purpose::kLanguageServer, why)) {
             throw clException(why);
         }
+        m_is_locked = args != plain_args;
         m_server->Start(args);
 
     } catch (const clException& e) {
