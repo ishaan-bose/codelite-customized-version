@@ -84,6 +84,12 @@ if(MINGW)
   endif()
   set(MSYS2_BASE $ENV{MSYS2_BASE})
 
+  # PLACEHOLDER NAME: no name is chosen for this fork on Windows yet. It names the program in the installer, its folder
+  # and the settings folder (%APPDATA%), so that the original CodeLite is never replaced or changed. The installer also
+  # has its own AppId, see InnoSetup/codelite64_mingw.iss.in
+  set(CL_WIN_PRODUCT_NAME "CodeLiteFork-PLACEHOLDER")
+  add_compile_definitions(CL_WIN_PRODUCT_NAME="${CL_WIN_PRODUCT_NAME}")
+
   string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" CODELITE_ARCH)
   message(STATUS "Building ${CODELITE_ARCH} architecture")
   string(TOLOWER "$ENV{MSYSTEM}" MSYSTEM)

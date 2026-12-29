@@ -35,10 +35,11 @@ wxDECLARE_EVENT(wxEVT_CMD_SINGLE_INSTANCE_THREAD_OPEN_FILES, clCommandEvent);
 wxDECLARE_EVENT(wxEVT_CMD_SINGLE_INSTANCE_THREAD_RAISE_APP, clCommandEvent);
 
 #ifdef __WXMSW__
+// Not the ports of the original CodeLite (13617 and 16617), which can run at the same time
 #ifdef NDEBUG
-#define SINGLE_INSTANCE_PORT 13617
+#define SINGLE_INSTANCE_PORT 13691
 #else
-#define SINGLE_INSTANCE_PORT 16617
+#define SINGLE_INSTANCE_PORT 16691
 #endif
 #else
 #include <unistd.h>

@@ -718,6 +718,9 @@ bool CodeLiteApp::OnInit()
 {
 #if defined(__WXOSX__)
     SetAppName(wxT("CodeLite"));
+#elif defined(__WXMSW__)
+    // Not "codelite": the settings folder of an installed original CodeLite must not be used
+    SetAppName(wxT(CL_WIN_PRODUCT_NAME));
 #else
     SetAppName(wxT("codelite"));
 #endif
@@ -1289,7 +1292,12 @@ bool CodeLiteApp::IsSingleInstance(const wxCmdLineParser& m_parser)
 {
     // check for single instance
     if (clConfig::Get().Read(kConfigSingleInstance, false)) {
+#ifdef __WXMSW__
+        // Do not send the files to a running original CodeLite
+        wxString name = wxString::Format(wxT("%s-%s"), wxT(CL_WIN_PRODUCT_NAME), wxGetUserId().c_str());
+#else
         wxString name = wxString::Format(wxT("CodeLite-%s"), wxGetUserId().c_str());
+#endif
 
         wxString path;
 #ifndef __WXMSW__
