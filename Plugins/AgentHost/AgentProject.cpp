@@ -9,8 +9,9 @@
 #include <array>
 #include <cstdlib>
 #ifdef __WXMSW__
-#include <wincred.h>
 #include <windows.h>
+
+#include <wincred.h> // needs windows.h before it
 #endif
 #include <wx/filename.h>
 #include <wx/utils.h>
