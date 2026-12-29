@@ -19,6 +19,8 @@ public:
         kBeforeSave,
         /// The file after a save
         kSaved,
+        /// What was typed and not saved when another program changed the file
+        kUnsaved,
     };
 
     struct Limits {
@@ -48,6 +50,9 @@ public:
     /// Copy the file from the disk. Returns false if there is nothing to add: the file did not change since the last
     /// version, it is too big or we can't read it
     bool Add(const std::string& path, Kind kind, int64_t now_ms);
+
+    /// The same, with a text that is not the one of the file on the disk
+    bool AddText(const std::string& path, const std::string& text, Kind kind, int64_t now_ms);
 
     /// The versions of a file, the newest first
     std::vector<Version> GetVersions(const std::string& path) const;

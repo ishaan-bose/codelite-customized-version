@@ -1157,13 +1157,20 @@ void MainBook::DoReloadExternallyModified()
         }
 
         const bool hadUnsavedChanges = editor->GetModify();
-        // The undo history is kept, so the user can get the old text back
+        // The undo history is kept, so the user can get the old text back. It is gone when the tab is closed, and the
+        // editor counts as saved now, so keep a copy too
+        const bool isKept =
+            hadUnsavedChanges && m_localHistory &&
+            m_localHistory->KeepUnsaved(editor->GetFileName().GetFullPath(), editor->GetCtrl()->GetText());
         editor->ReloadFromDisk(true);
         if (hadUnsavedChanges) {
-            clGetManager()->SetStatusMessage(
+            wxString message =
                 wxString::Format(_("Another program changed '%s'. Ctrl+Z brings your unsaved changes back"),
-                                 editor->GetFileName().GetFullName()),
-                10);
+                                 editor->GetFileName().GetFullName());
+            if (isKept) {
+                message << _(", and Local History has them too");
+            }
+            clGetManager()->SetStatusMessage(message, 10);
         }
     }
 }

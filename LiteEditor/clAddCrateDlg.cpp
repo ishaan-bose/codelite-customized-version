@@ -12,9 +12,11 @@
 #include "drawingutils.h"
 #include "event_notifier.h"
 #include "fileutils.h"
+#include "frame.h"
 #include "globals.h"
 #include "ieditor.h"
 #include "imanager.h"
+#include "mainbook.h"
 #include "terminal_view.h"
 #include "wxTerminalCtrl/clBuiltinTerminalPane.hpp"
 
@@ -1015,9 +1017,9 @@ void clAddCrateDlg::OnDone(clCommandEvent& event)
                 << " " << _("Your project was not changed.");
     }
     SetState(is_ok ? State::kDone : State::kFailed, message);
-    // The editor asks the user when it finds the change by itself
-    if (IEditor* editor = clGetManager()->FindEditor(m_job_manifest); is_ok && editor) {
-        editor->ReloadFromDisk(true);
+    // Take the new text now. It also keeps what the user typed in the meantime and did not save
+    if (is_ok) {
+        clMainFrame::Get()->GetMainBook()->ReloadExternallyModified();
     }
     if (is_ok) {
         clCargoProject::Get().Update();

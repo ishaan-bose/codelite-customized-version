@@ -84,6 +84,19 @@ std::vector<long> Parts(const std::string& version)
     }
     return parts;
 }
+
+/// "2024.02" of pypi.org is "2024.2" in the environment, and "1.0" can be "1.0.0"
+bool IsSameVersion(const std::string& a, const std::string& b)
+{
+    const auto trim = [](const std::string& version) {
+        auto parts = Parts(version.substr(0, version.find_first_not_of("0123456789.")));
+        while (!parts.empty() && parts.back() == 0) {
+            parts.pop_back();
+        }
+        return parts;
+    };
+    return trim(a) == trim(b);
+}
 } // namespace
 
 wxString clAddPythonDlg::GetProject()
@@ -390,6 +403,11 @@ void clAddPythonDlg::OnSearch(wxCommandEvent& event)
 void clAddPythonDlg::OnTimer(wxTimerEvent& event)
 {
     wxUnusedVar(event);
+    if (m_job == Job::kAdd) {
+        // The selection is the library that is added: the search waits until that is done
+        m_search_timer.StartOnce(kSearchDelay);
+        return;
+    }
     UpdateList();
     if (!m_rows.empty()) {
         Select(ToWx(m_rows[0]));
@@ -535,9 +553,19 @@ void clAddPythonDlg::Add()
     const wxString name = ToWx(m_selected);
     const bool is_newest = m_version->GetSelection() == 0;
     m_steps.clear();
+    m_wanted = version.ToStdString(wxConvUTF8);
     if (wxFileName::FileExists(m_project + "/" + clPython::kProjectFile)) {
-        // uv writes it into pyproject.toml, makes the environment and installs it
-        m_steps.push_back({uv, "add", "--no-progress", name + (is_newest ? wxString() : "==" + version)});
+        // uv writes it into pyproject.toml, makes the environment and installs it. For a library that is there
+        // already, uv keeps the old version unless the new one is named
+        wxString wanted = name;
+        if (!is_newest) {
+            wanted << "==" << version;
+        } else if (IsListed()) {
+            wanted << ">=" << version;
+        } else {
+            m_wanted.clear(); // uv takes the newest one that fits the Python of the project
+        }
+        m_steps.push_back({uv, "add", "--no-progress", wanted});
     } else {
         const wxString python = clPython::GetEnvironmentPython(m_project);
         if (!wxFileName::FileExists(python)) {
@@ -683,10 +711,25 @@ void clAddPythonDlg::OnTerminated(clProcessEvent& event)
     RefreshNames(); // nothing waits now
 }
 
+bool clAddPythonDlg::IsListed() const
+{
+    wxString text;
+    const wxFileName file{m_project + "/" + clPython::kProjectFile};
+    if (!file.FileExists() || !FileUtils::ReadFileContent(file, text)) {
+        return false;
+    }
+    const auto listed = clPython::ParsePyproject(text.ToStdString(wxConvUTF8));
+    return std::ranges::any_of(listed, [this](const auto& r) { return clPython::Normalise(r.name) == m_selected; });
+}
+
 void clAddPythonDlg::Finish()
 {
     m_job = Job::kNone;
-    const bool is_ok = clPython::ReadInstalled(m_project).contains(m_selected);
+    // There is no exit code of uv, so look at the result: a library can be here from before
+    const auto installed = clPython::ReadInstalled(m_project);
+    const auto found = installed.find(m_selected);
+    const bool is_ok = found != installed.end() && (m_wanted.empty() || IsSameVersion(found->second, m_wanted)) &&
+                       (!wxFileName::FileExists(m_project + "/" + clPython::kProjectFile) || IsListed());
     m_status->SetLabel(is_ok ? wxString::Format(_("%s is in your project now."), ToWx(m_selected))
                              : wxString(_("It was not added. The lines below say why.")));
     if (is_ok) {

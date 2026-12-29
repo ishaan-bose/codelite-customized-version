@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <fstream>
 #include <sstream>
 #include <wx/dir.h>
 #include <wx/filename.h>
@@ -54,6 +55,19 @@ bool SplitRequirement(const std::string& text, std::string& name, std::string& s
         spec = close == std::string::npos ? std::string() : Trim(spec.substr(close + 1));
     }
     return true;
+}
+
+/// Is there a library of this name that many people use?
+bool IsPopularLibrary(const wxString& name)
+{
+    const std::string wanted = clPython::Normalise(name.ToStdString(wxConvUTF8));
+    std::ifstream file{(clStandardPaths::Get().GetDataDir() + "/python-libraries/popular.txt").ToStdString(wxConvUTF8)};
+    for (std::string line; std::getline(file, line);) {
+        if (clPython::Normalise(Trim(line)) == wanted) {
+            return true;
+        }
+    }
+    return false;
 }
 } // namespace
 
@@ -194,9 +208,14 @@ wxString clPython::CreateProject(const wxString& folder, const wxString& name, w
         error = _("There is already something with this name in this location");
         return {};
     }
+    // uv refuses to add a library with the name of the project, so a project "requests" is "requests-app" inside
+    wxString inside = name.Lower();
+    if (IsPopularLibrary(inside)) {
+        inside << "-app";
+    }
     wxString toml;
     toml << "[project]\n"
-         << "name = \"" << name.Lower() << "\"\n"
+         << "name = \"" << inside << "\"\n"
          << "version = \"0.1.0\"\n"
          << "requires-python = \">=3.10\"\n"
          << "dependencies = []\n";

@@ -15,6 +15,7 @@ namespace
 constexpr std::string_view kPathFile = "path.txt";
 constexpr std::string_view kBeforeSave = "before";
 constexpr std::string_view kSaved = "saved";
+constexpr std::string_view kUnsaved = "unsaved";
 // File systems usually allow 255 bytes for a name. The name of a version also has the time and the kind
 constexpr size_t kMaxNameLength = 150;
 
@@ -105,6 +106,8 @@ std::optional<clLocalHistoryStore::Version> ParseName(const fs::path& file)
         version.kind = clLocalHistoryStore::Kind::kBeforeSave;
     } else if (kind == kSaved) {
         version.kind = clLocalHistoryStore::Kind::kSaved;
+    } else if (kind == kUnsaved) {
+        version.kind = clLocalHistoryStore::Kind::kUnsaved;
     } else {
         return std::nullopt;
     }
@@ -187,7 +190,14 @@ bool clLocalHistoryStore::Add(const std::string& path, Kind kind, int64_t now_ms
         return false;
     }
     const auto content = ReadFile(source);
-    if (!content) {
+    return content && AddText(path, *content, kind, now_ms);
+}
+
+bool clLocalHistoryStore::AddText(const std::string& path, const std::string& content, Kind kind, int64_t now_ms)
+{
+    const fs::path source = ToPath(path);
+    std::error_code ec;
+    if (content.size() > m_limits.max_file_size) {
         return false;
     }
 
@@ -197,7 +207,7 @@ bool clLocalHistoryStore::Add(const std::string& path, Kind kind, int64_t now_ms
     }
     auto versions = ReadFolder(folder);
     if (!versions.empty()) {
-        if (versions.front().size == content->size() && ReadFile(versions.front().file) == content) {
+        if (versions.front().size == content.size() && ReadFile(versions.front().file) == content) {
             return false;
         }
         // Keep the order if the clock went back, or if 2 versions have the same time
@@ -206,11 +216,11 @@ bool clLocalHistoryStore::Add(const std::string& path, Kind kind, int64_t now_ms
 
     std::string name = std::to_string(now_ms);
     name += '-';
-    name += kind == Kind::kBeforeSave ? kBeforeSave : kSaved;
+    name += kind == Kind::kBeforeSave ? kBeforeSave : kind == Kind::kUnsaved ? kUnsaved : kSaved;
     name += '-';
     name += ShortenName(ToUTF8(source.filename()));
     const fs::path target = folder / ToPath(name);
-    if (!WriteFile(target, *content)) {
+    if (!WriteFile(target, content)) {
         return false;
     }
     // Keep the permissions, for example of a script. We must be able to delete the copy later

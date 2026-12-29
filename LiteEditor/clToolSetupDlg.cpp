@@ -548,6 +548,9 @@ void clToolSetupDlg::OnTerminated(clProcessEvent& event)
         return;
     }
     m_steps.clear();
+    if (!IsShown()) {
+        Show(); // the user must see how it ended
+    }
     // Windows: the new tools are used at once
     clWindowsTools::AddToPath();
     CheckPrograms();
@@ -621,8 +624,13 @@ void clToolSetupDlg::OnCancel(wxCommandEvent& event)
 
 void clToolSetupDlg::OnClose(wxCloseEvent& event)
 {
-    wxUnusedVar(event);
     TypeCommand();
+    if (m_process && event.CanVeto()) {
+        // The install goes on; the window comes back when it ends, or from the Tools menu
+        Hide();
+        event.Veto();
+        return;
+    }
     Destroy();
 }
 
