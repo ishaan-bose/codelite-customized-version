@@ -2,6 +2,7 @@
 
 #include "LSP/PythonTools.hpp"
 #include "Platform/Platform.hpp"
+#include "clWindowsSetup.hpp"
 #include "cl_standard_paths.h"
 #include "fileutils.h"
 
@@ -17,9 +18,11 @@
 namespace
 {
 #ifdef __WXMSW__
+constexpr bool IS_WINDOWS = true;
 const wxString SCRIPTS_FOLDER = "Scripts";
 const wxString EXE = ".exe";
 #else
+constexpr bool IS_WINDOWS = false;
 const wxString SCRIPTS_FOLDER = "bin";
 const wxString EXE = "";
 #endif
@@ -58,6 +61,11 @@ wxString clPython::GetUvFolder() { return Join(clStandardPaths::Get().GetUserDat
 
 wxString clPython::FindUv()
 {
+#ifdef __WXMSW__
+    // The PATH of CodeLite has the Python of MSYS2 (gdb needs it). Its environments have other folders and it can not
+    // use the ready-made libraries of pypi.org, so uv takes only a Python that it downloads itself
+    ::wxSetEnv("UV_PYTHON_PREFERENCE", "only-managed");
+#endif
     const wxString own = Join(GetUvFolder(), "uv" + EXE);
     if (wxFileName::FileExists(own)) {
         return own;
@@ -82,27 +90,38 @@ std::vector<clPython::Step> clPython::GetSetupSteps()
     wxString uv = FindUv();
     if (uv.empty()) {
         // The file of the release page on GitHub. Its sum is checked, so it is the one that was tested
-        const bool is_arm = wxGetCpuArchitectureName().Lower().Contains("aarch64");
-        const wxString name = wxString("uv-") + (is_arm ? "aarch64" : "x86_64") + "-unknown-linux-gnu.tar.gz";
-        const wxString sum = is_arm ? "8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef"
-                                    : "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9";
         const wxString folder = GetUvFolder();
         wxFileName::Mkdir(folder, wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL);
-        const wxString archive = Join(folder, name);
         uv = Join(folder, "uv" + EXE);
-        steps.push_back({_("Downloading uv..."),
-                         {"curl",
-                          "-fsSL",
-                          "--retry",
-                          "2",
-                          "-o",
-                          archive,
-                          wxString("https://github.com/astral-sh/uv/releases/download/") + kUvVersion + "/" + name},
-                         archive,
-                         {}});
-        steps.push_back({_("Checking the file..."), {"sha256sum", archive}, {}, sum});
-        steps.push_back({_("Unpacking uv..."), {"tar", "xzf", archive, "-C", folder, "--strip-components=1"}, uv, {}});
-        steps.push_back({_("Unpacking uv..."), {"rm", "-f", archive}, {}, {}});
+        const wxString release = wxString("https://github.com/astral-sh/uv/releases/download/") + kUvVersion + "/";
+        if (IS_WINDOWS) {
+            const wxString archive = Join(folder, "uv-x86_64-pc-windows-msvc.zip");
+            steps = clWindowsSetup::GetDownloadSteps(_("Downloading uv..."),
+                                                     release + "uv-x86_64-pc-windows-msvc.zip",
+                                                     "4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f",
+                                                     archive);
+            // The tar of Windows can read a zip
+            steps.push_back({_("Unpacking uv..."),
+                             {clWindowsSetup::GetSystemProgram("tar.exe"), "-xf", archive, "-C", folder},
+                             uv,
+                             {}});
+            steps.push_back(
+                {_("Unpacking uv..."), {clWindowsSetup::GetSystemProgram("cmd.exe"), "/c", "del", archive}, {}, {}});
+        } else {
+            const bool is_arm = wxGetCpuArchitectureName().Lower().Contains("aarch64");
+            const wxString name = wxString("uv-") + (is_arm ? "aarch64" : "x86_64") + "-unknown-linux-gnu.tar.gz";
+            const wxString sum = is_arm ? "8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef"
+                                        : "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9";
+            const wxString archive = Join(folder, name);
+            steps.push_back({_("Downloading uv..."),
+                             {"curl", "-fsSL", "--retry", "2", "-o", archive, release + name},
+                             archive,
+                             {}});
+            steps.push_back({_("Checking the file..."), {"sha256sum", archive}, {}, sum});
+            steps.push_back(
+                {_("Unpacking uv..."), {"tar", "xzf", archive, "-C", folder, "--strip-components=1"}, uv, {}});
+            steps.push_back({_("Unpacking uv..."), {"rm", "-f", archive}, {}, {}});
+        }
     }
 
     const wxString tools = Join(clStandardPaths::Get().GetUserDataDir(), "python-tools");

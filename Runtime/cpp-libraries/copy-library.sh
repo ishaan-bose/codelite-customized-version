@@ -11,6 +11,8 @@ what=$1
 folder=$2
 shift 2
 # 3: CodeLite thinks that the program has ended when its error output is closed
+# Windows: CodeLite starts this with the bash of MSYS2, see clWindowsTools
+[ -n "$WINDIR" ] && PATH="/ucrt64/bin:/usr/bin:$PATH"
 exec 3>&2 2>&1 </dev/null
 
 is_good() { [ -f "$1" ] && echo "$2  $1" | sha256sum --check --status; }

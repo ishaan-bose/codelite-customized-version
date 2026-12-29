@@ -2,6 +2,7 @@
 #include "clXmakeFile.hpp"
 
 #include <algorithm>
+#include <assistant/common/json.hpp>
 #include <doctest.h>
 #include <filesystem>
 #include <fstream>
@@ -177,6 +178,52 @@ TEST_CASE("The packages of other Linux systems")
     REQUIRE(ubuntu.Load(kData) == "");
     ubuntu.UseSystem(kData, "apt");
     CHECK(find(ubuntu, "I2C tools library").package == "apt::libi2c-dev");
+}
+
+TEST_CASE("The list of the libraries on Windows")
+{
+    clLibraryCatalog catalog;
+    REQUIRE(catalog.Load(kData) == "");
+    catalog.UseSystem(kData, "msys2");
+    const auto& libraries = catalog.GetLibraries();
+    const auto find = [&libraries](const std::string& name) {
+        const auto where = std::ranges::find(libraries, name, &clCppLibrary::name);
+        REQUIRE(where != libraries.end());
+        return *where;
+    };
+
+    for (const auto& library : libraries) {
+        CAPTURE(library.name);
+        if (library.install == clCppLibrary::Install::kAuto) {
+            CHECK_FALSE(library.package.starts_with("apt::"));
+            for (const auto& package : library.system_packages) {
+                CHECK_FALSE(package.ends_with("-dev"));
+            }
+        }
+    }
+
+    // Ready in MSYS2
+    const auto opencv = find("OpenCV");
+    CHECK(opencv.package == "pkgconfig::opencv5");
+    CHECK(opencv.GetSource() == clCppLibrary::Source::kSystem);
+    CHECK(opencv.system_packages == std::vector<std::string>{"mingw-w64-ucrt-x86_64-opencv"});
+    // Made for Linux
+    const auto alsa = find("ALSA");
+    CHECK(alsa.install == clCppLibrary::Install::kByHand);
+    CHECK(alsa.note.find("Windows") != std::string::npos);
+    // Built by Xmake, as on Linux
+    CHECK(find("fmt").install == clCppLibrary::Install::kAuto);
+    CHECK(find("fmt").package == "fmt");
+
+    // The other file names only libraries that are in the list
+    std::ifstream file{kData / "windows-libraries.json"};
+    const auto windows = nlohmann::json::parse(file);
+    for (const char* list : {"ready", "unavailable"}) {
+        for (const auto& [name, value] : windows.at(list).items()) {
+            CAPTURE(name);
+            CHECK(std::ranges::find(libraries, name, &clCppLibrary::name) != libraries.end());
+        }
+    }
 }
 
 TEST_CASE("xmake.lua: switches of a package")

@@ -645,7 +645,10 @@ GetSystemPackages(const std::vector<Locked>& locked, const std::string& text, co
             for (const auto& package : GetList(*rule, system.c_str())) {
                 add(package);
             }
-            add(system == "rpm" ? "/usr/bin/pkg-config" : system == "pacman" ? "pkgconf" : "pkg-config");
+            add(system == "rpm"      ? "/usr/bin/pkg-config"
+                : system == "pacman" ? "pkgconf"
+                : system == "msys2"  ? "mingw-w64-ucrt-x86_64-pkgconf"
+                                     : "pkg-config");
         }
     }
     return packages;

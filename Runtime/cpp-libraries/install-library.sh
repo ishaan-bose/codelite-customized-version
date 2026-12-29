@@ -11,6 +11,8 @@ project=$1
 xmake=$2
 vcpkg=$3
 what=$4
+# Windows: CodeLite starts this with the bash of MSYS2, see clWindowsTools
+[ -n "$WINDIR" ] && PATH="/ucrt64/bin:/usr/bin:$PATH"
 here=$(dirname "$(readlink -f "$0")")
 
 export PATH="$here/no-sudo:$PATH"
@@ -27,6 +29,11 @@ fail() {
 }
 
 cd "$project" || fail project
+if [ -n "$WINDIR" ]; then
+  # g++ of MinGW and not the compiler of Microsoft, also for the programs that vcpkg builds for itself
+  export VCPKG_DEFAULT_TRIPLET=x64-mingw-static VCPKG_DEFAULT_HOST_TRIPLET=x64-mingw-static
+  "$xmake" config --yes -p mingw -a x86_64 --mingw="$(cygpath -m /ucrt64)" >/dev/null || fail project
+fi
 installed=.xmake/codelite-installed
 rm -f "$installed"
 
