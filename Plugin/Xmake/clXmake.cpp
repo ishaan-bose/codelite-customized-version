@@ -407,17 +407,26 @@ bool HasSource(const Info& info, const wxString& source)
 const Target* FindTargetToRun(const Info& info, const wxString& source)
 {
     const Target* first = nullptr;
+    const Target* test = nullptr; // a test that has the source
     for (const Target& target : info.targets) {
         if (target.kind != "binary" || target.file.empty()) {
             continue;
         }
+        // A file that is in the program and in its tests runs the program
+        const bool is_test = target.name.Lower().Contains("test");
         if (!source.empty() && target.sources.Index(source) != wxNOT_FOUND) {
-            return &target;
+            if (!is_test) {
+                return &target;
+            }
+            if (!test) {
+                test = &target;
+            }
         }
-        if (!first || (!first->is_default && target.is_default)) {
+        const bool first_is_test = first && first->name.Lower().Contains("test");
+        if (!first || (first_is_test && !is_test) || (!first->is_default && target.is_default && !is_test)) {
             first = &target;
         }
     }
-    return first;
+    return test ? test : first;
 }
 } // namespace clXmake
