@@ -48,6 +48,7 @@
 #include "clProcessLock.hpp"
 #include "clResizableTooltip.h"
 #include "clStrings.h"
+#include "clWindowsTools.hpp"
 #include "clWorkspaceManager.h"
 #include "environmentconfig.h"
 #include "event_notifier.h"
@@ -1572,6 +1573,12 @@ bool DebugAdapterClient::StartSocketDap()
         }
 #endif
         m_dap_server.reset(new DapProcess(::CreateAsyncProcess(this, command, flags, folder, &env_list)));
+#ifdef __WXMSW__
+        // The window of the Python program stays open after the program ends
+        if ((flags & IProcessCreateConsole) && m_dap_server->IsOk()) {
+            clWindowsTools::HoldConsole(m_dap_server->GetPid());
+        }
+#endif
     }
     return m_dap_server->IsOk();
 }

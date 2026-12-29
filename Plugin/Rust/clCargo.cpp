@@ -136,28 +136,12 @@ wxString GetKind(const nlohmann::json& target)
     return others.contains(kinds[0]) ? kinds[0] : wxString("lib");
 }
 
-bool IsInFolder(const wxString& path, const wxString& folder)
-{
-    if (folder.empty()) {
-        return false;
-    }
-    wxString prefix = Unix(folder);
-    if (!prefix.EndsWith("/")) {
-        prefix << "/";
-    }
-#ifdef __WXMSW__
-    return Unix(path).Lower().StartsWith(prefix.Lower());
-#else
-    return path.StartsWith(prefix);
-#endif
-}
-
 /// The package that a file belongs to: the one with the longest path
 wxString FindMember(const clCargo::Info& info, const wxString& source)
 {
     wxString result;
     for (const wxString& folder : info.members) {
-        if (IsInFolder(source, folder) && folder.length() > result.length()) {
+        if (clCargo::IsInFolder(source, folder) && folder.length() > result.length()) {
             result = folder;
         }
     }
@@ -179,6 +163,22 @@ namespace clCargo
 // ---------------------------------------------------------------------------
 // The tools
 // ---------------------------------------------------------------------------
+
+bool IsInFolder(const wxString& path, const wxString& folder)
+{
+    if (folder.empty()) {
+        return false;
+    }
+    wxString prefix = Unix(folder);
+    if (!prefix.EndsWith("/")) {
+        prefix << "/";
+    }
+#ifdef __WXMSW__
+    return Unix(path).Lower().StartsWith(prefix.Lower());
+#else
+    return path.StartsWith(prefix);
+#endif
+}
 
 wxString GetCargoHome() { return GetHome("CARGO_HOME", ".cargo"); }
 

@@ -289,11 +289,24 @@ wxString FindSystemPython()
 {
     // the same order as the search for debugpy
     for (const char* name : {"python", "python3"}) {
-        const auto found = ThePlatform->Which(name);
-        // Windows has a "python.exe" of its own that only opens the Microsoft Store
-        if (found && !found->Contains("\\WindowsApps\\")) {
+#ifdef __WXMSW__
+        // CodeLite's PATH starts with MSYS2, whose Python only serves gdb: it is not the user's one. And Windows has a
+        // "python.exe" of its own that only opens the Microsoft Store
+        const wxString msys = clWindowsTools::GetMsysRoot().Lower();
+        wxString path;
+        ::wxGetEnv("PATH", &path);
+        for (const wxString& folder : ::wxStringTokenize(path, ";", wxTOKEN_STRTOK)) {
+            const wxString program = folder + "\\" + name + ".exe";
+            const bool is_of_tools = !msys.empty() && folder.Lower().StartsWith(msys);
+            if (!is_of_tools && !folder.Contains("\\WindowsApps") && wxFileName::FileExists(program)) {
+                return program;
+            }
+        }
+#else
+        if (const auto found = ThePlatform->Which(name)) {
             return *found;
         }
+#endif
     }
     return {};
 }
@@ -311,14 +324,13 @@ wxString FindInterpreter(const wxString& folder)
         return path;
     }
     const wxString found = FindSystemPython();
-    // On Windows the PATH of CodeLite has the Python of MSYS2, which gdb needs. It is not the one for the user's files
-    const wxString msys = clWindowsTools::GetMsysRoot();
-    if (!msys.empty() && (found.empty() || found.Lower().StartsWith(msys.Lower()))) {
-        const wxString own = GetPrivateTool("python");
-        if (wxFileName::FileExists(own)) {
-            return own;
-        }
+#ifdef __WXMSW__
+    // Without a Python of the user: the one that the set-up of CodeLite downloaded
+    const wxString own = GetPrivateTool("python");
+    if (found.empty() && wxFileName::FileExists(own)) {
+        return own;
     }
+#endif
     return found;
 }
 

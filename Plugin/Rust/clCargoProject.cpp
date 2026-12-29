@@ -236,7 +236,7 @@ bool clCargoProject::IsTrusted(const wxString& folder)
 {
     const wxString path = WithoutSlash(folder) + "/";
     const wxArrayString folders = clConfig::Get().Read(kTrustedFolders, wxArrayString());
-    return std::ranges::any_of(folders, [&](const wxString& trusted) { return path.StartsWith(trusted + "/"); });
+    return std::ranges::any_of(folders, [&](const wxString& trusted) { return clCargo::IsInFolder(path, trusted); });
 }
 
 bool clCargoProject::MayStartTools(const wxString& folder)

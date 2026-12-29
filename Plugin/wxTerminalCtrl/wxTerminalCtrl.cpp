@@ -329,7 +329,13 @@ void wxTerminalCtrl::SSHAndSetWorkingDirectory(const wxString& ssh_account, cons
 
 void wxTerminalCtrl::SetTerminalWorkingDirectory(const wxString& path)
 {
-    m_shell->Write(wxString() << "cd " << StringUtils::WrapWithDoubleQuotes(path));
+    wxString command = "cd ";
+#ifdef __WXMSW__
+    if (wxFileName(m_shellCommand).GetName().Lower() == "cmd") {
+        command << "/d "; // without it, cmd does not go to another drive
+    }
+#endif
+    m_shell->Write(command << StringUtils::WrapWithDoubleQuotes(path));
 }
 
 bool wxTerminalCtrl::IsFocused() { return m_inputCtrl->IsFocused(); }

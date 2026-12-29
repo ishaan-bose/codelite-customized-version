@@ -576,6 +576,12 @@ TerminalHost* clBuiltinTerminalPane::NewTerminalHost(wxWindow* parent,
 #else
         const bool is_posix_shell = true;
 #endif
+#ifdef __WXMSW__
+        if (!is_posix_shell && wxFileName(shellCmd).GetName().Lower() == "cmd") {
+            // Without /d, cmd does not go to another drive
+            cdCommand = wxString::Format("cd /d \"%s\"", workingDirectory);
+        }
+#endif
         if (is_posix_shell) {
             cdCommand = "cd " + wxString::FromUTF8(ShellText::Quote(workingDirectory.ToStdString(wxConvUTF8)));
         }

@@ -100,7 +100,7 @@ std::optional<Place> FindPlace(IEditor* editor)
     }
     const wxString file = FileUtils::RealPath(editor->GetFileName().GetFullPath());
     for (const wxString& home : {clCargo::GetCargoHome(), clCargo::GetRustupHome()}) {
-        if (file.StartsWith(FileUtils::RealPath(home) + "/")) {
+        if (clCargo::IsInFolder(file, FileUtils::RealPath(home))) {
             return std::nullopt;
         }
     }

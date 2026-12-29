@@ -3,6 +3,7 @@
 #include <conio.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <wchar.h>
 #include <windows.h>
 
@@ -25,6 +26,37 @@ const wchar_t* skip_word(const wchar_t* text)
 
 /// Ctrl+C stops the program. This window stays, to show what happened
 BOOL WINAPI ignore_ctrl_c(DWORD type) { return type == CTRL_C_EVENT || type == CTRL_BREAK_EVENT; }
+/// codelite-exec --hold <process ID>: the debugger started a program in a new console window. That window closes when
+/// the last program in it ends, so join it and stay until a key is pressed
+int hold_console(DWORD pid)
+{
+    const HANDLE process = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    FreeConsole();
+    BOOL attached = FALSE;
+    // The program may not have its console yet
+    for (int i = 0; process && !attached && i < 100; ++i) {
+        attached = AttachConsole(pid);
+        if (!attached) {
+            Sleep(20);
+        }
+    }
+    if (!attached) {
+        return 1;
+    }
+    SetConsoleCtrlHandler(ignore_ctrl_c, TRUE);
+    WaitForSingleObject(process, INFINITE);
+    CloseHandle(process);
+
+    const HANDLE out =
+        CreateFileW(L"CONOUT$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    const char* message = "\r\n==== The program ended ====\r\nPress any key to close this window...\r\n";
+    DWORD written = 0;
+    WriteConsoleA(out, message, static_cast<DWORD>(strlen(message)), &written, nullptr);
+    FlushConsoleInputBuffer(
+        CreateFileW(L"CONIN$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr));
+    _getch();
+    return 0;
+}
 } // namespace
 
 int main()
@@ -32,6 +64,9 @@ int main()
     // The command line is used as it is: "main" with arguments would lose the quotes and every letter that is not in
     // the code page of Windows
     const wchar_t* command = skip_word(GetCommandLineW());
+    if (wcsncmp(command, L"--hold ", 7) == 0) {
+        return hold_console(wcstoul(command + 7, nullptr, 10));
+    }
     wchar_t title[260] = L"";
     if (wcsncmp(command, L"--title ", 8) == 0) {
         const wchar_t* start = command + 8;

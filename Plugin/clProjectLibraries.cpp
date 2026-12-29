@@ -562,7 +562,7 @@ void clLibrariesPanel::OnItemMenu(wxDataViewEvent& event)
     enum { kDetails = 1, kLine, kAdd };
     wxMenu menu;
     menu.Append(kDetails, _("Show Details"))->Enable(library.is_known);
-    menu.Append(kLine, wxString::Format(_("Go to Its Line in %s"), library.file.AfterLast('/')));
+    menu.Append(kLine, wxString::Format(_("Go to Its Line in %s"), wxFileName(library.file).GetFullName()));
     menu.AppendSeparator();
     menu.Append(kAdd, _("Add Library..."));
     switch (m_list->GetPopupMenuSelectionFromUser(menu)) {

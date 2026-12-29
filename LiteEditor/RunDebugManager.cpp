@@ -510,7 +510,7 @@ bool RunDebugManager::OfferProject(const wxString& filename)
     m_offered_project = project;
     clMainFrame::Get()->GetMessageBar()->DisplayMessage(
         wxString::Format(_("This file is a part of the Rust project \"%s\". To build and start it, open the project."),
-                         project.AfterLast('/')),
+                         wxFileName(project).GetFullName()),
         wxICON_INFORMATION,
         {{XRCID("open_rust_project_of_file"), _("Open Project")}, {wxID_CLOSE, _("Not Now")}});
     return true;

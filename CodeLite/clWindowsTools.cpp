@@ -7,6 +7,7 @@
 
 #ifdef __WXMSW__
 #include "Platform/Platform.hpp"
+#include "cl_standard_paths.h"
 #endif
 
 namespace clWindowsTools
@@ -106,6 +107,14 @@ wxString GetBash()
 
 wxString GetSh() { return GetBash(); }
 
+void HoldConsole(long pid)
+{
+    const wxString runner = clStandardPaths::Get().GetBinaryFullPath("codelite-exec");
+    if (pid > 0) {
+        ::wxExecute(wxString::Format("\"%s\" --hold %ld", runner, pid), wxEXEC_ASYNC | wxEXEC_HIDE_CONSOLE);
+    }
+}
+
 wxString ToShellPath(const wxString& path)
 {
     wxString result = path;
@@ -120,6 +129,7 @@ wxString GetMsysRoot() { return {}; }
 wxString GetMingwRoot() { return {}; }
 wxArrayString GetPathFolders() { return {}; }
 void AddToPath() {}
+void HoldConsole(long) {}
 wxString GetSh() { return "/bin/sh"; }
 wxString GetBash() { return "/bin/bash"; }
 wxString ToShellPath(const wxString& path) { return path; }

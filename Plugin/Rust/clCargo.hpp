@@ -79,6 +79,9 @@ WXDLLIMPEXP_SDK wxString GetCrateName(const wxString& name);
 // ---------------------------------------------------------------------------
 
 /// Is there a Cargo.toml at the top of this folder?
+/// Is `path` inside `folder`? On Windows, both kinds of slashes and any letter case count
+WXDLLIMPEXP_SDK bool IsInFolder(const wxString& path, const wxString& folder);
+
 WXDLLIMPEXP_SDK bool IsProject(const wxString& folder);
 
 /// The nearest folder with a Cargo.toml: the folder of `path` or one above it, but never above `top`. Can be empty

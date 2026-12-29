@@ -675,7 +675,8 @@ wxArrayString StringUtils::BuildArgv(const wxString& str, bool stripQuotes)
     char** argv = BuildArgv(trimmed_str, argc);
     wxArrayString arrArgv;
     for (int i = 0; i < argc; ++i) {
-        arrArgv.Add(argv[i]);
+        // UTF-8, not the code page of Windows
+        arrArgv.Add(wxString::FromUTF8(argv[i]));
     }
     FreeArgv(argv, argc);
 

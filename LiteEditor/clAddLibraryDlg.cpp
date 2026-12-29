@@ -587,7 +587,7 @@ wxString clAddLibraryDlg::GetProblem() const
 
 clXmakeFile::Options clAddLibraryDlg::GetOptions() const
 {
-    const wxString name = m_is_own_copy ? m_project.AfterLast('/') : wxString();
+    const wxString name = m_is_own_copy ? wxFileName(m_project).GetFullName() : wxString();
     return {m_version.ToStdString(wxConvUTF8), m_linking, name.ToStdString(wxConvUTF8)};
 }
 

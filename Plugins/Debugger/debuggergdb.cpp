@@ -29,6 +29,7 @@
 #include "RunDebug/InlineValuesView.hpp"
 #include "RunDebug/Logpoint.hpp"
 #include "clFileName.hpp"
+#include "clWindowsTools.hpp"
 #include "cl_command_event.h"
 #include "codelite_events.h"
 #include "dbgcmd.h"
@@ -1542,6 +1543,12 @@ void DbgGdb::GetDebugeePID(const wxString& line)
                     long iPid(0);
                     if (debuggeePidStr.ToLong(&iPid)) {
                         m_debuggeePid = iPid;
+#ifdef __WXMSW__
+                        // gdb gave the program a window of its own ("new-console"): keep its output readable
+                        if (!GetIsRemoteDebugging() && !m_isSSHDebugging && !m_attachedMode) {
+                            clWindowsTools::HoldConsole(iPid);
+                        }
+#endif
                         wxString msg;
                         msg << ">> Debuggee process ID: " << m_debuggeePid;
                         m_observer->UpdateAddLine(msg);
@@ -1602,8 +1609,8 @@ void DbgGdb::DisassembleFromPc()
 {
     if (WriteCommand("-data-disassemble -s \"$pc\" -e \"$pc + 200\" -- 0",
                      new DbgCmdHandlerDisassemble(m_observer, this, true))) {
-        WriteCommand("-data-disassemble -s \"$pc\" -e \"$pc + 1\" -- 0",
-                     new DbgCmdHandlerDisassembleCurLine(m_observer, this));
+        WriteCommand(
+            "-data-disassemble -s \"$pc\" -e \"$pc + 1\" -- 0", new DbgCmdHandlerDisassembleCurLine(m_observer, this));
     }
 }
 
