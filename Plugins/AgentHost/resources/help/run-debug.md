@@ -5,3 +5,4 @@
 4. While the user debugs and the program is stopped, you help with: codelite-tools call-stack, variables, threads, do step-over. You can set breakpoints before: codelite-tools breakpoint <file>:<line>. Then ask the user to press F5.
 5. If the user allowed run: codelite-tools debug starts the debugger in the lock. It needs the build type with debug information, usually Debug.
 6. Python: open the file and press F5, no program and no build is needed. It uses the packages of `.venv`. CodeLite downloads the debugger itself (Tools > Set Up Python). If the user allowed you to run the project, start it with `codelite-tools debug <file.py>`.
+7. `codelite-tools run '<command>'` waits until the program ends. If your tool stops waiting first, the program still runs: see it with `codelite-tools program-output` and end it with `codelite-tools stop-run`.

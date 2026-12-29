@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <array>
 #include <fstream>
+#include <ranges>
 #include <sstream>
 #include <wx/dir.h>
 #include <wx/filename.h>
@@ -375,6 +376,8 @@ AgentTools::AgentTools(AgentManager* manager)
     notifier->Bind(wxEVT_BUILD_ENDED, &AgentTools::OnBuildEnded, this);
     notifier->Bind(wxEVT_BUILD_NOT_STARTED, &AgentTools::OnBuildNotStarted, this);
     notifier->Bind(wxEVT_RUN_OUTPUT_CHANGED, &AgentTools::OnRunOutput, this);
+    notifier->Bind(wxEVT_CMD_IS_PROGRAM_RUNNING, &AgentTools::OnIsProgramRunning, this);
+    notifier->Bind(wxEVT_CMD_STOP_EXECUTED_PROGRAM, &AgentTools::OnStopProgram, this);
     notifier->Bind(wxEVT_LSP_SET_DIAGNOSTICS, &AgentTools::OnDiagnostics, this);
     notifier->Bind(wxEVT_LSP_CLEAR_DIAGNOSTICS, &AgentTools::OnDiagnostics, this);
     notifier->Bind(wxEVT_AGENT_STOPPED, &AgentTools::OnAgentStopped, this);
@@ -391,6 +394,8 @@ AgentTools::~AgentTools()
     notifier->Unbind(wxEVT_BUILD_ENDED, &AgentTools::OnBuildEnded, this);
     notifier->Unbind(wxEVT_BUILD_NOT_STARTED, &AgentTools::OnBuildNotStarted, this);
     notifier->Unbind(wxEVT_RUN_OUTPUT_CHANGED, &AgentTools::OnRunOutput, this);
+    notifier->Unbind(wxEVT_CMD_IS_PROGRAM_RUNNING, &AgentTools::OnIsProgramRunning, this);
+    notifier->Unbind(wxEVT_CMD_STOP_EXECUTED_PROGRAM, &AgentTools::OnStopProgram, this);
     notifier->Unbind(wxEVT_LSP_SET_DIAGNOSTICS, &AgentTools::OnDiagnostics, this);
     notifier->Unbind(wxEVT_LSP_CLEAR_DIAGNOSTICS, &AgentTools::OnDiagnostics, this);
     notifier->Unbind(wxEVT_AGENT_STOPPED, &AgentTools::OnAgentStopped, this);
@@ -1246,10 +1251,42 @@ std::optional<AgentTools::Reply> AgentTools::DoProgramOutput(const Request& requ
     if (GetDebugState().running && EventNotifier::Get()->ProcessEvent(debugger) && debugger.IsAnswer()) {
         return Reply{true, GetEnd(debugger.GetString(), std::clamp(count, 1L, 300L))};
     }
+    // A program that the AI started and that still runs has its output in its job, not yet in m_runOutput
+    for (const auto& [number, job] : m_jobs | std::views::reverse) {
+        if (!job.done && job.kind == Job::Kind::kProgram) {
+            wxString text = GetEnd(job.output, std::clamp(count, 1L, 300L));
+            text << "\n(This program is still running. Stop it with: codelite-tools stop-run)";
+            return Reply{true, text};
+        }
+    }
     if (m_runOutput.empty()) {
         return Reply{true, "There is no output of a program yet. While the user debugs, it is in the Debug tab."};
     }
     return Reply{true, GetEnd(m_runOutput, std::clamp(count, 1L, 300L))};
+}
+
+void AgentTools::OnIsProgramRunning(clExecuteEvent& event)
+{
+    // Only for the Stop command: the Run commands of the user stay usable while the AI's program runs
+    const bool running = std::ranges::any_of(
+        m_jobs, [](const auto& entry) { return !entry.second.done && entry.second.kind == Job::Kind::kProgram; });
+    if (event.GetString() == "stop" && running) {
+        event.SetAnswer(true);
+        return;
+    }
+    event.Skip();
+}
+
+void AgentTools::OnStopProgram(clExecuteEvent& event)
+{
+    event.Skip(); // Stop ends the user's own program too
+    for (auto& [number, job] : m_jobs) {
+        if (!job.done && job.kind == Job::Kind::kProgram) {
+            job.output << "\n(stopped by the user)\n";
+            clGetManager()->AppendOutputTabText(kOutputTab_Output, "\n(stopped by you)\n", false);
+            AgentLocks::Get().Stop(job.lock_id);
+        }
+    }
 }
 
 void AgentTools::OnRunOutput(clCommandEvent& event)

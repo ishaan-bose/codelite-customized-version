@@ -186,6 +186,8 @@ private:
     /// The end of the output and the exit code come in any order
     void FinishProgram(int number);
     void OnRunOutput(clCommandEvent& event);
+    void OnIsProgramRunning(clExecuteEvent& event);
+    void OnStopProgram(clExecuteEvent& event);
     void OnDiagnostics(wxCommandEvent& event);
     void OnAgentStopped(clCommandEvent& event);
     void OnProjectChanged(clCommandEvent& event);
