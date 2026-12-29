@@ -1,0 +1,13 @@
+# Temporary: runs the command lines of "Set Up This Computer" on a real Windows. Removed before the pull request
+name: setup-probe
+on:
+  push:
+    branches: [claude/project-thread-f4h18l]
+    paths: ['.github/workflows/setup-probe.yml', '.github/probe.py']
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+    - uses: actions/checkout@v7
+    - run: python -I .github/probe.py
