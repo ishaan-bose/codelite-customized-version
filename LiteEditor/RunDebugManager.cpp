@@ -48,6 +48,12 @@ wxDEFINE_EVENT(wxEVT_EDITOR_RUN_ICON_CLICKED, clEditorEvent);
 
 namespace
 {
+#ifdef __WXMSW__
+const wxString EXE = ".exe";
+#else
+const wxString EXE = "";
+#endif
+
 const wxString GDB_NAME = "GNU gdb debugger";
 const wxString DEBUGPY_NAME = "debugpy";
 
@@ -102,13 +108,18 @@ wxString GetCompilerCommand(Lang lang, wxString* toolchain)
     return ThePlatform->AnyWhich(names).value_or(wxString());
 }
 
-wxString GetPython()
+/// The command that is typed in the terminal of "Run"
+wxString
+BuildTypedCommand(const ShellText::Environment_t& env, const std::vector<std::string>& program, const std::string& args)
 {
-    wxArrayString names;
-    names.Add("python"); // the same order as the search for debugpy
-    names.Add("python3");
-    return ThePlatform->AnyWhich(names).value_or(wxString());
+#ifdef __WXMSW__
+    return wxString::FromUTF8(ShellText::BuildCmdCommand(env, program, args));
+#else
+    return wxString::FromUTF8(ShellText::BuildRunCommand(env, program, args));
+#endif
 }
+
+wxString GetPython() { return PythonTools::FindSystemPython(); }
 
 /// The debugger runs with the Python that has debugpy, and this is often not the one of the virtual environment. Return
 /// the packages folder of the virtual environment of `filename`, so the debugged program finds them too. Return an
@@ -121,7 +132,12 @@ wxString GetPythonPackages(const wxString& filename, const wxString& version)
     }
     fn.RemoveLastDir();
     const wxString root = fn.GetPath();
+#ifdef __WXMSW__
+    wxUnusedVar(version);
+    const wxString packages = root + "/Lib/site-packages";
+#else
     const wxString packages = root + "/lib/python" + version + "/site-packages";
+#endif
     return wxFileName::FileExists(root + "/pyvenv.cfg") && wxFileName::DirExists(packages) ? packages : wxString();
 }
 
@@ -129,7 +145,7 @@ wxString GetPythonPackages(const wxString& filename, const wxString& version)
 wxFileName GetExecutable(const wxString& filename)
 {
     const std::string path = filename.ToStdString(wxConvUTF8);
-    wxFileName fn(clStandardPaths::Get().GetUserDataDir(), wxFileName(filename).GetName());
+    wxFileName fn(clStandardPaths::Get().GetUserDataDir(), wxFileName(filename).GetName() + EXE);
     fn.AppendDir("run");
     fn.AppendDir(wxString::Format("%zx", std::hash<std::string>{}(path)));
     return fn;
@@ -391,7 +407,12 @@ wxArrayString RunDebugManager::GetCompileCommand(const Session& session, wxStrin
             command.Add("--test");
         }
     } else {
-        command = StringUtils::BuildArgv(GetCompilerCommand(session.language, toolchain));
+        const wxString compiler = GetCompilerCommand(session.language, toolchain);
+        if (wxFileName::FileExists(compiler)) {
+            command.Add(compiler); // a path with a space is one word
+        } else {
+            command = StringUtils::BuildArgv(compiler);
+        }
         if (command.empty()) {
             return command;
         }
@@ -407,6 +428,10 @@ wxArrayString RunDebugManager::GetCompileCommand(const Session& session, wxStrin
     if (IsC(session.language)) {
         command.Add("-lm");
         command.Add("-pthread");
+#ifdef __WXMSW__
+        // The program then runs without the DLL files of the compiler, also for a friend
+        command.Add("-static");
+#endif
     }
     return command;
 }
@@ -615,8 +640,7 @@ void RunDebugManager::DoRun()
         program = {m_session.executable.ToStdString(wxConvUTF8)};
     }
     const auto env = ShellText::ParseEnvironment(m_session.config.environment.ToStdString(wxConvUTF8));
-    wxString command =
-        wxString::FromUTF8(ShellText::BuildRunCommand(env, program, m_session.config.args.ToStdString(wxConvUTF8)));
+    wxString command = BuildTypedCommand(env, program, m_session.config.args.ToStdString(wxConvUTF8));
     if (wxString why; !clProcessLock::ApplyToShellCommand(command, GetWorkingDirectory(), why)) {
         ShowError(why);
         return;
@@ -738,7 +762,7 @@ void RunDebugManager::DoDebug()
     for (const auto& [name, value] :
          ShellText::ParseEnvironment(m_session.config.environment.ToStdString(wxConvUTF8))) {
         if (name == "PYTHONPATH" && !python_packages.empty()) {
-            python_packages.Prepend(wxString::FromUTF8(value) + ":");
+            python_packages.Prepend(wxString::FromUTF8(value) + wxPATH_SEP);
         } else {
             environment.Add(wxString::FromUTF8(name + "=" + value));
         }
@@ -894,7 +918,7 @@ bool RunDebugManager::RunAllTests()
     }
     const std::vector<std::string> program = {
         python.ToStdString(wxConvUTF8), "-m", HasPytest(folder) ? "pytest" : "unittest"};
-    wxString command = wxString::FromUTF8(ShellText::BuildRunCommand({}, program, ""));
+    wxString command = BuildTypedCommand({}, program, "");
     if (wxString why; !clProcessLock::ApplyToShellCommand(command, folder, why)) {
         ShowError(why);
         return true;

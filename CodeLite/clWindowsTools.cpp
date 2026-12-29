@@ -13,10 +13,11 @@ namespace clWindowsTools
 {
 wxString GetToolsFolderFor(const wxString& local_app_data)
 {
-    const bool is_simple = !local_app_data.empty() && std::all_of(local_app_data.begin(), local_app_data.end(), [](auto c) {
-        const auto value = static_cast<wxUniChar>(c).GetValue();
-        return value > 32 && value < 127;
-    });
+    const bool is_simple =
+        !local_app_data.empty() && std::all_of(local_app_data.begin(), local_app_data.end(), [](auto c) {
+            const auto value = static_cast<wxUniChar>(c).GetValue();
+            return value > 32 && value < 127;
+        });
     return is_simple ? local_app_data + "\\CodeLite\\tools" : wxString("C:\\CodeLiteTools");
 }
 

@@ -69,7 +69,11 @@ bool Configure(bool enable)
     // start a version that the project names
     auto& entry = iter->second;
     const wxString old_program = GetProgram(entry);
+#ifdef __WXMSW__
+    const bool is_link = old_program.CmpNoCase(clCargo::GetCargoHome() + "/bin/rust-analyzer.exe") == 0;
+#else
     const bool is_link = old_program == clCargo::GetCargoHome() + "/bin/rust-analyzer";
+#endif
     const bool is_missing = !wxFileName::FileExists(old_program);
     const bool is_new = (is_link || is_missing) && old_program != program;
     if (is_new) {
@@ -140,6 +144,9 @@ void AddEnvironment(clEnvList_t& environment)
     environment.push_back({"RUSTUP_AUTO_INSTALL", "0"});
     environment.push_back({"CARGO_HOME", clCargo::GetCargoHome()});
     environment.push_back({"RUSTUP_HOME", clCargo::GetRustupHome()});
+    if (const wxString toolchain = clCargo::GetForcedToolchain(); !toolchain.empty()) {
+        environment.push_back({"RUSTUP_TOOLCHAIN", toolchain});
+    }
     const wxString cargo = clCargo::FindProgram();
     if (!cargo.empty()) {
         environment.push_back({"CARGO", cargo});

@@ -54,6 +54,9 @@ WXDLLIMPEXP_SDK bool Install(wxWindow* parent);
 /// folders. Return an empty string if there is none
 WXDLLIMPEXP_SDK wxString FindVirtualEnvironment(const wxString& folder);
 
+/// "python" or "python3" of the PATH, without the fake one of Windows. Empty: there is none
+WXDLLIMPEXP_SDK wxString FindSystemPython();
+
 /// Find the Python that runs the files of `folder`: the one from the settings, or a virtual environment (".venv",
 /// "venv" or "env") in `folder` or in a folder above it, or the one in the PATH
 WXDLLIMPEXP_SDK wxString FindInterpreter(const wxString& folder);

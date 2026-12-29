@@ -2,6 +2,7 @@
 
 #include "Platform/Platform.hpp"
 #include "clProcessLock.hpp"
+#include "clWindowsTools.hpp"
 #include "cl_standard_paths.h"
 #include "fileutils.h"
 #include "procutils.h"
@@ -78,8 +79,14 @@ const Program& GetProgramInfo(const wxString& path)
         return program;
     }
     program = {.time = time};
+#ifdef __WXMSW__
+    ::wxSetEnv("XMAKE_COLORTERM", "nocolor");
+    const wxString output = ProcUtils::SafeExecuteCommand("\"" + path + "\" --version");
+    ::wxUnsetEnv("XMAKE_COLORTERM");
+#else
     const wxString output = ProcUtils::SafeExecuteCommand(
         "/bin/sh -c \"XMAKE_COLORTERM=nocolor " + clProcessLock::Quote(path) + " --version </dev/null 2>/dev/null\"");
+#endif
     if (const auto version = clXmake::ParseVersion(output)) {
         program.version = wxString::Format("%d.%d", version->first, version->second);
         program.is_ok = version->first >= kMinMajorVersion;
@@ -125,6 +132,19 @@ std::optional<wxString> GetInstallLine(const nlohmann::json& library)
 }
 } // namespace
 
+namespace
+{
+/// Windows file names are the same with upper and lower case letters
+bool Contains(const wxArrayString& sources, const wxString& source)
+{
+#ifdef __WXMSW__
+    return sources.Index(wxFileName(source).GetFullPath(), false) != wxNOT_FOUND;
+#else
+    return sources.Index(source) != wxNOT_FOUND;
+#endif
+}
+} // namespace
+
 namespace clXmake
 {
 bool IsProject(const wxString& folder)
@@ -165,11 +185,27 @@ wxString FindProgram(wxString* old)
 {
     // The one that CodeLite installs comes first: the one of the system is often too old
     wxArrayString paths;
+#ifdef __WXMSW__
+    // The one of CodeLite's tools, one in the PATH, and the places of the installer of Xmake
+    if (const wxString mingw = clWindowsTools::GetMingwRoot(); !mingw.empty()) {
+        paths.Add(mingw + "\\bin\\xmake.exe");
+    }
+    if (const auto path = ThePlatform->Which("xmake")) {
+        paths.Add(*path);
+    }
+    for (const auto& [variable, rest] :
+         {std::pair{"USERPROFILE", "\\xmake\\xmake.exe"}, std::pair{"ProgramFiles", "\\xmake\\xmake.exe"}}) {
+        if (wxString folder; ::wxGetEnv(variable, &folder)) {
+            paths.Add(folder + rest);
+        }
+    }
+#else
     paths.Add(wxGetHomeDir() + "/.local/bin/xmake");
     if (const auto path = ThePlatform->Which("xmake")) {
         paths.Add(*path);
     }
     paths.Add(wxGetHomeDir() + "/.xmake/bin/xmake");
+#endif
     for (const wxString& path : paths) {
         if (!wxFileName::IsFileExecutable(path)) {
             continue;
@@ -365,6 +401,16 @@ std::optional<Info> ParseInfo(const wxString& text)
         return result;
     };
 
+    // Xmake writes "\" on Windows. The rest of CodeLite does too, but the drive letter and "/" can differ
+    const auto get_path = [&get_text](const json& object, const char* name) {
+        const wxString path = get_text(object, name);
+#ifdef __WXMSW__
+        return path.empty() ? path : wxFileName(path).GetFullPath();
+#else
+        return path;
+#endif
+    };
+
     Info info;
     if (const auto missing = root.find("missing"); missing != root.end() && missing->is_array()) {
         for (const auto& library : *missing) {
@@ -388,8 +434,13 @@ std::optional<Info> ParseInfo(const wxString& text)
             Target target;
             target.name = get_text(item, "name");
             target.kind = get_text(item, "kind");
-            target.file = get_text(item, "file");
+            target.file = get_path(item, "file");
             target.sources = get_list(item, "sources");
+#ifdef __WXMSW__
+            for (wxString& source : target.sources) {
+                source = wxFileName(source).GetFullPath();
+            }
+#endif
             target.is_default = !item.contains("default") || item["default"] != false;
             info.targets.push_back(std::move(target));
         }
@@ -400,7 +451,7 @@ std::optional<Info> ParseInfo(const wxString& text)
 bool HasSource(const Info& info, const wxString& source)
 {
     return std::any_of(info.targets.begin(), info.targets.end(), [&](const Target& target) {
-        return target.sources.Index(source) != wxNOT_FOUND;
+        return Contains(target.sources, source);
     });
 }
 
@@ -414,7 +465,7 @@ const Target* FindTargetToRun(const Info& info, const wxString& source)
         }
         // A file that is in the program and in its tests runs the program
         const bool is_test = target.name.Lower().Contains("test");
-        if (!source.empty() && target.sources.Index(source) != wxNOT_FOUND) {
+        if (!source.empty() && Contains(target.sources, source)) {
             if (!is_test) {
                 return &target;
             }

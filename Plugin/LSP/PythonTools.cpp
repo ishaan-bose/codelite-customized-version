@@ -284,6 +284,19 @@ wxString FindVirtualEnvironment(const wxString& folder)
     }
 }
 
+wxString FindSystemPython()
+{
+    // the same order as the search for debugpy
+    for (const char* name : {"python", "python3"}) {
+        const auto found = ThePlatform->Which(name);
+        // Windows has a "python.exe" of its own that only opens the Microsoft Store
+        if (found && !found->Contains("\\WindowsApps\\")) {
+            return *found;
+        }
+    }
+    return {};
+}
+
 wxString FindInterpreter(const wxString& folder)
 {
     const wxString from_settings = Settings::Load().interpreter;
@@ -293,7 +306,7 @@ wxString FindInterpreter(const wxString& folder)
 
     const wxString path = FindVirtualEnvironment(folder);
     // the same order as "Run"
-    return path.empty() ? ThePlatform->AnyWhich({"python", "python3"}).value_or(wxString()) : path;
+    return path.empty() ? FindSystemPython() : path;
 }
 
 wxString GetProjectFolder(const wxString& folder, const wxString& interpreter)

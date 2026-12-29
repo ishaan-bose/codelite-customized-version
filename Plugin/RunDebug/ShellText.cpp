@@ -66,6 +66,21 @@ std::string BuildRunCommand(const Environment_t& env, const std::vector<std::str
     return res;
 }
 
+std::string BuildCmdCommand(const Environment_t& env, const std::vector<std::string>& program, const std::string& args)
+{
+    std::string res;
+    for (const auto& [name, value] : env) {
+        res += "set \"" + name + "=" + value + "\" && ";
+    }
+    for (size_t i = 0; i < program.size(); ++i) {
+        res += (i == 0 ? "\"" : " \"") + program[i] + "\"";
+    }
+    if (!args.empty()) {
+        res += " " + args;
+    }
+    return res;
+}
+
 static bool IsVariableName(const std::string& name)
 {
     static const std::string kLetters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_";

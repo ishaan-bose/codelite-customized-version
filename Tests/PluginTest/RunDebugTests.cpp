@@ -156,3 +156,10 @@ TEST_CASE("Shell commands")
     CHECK(ShellText::BuildScript({{"", ""}, {"BASH_FUNC_x%%", "() { :; }"}, {"1A", "1"}, {"_B2", "2"}}, "", "p", "") ==
           "#!/bin/sh\nexport _B2='2'\nexec p\n");
 }
+
+TEST_CASE("Commands for cmd.exe")
+{
+    CHECK(ShellText::BuildCmdCommand({}, {"C:\\a b\\main.exe"}, "one two") == "\"C:\\a b\\main.exe\" one two");
+    CHECK(ShellText::BuildCmdCommand({{"A", "1 & 2"}}, {"py.exe", "m.py"}, "") ==
+          "set \"A=1 & 2\" && \"py.exe\" \"m.py\"");
+}

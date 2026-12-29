@@ -49,6 +49,10 @@ WXDLLIMPEXP_SDK wxString GetRustupHome();
 /// The folder of the default toolchain of rustup, for example ~/.rustup/toolchains/stable-x86_64-unknown-linux-gnu.
 /// Empty: there is none
 WXDLLIMPEXP_SDK wxString GetToolchain();
+
+/// Windows only: the name of the GNU toolchain that CodeLite uses when the usual one of the user is for Microsoft's
+/// compiler, which gdb can not debug. Empty otherwise
+WXDLLIMPEXP_SDK wxString GetForcedToolchain();
 /// The name of the default toolchain in the text of ~/.rustup/settings.toml
 WXDLLIMPEXP_SDK wxString ParseDefaultToolchain(const wxString& settings);
 
