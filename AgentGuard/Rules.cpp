@@ -27,9 +27,10 @@ constexpr std::array<std::string_view, 22> kPrivateFolders = {
 };
 
 // These can not be shared at all, also not read-only
-constexpr std::array<std::string_view, 21> kSecretFolders = {
+constexpr std::array<std::string_view, 22> kSecretFolders = {
     // Windows: saved logins of CodeLite, of Windows and of browsers
     "AppData/Roaming/codelite",
+    "AppData/Roaming/CodeLiteFork-PLACEHOLDER", // CL_WIN_PRODUCT_NAME in CMakeLists.txt
     "AppData/Roaming/Microsoft",
     "AppData/Roaming/Mozilla",
     "AppData/Roaming/GitHub CLI",
@@ -179,8 +180,15 @@ std::optional<fs::path> CheckFolder(const std::string& path, const fs::path& hom
         return IsInside(real, folder) || IsInside(folder, real) || IsInside(real, realHome / name);
     };
     if (share == Share::kReadOnly) {
+#ifdef _WIN32
+        // winget puts the programs that it installs here. These are programs, not logins
+        const fs::path winget = realHome / "AppData/Local/Microsoft/WinGet/Packages";
+        const bool is_program = IsInside(real, winget) && !IsInside(winget, real);
+#else
+        const bool is_program = false;
+#endif
         for (const auto name : kSecretFolders) {
-            if (inOrAround(name)) {
+            if (!is_program && inOrAround(name)) {
                 why = "This folder can hold passwords or keys";
                 return std::nullopt;
             }

@@ -856,8 +856,13 @@ bool AgentTools::IsPython(const wxString& program)
 
 wxString AgentTools::GetPythonHelp()
 {
+#ifdef __WXMSW__
+    return "Start a Python file with: codelite-tools run 'python <file>' (or .venv\\Scripts\\python.exe). Debug one "
+           "with: codelite-tools debug <file.py>, after a breakpoint is set.";
+#else
     return "Start a Python file with: codelite-tools run 'python3 <file>' (or .venv/bin/python). Debug one with: "
            "codelite-tools debug <file.py>, after a breakpoint is set.";
+#endif
 }
 
 std::optional<AgentTools::Reply> AgentTools::DoSetupProject(const Request& request)
@@ -1247,7 +1252,11 @@ std::optional<AgentTools::Reply> AgentTools::DoRun(const Request& request)
     }
     if (command.empty()) {
         return Refuse("The project has no program yet. Set it: codelite-tools setup-project program=<path>. For "
+#ifdef __WXMSW__
+                      "Python: codelite-tools run 'python <file>'");
+#else
                       "Python: codelite-tools run 'python3 <file>'");
+#endif
     }
     return StartProgram(
         request, command, folder, project.run_internet, project.run_secrets, _("Program of the AI"), 10);

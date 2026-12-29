@@ -102,12 +102,16 @@ void AgentDoor::Run()
                 continue; // it would be read again and again
             }
             const size_t end = text.find('\n');
+            int id = 0;
+            {
+                const std::lock_guard guard(m_mutex);
+                id = ++m_count;
+                m_connections[id] = Connection{-1, file.substr(0, file.rfind(L'.')), {}, true};
+            }
             if (end == std::string::npos || text.size() > kMaxRequest) {
+                Answer(id, false, "The request is too long"); // else the program waits for ever
                 continue;
             }
-            const std::lock_guard guard(m_mutex);
-            const int id = ++m_count;
-            m_connections[id] = Connection{-1, file.substr(0, file.rfind(L'.')), {}, true};
             auto* event = new wxThreadEvent(wxEVT_AGENT_REQUEST);
             event->SetString(m_id.Clone());
             event->SetInt(id);

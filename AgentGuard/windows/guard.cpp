@@ -520,6 +520,7 @@ void CheckFromInside(const Spec& s, int port)
     const bool good = process && ExitCode(process.Get()) == 0 && text.find("lock-ok") != std::string::npos;
     closesocket(other);
     if (!good) {
+        DeleteFileW(canary.c_str()); // Refuse() ends the program at once
         Refuse("The check of the lock failed. " + AgentRules::MakeVisible(text.substr(0, 2000), true));
     }
 }

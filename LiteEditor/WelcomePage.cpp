@@ -137,7 +137,10 @@ void WelcomePage::CreateContent()
     // The panels of the base class are replaced by two columns
     m_mainPanel->Hide();
     GetSizer()->Detach(m_mainPanel);
-    m_content = new wxPanel(this);
+    // Scrolls when the window is small or the zoom is large
+    auto* content = new wxScrolledWindow(this);
+    content->SetScrollRate(0, 10); // only downwards: the list of recent projects gets narrower
+    m_content = content;
     m_dvTreeCtrlWorkspaces->GetContainingSizer()->Detach(m_dvTreeCtrlWorkspaces);
     m_dvTreeCtrlWorkspaces->Reparent(m_content);
     m_closeButton->GetContainingSizer()->Detach(m_closeButton);
