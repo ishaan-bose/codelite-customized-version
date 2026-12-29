@@ -9,7 +9,6 @@
 #include <map>
 #include <wx/event.h>
 #include <wx/filename.h>
-#include <wx/process.h>
 #include <wx/timer.h>
 #include <wx/weakref.h>
 
@@ -61,14 +60,6 @@ private:
     void DoRun();
     void DoDebug();
     bool HasBreakpoints(const wxString& filename) const;
-#ifdef __WXMSW__
-    /// Run `command` (a line of cmd.exe) in a console window of its own. The terminal of CodeLite is not a real console
-    /// on Windows: programs hold their output back there, and Ctrl+C does nothing
-    void StartConsole(const wxString& key, wxString command, const wxString& working_dir, const wxString& title);
-    /// Stop the program of this key and close its window. Windows can not replace a program that runs
-    void CloseConsole(const wxString& key);
-    void OnConsoleClosed(wxProcessEvent& event);
-#endif
     wxString GetWorkingDirectory() const;
 
     void Load();
@@ -118,16 +109,9 @@ private:
 
     Session m_session;
     IProcess* m_process = nullptr;
-    wxWeakRef<TerminalHost> m_run_terminal;                      // the terminal of the last program
+    wxWeakRef<TerminalHost> m_run_terminal; // the terminal of the last program
     std::map<wxString, wxWeakRef<TerminalHost>> m_run_terminals; // by file name
     wxString m_run_output;
-#ifdef __WXMSW__
-    struct Console {
-        wxString key;
-        wxProcess* process = nullptr;
-    };
-    std::map<long, Console> m_consoles; // by process ID
-#endif
     wxTimer m_run_timer;
     bool m_use_current_file = false;
     wxString m_offered_project;

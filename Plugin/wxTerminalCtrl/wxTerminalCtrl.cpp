@@ -106,15 +106,6 @@ void wxTerminalCtrl::StartShell()
 #ifdef __WXMSW__
     // override PATH with our own
     env.push_back({"WD", wxFileName(shell_exec).GetPath()});
-    // Python writes to the terminal through a pipe here: without these it holds its output back, and it fails on
-    // letters that the code page of Windows does not have
-    env.push_back({"PYTHONUNBUFFERED", "1"});
-    env.push_back({"PYTHONUTF8", "1"});
-    // cmd.exe reads what CodeLite types as UTF-8, for example a folder with the letter é
-    const wxString shell_name = wxFileName(shell_exec).GetName().Lower();
-    if (shell_name == "cmd") {
-        shell_exec << " /k chcp 65001>nul";
-    }
 #endif
 
     // required to get colours
@@ -329,13 +320,7 @@ void wxTerminalCtrl::SSHAndSetWorkingDirectory(const wxString& ssh_account, cons
 
 void wxTerminalCtrl::SetTerminalWorkingDirectory(const wxString& path)
 {
-    wxString command = "cd ";
-#ifdef __WXMSW__
-    if (wxFileName(m_shellCommand).GetName().Lower() == "cmd") {
-        command << "/d "; // without it, cmd does not go to another drive
-    }
-#endif
-    m_shell->Write(command << StringUtils::WrapWithDoubleQuotes(path));
+    m_shell->Write(wxString() << "cd " << StringUtils::WrapWithDoubleQuotes(path));
 }
 
 bool wxTerminalCtrl::IsFocused() { return m_inputCtrl->IsFocused(); }
