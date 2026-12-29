@@ -24,13 +24,13 @@
 
 ## Run and debug
 
-- `run [command]`: start the program in the lock. Only if the user allowed it for this project
+- `run [command]`: start the program in the lock. Only if the user allowed it for this project. Without a command, it runs like the user does. A command is a complete shell line with the program, in one pair of quotes: `run './program data.txt'`, with input `run 'echo yes | ./program'`, with variables `run 'NAME=value ./program'`
 - `stop-run`: end what you started with run or download
 - `disassembly '<function>' [first line]`: the assembly of one function of the built program (C, C++, Rust), with the source lines. It does not start the program. Rust names start with the crate, for example mycrate::main. For the build type Release, choose it and build first
 - `program-output [lines]`: what the last program printed, also one that the user started
 - `breakpoint <file>:<line> [on|off]`: add a breakpoint, or remove it with off
 - `breakpoints`: the list of the breakpoints
-- `debug`: start the debugger in the lock. For Python: `debug <file.py>` (default main.py), or one test: `debug <test_file.py> <test_name>`. Only if the user allowed you to run the project. Set a breakpoint first
+- `debug [arguments]`: start the debugger in the lock. For C, C++ and Rust, the words after it are the arguments of the program. For Python: `debug <file.py>` (default main.py), or one test: `debug <test_file.py> <test_name>`. Only if the user allowed you to run the project. Set a breakpoint first
 - `variables [number]`: the local variables while the program is stopped, or the parts of the one with this number. Secrets are shown as ***
 - `call-stack [number]`: the functions that are running now, or choose one of them. `variables` is then about that one
 - `threads`: the threads of the program

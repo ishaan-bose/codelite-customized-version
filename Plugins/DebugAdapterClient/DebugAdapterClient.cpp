@@ -535,6 +535,10 @@ void DebugAdapterClient::OnDebugStart(clDebugEvent& event)
     wxString exepath = command->argv[0];
     command->argv.erase(command->argv.begin());
     wxString args = StringUtils::BuildCommandFromArray(command->argv);
+    // "codelite-tools debug <arguments>" of an AI
+    if (event.IsInLock() && !event.GetArguments().empty()) {
+        args = event.GetArguments();
+    }
     clEnvList_t env = workspace->GetEnvironment();
     wxString ssh_account = workspace->IsRemote() ? workspace->GetSshAccount() : wxString{};
 

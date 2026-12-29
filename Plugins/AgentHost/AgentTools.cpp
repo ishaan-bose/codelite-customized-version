@@ -479,7 +479,13 @@ void AgentTools::OnRequest(wxThreadEvent& event)
     }
     const auto action = GetActions().find(request.args[0]);
     if (action == GetActions().end()) {
-        Answer(request, Refuse("There is no action with this name. Search the list: codelite-tools find <word>"));
+        // Menu commands are asked for as actions, too: say how they are run
+        const std::string name = request.args[0].ToStdString(wxConvUTF8);
+        Answer(
+            request,
+            Refuse(m_commands.contains(name)
+                       ? "This is a command of the menus. Use: codelite-tools do " + request.args[0]
+                       : wxString("There is no action with this name. Search the list: codelite-tools find <word>")));
         return;
     }
     if (request.args.size() == 2 && (request.args[1] == "--help" || request.args[1] == "-h")) {
@@ -972,6 +978,10 @@ std::optional<AgentTools::Reply> AgentTools::DoBuild(const Request& request)
     }
     if (m_manager->GetProject().unchecked) {
         return Refuse("The user has to look at your changes first.");
+    }
+    // The debugger's plugin would stop here to ask the user if the debugger may end
+    if (GetDebugState().running) {
+        return Refuse("The debugger is running. End it first: codelite-tools do stop-debugging");
     }
     const bool clean = request.args.size() > 1 && request.args[1] == "clean";
     // Not a build type: only Rust projects have it, and clippy does not run the program

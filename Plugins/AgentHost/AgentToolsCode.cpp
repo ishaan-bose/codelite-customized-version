@@ -338,6 +338,36 @@ void AgentTools::CheckDebugJob(int number)
     }
 }
 
+wxString AgentTools::GetDebugArguments(const wxArrayString& args)
+{
+    wxArrayString words;
+    for (size_t i = 1; i < args.size(); ++i) {
+        // Also as one text: debug "input.csv --all"
+        if (args.size() == 2) {
+            words = StringUtils::BuildArgv(args[i]);
+        } else {
+            words.Add(args[i]);
+        }
+    }
+    // Also with the program in front, as for "run"
+    if (!words.empty()) {
+        wxString program;
+        wxString unused;
+        wxString folder;
+        if (clFileSystemWorkspace::Get().IsOpen()) {
+            clFileSystemWorkspace::Get().GetExecutable(program, unused, folder);
+        }
+        if (!program.empty() && wxFileName(words[0]).GetFullName() == wxFileName(program).GetFullName()) {
+            words.RemoveAt(0);
+        }
+    }
+    wxString text;
+    for (const wxString& word : words) {
+        text << (text.empty() ? "" : " ") << StringUtils::WrapWithDoubleQuotes(word);
+    }
+    return text;
+}
+
 std::optional<AgentTools::Reply> AgentTools::DoDebug(const Request& request)
 {
     if (!m_manager->GetProject().run_allowed) {
@@ -359,6 +389,7 @@ std::optional<AgentTools::Reply> AgentTools::DoDebug(const Request& request)
     clDebugEvent event(wxEVT_DBG_UI_START);
     event.SetDebuggerName("gdb-dap");
     event.SetInLock(true);
+    event.SetArguments(GetDebugArguments(request.args));
     if (!EventNotifier::Get()->ProcessEvent(event)) {
         return Refuse("The debugger \"gdb-dap\" is not set up. The user can add it: File > Preferences > Additional > "
                       "Debug Adapter Client > Scan.");

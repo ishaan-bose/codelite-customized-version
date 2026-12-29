@@ -143,6 +143,8 @@ private:
     // AgentToolsCode.cpp
     std::optional<Reply> DoInspect(const Request& request);
     std::optional<Reply> DoDebug(const Request& request);
+    /// The arguments for the program in "debug [arguments]", or "" for the ones of the project
+    static wxString GetDebugArguments(const wxArrayString& args);
     std::optional<Reply> DebugPython(const Request& request, const DebugState& state);
     std::optional<Reply> DoBreakpoints(const Request& request);
     std::optional<Reply> DoSymbol(const Request& request);
