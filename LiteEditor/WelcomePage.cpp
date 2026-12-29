@@ -176,7 +176,7 @@ void WelcomePage::CreateContent()
     // The other ways to start are in the panel on the left side, see clStartPanel
     m_newFile = add_command("file_new", _("New File"), "new_file");
     add_command("file_open", _("Open File..."), "open_file");
-#ifdef __WXGTK__
+#if defined(__WXGTK__) || defined(__WXMSW__)
     add_command("tools", _("Set Up This Computer..."), "setup_computer");
 #endif
 

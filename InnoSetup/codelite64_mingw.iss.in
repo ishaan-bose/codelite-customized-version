@@ -82,10 +82,54 @@ begin
   WizardForm.LicenseMemo.Font.Size := 10;
 end;
 
-// Uninstall: ask about the settings of this fork only. The answer "No" (the settings are not kept) deletes them
+// The folder of the tools that CodeLite downloaded, or '' when there is none
+function GetToolsFolder(): String;
+var
+  Content: AnsiString;
+begin
+  Result := '';
+  if LoadStringFromFile(ExpandConstant('{userappdata}\{#AppName}\tools-folder.txt'), Content) then
+    Result := Trim(String(Content));
+  // Only a folder with a name that CodeLite gives to its tools is ever removed
+  if (Result = '') or ((Pos('\CodeLite\tools', Result) = 0) and (Pos('C:\CodeLiteTools-', Result) <> 1)) then
+    Result := ExpandConstant('{localappdata}\CodeLite\tools');
+  if not DirExists(Result) then
+    Result := '';
+end;
+
+// Remove what CodeLite downloaded, after a question. Programs that the user installed are not touched
+procedure RemoveDownloadedTools();
+var
+  Tools, Cargo, Data: String;
+  OwnRust: Boolean;
+  Code: Integer;
+begin
+  Data := ExpandConstant('{userappdata}\{#AppName}');
+  Tools := GetToolsFolder();
+  Cargo := GetEnv('CARGO_HOME');
+  if Cargo = '' then
+    Cargo := GetEnv('USERPROFILE') + '\.cargo';
+  OwnRust := FileExists(Cargo + '\.codelite-installed');
+  if (Tools = '') and (not OwnRust) and (not DirExists(Data + '\uv')) then
+    exit;
+  if MsgBox('Also remove the tools CodeLite downloaded?' + #13#10#13#10 +
+            'This removes the compiler and libraries, and Rust and Python tools if CodeLite installed them. ' +
+            'Programs you installed yourself stay.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) <> IDYES then
+    exit;
+  if Tools <> '' then
+    DelTree(Tools, True, True, True);
+  if OwnRust then
+    Exec(Cargo + '\bin\rustup.exe', 'self uninstall -y', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  DelTree(Data + '\uv', True, True, True);
+  DelTree(Data + '\python-tools', True, True, True);
+  DelTree(Data + '\python-debugger', True, True, True);
+end;
+
+// Uninstall: ask about the downloaded tools, then about the settings of this fork. "No" (not kept) deletes them
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if (CurUninstallStep = usUninstall) and (not UninstallSilent()) then begin
+    RemoveDownloadedTools();
     if MsgBox(ExpandConstant('{cm:KeepUserSettings}'), mbConfirmation, MB_YESNO or MB_DEFBUTTON1) = IDNO then
       DelTree(ExpandConstant('{userappdata}\{#AppName}'), True, True, True);
   end;

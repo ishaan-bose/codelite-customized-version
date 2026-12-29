@@ -188,6 +188,7 @@ wxString FindProgram(wxString* old)
 #ifdef __WXMSW__
     // The one of CodeLite's tools, one in the PATH, and the places of the installer of Xmake
     if (const wxString mingw = clWindowsTools::GetMingwRoot(); !mingw.empty()) {
+        paths.Add(mingw + "\\share\\xmake\\xmake.exe");
         paths.Add(mingw + "\\bin\\xmake.exe");
     }
     if (const auto path = ThePlatform->Which("xmake")) {

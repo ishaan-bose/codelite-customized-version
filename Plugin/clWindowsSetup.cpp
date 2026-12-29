@@ -68,20 +68,83 @@ bool HasCppTools(const wxString& msys)
     if (msys.empty()) {
         return false;
     }
-    for (const char* name : {"g++.exe", "gdb.exe", "mingw32-make.exe", "clangd.exe", "xmake.exe"}) {
-        if (!wxFileName::FileExists(Join(msys, "ucrt64\\bin\\" + wxString(name)))) {
+    for (const char* name : {"bin\\g++.exe", "bin\\gdb.exe", "bin\\mingw32-make.exe", "bin\\clangd.exe", kXmakeFile}) {
+        if (!wxFileName::FileExists(Join(msys, "ucrt64\\" + wxString(name)))) {
             return false;
         }
     }
     return true;
 }
 
+std::vector<Part>
+FindParts(const wxString& tools, const wxString& cargo_home, const wxString& rustup_home, const wxString& data_dir)
+{
+    std::vector<Part> parts;
+    const auto exists = [](const wxString& path) { return wxFileName::Exists(path); };
+
+    // C and C++. A MSYS2 that was complete before stays: it can hold libraries that were added later
+    const wxString msys = Join(tools, "msys64");
+    if (!exists(Join(msys, kMsysReadyFile))) {
+        Part cpp{{msys, Join(tools, "msys2-base.sfx.exe")}, {}};
+        for (const char* name :
+             {"bin\\g++.exe", "bin\\gdb.exe", "bin\\mingw32-make.exe", "bin\\clangd.exe", kXmakeFile}) {
+            cpp.proof.push_back(Join(msys, "ucrt64\\" + wxString(name)));
+        }
+        parts.push_back(cpp);
+    }
+    // Rust: only when there was none at all. A Rust of the user is never removed
+    if (!exists(cargo_home) && !exists(rustup_home)) {
+        parts.push_back(
+            {{cargo_home, rustup_home, Join(tools, "rustup-init.exe")}, {Join(cargo_home, "bin\\rust-analyzer.exe")}});
+    }
+    // Python: the folders of CodeLite that are not there yet
+    Part python{{}, {Join(data_dir, "python-tools\\Scripts\\ruff.exe"), Join(data_dir, "python-debugger\\debugpy")}};
+    for (const char* name : {"uv", "python-tools", "python-debugger"}) {
+        if (!exists(Join(data_dir, name))) {
+            python.created.push_back(Join(data_dir, name));
+        }
+    }
+    parts.push_back(python);
+    return parts;
+}
+
+std::vector<clPython::Step> GetCleanupSteps(const std::vector<Part>& parts)
+{
+    std::vector<clPython::Step> steps;
+    const wxString text = _("Removing the partly installed files...");
+    for (const Part& part : parts) {
+        bool finished = !part.proof.empty();
+        for (const wxString& file : part.proof) {
+            finished = finished && wxFileName::Exists(file);
+        }
+        if (finished) {
+            continue;
+        }
+        for (const wxString& path : part.created) {
+            if (wxFileName::DirExists(path)) {
+                // Programs of MSYS2 that stay running in the background would keep their files
+                const wxString bash = Join(path, "usr\\bin\\bash.exe");
+                if (wxFileName::FileExists(bash)) {
+                    steps.push_back({text, {bash, "-lc", "gpgconf --kill all"}, {}, {}, true});
+                }
+                steps.push_back({text, {GetSystemProgram("cmd.exe"), "/c", "rmdir", "/s", "/q", path}, {}, {}, true});
+            } else if (wxFileName::FileExists(path)) {
+                steps.push_back(Remove(text, path));
+            }
+        }
+    }
+    return steps;
+}
+
 std::vector<clPython::Step>
 GetDownloadSteps(const wxString& text, const wxString& url, const wxString& sha256, const wxString& file)
 {
     // A file with another sum is removed, so the next step finds no file and the setup stops
-    const wxString check = "if ((Get-FileHash -Algorithm SHA256 -LiteralPath " + Quote(file) + ").Hash -ne " +
-                           Quote(sha256) + ") { Remove-Item -Force -LiteralPath " + Quote(file) +
+    // Not Get-FileHash: Windows PowerShell does not find it when CodeLite is started from PowerShell 7
+    const wxString check = "if ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash("
+                           "[IO.File]::ReadAllBytes(" +
+                           Quote(file) + "))).Replace('-','') -ne " + Quote(sha256) +
+                           ") { Remove-Item -Force -LiteralPath " + Quote(file) +
                            "; Write-Output 'This file is not the expected one, so it is not used.' }";
     return {
         {text, {GetSystemProgram("curl.exe"), "-fL", "--retry", "2", "-o", file, url}, file, {}},
@@ -152,7 +215,7 @@ std::vector<clPython::Step> GetCppSteps(const wxString& tools, bool with_git)
     }
     steps.push_back({_("Downloading the compiler, debugger and tools (about 400 MB, this takes a while)..."),
                      run(unlock + command),
-                     Join(msys, "ucrt64\\bin\\xmake.exe"),
+                     Join(msys, "ucrt64\\" + wxString(kXmakeFile)),
                      {}});
     return steps;
 }

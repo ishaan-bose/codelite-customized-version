@@ -116,6 +116,14 @@ jobs:
       shell: bash
       run: ls -lR /c/codelite-fork-test
 
+    - name: Screenshots (temporary)
+      continue-on-error: true
+      timeout-minutes: 8
+      shell: pwsh
+      run: |
+        pip install --quiet pillow
+        python -I .github/shot.py
+
     # Last, so that a failing test does not keep the installer from being made and tried. A test that waits for a window
     # nobody can see would otherwise run for hours
     - name: Test

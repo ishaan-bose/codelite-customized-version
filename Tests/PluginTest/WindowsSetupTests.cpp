@@ -123,3 +123,20 @@ TEST_CASE("Windows: Terminate() ends also the programs of the program")
     delete process;
 }
 #endif
+
+TEST_CASE("Windows setup: only what did not finish is removed")
+{
+    const auto folder = std::filesystem::temp_directory_path() / "codelite-test-cleanup";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder / "half");
+    std::ofstream{folder / "done.exe"} << "x";
+    const wxString half = wxString::FromUTF8((folder / "half").string());
+    const wxString done = wxString::FromUTF8((folder / "done.exe").string());
+    const wxString missing = wxString::FromUTF8((folder / "missing.exe").string());
+
+    CHECK(clWindowsSetup::GetCleanupSteps({{{half}, {done}}}).empty());
+    const auto steps = clWindowsSetup::GetCleanupSteps({{{half, missing}, {missing}}});
+    REQUIRE(steps.size() == 1);
+    CHECK(steps[0].command.back() == half);
+    std::filesystem::remove_all(folder);
+}

@@ -24,6 +24,22 @@ constexpr const char* kRustToolchain = "stable-x86_64-pc-windows-gnu";
 
 /// In the MSYS2 of CodeLite: it was set up completely
 constexpr const char* kMsysReadyFile = ".codelite-ready";
+/// Xmake in the folder ucrt64 of MSYS2. The package has only scripts in bin, the program is here
+constexpr const char* kXmakeFile = "share\\xmake\\xmake.exe";
+/// In the folder of Cargo: CodeLite installed this Rust, so the uninstaller may offer to remove it
+constexpr const char* kOwnRustFile = ".codelite-installed";
+
+/// One thing that a setup installs
+struct Part {
+    std::vector<wxString> created; ///< files and folders that were not complete before the setup
+    std::vector<wxString> proof;   ///< all of these are there: the part is finished
+};
+
+/// Call before a setup. What it names can be removed when the part does not finish
+WXDLLIMPEXP_SDK std::vector<Part>
+FindParts(const wxString& tools, const wxString& cargo_home, const wxString& rustup_home, const wxString& data_dir);
+/// The steps that remove the parts that did not finish
+WXDLLIMPEXP_SDK std::vector<clPython::Step> GetCleanupSteps(const std::vector<Part>& parts);
 
 /// How much room the C and C++ tools need, in GB
 constexpr int kCppNeededGb = 4;

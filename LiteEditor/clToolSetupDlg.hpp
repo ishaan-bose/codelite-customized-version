@@ -2,6 +2,7 @@
 
 #include "AsyncProcess/asyncprocess.h"
 #include "Python/clPython.hpp"
+#include "clWindowsSetup.hpp"
 #include "cl_command_event.h"
 #include "terminal_view.h"
 
@@ -83,6 +84,7 @@ private:
     void OnTimer(wxTimerEvent& event);
     void TypeCommand();
     bool StartStep();
+    void RememberWhatWasInstalled();
     bool StartNextStep();
 
     wxString m_tool;
@@ -92,7 +94,9 @@ private:
     bool m_can_install = false;
     std::optional<int> m_exit_code; ///< of the step that ended last
     bool m_is_stopped = false;
-    wxBoxSizer* m_top = nullptr; // for the controls of a subclass
+    bool m_is_cleaning = false;                ///< Windows: the partly installed files are removed now
+    std::vector<clWindowsSetup::Part> m_parts; ///< Windows: what this setup installs
+    wxBoxSizer* m_top = nullptr;               // for the controls of a subclass
     wxStaticText* m_text = nullptr;
     wxStaticText* m_missing = nullptr;
     wxTextCtrl* m_commandText = nullptr;

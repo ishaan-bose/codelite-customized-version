@@ -478,6 +478,17 @@ void clToolSetupDlg::OnInstall(wxCommandEvent& event)
         return;
     }
     m_is_stopped = false;
+    m_is_cleaning = false;
+    if (kWindows) {
+        wxString rustup_home;
+        if (!::wxGetEnv("RUSTUP_HOME", &rustup_home) || rustup_home.empty()) {
+            rustup_home = wxGetHomeDir() + "\\.rustup";
+        }
+        m_parts = clWindowsSetup::FindParts(clWindowsTools::GetToolsFolder(),
+                                            clCargo::GetCargoHome(),
+                                            rustup_home,
+                                            clStandardPaths::Get().GetUserDataDir());
+    }
     m_steps = GetSteps();
     bool started = false;
     const wxString text = GetScript();
@@ -530,7 +541,8 @@ bool clToolSetupDlg::StartNextStep()
     const bool worked = (step.may_fail || m_exit_code.value_or(0) == 0) &&
                         (step.file.empty() || wxFileName::Exists(step.file)) &&
                         (step.output.empty() || m_step_output.Contains(step.output));
-    return !m_is_stopped && worked && StartStep();
+    // Removing goes on until the end
+    return (m_is_cleaning || (!m_is_stopped && worked)) && StartStep();
 }
 
 void clToolSetupDlg::OnOutput(clProcessEvent& event)
@@ -558,6 +570,24 @@ void clToolSetupDlg::OnTerminated(clProcessEvent& event)
         return;
     }
     m_steps.clear();
+    if (kWindows) {
+        if (!m_is_cleaning) {
+            // What did not finish is not left on the disk
+            m_steps = clWindowsSetup::GetCleanupSteps(m_parts);
+            m_is_cleaning = true;
+            if (StartStep()) {
+                m_cancel->Disable();
+                return;
+            }
+            m_steps.clear();
+            m_is_cleaning = false;
+        } else {
+            m_cancel->Enable();
+            m_log->AppendText(_("The partly installed files were removed. The messages above say what happened.") +
+                              "\n");
+        }
+        RememberWhatWasInstalled();
+    }
     if (!IsShown()) {
         Show(); // the user must see how it ended
     }
@@ -571,6 +601,24 @@ void clToolSetupDlg::OnTerminated(clProcessEvent& event)
     }
     SetState(IsReady() ? State::kDone : State::kReady);
     SendDone();
+}
+
+/// For the uninstaller, which asks if the downloaded tools are removed too
+void clToolSetupDlg::RememberWhatWasInstalled()
+{
+    const wxString tools = clWindowsTools::GetToolsFolder();
+    if (wxFileName::DirExists(tools)) {
+        FileUtils::WriteFileContent(
+            wxFileName(clStandardPaths::Get().GetUserDataDir(), "tools-folder.txt"), tools, wxConvUTF8);
+    }
+    // The part of Rust is only listed when there was no Rust before
+    for (const auto& part : m_parts) {
+        const wxString home = clCargo::GetCargoHome();
+        if (!part.created.empty() && part.created[0] == home && wxFileName::FileExists(home + "\\bin\\rustup.exe")) {
+            FileUtils::WriteFileContent(
+                wxFileName(home, clWindowsSetup::kOwnRustFile), "CodeLite installed this Rust\n");
+        }
+    }
 }
 
 void clToolSetupDlg::TypeCommand()
@@ -623,6 +671,9 @@ void clToolSetupDlg::OnCopyCommand(wxCommandEvent& event)
 void clToolSetupDlg::OnCancel(wxCommandEvent& event)
 {
     wxUnusedVar(event);
+    if (m_is_cleaning) {
+        return;
+    }
     if (m_process) {
         // The script deletes its files
         m_is_stopped = true;
