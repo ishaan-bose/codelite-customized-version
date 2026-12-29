@@ -97,7 +97,7 @@ public:
         gdk_window_shape_combine_region(window, region, 0, 0);
         cairo_region_destroy(region);
 #else
-        wxRegion region(wxRect(GetClientSize()));
+        wxRegion region{wxRect(GetClientSize())};
         region.Subtract(wxRect(GetClientSize()).Deflate(clTheme::Scale(3)));
         SetShape(region);
 #endif

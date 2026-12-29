@@ -645,6 +645,7 @@ function build() {
 }
 
 function package() {
+  check_prerequistes
   build
   if [[ "${OS_NAME}" == *MINGW* ]]; then
     cd ${BUILD_DIR}

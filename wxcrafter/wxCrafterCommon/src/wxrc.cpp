@@ -13,6 +13,7 @@
 #include "fileextmanager.h"
 #include "wxc_project_metadata.h"
 
+#include <functional>
 #include <utility>
 #include <wx/arrimpl.cpp>
 #include <wx/ffile.h>
@@ -84,6 +85,14 @@ wxString wxcXmlResourceCmp::GetInternalFileName(const wxString& name, const wxAr
     name2.Replace(wxT("?"), wxT("_"));
 
     wxString s = wxFileNameFromPath(m_outputCppFile) + wxT("$") + name2;
+
+    // Windows cannot create a file whose full path has 260 characters or more, and `name2` can hold a full path. A
+    // build folder as deep as the one of GitHub's runners is enough to get there: then keep a hash and the file name
+    if (m_outputPath.length() + 1 + s.length() > 250) {
+        const size_t hash = std::hash<std::wstring>{}(name2.ToStdWstring());
+        s = wxFileNameFromPath(m_outputCppFile) + wxT("$") + wxString::Format(wxT("%llx_"), (unsigned long long)hash) +
+            wxFileNameFromPath(name);
+    }
 
     if (wxFileExists(s) && flist.Index(s) == wxNOT_FOUND) {
         for (int i = 0;; i++) {
