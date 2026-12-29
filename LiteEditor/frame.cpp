@@ -3143,6 +3143,7 @@ void clMainFrame::OnStopExecutedProgramUI(wxUpdateUIEvent& event)
     CHECK_SHUTDOWN();
     clExecuteEvent e(wxEVT_CMD_IS_PROGRAM_RUNNING, GetId());
     e.SetEventObject(this);
+    e.SetString("stop"); // also a program that only Stop concerns, such as one of the AI
     e.SetAnswer(false);
     EventNotifier::Get()->ProcessEvent(e);
 

@@ -10,6 +10,8 @@
 #include "LSP/LSPEvent.h"
 #include "LSP/LSPManager.hpp"
 #include "Python/clPython.hpp"
+#include "RunDebug/SourceScan.hpp"
+#include "StringUtils.h"
 #include "build_settings_config.h"
 #include "clSettingsAccess.hpp"
 #include "clWorkspaceManager.h"
@@ -379,7 +381,27 @@ std::optional<AgentTools::Reply> AgentTools::DebugPython(const Request& request,
     wxString file;
     if (!m_manager->ResolveInside(name, request.folder, file) || !wxFileName::FileExists(file) ||
         !file.EndsWith(".py")) {
-        return Refuse("Say which Python file of the project: codelite-tools debug <file.py>");
+        return Refuse("Say which Python file of the project: codelite-tools debug <file.py> [test name]");
+    }
+    // One test of the file instead of the file
+    wxString test = request.args.size() > 2 ? request.args[2] : wxString();
+    if (!test.empty()) {
+        wxString text;
+        FileUtils::ReadFileContent(file, text);
+        const auto tests = SourceScan::FindPythonTests(text.ToStdString(wxConvUTF8));
+        const std::string wanted = test.ToStdString(wxConvUTF8);
+        const auto where = std::ranges::find_if(tests, [&wanted](const SourceScan::Test& found) {
+            return found.name == wanted || found.name.ends_with("::" + wanted);
+        });
+        if (where == tests.end()) {
+            wxString names;
+            for (const auto& found : tests) {
+                names << "\n" << wxString::FromUTF8(found.name);
+            }
+            return Refuse(names.empty() ? wxString("This file has no tests.")
+                                        : "This file has no test with that name. Its tests:" + names);
+        }
+        test = wxString::FromUTF8(where->name);
     }
     const wxString interpreter = clPython::FindInterpreter(wxFileName(file).GetPath());
     if (interpreter.empty()) {
@@ -387,7 +409,33 @@ std::optional<AgentTools::Reply> AgentTools::DebugPython(const Request& request,
     }
     clDebugEvent event(wxEVT_QUICK_DEBUG);
     event.SetDebuggerName("debugpy");
-    event.SetExecutableName(file);
+    if (test.empty()) {
+        event.SetExecutableName(file);
+    } else {
+        const bool has_pytest = clPython::ReadInstalled(folder).contains("pytest");
+        if (!has_pytest && test.Contains("::") == false) {
+            return Refuse("A test function needs the library pytest: codelite-tools add-library \"pytest\" "
+                          "\"to run the tests\"");
+        }
+        // The debugger can only start a file, so this one starts the test module like `python -m` does
+        const wxString starter = clPython::GetDebuggerFolder() + "/codelite_test.py";
+        if (!FileUtils::WriteFileContent(starter,
+                                         "import os, runpy, sys\n"
+                                         "sys.path[0] = os.getcwd()\n"
+                                         "module = sys.argv.pop(1)\n"
+                                         "runpy.run_module(module, run_name='__main__', alter_sys=True)\n")) {
+            return Refuse("The test could not be started.");
+        }
+        std::vector<wxString> words;
+        if (has_pytest) {
+            words = {"pytest", "-s", file + "::" + test};
+        } else {
+            words = {"unittest", "-v", "-k", test.AfterLast(':'), file};
+        }
+        event.SetExecutableName(starter);
+        event.SetArguments(StringUtils::BuildCommandFromArray(words));
+        event.SetBreakAtMain(false);
+    }
     event.SetString(interpreter);
     event.SetWorkingDirectory(folder);
     event.SetInLock(true);

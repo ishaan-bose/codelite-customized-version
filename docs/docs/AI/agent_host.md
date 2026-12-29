@@ -130,7 +130,7 @@ Folders that a build or a package manager can make again (for example `node_modu
 | `AI is on for this project` | Off: no agent, no lock and no question in this project. The same as `AI` > `Use AI in This Project` |
 | `Permitted folders` | The agent can do everything in them. Do not keep passwords there |
 | `Shared read-only` | Libraries and tools outside of the project |
-| `Allow run` | The AI can start your program. Force Stop switches this off again |
+| `Allow run` | The AI can start your program. `Run` > `Stop Running Program` ends it. Force Stop switches this off again |
 | `With internet` | For what the AI runs and builds |
 | `Secrets` | Tokens for your program, as environment variables. The AI sees only the names. A ticked secret is also given to the program when the AI runs it |
 | `Build in the lock` | Your own builds also see only the project. On by default, because a build file can contain commands of the AI |

@@ -278,6 +278,11 @@ void Diagnostic::FromJSON(const JSONItem& json)
     m_range.FromJSON(json.namedObject("range"));
     m_message = json.namedObject("message").toString();
     m_severity = json.namedObject("severity").fromNumber(DiagnosticSeverity::Error);
+    // For a Python library with known types (yaml, requests) basedpyright only warns about a missing import, but the
+    // program fails when it runs
+    if (m_message.StartsWith("Import \"") && m_message.EndsWith("\" could not be resolved from source")) {
+        m_severity = DiagnosticSeverity::Error;
+    }
     m_source = json.namedObject("source").toString();
     const JSONItem tags = json.namedObject("tags");
     m_unnecessary = false;
