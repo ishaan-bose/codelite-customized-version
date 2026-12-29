@@ -1096,7 +1096,7 @@ if(NOT WXC_APP)
   add_subdirectory(codelite-generate-themes)
   add_subdirectory(codelite_echo)
 
-  # The lock of the AI agents (Linux only, it adds nothing elsewhere)
+  # The lock of the AI agents (Linux and Windows, it adds nothing elsewhere)
   add_subdirectory(AgentGuard)
 
   add_subdirectory(LiteEditor)

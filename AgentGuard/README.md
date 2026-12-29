@@ -1,6 +1,6 @@
 # AgentGuard: the lock of the AI agents
 
-This folder is the security part of the AI agents, for Linux. It has no windows and uses nothing of CodeLite, so it can be read and tested alone. Do not mix changes in this folder with other features.
+This folder is the security part of the AI agents, for Linux and Windows (see the last part). It has no windows and uses nothing of CodeLite, so it can be read and tested alone. Do not mix changes in this folder with other features.
 
 **This code is not the wall.** Linux is the wall, through two widely used programs. The code here starts them with the right options, checks the result, and ends everything.
 
@@ -52,3 +52,32 @@ python3 AgentGuard/tests/test_safepoints.py <folder with codelite-agent-guard>
 ```
 
 Run them as a normal user, not as root. `CODELITE_TEST_HOST=<address>` chooses the one allowed address of the test.
+
+## Windows
+
+Same start file and same messages to CodeLite, other walls. **Nothing of this has run on a real Windows computer yet.**
+Cross-compiled with mingw-w64, and the MXC request was accepted by MXC's own schema and parser.
+
+| Job | Done by |
+|---|---|
+| Files, clipboard, internet closed | MXC 1.3.0, `wxc-exec.exe`, backend `processcontainer` (Windows 11 24H2, build 26100.9278 or newer) |
+| Allowed internet addresses | Smokescreen, built with one signal removed, see `scripts/install-agent-tools.ps1` |
+| End everything | A Windows job object with "kill on close" around MXC and the gate |
+| Copies of the project | `git` in a lock without internet |
+| `codelite-tools` | Files in `runtime\door`: a lock has no private socket |
+
+| File | Content |
+|---|---|
+| `windows/MxcPolicy.cpp` | The request for MXC: what the lock can see |
+| `windows/guard.cpp` | `codelite-agent-guard.exe`: `MakeRequest()` chooses the folders |
+| `windows/Lock.cpp` | `InsideCheck()`: what must be impossible, tried from inside before each start |
+
+Open points, to be tried on a real computer (each one is checked at run time and fails closed, unless noted):
+
+- A read-only `.git` inside a writable project is not described in MXC's documents.
+- A gate that is a normal program needs `hostLoopback: allow`. Outgoing connections should still reach only the gate. Incoming
+  connections to servers in the lock are possible on newer Windows (not checked).
+- The clipboard check reads the job limits of Windows. If MXC closes the clipboard another way, the check refuses.
+- Whether Claude Code, Codex, OpenCode, Git and the compilers work inside the lock.
+- Named pipes and shared memory of other programs are as closed as MXC makes them (not checked).
+- There is no Windows "rogue agent" test yet.

@@ -415,6 +415,13 @@ void AgentHost::OnUseAI(wxCommandEvent& event)
     if (!on && !AskEndAgents(EventNotifier::Get()->TopFrame())) {
         return;
     }
+#ifdef __WXMSW__
+    // Windows: without a lock that works, AI stays off
+    if (wxString why; on && !AgentLocks::Get().IsReady(why)) {
+        ::wxMessageBox(why, _("AI Agents"), wxOK | wxICON_WARNING, EventNotifier::Get()->TopFrame());
+        return;
+    }
+#endif
     m_manager->SetAiOn(on);
     clGetManager()->SetStatusMessage(
         on ? _("AI is on. Start an agent with AI > Launch an AI Agent") : _("AI is off"), 10);
