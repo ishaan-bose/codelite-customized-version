@@ -782,7 +782,11 @@ std::optional<AgentTools::Reply> AgentTools::DoStatus(const Request& request)
                                                      : clCargoProject::Get().GetProgram();
         }
         text << "program: " << program << " " << config->GetArgs() << "\n";
-        text << "compiler: " << config->GetCompiler() << ", debugger: " << config->GetDebugger() << "\n";
+        if (IsPythonProject() && config->GetExecutable().empty()) {
+            text << "language: Python, debug with: codelite-tools debug <file.py> [test name]\n";
+        } else {
+            text << "compiler: " << config->GetCompiler() << ", debugger: " << config->GetDebugger() << "\n";
+        }
     }
     if (clCxxWorkspaceST::Get()->IsOpen()) {
         text << "files: this project has a list of its files. After you made a new file: codelite-tools project-file "
