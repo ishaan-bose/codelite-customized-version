@@ -389,7 +389,18 @@ std::optional<AgentTools::Reply> AgentTools::DoDebug(const Request& request)
     clDebugEvent event(wxEVT_DBG_UI_START);
     event.SetDebuggerName("gdb-dap");
     event.SetInLock(true);
-    event.SetArguments(GetDebugArguments(request.args));
+    // Another program of the project than the one that F5 starts, for example its tests
+    wxArrayString words = request.args;
+    if (words.size() > 1 && words[1].StartsWith("--program=")) {
+        wxString program;
+        if (!m_manager->ResolveInside(words[1].AfterFirst('='), request.folder, program) ||
+            !wxFileName::FileExists(program)) {
+            return Refuse("There is no such program in the project. Build it first.");
+        }
+        event.SetExecutableName(program);
+        words.RemoveAt(1);
+    }
+    event.SetArguments(GetDebugArguments(words));
     if (!EventNotifier::Get()->ProcessEvent(event)) {
         return Refuse("The debugger \"gdb-dap\" is not set up. The user can add it: File > Preferences > Additional > "
                       "Debug Adapter Client > Scan.");

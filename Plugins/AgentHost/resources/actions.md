@@ -30,7 +30,7 @@
 - `program-output [lines]`: what the last program printed, also one that the user started
 - `breakpoint <file>:<line> [on|off]`: add a breakpoint, or remove it with off
 - `breakpoints`: the list of the breakpoints
-- `debug [arguments]`: start the debugger in the lock. For C, C++ and Rust, the words after it are the arguments of the program. For Python: `debug <file.py>` (default main.py), or one test: `debug <test_file.py> <test_name>`. Only if the user allowed you to run the project. Set a breakpoint first
+- `debug [--program=<path>] [arguments]`: start the debugger in the lock. For C, C++ and Rust, the words after it are the arguments of the program. The debugger can stop at the start of main first: then use do continue. `--program=` debugs another program of the project: one Rust test with `debug --program=target/debug/deps/<name> <test name> --exact` (`build tests` prints the path), or the tests of an Xmake project. For Python: `debug <file.py>` (default main.py), or one test: `debug <test_file.py> <test_name>`. Only if the user allowed you to run the project. Set a breakpoint first
 - `variables [number]`: the local variables while the program is stopped, or the parts of the one with this number. Secrets are shown as ***
 - `call-stack [number]`: the functions that are running now, or choose one of them. `variables` is then about that one
 - `threads`: the threads of the program

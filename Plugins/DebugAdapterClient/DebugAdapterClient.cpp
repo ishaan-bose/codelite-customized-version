@@ -535,8 +535,11 @@ void DebugAdapterClient::OnDebugStart(clDebugEvent& event)
     wxString exepath = command->argv[0];
     command->argv.erase(command->argv.begin());
     wxString args = StringUtils::BuildCommandFromArray(command->argv);
-    // "codelite-tools debug <arguments>" of an AI
-    if (event.IsInLock() && !event.GetArguments().empty()) {
+    // "codelite-tools debug" of an AI: it can name the arguments, and another program of the project
+    if (event.IsInLock() && !event.GetExecutableName().empty()) {
+        exepath = event.GetExecutableName();
+        args = event.GetArguments();
+    } else if (event.IsInLock() && !event.GetArguments().empty()) {
         args = event.GetArguments();
     }
     clEnvList_t env = workspace->GetEnvironment();

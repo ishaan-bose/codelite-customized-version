@@ -1068,6 +1068,14 @@ void AgentTools::OnBuildEnded(clBuildEvent& event)
             text << " " << errors << " errors, " << warnings << " warnings.";
         }
         text << "\n";
+        // "build tests" of a Rust project: say how many tests passed, also when all of them did
+        for (const wxString& line : GetLines(output)) {
+            // "Running ..." names the program of the tests, for "debug --program="
+            if (line.Contains("test result:") || line.Contains("Running unittests") ||
+                line.Contains("Running tests/")) {
+                text << line.Left(400) << "\n";
+            }
+        }
         static const std::array kSigns = {" error:",
                                           " error ",
                                           "undefined reference",
