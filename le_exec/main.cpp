@@ -1,4 +1,4 @@
-// codelite-exec [--title "Text"] <command line>
+// codelite-exec <command line>
 // Runs a program in this console window, then keeps the window open until a key is pressed.
 #include <conio.h>
 #include <stdio.h>
@@ -32,25 +32,11 @@ int main()
     // The command line is used as it is: "main" with arguments would lose the quotes and every letter that is not in
     // the code page of Windows
     const wchar_t* command = skip_word(GetCommandLineW());
-    wchar_t title[260] = L"";
-    if (wcsncmp(command, L"--title ", 8) == 0) {
-        const wchar_t* start = command + 8;
-        command = skip_word(start);
-        const wchar_t quote = L'"';
-        if (*start == quote) {
-            ++start;
-        }
-        size_t length = 0;
-        while (start[length] && start[length] != quote && length + 1 < 260) {
-            ++length;
-        }
-        wmemcpy(title, start, length);
-    }
     if (!*command) {
         printf("Usage: codelite-exec <program_name> [arguments...]\n");
         return 1;
     }
-    SetConsoleTitleW(*title ? title : command);
+    SetConsoleTitleW(command);
     // Programs write UTF-8
     SetConsoleOutputCP(CP_UTF8);
     // CodeLite can start us with Ctrl+C switched off, and the program would get that too

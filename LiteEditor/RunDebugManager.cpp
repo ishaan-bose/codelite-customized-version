@@ -26,7 +26,6 @@
 #include "cl_standard_paths.h"
 #include "codelite_events.h"
 #include "debuggerpane.h"
-#include "environmentconfig.h"
 #include "event_notifier.h"
 #include "fileutils.h"
 #include "frame.h"
@@ -200,9 +199,6 @@ RunDebugManager::RunDebugManager()
     m_run_timer.SetOwner(this);
     Bind(wxEVT_TIMER, &RunDebugManager::OnCheckRunOutput, this, m_run_timer.GetId());
     Bind(wxEVT_ASYNC_PROCESS_TERMINATED, &RunDebugManager::OnBuildTerminated, this);
-#ifdef __WXMSW__
-    Bind(wxEVT_END_PROCESS, &RunDebugManager::OnConsoleClosed, this);
-#endif
 
     auto notifier = EventNotifier::Get();
     notifier->Bind(wxEVT_GET_IS_BUILD_IN_PROGRESS, &RunDebugManager::OnIsBuildInProgress, this);
@@ -262,67 +258,7 @@ RunDebugManager::~RunDebugManager()
     frame->Unbind(wxEVT_MENU, &RunDebugManager::OnToggleStepMyCode, this, XRCID("toggle_step_my_code_only"));
     frame->Unbind(wxEVT_MENU, &RunDebugManager::OnToggleInlineValues, this, XRCID("toggle_inline_values"));
     wxDELETE(m_process);
-#ifdef __WXMSW__
-    for (auto& [pid, console] : m_consoles) {
-        console.process->Detach(); // the program goes on, and this object deletes itself
-    }
-#endif
 }
-
-#ifdef __WXMSW__
-void RunDebugManager::StartConsole(const wxString& key,
-                                   wxString command,
-                                   const wxString& working_dir,
-                                   const wxString& title)
-{
-    const wxString before = command;
-    if (wxString why; !clProcessLock::ApplyToShellCommand(command, working_dir, why)) {
-        ShowError(why);
-        return;
-    }
-    if (command == before) {
-        // /s: cmd removes only the first and the last quote
-        wxString shell;
-        ::wxGetEnv("ComSpec", &shell);
-        command = clProcessLock::Quote(shell) + " /d /s /c \"" + command + "\"";
-    }
-    const wxString runner = clStandardPaths::Get().GetBinaryFullPath("codelite-exec");
-    command = clProcessLock::Quote(runner) + " --title \"" + title + "\" " + command;
-
-    const EnvSetter env_setter;
-    wxExecuteEnv execute_env;
-    execute_env.cwd = working_dir;
-    auto* process = new wxProcess(this);
-    const long pid = ::wxExecute(command, wxEXEC_ASYNC | wxEXEC_SHOW_CONSOLE, process, &execute_env);
-    if (pid <= 0) {
-        delete process;
-        ShowError(_("Could not start the program:\n") + command);
-        return;
-    }
-    m_consoles[pid] = {key, process};
-}
-
-void RunDebugManager::CloseConsole(const wxString& key)
-{
-    for (const auto& [pid, console] : m_consoles) {
-        if (console.key == key) {
-            wxLogNull no_log; // it can be gone already
-            ::wxKill(pid, wxSIGKILL, nullptr, wxKILL_CHILDREN);
-        }
-    }
-}
-
-void RunDebugManager::OnConsoleClosed(wxProcessEvent& event)
-{
-    const auto iter = m_consoles.find(event.GetPid());
-    if (iter == m_consoles.end()) {
-        event.Skip();
-        return;
-    }
-    delete iter->second.process;
-    m_consoles.erase(iter);
-}
-#endif
 
 // ---------------------------------------------------------------------------
 // Configurations
@@ -604,8 +540,10 @@ bool RunDebugManager::DoStart(clEditor* editor, Action action, const wxString& t
 
     executable.Mkdir(wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL);
 #ifdef __WXMSW__
-    // Windows can not delete a program that runs, and it needs a moment after the program was stopped
-    CloseConsole(session.filename);
+    // Windows can not delete a program that runs: close its terminal first, and give the program a moment to end
+    if (auto terminals = clGetManager()->GetTerminalManager()) {
+        terminals->CloseTerminal(m_run_terminals[session.filename].get());
+    }
     for (int i = 0; i < 40 && executable.FileExists(); ++i) {
         wxLogNull no_log;
         if (::wxRemoveFile(session.executable)) {
@@ -719,21 +657,14 @@ void RunDebugManager::DoRun()
     }
     const auto env = ShellText::ParseEnvironment(m_session.config.environment.ToStdString(wxConvUTF8));
     wxString command = BuildTypedCommand(env, program, m_session.config.args.ToStdString(wxConvUTF8));
-    const wxFileName file(m_session.filename);
-    wxString title = _("Run: ") + file.GetFullName();
-#ifdef __WXMSW__
-    // The output of a console window can not be read, so the Problems tab does not get the errors of this run
-    m_run_output.clear();
-    SendRunOutput();
-    CloseConsole(m_session.filename);
-    StartConsole(m_session.filename, command, GetWorkingDirectory(), title);
-#else
     if (wxString why; !clProcessLock::ApplyToShellCommand(command, GetWorkingDirectory(), why)) {
         ShowError(why);
         return;
     }
 
     // One terminal for each file. A new shell every time: the previous program could still wait for input
+    const wxFileName file(m_session.filename);
+    wxString title = _("Run: ") + file.GetFullName();
     auto terminals = clGetManager()->GetTerminalManager();
     CHECK_PTR_RET(terminals);
     terminals->CloseTerminal(m_run_terminals[m_session.filename].get());
@@ -759,7 +690,6 @@ void RunDebugManager::DoRun()
     SendRunOutput();
     m_run_timer.Start(kCheckIntervalMs);
     terminal->GetCtrl()->CallAfter(&wxWindow::SetFocus);
-#endif
 }
 
 void RunDebugManager::SendRunOutput()
@@ -998,17 +928,13 @@ bool RunDebugManager::RunAllTests()
         OpenPythonSetup();
         return true;
     }
-    const std::vector<std::string> program = {
-        python.ToStdString(wxConvUTF8), "-m", HasPytest(folder) ? "pytest" : "unittest"};
-    wxString command = BuildTypedCommand({}, program, "");
-#ifdef __WXMSW__
-    CloseConsole(folder);
-    StartConsole(folder, command, folder, _("Tests"));
-#else
     auto terminals = clGetManager()->GetTerminalManager();
     if (!terminals) {
         return true;
     }
+    const std::vector<std::string> program = {
+        python.ToStdString(wxConvUTF8), "-m", HasPytest(folder) ? "pytest" : "unittest"};
+    wxString command = BuildTypedCommand({}, program, "");
     if (wxString why; !clProcessLock::ApplyToShellCommand(command, folder, why)) {
         ShowError(why);
         return true;
@@ -1019,7 +945,6 @@ bool RunDebugManager::RunAllTests()
         terminal->GetCtrl()->SendCommand(command);
         terminal->GetCtrl()->CallAfter(&wxWindow::SetFocus);
     }
-#endif
     return true;
 }
 
