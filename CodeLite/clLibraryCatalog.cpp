@@ -180,6 +180,9 @@ std::vector<std::string> clCppLibrary::GetSystemPackages() const
         // A new Ubuntu has no curl, and vcpkg stops without these
         std::vector<std::string> tools{"git", "curl", "zip", "unzip", "tar"};
         tools.push_back(system == "rpm" ? "/usr/bin/pkg-config" : system == "pacman" ? "pkgconf" : "pkg-config");
+        if (system == "msys2") {
+            tools = {"mingw-w64-ucrt-x86_64-git", "curl", "zip", "unzip", "tar", "mingw-w64-ucrt-x86_64-pkgconf"};
+        }
         for (const auto& tool : tools) {
             if (std::ranges::find(packages, tool) == packages.end()) {
                 packages.push_back(tool);
@@ -273,7 +276,7 @@ std::string clLibraryCatalog::Load(const std::filesystem::path& folder, const st
 
 void clLibraryCatalog::UseSystem(const std::filesystem::path& folder, const std::string& system)
 {
-    if (system != "rpm" && system != "pacman") {
+    if (system != "rpm" && system != "pacman" && system != "msys2") {
         return;
     }
     std::ifstream file{folder / "system-packages.json"};
@@ -304,8 +307,41 @@ void clLibraryCatalog::UseSystem(const std::filesystem::path& folder, const std:
         list = std::move(packages);
     };
 
+    // Windows: some libraries are taken ready from MSYS2, and others do not work
+    nlohmann::json windows;
+    if (system == "msys2") {
+        std::ifstream windows_file{folder / "windows-libraries.json"};
+        windows = nlohmann::json::parse(windows_file, nullptr, false);
+    }
+    const auto find_windows = [&windows](const char* list, const std::string& name) -> const nlohmann::json* {
+        if (!windows.is_object() || !windows.contains(list) || !windows[list].is_object()) {
+            return nullptr;
+        }
+        const auto item = windows[list].find(name);
+        return item == windows[list].end() ? nullptr : &*item;
+    };
+
     for (auto& library : m_libraries) {
         library.system = system;
+        if (const auto* ready = find_windows("ready", library.name); ready && ready->is_object()) {
+            library.package = GetString(*ready, "package");
+            library.system_packages = GetStrings(*ready, "install");
+            library.links = GetStrings(*ready, "links");
+            library.target_lines = GetStrings(*ready, "target_lines");
+            library.root_lines.clear();
+            library.configs.clear();
+            library.parts.clear();
+            library.needs.clear();
+            library.copy.clear();
+            library.system_copy = !library.package.empty();
+            continue;
+        }
+        if (const auto* reason = find_windows("unavailable", library.name); reason && reason->is_string()) {
+            library.install = clCppLibrary::Install::kByHand;
+            library.note = "CodeLite can not install it on Windows. " + reason->get<std::string>() +
+                           (library.note.empty() ? "" : " " + library.note);
+            continue;
+        }
         for (auto& part : library.parts) {
             std::string unknown;
             translate(part.system_packages, unknown);

@@ -653,9 +653,13 @@ void clAddPythonDlg::OnTerminated(clProcessEvent& event)
             if (!m_versions.empty() && json.contains("releases") && json["releases"].contains(m_versions[0])) {
                 for (const auto& file : json["releases"][m_versions[0]]) {
                     const std::string filename = file.value("filename", "");
-                    if (filename.ends_with("none-any.whl") ||
-                        (filename.ends_with(".whl") && filename.find("x86_64") != std::string::npos &&
-                         filename.find("linux") != std::string::npos)) {
+#ifdef __WXMSW__
+                    const bool is_ours = filename.ends_with("win_amd64.whl");
+#else
+                    const bool is_ours = filename.ends_with(".whl") && filename.find("x86_64") != std::string::npos &&
+                                         filename.find("linux") != std::string::npos;
+#endif
+                    if (filename.ends_with("none-any.whl") || is_ours) {
                         m_size_mb = file.value("size", 0.0) / 1000000;
                         break;
                     }

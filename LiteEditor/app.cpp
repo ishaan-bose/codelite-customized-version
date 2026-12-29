@@ -25,6 +25,8 @@
 
 #include "app.h"
 
+#include "clWindowsTools.hpp"
+
 #include "StackWalker/StackWalker.hpp"
 
 #include <algorithm>
@@ -1211,6 +1213,9 @@ bool CodeLiteApp::OnInit()
 
     // If running under Cygwin terminal, adjust the environment variables
     AdjustPathForMSYSIfNeeded();
+
+    // Windows: the compiler, gdb, clangd and the other tools
+    clWindowsTools::AddToPath();
 
     // Ensure that FileUtils::RealPath handling is setup according to config
     FileUtils::RealPathSetModeResolveSymlinks(clConfig::Get().Read(kRealPathResolveSymlinks, true));

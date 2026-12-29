@@ -3,6 +3,7 @@
 #include "AsyncProcess/processreaderthread.h"
 #include "clProcessLock.hpp"
 #include "clSystemPackages.hpp"
+#include "clWindowsTools.hpp"
 #include "cl_standard_paths.h"
 #include "fileutils.h"
 
@@ -23,7 +24,7 @@ constexpr size_t kProcessFlags = IProcessCreateDefault | IProcessNoPty;
 wxString GetSystemOption()
 {
     const wxString family = clSystemPackages::GetFamily();
-    return family == "rpm" || family == "pacman" ? " --" + family : wxString();
+    return family == "rpm" || family == "pacman" || family == "msys2" ? " --" + family : wxString();
 }
 } // namespace
 
@@ -48,18 +49,33 @@ clLibraryInstaller::~clLibraryInstaller()
 
 wxString clLibraryInstaller::GetFolder() { return clStandardPaths::Get().GetDataDir() + "/cpp-libraries"; }
 
-wxString clLibraryInstaller::GetScript(const wxString& name) { return GetFolder() + "/" + name; }
+wxString clLibraryInstaller::GetScript(const wxString& name)
+{
+    return clWindowsTools::ToShellPath(GetFolder() + "/" + name);
+}
 
 wxString clLibraryInstaller::GetVcpkgFolder()
 {
+    // Windows: in the folder of the tools, because the home folder can have spaces in its name
+    const wxString tools = clWindowsTools::GetToolsFolder();
+    if (!tools.empty() && wxFileName::FileExists(tools + "/vcpkg/vcpkg.exe")) {
+        return tools + "/vcpkg";
+    }
     const wxString folder = clXmake::FindVcpkg();
+    if (folder.empty() && !tools.empty()) {
+        return tools + "/vcpkg";
+    }
     return folder.empty() ? clXmake::GetNewVcpkgFolder() : folder;
 }
 
 wxString clLibraryInstaller::GetSystemInstallCommand(const std::vector<std::string>& packages)
 {
     // The names have no spaces and no quotes, see clLibraryCatalog. Some have brackets: pkgconfig(alsa)
-    wxString command = "/bin/bash \"" + GetScript("install-system-packages.sh") + "\"" + GetSystemOption();
+    wxString bash = clWindowsTools::GetBash();
+    if (bash.Contains(" ")) {
+        bash = "\"" + bash + "\"";
+    }
+    wxString command = bash + " \"" + GetScript("install-system-packages.sh") + "\"" + GetSystemOption();
     for (const auto& package : packages) {
         command << " \"" << package << "\"";
     }
@@ -75,7 +91,7 @@ void clLibraryInstaller::CheckSystemPackages(const std::vector<std::string>& pac
     }
     m_check_output.clear();
 
-    std::vector<wxString> command{"/bin/bash", GetScript("check-system-packages.sh")};
+    std::vector<wxString> command{clWindowsTools::GetBash(), GetScript("check-system-packages.sh")};
     if (missing_only) {
         command.push_back("--missing-only");
     }
@@ -96,14 +112,21 @@ std::vector<clLibraryInstaller::Step> clLibraryInstaller::GetSteps(const Job& jo
         // Never download into the project: when the AI is on, only its lock may write there
         const wxString folder = clXmake::GetLibraryFilesFolder() + "/" + job.copy.AfterLast('/');
         wxFileName::Mkdir(folder, wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL); // the lock shares only what is there
-        std::vector<wxString> download{"/bin/bash", GetScript("copy-library.sh"), "download", folder};
+        const wxString shell_folder = clWindowsTools::ToShellPath(folder);
+        std::vector<wxString> download{
+            clWindowsTools::GetBash(), GetScript("copy-library.sh"), "download", shell_folder};
         for (const auto& file : job.files) {
             for (const auto& text : {file.url, file.path, file.sha256}) {
                 download.push_back(wxString::FromUTF8(text));
             }
         }
         steps.push_back({download, wxEmptyString, 0});
-        steps.push_back({{"/bin/bash", GetScript("copy-library.sh"), "copy", folder, job.project, job.copy},
+        steps.push_back({{clWindowsTools::GetBash(),
+                          GetScript("copy-library.sh"),
+                          "copy",
+                          shell_folder,
+                          clWindowsTools::ToShellPath(job.project),
+                          job.copy},
                          job.project,
                          IProcessBuildInLock});
     }

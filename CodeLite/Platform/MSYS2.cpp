@@ -1,5 +1,6 @@
 #include "MSYS2.hpp"
 
+#include "clWindowsTools.hpp"
 #include "cl_standard_paths.h"
 #include "file_logger.h"
 
@@ -21,6 +22,12 @@ constexpr const char* kMSYS2RegistryNameV2 = "MSYS2";
 
 std::optional<wxString> MSYS2::FindInstallDir()
 {
+    // The MSYS2 that CodeLite installs comes first. Not remembered: it can appear while CodeLite runs
+    const wxString own = clWindowsTools::GetToolsFolder() + "\\msys64";
+    if (wxFileName::FileExists(own + "\\usr\\bin\\bash.exe")) {
+        return own;
+    }
+
     if (m_checked_for_install_dir) {
         return m_install_dir;
     }
@@ -138,6 +145,8 @@ MSYS2::MSYS2()
     m_chroots.Add(R"(\clangarm64)");
 #else
     m_chroots.Add(R"(\clang64)");
+    // The compiler of the programs of the user: g++ and gdb
+    m_chroots.Add(R"(\ucrt64)");
 #endif
 }
 

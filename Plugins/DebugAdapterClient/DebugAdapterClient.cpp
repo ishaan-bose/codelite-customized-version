@@ -1048,7 +1048,9 @@ void DebugAdapterClient::OnDebugQuickDebug(clDebugEvent& event)
     }
 
 #ifdef __WXMSW__
-    fnExepath.SetExt("exe");
+    if (event.GetDebuggerName() != "debugpy") { // that one gets a ".py" file
+        fnExepath.SetExt("exe");
+    }
 #endif
 
     exe_to_debug = fnExepath.GetFullPath();
@@ -1092,8 +1094,12 @@ void DebugAdapterClient::OnDebugQuickDebug(clDebugEvent& event)
     }
     m_session.break_at_main = event.IsBreakAtMain();
     m_session.in_lock = is_locked_python;
+#ifndef __WXMSW__
     m_session.run_script = !m_session.in_lock && m_session.IsDebugpy() && !m_session.debug_over_ssh &&
                            fnExepath.GetExt().CmpNoCase("py") == 0;
+#else
+    m_session.run_script = false; // there is no /bin/sh, see StartSocketDap()
+#endif
     StartAndConnectToDapServer();
 }
 
@@ -1547,12 +1553,25 @@ bool DebugAdapterClient::StartSocketDap()
         // launch local process
         EnvSetter env; // apply CodeLite env variables
         auto env_list = ResolveEnvList(dap_server.GetEnvironment());
-        m_dap_server.reset(new DapProcess(::CreateAsyncProcess(
-            this,
-            command,
-            IProcessNoRedirect | IProcessWrapInShell | IProcessCreateWithHiddenConsole | IProcessNoPty,
-            wxEmptyString,
-            &env_list)));
+        size_t flags = IProcessNoRedirect | IProcessWrapInShell | IProcessCreateWithHiddenConsole | IProcessNoPty;
+        wxString folder;
+#ifdef __WXMSW__
+        // There is no script and no terminal of the Debug tab here: the program gets a window of its own, and its
+        // folder and arguments are given directly
+        if (m_session.IsDebugpy() && m_session.dap_server.GetConnectionString() != "stdio") {
+            flags = IProcessNoRedirect | IProcessWrapInShell | IProcessCreateConsole | IProcessNoPty;
+            folder = m_session.working_directory;
+            // A path with a space must stay one word
+            command = dap_server.GetCommand(false);
+            command.Replace("\"$(CurrentFileFullPath)\"", "$(CurrentFileFullPath)");
+            command.Replace("$(CurrentFileFullPath)", "\"$(CurrentFileFullPath)\"");
+            command = ReplacePlaceholders(command);
+            for (size_t i = 1; i < m_session.command.size(); ++i) {
+                command << " \"" << m_session.command[i] << "\"";
+            }
+        }
+#endif
+        m_dap_server.reset(new DapProcess(::CreateAsyncProcess(this, command, flags, folder, &env_list)));
     }
     return m_dap_server->IsOk();
 }

@@ -6,6 +6,7 @@
 #include "clProcessLock.hpp"
 #include "clProjectLibraries.hpp"
 #include "clSystemPackages.hpp"
+#include "clWindowsTools.hpp"
 #include "cl_config.h"
 #include "clangd/CompileCommandsGenerator.h"
 #include "codelite_events.h"
@@ -45,6 +46,12 @@ mode="$3"
 yes="$4"
 export XMAKE_STATS=n
 data=.codelite
+# Windows: the compiler is g++ of MinGW and the debugger is gdb. Without this, Xmake takes the one of Microsoft
+platform=
+if [ -n "$WINDIR" ]; then
+    PATH="/ucrt64/bin:/usr/bin:$PATH"
+    [ -x /ucrt64/bin/g++.exe ] && platform="-p mingw -a x86_64 --mingw=$(cygpath -m /ucrt64)"
+fi
 [ "$(id -u)" = 0 ] && export XMAKE_ROOT=y
 # The lock of the AI can only read the shared libraries. The few that CodeLite could not install there go into the folder
 # "build" of the project. A file for all projects does this: Xmake would save the settings of "xmake f" and "xmake g" in the
@@ -63,7 +70,7 @@ read)
     mkdir -p "$data/xmake"
     [ -d .xmake ] && cp -r .xmake "$data/xmake/.xmake"
     export XMAKE_CONFIGDIR="$PWD/$data/xmake"
-    "$xmake" f -m "$mode" --require=n --policies="network.mode:private" </dev/null || exit 1
+    "$xmake" f -m "$mode" $platform --require=n --policies="network.mode:private" </dev/null || exit 1
     # A new file makes clangd read everything again, so replace it only when it is different
     "$xmake" project -k compile_commands --lsp=clangd "$data/xmake" </dev/null &&
         ! cmp -s "$data/xmake/compile_commands.json" compile_commands.json &&
@@ -78,8 +85,8 @@ build)
         yes="--require=y $yes"
     fi
     # Xmake writes "error: " before the first error of the compiler. Without it, a click on the line finds the file
-    { "$xmake" f -m "$mode" $yes </dev/null && "$xmake" build </dev/null && : >"$data/xmake-build-ok"; } 2>&1 |
-        sed -u 's/^error: \([^:]*:[0-9][0-9]*:\)/\1/'
+    { "$xmake" f -m "$mode" $platform $yes </dev/null && "$xmake" build </dev/null && : >"$data/xmake-build-ok"; } 2>&1 |
+        sed -u 's/^error: \(\([A-Za-z]:\)\{0,1\}[^:]*:[0-9][0-9]*:\)/\1/'
     [ -f "$data/xmake-build-ok" ]
     ;;
 clean)
@@ -330,11 +337,14 @@ void clXmakeProject::Read()
     m_compile_commands_time = GetFileTime(GetFolder() + "/compile_commands.json");
     if (WriteScripts()) {
         // The code of the project runs now, so use the lock of the builds if there is one
-        m_process = ::CreateAsyncProcess(
-            this,
-            std::vector<wxString>{"/bin/sh", ".codelite/" + kShellFile, "read", clXmake::FindProgram(), m_read_mode},
-            IProcessCreateDefault | IProcessBuildInLock,
-            GetFolder());
+        m_process = ::CreateAsyncProcess(this,
+                                         std::vector<wxString>{clWindowsTools::GetSh(),
+                                                               ".codelite/" + kShellFile,
+                                                               "read",
+                                                               clWindowsTools::ToShellPath(clXmake::FindProgram()),
+                                                               m_read_mode},
+                                         IProcessCreateDefault | IProcessBuildInLock,
+                                         GetFolder());
     }
     if (!m_process) {
         clWARNING() << "Could not start Xmake to read" << GetFolder() << endl;
@@ -553,8 +563,11 @@ void clXmakeProject::StartBuild(const wxString& target)
         NotStarted();
         return;
     }
-    std::vector<wxString> command = {
-        "/bin/sh", ".codelite/" + kShellFile, target == "clean" ? "clean" : "build", clXmake::FindProgram(), GetMode()};
+    std::vector<wxString> command = {clWindowsTools::GetSh(),
+                                     ".codelite/" + kShellFile,
+                                     target == "clean" ? "clean" : "build",
+                                     clWindowsTools::ToShellPath(clXmake::FindProgram()),
+                                     GetMode()};
     if (!yes.empty()) {
         command.push_back(yes);
     }

@@ -1,0 +1,120 @@
+#include "clWindowsTools.hpp"
+
+#include <algorithm>
+#include <wx/filename.h>
+#include <wx/tokenzr.h>
+#include <wx/utils.h>
+
+#ifdef __WXMSW__
+#include "Platform/Platform.hpp"
+#endif
+
+namespace clWindowsTools
+{
+wxString GetToolsFolderFor(const wxString& local_app_data)
+{
+    const bool is_simple =
+        !local_app_data.empty() && std::all_of(local_app_data.begin(), local_app_data.end(), [](auto c) {
+            const auto value = static_cast<wxUniChar>(c).GetValue();
+            return value > 32 && value < 127;
+        });
+    return is_simple ? local_app_data + "\\CodeLite\\tools" : wxString("C:\\CodeLiteTools");
+}
+
+#ifdef __WXMSW__
+
+wxString GetToolsFolder()
+{
+    wxString local_app_data;
+    ::wxGetEnv("LOCALAPPDATA", &local_app_data);
+    return GetToolsFolderFor(local_app_data);
+}
+
+wxString GetMsysRoot()
+{
+    // MSYS2::FindInstallDir() looks in GetToolsFolder() first
+    const auto found = ThePlatform->FindInstallDir();
+    return found ? *found : wxString();
+}
+
+wxString GetMingwRoot()
+{
+    const wxString msys = GetMsysRoot();
+    for (const char* name : {"\\ucrt64", "\\mingw64"}) {
+        if (!msys.empty() && wxFileName::FileExists(msys + name + "\\bin\\g++.exe")) {
+            return msys + name;
+        }
+    }
+    return {};
+}
+
+wxArrayString GetPathFolders()
+{
+    wxArrayString folders;
+    if (const wxString mingw = GetMingwRoot(); !mingw.empty()) {
+        folders.Add(mingw + "\\bin");
+    }
+    if (const wxString msys = GetMsysRoot(); !msys.empty()) {
+        folders.Add(msys + "\\usr\\bin");
+    }
+    return folders;
+}
+
+void AddToPath()
+{
+    wxString path;
+    ::wxGetEnv("PATH", &path);
+    wxArrayString parts = ::wxStringTokenize(path, ";", wxTOKEN_STRTOK);
+    const wxString mingw = GetMingwRoot();
+    const wxString msys = GetMsysRoot();
+    if (!mingw.empty() && parts.Index(mingw + "\\bin", false) == wxNOT_FOUND) {
+        parts.Insert(mingw + "\\bin", 0);
+    }
+    if (!msys.empty() && parts.Index(msys + "\\usr\\bin", false) == wxNOT_FOUND) {
+        parts.Add(msys + "\\usr\\bin");
+    }
+    ::wxSetEnv("PATH", ::wxJoin(parts, ';', 0));
+}
+
+wxString GetBash()
+{
+    const wxString msys = GetMsysRoot();
+    wxArrayString candidates;
+    if (!msys.empty()) {
+        candidates.Add(msys + "\\usr\\bin\\bash.exe");
+    }
+    wxString programs;
+    if (::wxGetEnv("ProgramFiles", &programs)) {
+        candidates.Add(programs + "\\Git\\bin\\bash.exe");
+    }
+    for (const wxString& path : candidates) {
+        if (wxFileName::FileExists(path)) {
+            return path;
+        }
+    }
+    // Where it will be: a start fails with a clear path, and does not run the bash.exe of Windows
+    return GetToolsFolder() + "\\msys64\\usr\\bin\\bash.exe";
+}
+
+wxString GetSh() { return GetBash(); }
+
+wxString ToShellPath(const wxString& path)
+{
+    wxString result = path;
+    result.Replace("\\", "/");
+    return result;
+}
+
+#else
+
+wxString GetToolsFolder() { return {}; }
+wxString GetMsysRoot() { return {}; }
+wxString GetMingwRoot() { return {}; }
+wxArrayString GetPathFolders() { return {}; }
+void AddToPath() {}
+wxString GetSh() { return "/bin/sh"; }
+wxString GetBash() { return "/bin/bash"; }
+wxString ToShellPath(const wxString& path) { return path; }
+
+#endif
+} // namespace clWindowsTools

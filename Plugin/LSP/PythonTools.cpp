@@ -5,6 +5,7 @@
 #include "Platform/Platform.hpp"
 #include "StringUtils.h"
 #include "clSystemPackages.hpp"
+#include "clWindowsTools.hpp"
 #include "cl_config.h"
 #include "cl_standard_paths.h"
 #include "event_notifier.h"
@@ -284,6 +285,19 @@ wxString FindVirtualEnvironment(const wxString& folder)
     }
 }
 
+wxString FindSystemPython()
+{
+    // the same order as the search for debugpy
+    for (const char* name : {"python", "python3"}) {
+        const auto found = ThePlatform->Which(name);
+        // Windows has a "python.exe" of its own that only opens the Microsoft Store
+        if (found && !found->Contains("\\WindowsApps\\")) {
+            return *found;
+        }
+    }
+    return {};
+}
+
 wxString FindInterpreter(const wxString& folder)
 {
     const wxString from_settings = Settings::Load().interpreter;
@@ -293,7 +307,19 @@ wxString FindInterpreter(const wxString& folder)
 
     const wxString path = FindVirtualEnvironment(folder);
     // the same order as "Run"
-    return path.empty() ? ThePlatform->AnyWhich({"python", "python3"}).value_or(wxString()) : path;
+    if (!path.empty()) {
+        return path;
+    }
+    const wxString found = FindSystemPython();
+    // On Windows the PATH of CodeLite has the Python of MSYS2, which gdb needs. It is not the one for the user's files
+    const wxString msys = clWindowsTools::GetMsysRoot();
+    if (!msys.empty() && (found.empty() || found.Lower().StartsWith(msys.Lower()))) {
+        const wxString own = GetPrivateTool("python");
+        if (wxFileName::FileExists(own)) {
+            return own;
+        }
+    }
+    return found;
 }
 
 wxString GetProjectFolder(const wxString& folder, const wxString& interpreter)
