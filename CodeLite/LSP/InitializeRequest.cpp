@@ -14,7 +14,11 @@ nlohmann::json LSP::InitializeRequest::ToJSON() const
 
     // add the 'params'
     nlohmann::json params = nlohmann::json::object();
-    params["processId"] = GetProcessId();
+    if (GetProcessId() == wxNOT_FOUND) {
+        params["processId"] = nullptr;
+    } else {
+        params["processId"] = GetProcessId();
+    }
     if (!GetRootUri().IsEmpty()) {
         params["rootUri"] = LSP::FileNameToURI(GetRootUri()).ToStdString(wxConvUTF8);
     }

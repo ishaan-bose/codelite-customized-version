@@ -651,6 +651,10 @@ void LanguageServerProtocol::OnNetConnected(clCommandEvent& event)
                                                                  : clStandardPaths::Get().GetTempDir();
     }
     req->As<LSP::InitializeRequest>()->SetRootUri(root_uri);
+    if (m_network->IsInLock()) {
+        // A server ends itself when it can not find the process that started it, and from inside the lock it can't
+        req->As<LSP::InitializeRequest>()->SetProcessId(wxNOT_FOUND);
+    }
     req->As<LSP::InitializeRequest>()->SetInitOptions(m_initOptions);
     if (IsLanguageSupported("python") && !IsHelper()) {
         req->As<LSP::InitializeRequest>()->SetConfigurationSupport(true);

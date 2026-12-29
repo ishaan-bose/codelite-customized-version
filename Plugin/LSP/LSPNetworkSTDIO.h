@@ -16,6 +16,7 @@ class WXDLLIMPEXP_SDK LSPNetworkSTDIO : public LSPNetwork
 {
 protected:
     ChildProcess* m_server = nullptr;
+    bool m_is_locked = false;
 
 protected:
     void DoStartLocalProcess();
@@ -34,6 +35,7 @@ public:
     void Open(const LSPStartupInfo& info) override;
     void Send(const std::string& data) override;
     bool IsConnected() const override;
+    bool IsInLock() const override { return m_is_locked; }
 
     LSPNetworkSTDIO();
     ~LSPNetworkSTDIO() override;

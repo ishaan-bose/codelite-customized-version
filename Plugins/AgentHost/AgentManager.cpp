@@ -343,8 +343,24 @@ wxArrayString AgentManager::GetRustFolders()
     return folders;
 }
 
+wxArrayString AgentManager::GetPythonFolders()
+{
+    // The Pythons that uv downloaded. The .venv of a project can point to one of them
+    const wxString pythons = wxGetHomeDir() + "/.local/share/uv/python";
+    wxArrayString folders;
+    std::string why;
+    if (wxDirExists(pythons) &&
+        AgentRules::CheckFolder(ToPath(pythons), ToPath(wxGetHomeDir()), AgentRules::Share::kReadOnly, why)) {
+        folders.Add(pythons);
+    }
+    return folders;
+}
+
 wxArrayString AgentManager::GetLibraryFolders() const
 {
+    if (clPython::IsProject(m_project.folder)) {
+        return GetPythonFolders();
+    }
     if (clCargo::IsProject(m_project.folder)) {
         wxArrayString folders = GetRustFolders();
         for (const wxString& folder : GetXmakeFolders()) {
@@ -378,6 +394,11 @@ AgentLocks::Spec AgentManager::MakeRunSpec(const wxString& label, const wxString
     if (clCargo::IsProject(m_project.folder)) {
         // The same as for Xmake below: one copy of each library for all projects, and no build can change it
         for (const wxString& path : GetRustFolders()) {
+            AddOnce(spec.shared, path);
+        }
+    }
+    if (clPython::IsProject(m_project.folder)) {
+        for (const wxString& path : GetPythonFolders()) {
             AddOnce(spec.shared, path);
         }
     }
@@ -834,7 +855,10 @@ bool AgentManager::Wrap(wxArrayString& args, const wxString& working_directory, 
         if (arg.StartsWith("/")) {
             for (const wxString& path : GetProgramFolders(arg)) {
                 wxString inside;
-                if (!path.StartsWith(own_run_folder) && !ResolveInside(path, {}, inside)) {
+                // The lock of the program sees these already. Sharing a file of ~/.codelite would be refused
+                const bool is_own = std::ranges::any_of(
+                    spec.own_folders, [&path](const wxString& folder) { return path.StartsWith(folder + "/"); });
+                if (!is_own && !path.StartsWith(own_run_folder) && !ResolveInside(path, {}, inside)) {
                     AddOnce(spec.shared, path);
                 }
             }
