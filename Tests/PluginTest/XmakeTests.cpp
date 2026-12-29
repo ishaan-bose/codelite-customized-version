@@ -10,9 +10,16 @@
 namespace
 {
 /// A folder with a space in its name, deleted at the end
+/// With the separators of the system, as the code under test returns paths
+wxString Native(const wxString& path) { return wxFileName(path).GetFullPath(); }
+
 struct TempFolder {
     wxString path = wxFileName::GetTempDir() + wxString::Format("/xmake test %lu", wxGetProcessId());
-    TempFolder() { wxFileName::Mkdir(path, wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL); }
+    TempFolder()
+    {
+        path = Native(path);
+        wxFileName::Mkdir(path, wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL);
+    }
     ~TempFolder() { wxFileName::Rmdir(path, wxPATH_RMDIR_RECURSIVE); }
 };
 
@@ -47,11 +54,11 @@ TEST_CASE("Xmake: project names")
 TEST_CASE("Xmake: create and find a project")
 {
     const TempFolder temp;
-    const wxString folder = temp.path + "/My Game";
+    const wxString folder = Native(temp.path + "/My Game");
     wxString error;
     const wxString source = clXmake::CreateProject(folder, "My Game", clXmake::Language::kCxx, error);
     CHECK(error.empty());
-    CHECK(source == folder + "/src/main.cpp");
+    CHECK(source == Native(folder + "/src/main.cpp"));
     CHECK(Read(source).Contains("int main()"));
     CHECK(Read(folder + "/xmake.lua").Contains("target(\"My-Game\")"));
     CHECK(Read(folder + "/xmake.lua").Contains("add_files(\"src/**.cpp\")"));
@@ -67,7 +74,7 @@ TEST_CASE("Xmake: create and find a project")
     CHECK(clXmake::FindProject(source, folder + "/src").empty());
 
     const wxString c_source = clXmake::CreateProject(temp.path + "/c", "c", clXmake::Language::kC, error);
-    CHECK(c_source.EndsWith("/src/main.c"));
+    CHECK(c_source.EndsWith(Native("/src/main.c")));
     CHECK(Read(temp.path + "/c/xmake.lua").Contains("set_languages(\"c17\")"));
 }
 
@@ -81,7 +88,7 @@ TEST_CASE("Xmake: the program to start")
     REQUIRE(info);
     CHECK(info->missing.empty());
     REQUIRE(clXmake::FindTargetToRun(*info, "") != nullptr);
-    CHECK(clXmake::FindTargetToRun(*info, "")->file == "/p/my app");
+    CHECK(clXmake::FindTargetToRun(*info, "")->file == Native("/p/my app"));
     CHECK(clXmake::FindTargetToRun(*info, "/p/core.cpp")->name == "app");
     CHECK(clXmake::FindTargetToRun(*info, "/p/t.cpp")->name == "tests");
     CHECK(clXmake::HasSource(*info, "/p/b.cpp"));

@@ -13,7 +13,11 @@ namespace
 /// A folder with a space in its name, deleted at the end
 struct TempFolder {
     wxString path = wxFileName::GetTempDir() + wxString::Format("/cargo test %lu", wxGetProcessId());
-    TempFolder() { wxFileName::Mkdir(path, wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL); }
+    TempFolder()
+    {
+        path = wxFileName(path).GetFullPath(); // the separators of the system, as the code under test returns them
+        wxFileName::Mkdir(path, wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL);
+    }
     ~TempFolder() { wxFileName::Rmdir(path, wxPATH_RMDIR_RECURSIVE); }
 
     wxString Write(const wxString& name, const wxString& text) const
@@ -85,8 +89,13 @@ TEST_CASE("Cargo: what a project contains")
     const auto* target = clCargo::FindTargetToRun(*info, "/p/src/bin/tool.rs");
     REQUIRE(target);
     CHECK_EQ(target->name, "tool");
-    CHECK_EQ(clCargo::GetUsualProgram(*info, *target, false), "/p/target/debug/tool");
-    CHECK_EQ(clCargo::GetUsualProgram(*info, *target, true), "/p/target/release/tool");
+#ifdef __WXMSW__
+    const wxString exe = ".exe";
+#else
+    const wxString exe;
+#endif
+    CHECK_EQ(clCargo::GetUsualProgram(*info, *target, false), "/p/target/debug/tool" + exe);
+    CHECK_EQ(clCargo::GetUsualProgram(*info, *target, true), "/p/target/release/tool" + exe);
 
     target = clCargo::FindTestTarget(*info, "/p/tests/t1.rs");
     REQUIRE(target);

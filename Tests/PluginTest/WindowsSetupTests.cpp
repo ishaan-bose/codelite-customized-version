@@ -50,8 +50,13 @@ TEST_CASE("Windows setup: an own Rust for the Microsoft compiler stays")
     CHECK(Join(clWindowsSetup::GetRustSteps(cargo, cargo, "", false)).find(clWindowsSetup::kRustupSha256) !=
           std::string::npos);
 
+#ifdef _WIN32
+    const auto rustup = home / "bin" / "rustup.exe";
+    std::filesystem::create_directories(rustup.parent_path());
+#else
     // The name of the file has a backslash, so on Linux it is a file in the temporary folder
     const std::string rustup = home.string() + "\\bin\\rustup.exe";
+#endif
     std::ofstream{rustup} << "x";
     CHECK(Join(clWindowsSetup::GetRustSteps(cargo, cargo, msvc, true)).find(" default ") == std::string::npos);
     CHECK(Join(clWindowsSetup::GetRustSteps(cargo, cargo, msvc, false)).find(" default ") != std::string::npos);
