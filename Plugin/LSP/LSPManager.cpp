@@ -8,7 +8,9 @@
 #include "LSP/DiagnosticsData.hpp"
 #include "LSP/LSPEvent.h"
 #include "LSP/PythonTools.hpp"
+#include "LSP/PythonTools.hpp"
 #include "LSP/RustAnalyzer.hpp"
+#include "Python/clPython.hpp"
 #include "LSPOutlineViewDlg.h"
 #include "LanguageServerConfig.h"
 #include "Rust/clCargoProject.hpp"
@@ -2317,6 +2319,12 @@ void Manager::OnCargoTrusted(clCommandEvent& event)
 {
     event.Skip();
     UpdateRustServer();
+    if (clPython::IsProject(event.GetFileName())) {
+        // The server must learn the Python of the environment now
+        clLanguageServerEvent restart(wxEVT_LSP_RESTART);
+        restart.SetLspName(PythonTools::BASEDPYRIGHT);
+        EventNotifier::Get()->AddPendingEvent(restart);
+    }
 }
 
 void Manager::OnCargoSetupDone(clCommandEvent& event)
@@ -2506,6 +2514,10 @@ void Manager::RequestCodeActions(IEditor* editor,
                 m_pendingCodeActions.missing_header = GetMissingCrate(diagnostic);
                 m_pendingCodeActions.is_crate = !m_pendingCodeActions.missing_header.empty();
             }
+            if (m_pendingCodeActions.missing_header.empty()) {
+                m_pendingCodeActions.missing_header = GetMissingModule(diagnostic);
+                m_pendingCodeActions.is_python = !m_pendingCodeActions.missing_header.empty();
+            }
         }
     }
     wxArrayString only_fixes;
@@ -2645,7 +2657,8 @@ int Manager::ChooseCodeAction(IEditor* editor, const PendingCodeActions& pending
     if (!pending.missing_header.empty()) {
         add_title(_("Library"));
         add(kFirstId + count,
-            wxString::Format(pending.is_crate ? _("Add the library \"%s\"...") : _("Add the library for <%s>..."),
+            wxString::Format(pending.is_crate || pending.is_python ? _("Add the library \"%s\"...")
+                                                                   : _("Add the library for <%s>..."),
                              pending.missing_header),
             "download");
     }
@@ -2707,7 +2720,7 @@ void Manager::ShowCodeActions()
         return;
     }
     if (selected >= static_cast<int>(actions.size())) {
-        AddLibrary(pending.missing_header, pending.is_crate);
+        AddLibrary(pending.missing_header, pending.is_crate, pending.is_python);
         return;
     }
 
@@ -2734,9 +2747,12 @@ void Manager::ShowCodeActions()
     ApplyCodeAction(server_name, pending.path, action);
 }
 
-void Manager::AddLibrary(const wxString& header, bool is_crate)
+void Manager::AddLibrary(const wxString& header, bool is_crate, bool is_python)
 {
-    wxCommandEvent event{wxEVT_MENU, is_crate ? XRCID("add_crate") : XRCID("add_library")};
+    wxCommandEvent event{wxEVT_MENU,
+                         is_crate    ? XRCID("add_crate")
+                         : is_python ? XRCID("add_pypi")
+                                     : XRCID("add_library")};
     event.SetString(header);
     EventNotifier::Get()->TopFrame()->GetEventHandler()->AddPendingEvent(event);
 }

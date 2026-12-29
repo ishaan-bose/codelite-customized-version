@@ -1,5 +1,7 @@
 #include "RunDebugManager.h"
 
+#include "Python/clPython.hpp"
+
 #include "AsyncProcess/processreaderthread.h"
 #include "BreakpointsView.hpp"
 #include "Debugger/debuggermanager.h"
@@ -143,6 +145,27 @@ bool IsDebuggerRunning()
 }
 
 clEditor* GetActiveEditor() { return clMainFrame::Get()->GetMainBook()->GetActiveEditor(); }
+
+std::vector<SourceScan::Test> FindTests(const std::string& text, Lang lang)
+{
+    return lang == Lang::PYTHON ? SourceScan::FindPythonTests(text) : SourceScan::FindRustTests(text);
+}
+
+/// The folder of the Python project of a file, or the folder of the file
+wxString GetPythonFolder(const wxString& filename)
+{
+    const auto& workspace = clFileSystemWorkspace::Get();
+    const wxString project = clPython::FindProject(filename, workspace.IsOpen() ? workspace.GetDir() : wxString());
+    return project.empty() ? wxFileName(filename).GetPath() : project;
+}
+
+bool HasPytest(const wxString& folder) { return clPython::ReadInstalled(folder).contains("pytest"); }
+
+void OpenPythonSetup()
+{
+    wxCommandEvent event(wxEVT_MENU, XRCID("setup_python"));
+    clMainFrame::Get()->GetEventHandler()->AddPendingEvent(event);
+}
 
 void ShowError(const wxString& message)
 {
@@ -327,6 +350,15 @@ bool RunDebugManager::IsCurrentFileMode(Action action) const
 
 bool RunDebugManager::Start(Action action)
 {
+    // F5 in a Python project also works while another file is open, for example pyproject.toml: then main.py starts
+    const auto& workspace = clFileSystemWorkspace::Get();
+    clEditor* active = GetActiveEditor();
+    if (action != Action::BUILD && workspace.IsOpen() && !workspace.HasExecutable() &&
+        (!active || GetLanguage(active->GetFileName().GetFullName()) == Lang::NONE) &&
+        wxFileName::FileExists(workspace.GetDir() + "/" + clPython::kProjectFile) &&
+        wxFileName::FileExists(workspace.GetDir() + "/main.py")) {
+        clMainFrame::Get()->GetMainBook()->OpenFile(workspace.GetDir() + "/main.py");
+    }
     if (!IsCurrentFileMode(action)) {
         return false;
     }
@@ -426,7 +458,7 @@ bool RunDebugManager::DoStart(clEditor* editor, Action action, const wxString& t
     session.action = action;
     session.config = GetConfiguration(session.filename);
     session.test = test;
-    if (!test.empty()) {
+    if (!test.empty() && session.language == Lang::RUST) {
         session.config.args = test + " --exact --nocapture --test-threads=1";
     }
 
@@ -436,15 +468,22 @@ bool RunDebugManager::DoStart(clEditor* editor, Action action, const wxString& t
     }
 
     if (session.language == Lang::PYTHON) {
-        session.python = GetPython();
+        // the same Python as the editor: it knows the libraries of the environment of the project
+        session.python = PythonTools::FindInterpreter(wxFileName(session.filename).GetPath());
         if (session.python.empty()) {
-            ShowError(_("Python was not found.") + " " + clSystemPackages::GetInstallHint({"python3"}));
+            // uv downloads one
+            OpenPythonSetup();
+            return false;
+        }
+        if (!test.empty() && test.Contains("::") == false && !HasPytest(GetPythonFolder(session.filename))) {
+            clMainFrame::Get()->GetMessageBar()->DisplayMessage(
+                _("A test function like this needs the library pytest, and your project does not have it."),
+                wxICON_INFORMATION,
+                {{XRCID("add_pytest"), _("Add pytest...")}, {wxID_CLOSE, _("Not Now")}});
             return false;
         }
         m_session = session;
         if (action == Action::RUN) {
-            // the same Python as the editor: it knows the packages of a virtual environment
-            m_session.python = PythonTools::FindInterpreter(wxFileName(session.filename).GetPath());
             DoRun();
         } else if (action == Action::DEBUG) {
             DoDebug();
@@ -545,14 +584,27 @@ void RunDebugManager::OnStopBuild(clBuildEvent& event)
 
 wxString RunDebugManager::GetWorkingDirectory() const
 {
-    return m_session.config.working_dir.empty() ? wxFileName(m_session.filename).GetPath()
-                                                : m_session.config.working_dir;
+    if (!m_session.config.working_dir.empty()) {
+        return m_session.config.working_dir;
+    }
+    // A test imports the code of the project from its folder
+    return m_session.test.empty() || m_session.language != Lang::PYTHON ? wxFileName(m_session.filename).GetPath()
+                                                                       : GetPythonFolder(m_session.filename);
 }
 
 void RunDebugManager::DoRun()
 {
     std::vector<std::string> program;
-    if (m_session.language == Lang::PYTHON) {
+    if (m_session.language == Lang::PYTHON && !m_session.test.empty()) {
+        program = {m_session.python.ToStdString(wxConvUTF8), "-m"};
+        const std::string file = m_session.filename.ToStdString(wxConvUTF8);
+        if (HasPytest(GetPythonFolder(m_session.filename))) {
+            program.insert(program.end(), {"pytest", "-s", file + "::" + m_session.test.ToStdString(wxConvUTF8)});
+        } else {
+            program.insert(program.end(),
+                           {"unittest", "-v", "-k", m_session.test.AfterLast(':').ToStdString(wxConvUTF8), file});
+        }
+    } else if (m_session.language == Lang::PYTHON) {
         program = {m_session.python.ToStdString(wxConvUTF8), m_session.filename.ToStdString(wxConvUTF8)};
     } else {
         program = {m_session.executable.ToStdString(wxConvUTF8)};
@@ -636,18 +688,33 @@ void RunDebugManager::DoDebug()
     clDebugEvent event(wxEVT_QUICK_DEBUG);
     wxString python_packages;
     if (m_session.language == Lang::PYTHON) {
-        // the word is built by Python, so it is not a part of an error message
-        const std::vector<wxString> command = {
-            m_session.python, "-c", "import debugpy, sys; print('debugpy-' + 'found %d.%d' % sys.version_info[:2])"};
-        const wxString debugpy = ProcUtils::GrepCommandOutput(command, "debugpy-found");
-        if (debugpy.empty()) {
-            ShowError(_("Debugging Python needs the debugpy package.") + " " +
-                      (clSystemPackages::GetInstallCommand({"debugpy"}).empty() // Fedora has no package
-                           ? _("Install it with:") + "\n\npython3 -m pip install --user debugpy"
-                           : clSystemPackages::GetInstallHint({"debugpy"})));
-            return;
+        if (clPython::HasDebugger()) {
+            // The debugger of CodeLite, with the Python of the project
+            python_packages = clPython::GetDebuggerFolder();
+            event.SetString(m_session.python);
+        } else {
+            // One of the computer: it runs with its own Python. The word is built by Python, so it is not a part of an
+            // error message
+            const wxString python = GetPython();
+            const std::vector<wxString> command = {
+                python, "-c", "import debugpy, sys; print('debugpy-' + 'found %d.%d' % sys.version_info[:2])"};
+            const wxString debugpy = python.empty() ? wxString() : ProcUtils::GrepCommandOutput(command, "debugpy-found");
+            if (debugpy.empty()) {
+                OpenPythonSetup();
+                return;
+            }
+            python_packages = GetPythonPackages(m_session.filename, debugpy.AfterLast(' ').Trim());
         }
-        python_packages = GetPythonPackages(m_session.filename, debugpy.AfterLast(' ').Trim());
+        if (!m_session.test.empty()) {
+            // Instead of the file: its test
+            wxString arguments;
+            if (HasPytest(GetPythonFolder(m_session.filename))) {
+                arguments << "-m pytest -s $(CurrentFileFullPath)::" << m_session.test;
+            } else {
+                arguments << "-m unittest -v -k " << m_session.test.AfterLast(':') << " $(CurrentFileFullPath)";
+            }
+            event.SetStartupCommands(arguments);
+        }
         SetStatusMessage(_("Debugging ") + wxFileName(m_session.filename).GetFullName());
         event.SetDebuggerName(DEBUGPY_NAME);
         event.SetExecutableName(m_session.filename);
@@ -700,8 +767,8 @@ void RunDebugManager::UpdateRunIcon(clEditor* editor)
     if (line >= 0) {
         editor->MarkerAdd(line, smt_run_main);
     }
-    if (lang == Lang::RUST) {
-        for (const auto& test : SourceScan::FindRustTests(text)) {
+    if (lang == Lang::RUST || lang == Lang::PYTHON) {
+        for (const auto& test : FindTests(text, lang)) {
             editor->MarkerAdd(test.line, smt_run_main);
         }
     }
@@ -729,8 +796,9 @@ void RunDebugManager::OnRunIconClicked(clEditorEvent& event)
 
     enum { ID_BREAKPOINT = wxID_HIGHEST + 1, ID_RUN_TEST, ID_DEBUG_TEST };
     wxString test;
-    if (GetLanguage(editor->GetFileName().GetFullName()) == Lang::RUST) {
-        for (const auto& entry : SourceScan::FindRustTests(editor->GetText().ToStdString(wxConvUTF8))) {
+    if (const Lang lang = GetLanguage(editor->GetFileName().GetFullName());
+        lang == Lang::RUST || lang == Lang::PYTHON) {
+        for (const auto& entry : FindTests(editor->GetText().ToStdString(wxConvUTF8), lang)) {
             if (entry.line + 1 == event.GetLineNumber()) { // the event counts from 1
                 test = wxString::FromUTF8(entry.name);
             }
@@ -768,7 +836,7 @@ void RunDebugManager::StartTest(clEditor* editor, const wxString& test, bool deb
 {
     const wxString filename = editor->GetFileName().GetFullPath();
     auto& project = clCargoProject::Get();
-    if (!project.HasSource(filename)) {
+    if (GetLanguage(filename) == Lang::PYTHON || !project.HasSource(filename)) {
         DoStart(editor, debug ? Action::DEBUG : Action::RUN, test);
     } else if (debug) {
         clMainFrame::Get()->DebugRustTest(filename, test);
@@ -795,6 +863,38 @@ bool RunDebugManager::StartProjectOfFile(const char* command)
     }
     wxCommandEvent event(wxEVT_MENU, wxXmlResource::GetXRCID(command));
     clMainFrame::Get()->GetEventHandler()->AddPendingEvent(event);
+    return true;
+}
+
+bool RunDebugManager::RunAllTests()
+{
+    const auto& workspace = clFileSystemWorkspace::Get();
+    if (!workspace.IsOpen() || !clPython::IsProject(workspace.GetDir())) {
+        return false;
+    }
+    const wxString folder = workspace.GetDir();
+    const wxString python = PythonTools::FindInterpreter(folder);
+    if (python.empty()) {
+        OpenPythonSetup();
+        return true;
+    }
+    auto terminals = clGetManager()->GetTerminalManager();
+    if (!terminals) {
+        return true;
+    }
+    const std::vector<std::string> program = {
+        python.ToStdString(wxConvUTF8), "-m", HasPytest(folder) ? "pytest" : "unittest"};
+    wxString command = wxString::FromUTF8(ShellText::BuildRunCommand({}, program, ""));
+    if (wxString why; !clProcessLock::ApplyToShellCommand(command, folder, why)) {
+        ShowError(why);
+        return true;
+    }
+    const wxString title = _("Tests");
+    terminals->CloseTerminalByTitle(title);
+    if (auto terminal = terminals->AddTerminal(terminals->GetDefaultShell(), folder, std::nullopt, title)) {
+        terminal->GetCtrl()->SendCommand(command);
+        terminal->GetCtrl()->CallAfter(&wxWindow::SetFocus);
+    }
     return true;
 }
 

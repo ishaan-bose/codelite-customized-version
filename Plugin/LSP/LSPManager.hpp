@@ -117,14 +117,17 @@ public:
     wxString GetMissingHeader(const wxString& filepath, int line) const;
     /// The header or the Rust library that this problem is about. Can be empty
     struct MissingLibrary {
-        wxString name; // a header like "fmt/core.h", or a crate like "serde"
+        wxString name; // a header like "fmt/core.h", a crate like "serde", or a module of Python
         bool is_crate = false;
+        bool is_python = false;
         int line = 0;
     };
     std::vector<MissingLibrary> GetMissingLibraries(const wxString& filepath) const;
     /// The name of the Rust library that is not in the project, if the problem is about that. It is as in the code:
     /// "actix_web" can be "actix-web" on crates.io
     static wxString GetMissingCrate(const LSP::Diagnostic& diagnostic);
+    /// The module of an "import" of Python that was not found, only the first part: "cv2", "google"
+    static wxString GetMissingModule(const LSP::Diagnostic& diagnostic);
     void Initialise();
 
     //----------------------------
@@ -511,6 +514,7 @@ protected:
         std::vector<std::pair<wxString, LSP::CodeAction>> actions; // server name, action
         wxString missing_header;                                   // CodeLite can add its library
         bool is_crate = false;                                     // missing_header is the name of a Rust library
+        bool is_python = false;                                    // missing_header is a module of Python
     };
 
     /**
@@ -535,7 +539,7 @@ protected:
     /// The same for another line: the caret goes to its first problem
     void RequestActionsInLine(IEditor* editor, int line, const wxArrayString& only = {});
     /// Open the "Add Library" window for this header
-    void AddLibrary(const wxString& header, bool is_crate);
+    void AddLibrary(const wxString& header, bool is_crate, bool is_python);
 
     /**
      * @brief find an editor either by local or remote path

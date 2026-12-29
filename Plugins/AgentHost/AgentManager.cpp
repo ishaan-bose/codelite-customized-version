@@ -6,6 +6,7 @@
 #include "AgentTools.hpp"
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "Platform/Platform.hpp"
+#include "Python/clPython.hpp"
 #include "Rust/clCargo.hpp"
 #include "StringUtils.h"
 #include "Xmake/clXmake.hpp"
@@ -807,6 +808,7 @@ bool AgentManager::Wrap(wxArrayString& args, const wxString& working_directory, 
             return false;
         }
         spec.label = _("Debugger of the AI");
+        spec.own_folders.Add(clPython::GetDebuggerFolder());
         spec.network = m_project.run_internet ? AgentLocks::Spec::Network::kPublic : AgentLocks::Spec::Network::kNone;
         for (const wxString& name : m_project.run_secrets) {
             spec.env[name] = AgentSecrets::Load(AgentProject::GetKey(m_project.folder), name);

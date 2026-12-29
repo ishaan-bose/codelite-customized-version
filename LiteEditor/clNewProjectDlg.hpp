@@ -17,7 +17,7 @@ class wxTextCtrl;
 class clNewProjectDlg : public wxDialog
 {
 public:
-    enum class Type { kXmake, kCargo, kOther };
+    enum class Type { kXmake, kCargo, kPython, kOther };
 
     /// `types`: the types of workspaces of CodeLite and its plugins. `selected`: the first choice
     clNewProjectDlg(wxWindow* parent, const wxArrayString& types, Type selected);
@@ -42,6 +42,7 @@ private:
     wxArrayString m_types;
     wxRadioButton* m_xmake = nullptr;
     wxRadioButton* m_cargo = nullptr;
+    wxRadioButton* m_python = nullptr;
     std::vector<wxRadioButton*> m_others;
     wxPanel* m_fields = nullptr;
     wxTextCtrl* m_name = nullptr;

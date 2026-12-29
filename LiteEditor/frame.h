@@ -432,7 +432,13 @@ protected:
     void OnProjectNewWorkspace(wxCommandEvent& event);
     void OnNewCppProject(wxCommandEvent& event);
     void OnNewRustProject(wxCommandEvent& event);
+    void OnNewPythonProject(wxCommandEvent& event);
+    void OnRunAllTestsUI(wxUpdateUIEvent& event);
+    /// Of the project that was just made: m_newPythonProject
+    void CreatePythonEnvironment();
+    wxString m_newPythonProject;
     void OnSetupRust(wxCommandEvent& event);
+    void OnSetupPython(wxCommandEvent& event);
     void OnSetupComputer(wxCommandEvent& event);
     void OnRunAllTests(wxCommandEvent& event);
     void OnCheckWithClippy(wxCommandEvent& event);

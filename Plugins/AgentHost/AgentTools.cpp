@@ -840,9 +840,8 @@ bool AgentTools::IsPython(const wxString& program)
 
 wxString AgentTools::GetPythonHelp()
 {
-    return "Start a Python file with: codelite-tools run 'python3 <file>' (or .venv/bin/python). Only the user can "
-           "start the Python debugger: set a breakpoint, open the file with codelite-tools show <file>:<line>, and ask "
-           "the user to press F5. Then you can step and read the variables.";
+    return "Start a Python file with: codelite-tools run 'python3 <file>' (or .venv/bin/python). Debug one with: "
+           "codelite-tools debug <file.py>, after a breakpoint is set.";
 }
 
 std::optional<AgentTools::Reply> AgentTools::DoSetupProject(const Request& request)

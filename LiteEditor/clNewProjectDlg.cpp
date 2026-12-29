@@ -1,5 +1,6 @@
 #include "clNewProjectDlg.hpp"
 
+#include "Python/clPython.hpp"
 #include "Rust/clCargo.hpp"
 #include "Theme/clTheme.hpp"
 #include "cl_config.h"
@@ -33,7 +34,7 @@ wxString GetDefaultLocation()
 wxString GetFreeName(const wxString& location, clNewProjectDlg::Type type)
 {
     // Rust names look like this. With capital letters, its compiler warns
-    const wxString first = type == clNewProjectDlg::Type::kCargo ? "my_project" : "MyProject";
+    const wxString first = type == clNewProjectDlg::Type::kXmake ? "MyProject" : "my_project";
     wxString name = first;
     for (int i = 2; wxFileName::Exists(location + "/" + name); ++i) {
         name = first + wxString::Format("%d", i);
@@ -78,6 +79,8 @@ clNewProjectDlg::clNewProjectDlg(wxWindow* parent, const wxArrayString& types, T
                              _("Rust project with libraries (Cargo)"),
                              _("Ready to run: press F5 to build and start it.\n"
                                "All the libraries of crates.io, the official place for them."));
+    m_python = AddRecommended(
+        sizer, _("Python project"), _("Its own environment for libraries. uv adds them and downloads Python"));
     m_fields = CreateFields();
     sizer->AddSpacer(clTheme::Scale(12));
     sizer->Add(m_fields, wxSizerFlags().Expand().Border(wxLEFT, 40));
@@ -108,12 +111,16 @@ clNewProjectDlg::clNewProjectDlg(wxWindow* parent, const wxArrayString& types, T
     m_ok->SetDefault();
     m_xmake->Bind(wxEVT_RADIOBUTTON, [this](wxCommandEvent&) { UpdateState(); });
     m_cargo->Bind(wxEVT_RADIOBUTTON, [this](wxCommandEvent&) { UpdateState(); });
+    m_python->Bind(wxEVT_RADIOBUTTON, [this](wxCommandEvent&) { UpdateState(); });
     m_ok->Bind(wxEVT_BUTTON, &clNewProjectDlg::OnOK, this);
     if (selected == Type::kOther && !m_others.empty()) {
         m_others.front()->SetValue(true);
         m_others.front()->SetFocus();
     } else {
-        (selected == Type::kCargo ? m_cargo : m_xmake)->SetValue(true);
+        (selected == Type::kCargo    ? m_cargo
+         : selected == Type::kPython ? m_python
+                                     : m_xmake)
+            ->SetValue(true);
         m_name->SetFocus();
     }
     UpdateState();
@@ -199,7 +206,10 @@ wxPanel* clNewProjectDlg::CreateFields()
 
 clNewProjectDlg::Type clNewProjectDlg::GetType() const
 {
-    return m_xmake->GetValue() ? Type::kXmake : m_cargo->GetValue() ? Type::kCargo : Type::kOther;
+    return m_xmake->GetValue()    ? Type::kXmake
+           : m_cargo->GetValue()  ? Type::kCargo
+           : m_python->GetValue() ? Type::kPython
+                                  : Type::kOther;
 }
 
 wxString clNewProjectDlg::GetOtherType() const
@@ -223,8 +233,14 @@ wxString clNewProjectDlg::GetFolder() const
 
 wxString clNewProjectDlg::CheckName() const
 {
-    return GetType() == Type::kCargo ? clCargo::CheckProjectName(m_name->GetValue())
-                                     : clXmake::CheckProjectName(m_name->GetValue());
+    switch (GetType()) {
+    case Type::kCargo:
+        return clCargo::CheckProjectName(m_name->GetValue());
+    case Type::kPython:
+        return clPython::CheckProjectName(m_name->GetValue());
+    default:
+        return clXmake::CheckProjectName(m_name->GetValue());
+    }
 }
 
 void clNewProjectDlg::UpdateState()
@@ -232,11 +248,12 @@ void clNewProjectDlg::UpdateState()
     const Type type = GetType();
     m_fields->Enable(type != Type::kOther);
     const bool is_cargo = type == Type::kCargo;
-    if (type != Type::kOther && m_kind->IsShown() != is_cargo) {
+    const bool is_xmake = type == Type::kXmake;
+    if (type != Type::kOther && (m_kind->IsShown() != is_cargo || m_language->IsShown() != is_xmake)) {
         m_kind_label->Show(is_cargo);
         m_kind->Show(is_cargo);
-        m_language_label->Show(!is_cargo);
-        m_language->Show(!is_cargo);
+        m_language_label->Show(is_xmake);
+        m_language->Show(is_xmake);
         m_fields->Layout();
     }
     if (type != Type::kOther && m_name->GetValue() == m_free_name) {
@@ -282,6 +299,8 @@ void clNewProjectDlg::OnOK(wxCommandEvent& event)
         if (GetType() == Type::kCargo) {
             const auto kind = m_kind->GetSelection() == 1 ? clCargo::Kind::kLibrary : clCargo::Kind::kProgram;
             m_source_file = clCargo::CreateProject(GetFolder(), m_name->GetValue(), kind, error);
+        } else if (GetType() == Type::kPython) {
+            m_source_file = clPython::CreateProject(GetFolder(), m_name->GetValue(), error);
         } else {
             const auto language = m_language->GetSelection() == 1 ? clXmake::Language::kC : clXmake::Language::kCxx;
             m_source_file = clXmake::CreateProject(GetFolder(), m_name->GetValue(), language, error);

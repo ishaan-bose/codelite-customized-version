@@ -54,6 +54,7 @@ protected:
     void OnFixLSPPaths(wxCommandEvent& event);
     void OnActiveEditorChanged(wxCommandEvent& event);
     void OnSetupPython(wxCommandEvent& event);
+    void OpenPythonSetup();
     void OnSetupPythonLater(wxCommandEvent& event);
     /// The user pressed a button of the message about a server that crashed too often
     void OnStartAgain(wxCommandEvent& event);

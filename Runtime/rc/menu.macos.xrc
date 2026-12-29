@@ -54,6 +54,9 @@
       <object class="wxMenuItem" name="new_rust_project">
         <label>New &amp;Rust Project...</label>
       </object>
+      <object class="wxMenuItem" name="new_python_project">
+        <label>New P&amp;ython Project...</label>
+      </object>
       <object class="wxMenuItem" name="open_file">
         <label>&amp;Open File...</label>
       </object>
@@ -939,6 +942,9 @@
       <object class="wxMenuItem" name="setup_rust">
         <label>Set Up &amp;Rust...</label>
       </object>
+      <object class="wxMenuItem" name="setup_python">
+        <label>Set Up P&amp;ython...</label>
+      </object>
     </object>
     <object class="wxMenu" name="help_menu">
       <label>&amp;Help</label>
@@ -1195,6 +1201,9 @@
     </object>
     <object class="wxMenuItem" name="new_rust_project">
       <label>New Rust project...</label>
+    </object>
+    <object class="wxMenuItem" name="new_python_project">
+      <label>New Python project...</label>
     </object>
     <object class="wxMenuItem" name="new_workspace">
       <label>Create new workspace...</label>

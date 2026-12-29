@@ -1,6 +1,7 @@
 // The actions of codelite-tools for the debugger, the code and the parts of CodeLite that the user has to allow
 #include "AgentDialogs.hpp"
 #include "AgentTools.hpp"
+#include "Python/clPython.hpp"
 #include "ColoursAndFontsManager.h"
 #include "Debugger/debuggermanager.h"
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
@@ -348,8 +349,10 @@ std::optional<AgentTools::Reply> AgentTools::DoDebug(const Request& request)
     }
     auto& folder = clFileSystemWorkspace::Get();
     const auto config = folder.IsOpen() ? folder.GetSettings().GetSelectedConfig() : nullptr;
-    if (config && IsPython(config->GetExecutable())) {
-        return Refuse("This debugger is only for C, C++ and Rust. " + GetPythonHelp());
+    const bool is_python = (config && IsPython(config->GetExecutable())) || (IsPythonProject() && config &&
+                                                                              config->GetExecutable().empty());
+    if (is_python) {
+        return DebugPython(request, state);
     }
     clDebugEvent event(wxEVT_DBG_UI_START);
     event.SetDebuggerName("gdb-dap");
@@ -361,6 +364,35 @@ std::optional<AgentTools::Reply> AgentTools::DoDebug(const Request& request)
     if (!GetDebugState().running) {
         return Refuse("The debugger did not start. Is there a program? See: codelite-tools status, and build first. " +
                       event.GetString() + "\nIs it Python? " + GetPythonHelp());
+    }
+    return WaitForStop(request, state.stops, kDebuggerStartMs);
+}
+
+std::optional<AgentTools::Reply> AgentTools::DebugPython(const Request& request, const DebugState& state)
+{
+    if (!clPython::HasDebugger()) {
+        return Refuse("The Python debugger is not downloaded yet. The user can get it: menu Tools, Set Up This "
+                      "Computer, Python.");
+    }
+    const wxString folder = clFileSystemWorkspace::Get().GetDir();
+    const wxString name = request.args.size() > 1 ? request.args[1] : wxString("main.py");
+    wxString file;
+    if (!m_manager->ResolveInside(name, request.folder, file) || !wxFileName::FileExists(file) || !file.EndsWith(".py")) {
+        return Refuse("Say which Python file of the project: codelite-tools debug <file.py>");
+    }
+    const wxString interpreter = clPython::FindInterpreter(wxFileName(file).GetPath());
+    if (interpreter.empty()) {
+        return Refuse("There is no Python on this computer yet.");
+    }
+    clDebugEvent event(wxEVT_QUICK_DEBUG);
+    event.SetDebuggerName("debugpy");
+    event.SetExecutableName(file);
+    event.SetString(interpreter);
+    event.SetWorkingDirectory(folder);
+    event.SetInLock(true);
+    EventNotifier::Get()->ProcessEvent(event);
+    if (!GetDebugState().running) {
+        return Refuse("The debugger did not start.");
     }
     return WaitForStop(request, state.stops, kDebuggerStartMs);
 }

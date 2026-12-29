@@ -3,6 +3,7 @@
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "LSP/LSPEvent.h"
 #include "LSP/LSPManager.hpp"
+#include "Python/clPython.hpp"
 #include "Rust/clCargo.hpp"
 #include "Rust/clCargoProject.hpp"
 #include "Rust/clCrates.hpp"
@@ -11,6 +12,7 @@
 #include "Xmake/clXmake.hpp"
 #include "bitmap_loader.h"
 #include "clAddCrateDlg.hpp"
+#include "clAddPythonDlg.hpp"
 #include "clAddLibraryDlg.hpp"
 #include "clProjectLibraries.hpp"
 #include "clStartPanel.hpp"
@@ -300,7 +302,7 @@ void MissingLibraries::Update()
 MissingLibraries::Offer MissingLibraries::Find(clEditor* editor)
 {
     if (editor->IsRemoteFile() || !clConfig::Get().Read(kConfigShowMissingLibraries, true) ||
-        clAddLibraryDlg::IsBusy() || clAddCrateDlg::IsBusy()) {
+        clAddLibraryDlg::IsBusy() || clAddCrateDlg::IsBusy() || clAddPythonDlg::IsBusy()) {
         return {};
     }
     const wxString file = editor->GetFileName().GetFullPath();
@@ -311,7 +313,9 @@ MissingLibraries::Offer MissingLibraries::Find(clEditor* editor)
         }
     }
     for (const auto& missing : LSP::Manager::GetInstance().GetMissingLibraries(file)) {
-        Offer offer = missing.is_crate ? FindCrate(missing.name, file) : FindHeader(missing.name, file);
+        Offer offer = missing.is_crate    ? FindCrate(missing.name, file)
+                      : missing.is_python ? FindPython(missing.name, file)
+                                          : FindHeader(missing.name, file);
         if (offer.action != Action::kNone && !IsIgnored(offer.project, offer.name)) {
             return offer;
         }
@@ -462,6 +466,27 @@ MissingLibraries::Offer MissingLibraries::FindCrate(const wxString& name, const 
     return offer;
 }
 
+MissingLibraries::Offer MissingLibraries::FindPython(const wxString& module, const wxString& file)
+{
+    Offer offer;
+    const auto& workspace = clFileSystemWorkspace::Get();
+    offer.project = clPython::FindProject(file, workspace.IsOpen() ? workspace.GetDir() : wxString());
+    if (offer.project.empty()) {
+        return {};
+    }
+    offer.name = clAddPythonDlg::GetLibraryOfImport(module);
+    const std::string wanted = clPython::Normalise(offer.name.ToStdString(wxConvUTF8));
+    if (clPython::ReadInstalled(offer.project).contains(wanted)) {
+        return {}; // the server needs a moment to see it
+    }
+    offer.action = Action::kAddPython;
+    offer.text = offer.name == module
+                     ? wxString::Format(_("The library %s is not in your project."), module)
+                     : wxString::Format(_("%s was not found. It is a part of the library %s."), module, offer.name);
+    offer.button = _("Add...");
+    return offer;
+}
+
 void MissingLibraries::OnButton(wxCommandEvent& event)
 {
     const Offer offer = m_offer;
@@ -489,6 +514,9 @@ void MissingLibraries::OnButton(wxCommandEvent& event)
             break;
         case Action::kAddCrate:
             clAddCrateDlg::Open(parent, offer.name, clAddCrateDlg::Mode::kStart);
+            break;
+        case Action::kAddPython:
+            clAddPythonDlg::Open(parent, offer.name);
             break;
         case Action::kBuild:
             clStartPanel::RunCommand("build_active_project");

@@ -1,5 +1,7 @@
 #include "DapLocator.hpp"
 
+#include "Python/clPython.hpp"
+
 #include "Platform/Platform.hpp"
 #include "file_logger.h"
 #include "procutils.h"
@@ -101,7 +103,19 @@ void DapLocator::find_lldb_dap(std::vector<DapEntry>* entries)
 void DapLocator::find_debugpy(std::vector<DapEntry>* entries)
 {
     // locate python3
-    const auto python = ThePlatform->AnyWhich({"python", "python3"});
+    auto python = ThePlatform->AnyWhich({"python", "python3"});
+    if (clPython::HasDebugger()) {
+        // The debugger of CodeLite runs with the Python of each project, see DebugAdapterClient
+        const wxString interpreter = python ? *python : wxString("python3");
+        auto entry = create_entry(
+            "debugpy",
+            12345,
+            {interpreter, "-m", "debugpy", "--listen", "12345", "--wait-for-client", "$(CurrentFileFullPath)"},
+            DapLaunchType::ATTACH);
+        entry.SetUseNativePath();
+        entries->push_back(entry);
+        return;
+    }
     if (!python) {
         return;
     }

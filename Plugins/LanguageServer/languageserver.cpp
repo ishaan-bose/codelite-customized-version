@@ -210,10 +210,7 @@ void LanguageServerPlugin::OnStartAgain(wxCommandEvent& event)
             OnSettings(dummy);
         });
     } else if (event.GetId() == XRCID("python-tools-install-again")) {
-        if (PythonTools::Install(EventNotifier::Get()->TopFrame())) {
-            wxCommandEvent changed_event{wxEVT_PYTHON_TOOLS_CHANGED};
-            EventNotifier::Get()->QueueEvent(changed_event.Clone());
-        }
+        OpenPythonSetup();
     } else {
         wxCommandEvent dummy;
         OnRestartLSP(dummy);
@@ -310,6 +307,13 @@ void LanguageServerPlugin::OfferPythonSetup()
                            {XRCID("python-setup-never"), _("Do not ask again")}});
 }
 
+void LanguageServerPlugin::OpenPythonSetup()
+{
+    // The window "Set Up Python" of CodeLite
+    wxCommandEvent event{wxEVT_MENU, XRCID("setup_python")};
+    EventNotifier::Get()->TopFrame()->GetEventHandler()->AddPendingEvent(event);
+}
+
 void LanguageServerPlugin::OnSetupPythonLater(wxCommandEvent& event)
 {
     wxUnusedVar(event);
@@ -322,11 +326,11 @@ void LanguageServerPlugin::OnSetupPython(wxCommandEvent& event)
     wxUnusedVar(event);
     m_mgr->GetInfoBar()->Dismiss();
     m_pythonSetupOffered = true;
-    if (PythonTools::IsInstalled() || PythonTools::Install(EventNotifier::Get()->TopFrame())) {
+    if (PythonTools::IsInstalled()) {
         wxCommandEvent changed_event{wxEVT_PYTHON_TOOLS_CHANGED};
         EventNotifier::Get()->QueueEvent(changed_event.Clone());
     } else {
-        m_pythonSetupOffered = false; // it can be tried again
+        OpenPythonSetup();
     }
 }
 

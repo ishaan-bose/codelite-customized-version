@@ -4,6 +4,8 @@
 #include "../../AgentGuard/Rules.hpp"
 #include "AgentLibraries.hpp"
 #include "AgentTools.hpp"
+#include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
+#include "Python/clPython.hpp"
 #include "Rust/clCargoProject.hpp"
 #include "Rust/clCrates.hpp"
 #include "Xmake/clXmake.hpp"
@@ -147,6 +149,9 @@ std::optional<AgentTools::Reply> AgentTools::DoLibraries(const Request& request)
     if (IsRust()) {
         return GetCrates(request);
     }
+    if (IsPythonProject()) {
+        return GetPythonLibraries(request);
+    }
     const wxString action = request.args.size() > 1 ? request.args[1] : wxString();
     if (action == "installed" && request.args.size() == 2) {
         const Installed installed = ReadInstalled();
@@ -214,6 +219,11 @@ std::optional<AgentTools::Reply> AgentTools::DoAddLibrary(const Request& request
                    ? SuggestLibrary(request, name, "suggest_crate")
                    : Refuse("This is not a name of crates.io. Use only the name, without a version.");
     }
+    if (IsPythonProject()) {
+        return clPython::IsValidName(name.ToStdString(wxConvUTF8))
+                   ? SuggestLibrary(request, name, "add_pypi")
+                   : Refuse("This is not a name of pypi.org. Use only the name, without a version.");
+    }
     if (!clXmakeProject::Get().IsOpen()) {
         return Refuse("This works only in an Xmake project (a folder with xmake.lua) or a Rust project (Cargo.toml). "
                       "See: codelite-tools help "
@@ -242,11 +252,36 @@ std::optional<AgentTools::Reply> AgentTools::DoAddLibrary(const Request& request
     return SuggestLibrary(request, ToWx(library->name), "suggest_library");
 }
 
+bool AgentTools::IsPythonProject()
+{
+    const auto& workspace = clFileSystemWorkspace::Get();
+    return workspace.IsOpen() && !clXmakeProject::Get().IsOpen() && clPython::IsProject(workspace.GetDir());
+}
+
+AgentTools::Reply AgentTools::GetPythonLibraries(const Request& request)
+{
+    const wxString action = request.args.size() > 1 ? request.args[1] : wxString();
+    if (action == "installed" && request.args.size() == 2) {
+        wxString text;
+        for (const auto& [name, version] : clPython::ReadInstalled(clFileSystemWorkspace::Get().GetDir())) {
+            text << wxString::FromUTF8(name) << " " << wxString::FromUTF8(version) << "\n";
+        }
+        return {true, text.empty() ? wxString("The environment of this project has no libraries yet.") : text};
+    }
+    if (action == "find") {
+        return Refuse("For Python, CodeLite has no list of its own: the libraries are the ones of pypi.org. Suggest one "
+                      "with its exact name: codelite-tools add-library \"<name>\" \"<reason>\". The user sees its "
+                      "description, version and size before anything happens.");
+    }
+    return Refuse("Use: codelite-tools libraries installed");
+}
+
 AgentTools::Reply AgentTools::SuggestLibrary(const Request& request, const wxString& name, const wxString& command)
 {
     // The user can be about to press the button for another library
     const wxWindow* window = wxWindow::FindWindowByName("AddLibraryDlg");
-    if (window != nullptr && window->IsShown()) {
+    const wxWindow* python = wxWindow::FindWindowByName("AddPythonDlg");
+    if ((window != nullptr && window->IsShown()) || (python != nullptr && python->IsShown())) {
         return Refuse(
             "The Add Library window is already open. Wait until the user closed it, or tell the user the name "
             "of the library in the chat.");
@@ -266,7 +301,7 @@ AgentTools::Reply AgentTools::SuggestLibrary(const Request& request, const wxStr
     }
     return {true,
             "The Add Library window is open, with this library selected (if it exists). Nothing is installed: the user "
-            "decides, and the window then adds it to xmake.lua or Cargo.toml, so do not add it yourself. Tell the user "
+            "decides, and the window then adds it to xmake.lua, Cargo.toml or pyproject.toml, so do not add it yourself. Tell the user "
             "in the chat "
             "why you suggest it, and go on when the user says that it is installed."};
 }

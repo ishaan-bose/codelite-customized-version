@@ -121,6 +121,8 @@ private:
     static wxString GetXmakeStatus();
     /// Open the "Add Library" window with this library. `command`: "suggest_library" or "suggest_crate"
     Reply SuggestLibrary(const Request& request, const wxString& name, const wxString& command);
+    static bool IsPythonProject();
+    Reply GetPythonLibraries(const Request& request);
 
     // AgentToolsCargo.cpp
     static wxString GetCargoStatus();
@@ -138,6 +140,7 @@ private:
     // AgentToolsCode.cpp
     std::optional<Reply> DoInspect(const Request& request);
     std::optional<Reply> DoDebug(const Request& request);
+    std::optional<Reply> DebugPython(const Request& request, const DebugState& state);
     std::optional<Reply> DoBreakpoints(const Request& request);
     std::optional<Reply> DoSymbol(const Request& request);
     std::optional<Reply> DoReferences(const Request& request);

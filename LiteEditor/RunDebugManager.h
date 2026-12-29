@@ -41,6 +41,9 @@ public:
     /// continue with the project
     bool Start(Action action);
 
+    /// The tests of the Python project that is open. False: no Python project is open
+    bool RunAllTests();
+
 private:
     struct Session;
     /// `test`: start only this test of the file (Rust)

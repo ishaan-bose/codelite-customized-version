@@ -1,6 +1,7 @@
 #include "clProjectLibraries.hpp"
 
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
+#include "Python/clPython.hpp"
 #include "Rust/clCargo.hpp"
 #include "Rust/clCargoProject.hpp"
 #include "Rust/clCrates.hpp"
@@ -212,6 +213,38 @@ std::vector<clProjectLibraries::CargoEntry> clProjectLibraries::ParseCargoToml(c
     return result;
 }
 
+std::vector<clProjectLibraries::Library> clProjectLibraries::ReadPython(const wxString& project)
+{
+    wxString path = project + "/" + clPython::kProjectFile;
+    std::vector<clPython::Requirement> entries;
+    if (wxFileName::FileExists(path)) {
+        entries = clPython::ParsePyproject(ReadText(path));
+    } else {
+        path = project + "/" + clPython::kRequirementsFile;
+        if (wxFileName::FileExists(path)) {
+            entries = clPython::ParseRequirements(ReadText(path));
+        }
+    }
+    const auto installed = clPython::ReadInstalled(project);
+    std::set<std::string> names;
+    std::vector<Library> result;
+    for (const auto& entry : entries) {
+        if (!names.insert(clPython::Normalise(entry.name)).second) {
+            continue;
+        }
+        Library item;
+        item.name = ToWx(entry.name);
+        item.is_python = true;
+        item.file = path;
+        item.line = entry.line;
+        const auto found = installed.find(clPython::Normalise(entry.name));
+        item.is_there = found != installed.end();
+        item.version = item.is_there ? ToWx(found->second) : ToWx(entry.spec);
+        result.push_back(item);
+    }
+    return result;
+}
+
 std::vector<clProjectLibraries::Library> clProjectLibraries::ReadXmake(const wxString& project, const std::string& text)
 {
     std::vector<Library> result;
@@ -394,6 +427,16 @@ std::vector<clProjectLibraries::Library> clLibrariesPanel::Read(bool& has_projec
             clProjectLibraries::ReadXmake(xmake, clProjectLibraries::ReadText(xmake + "/" + clXmake::kProjectFile));
     }
 
+    wxString python = file.empty() ? wxString() : clPython::FindProject(file, top);
+    if (python.empty() && clPython::IsProject(top)) {
+        python = top;
+    }
+    if (!python.empty()) {
+        has_project = true;
+        const auto libraries = clProjectLibraries::ReadPython(python);
+        result.insert(result.end(), libraries.begin(), libraries.end());
+    }
+
     wxString cargo = file.empty() ? wxString() : clCargo::FindProject(file, top);
     if (cargo.empty() && clCargo::IsProject(top)) {
         cargo = top;
@@ -539,7 +582,10 @@ void clLibrariesPanel::OnItemMenu(wxDataViewEvent& event)
 
 void clLibrariesPanel::ShowDetails(const clProjectLibraries::Library& library)
 {
-    wxCommandEvent event{wxEVT_MENU, library.is_crate ? XRCID("show_crate") : XRCID("show_library")};
+    wxCommandEvent event{wxEVT_MENU,
+                         library.is_crate    ? XRCID("show_crate")
+                         : library.is_python ? XRCID("add_pypi")
+                                             : XRCID("show_library")};
     event.SetString(library.name);
     EventNotifier::Get()->TopFrame()->GetEventHandler()->AddPendingEvent(event);
 }

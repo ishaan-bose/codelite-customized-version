@@ -178,6 +178,8 @@ clStartPanel::clStartPanel(wxWindow* parent)
     AddLink(sizer, "plus", _("New C++ Project..."), "new_cpp_project");
     AddTitle(sizer, "Rust");
     AddLink(sizer, "plus", _("New Rust Project..."), "new_rust_project");
+    AddTitle(sizer, "Python");
+    AddLink(sizer, "plus", _("New Python Project..."), "new_python_project");
 
     m_foldersSizer = new wxBoxSizer(wxVERTICAL);
     sizer->Add(m_foldersSizer, wxSizerFlags().Expand().Border(wxTOP, padding));

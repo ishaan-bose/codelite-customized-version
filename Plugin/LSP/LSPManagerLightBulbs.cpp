@@ -141,7 +141,8 @@ void Manager::AskForFixes(IEditor* editor)
             break;
         }
         const int line = diagnostic.GetRange().GetStart().GetLine();
-        if (!GetMissingHeader(diagnostic).empty() || !GetMissingCrate(diagnostic).empty()) {
+        if (!GetMissingHeader(diagnostic).empty() || !GetMissingCrate(diagnostic).empty() ||
+            !GetMissingModule(diagnostic).empty()) {
             m_bulbs.lines.insert(line); // CodeLite can look for the library
             m_bulbs.fixable.insert(GetProblemKey(diagnostic));
             continue;

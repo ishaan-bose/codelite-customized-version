@@ -31,6 +31,10 @@ struct Test {
 /// The functions with `#[test]`, or with a similar attribute such as `#[tokio::test]`
 WXDLLIMPEXP_SDK std::vector<Test> FindRustTests(const std::string& text);
 
+/// The tests of a Python file, as pytest finds them: functions "test_..." and methods "test_..." of a class whose name
+/// begins with "Test" or that is a unittest.TestCase. The name of a method is "Class::method"
+WXDLLIMPEXP_SDK std::vector<Test> FindPythonTests(const std::string& text);
+
 /// Variables, as reported by the debugger: name -> value. The first entry of a name wins (the innermost scope)
 using Variables_t = std::vector<std::pair<std::string, std::string>>;
 /// line -> the text to show at the end of it

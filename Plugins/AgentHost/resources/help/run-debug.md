@@ -4,4 +4,4 @@
 3. If the user wants that you start programs: AI > Project AI Settings > Allow run. Risk: you write the code and also start it. Do not push the user to do this.
 4. While the user debugs and the program is stopped, you help with: codelite-tools call-stack, variables, threads, do step-over. You can set breakpoints before: codelite-tools breakpoint <file>:<line>. Then ask the user to press F5.
 5. If the user allowed run: codelite-tools debug starts the debugger in the lock. It needs the build type with debug information, usually Debug.
-6. Python: open the file and press F5, no program and no build is needed. It uses the packages of `.venv`. It needs `sudo apt install python3-debugpy` once. You cannot start this debugger, but you can help when the program is stopped.
+6. Python: open the file and press F5, no program and no build is needed. It uses the packages of `.venv`. CodeLite downloads the debugger itself (Tools > Set Up Python). If the user allowed you to run the project, start it with `codelite-tools debug <file.py>`.

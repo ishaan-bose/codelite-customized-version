@@ -23,6 +23,7 @@ struct Library {
     wxString version;     ///< can be empty
     bool is_there = true; ///< false: it is not on this computer yet
     bool is_crate = false;
+    bool is_python = false;
     bool is_known = true; ///< false: CodeLite has no information about it
     wxString file;        ///< the xmake.lua or Cargo.toml
     int line = 0;         ///< its line there, counted from 0
@@ -39,6 +40,8 @@ struct CargoEntry {
 /// All the kinds of dependencies: normal, dev, build, the ones for one system, and of a workspace
 WXDLLIMPEXP_SDK std::vector<CargoEntry> ParseCargoToml(const std::string& text);
 
+/// `project`: a folder with pyproject.toml or requirements.txt
+WXDLLIMPEXP_SDK std::vector<Library> ReadPython(const wxString& project);
 /// `project`: a folder with xmake.lua, `text`: its content
 WXDLLIMPEXP_SDK std::vector<Library> ReadXmake(const wxString& project, const std::string& text);
 /// `folders`: the folders of the packages of one project, the one with Cargo.lock first

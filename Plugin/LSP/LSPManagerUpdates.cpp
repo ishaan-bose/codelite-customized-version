@@ -97,6 +97,14 @@ wxString Manager::GetMissingCrate(const LSP::Diagnostic& diagnostic)
                : wxString();
 }
 
+wxString Manager::GetMissingModule(const LSP::Diagnostic& diagnostic)
+{
+    // basedpyright: Import "cv2" could not be resolved
+    static const wxRegEx message{"Import \"([A-Za-z_][A-Za-z0-9_.]*)\" could not be resolved"};
+    const wxString text = diagnostic.GetMessage();
+    return message.Matches(text) ? message.GetMatch(text, 1).BeforeFirst('.') : wxString();
+}
+
 std::vector<Manager::MissingLibrary> Manager::GetMissingLibraries(const wxString& filepath) const
 {
     std::vector<MissingLibrary> result;
@@ -111,6 +119,11 @@ std::vector<Manager::MissingLibrary> Manager::GetMissingLibraries(const wxString
         if (missing.name.empty()) {
             missing.name = GetMissingCrate(diagnostic);
             missing.is_crate = true;
+        }
+        if (missing.name.empty()) {
+            missing.name = GetMissingModule(diagnostic);
+            missing.is_crate = false;
+            missing.is_python = true;
         }
         const bool is_known =
             std::ranges::any_of(result, [&missing](const auto& other) { return other.name == missing.name; });
