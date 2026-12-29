@@ -98,12 +98,6 @@ jobs:
       shell: bash
       run: grep -n -E 'error:|error :|Error [0-9]+|CMake Error|undefined symbol|ld\.lld' build.log | head -300 || true
 
-    - name: Test
-      shell: msys2 {0}
-      run: |
-        cd .build-release
-        ctest --output-on-failure
-
     - name: Upload the installer
       uses: actions/upload-artifact@v7
       with:
@@ -121,3 +115,12 @@ jobs:
     - name: Show content of installation
       shell: bash
       run: ls -lR /c/codelite-fork-test
+
+    # Last, so that a failing test does not keep the installer from being made and tried. A test that waits for a window
+    # nobody can see would otherwise run for hours
+    - name: Test
+      timeout-minutes: 20
+      shell: msys2 {0}
+      run: |
+        cd .build-release
+        ctest --output-on-failure --timeout 120
