@@ -6,6 +6,7 @@
 #include "Theme/clTheme.hpp"
 #include "Xmake/clXmakeProject.hpp"
 #include "clProjectLibraries.hpp"
+#include "clSelectableText.hpp"
 #include "clSizeTag.hpp"
 #include "clSystemPackages.hpp"
 #include "clThemedListCtrl.h"
@@ -191,6 +192,7 @@ clAddCrateDlg::clAddCrateDlg(wxWindow* parent)
     wxSize size{Scale(1040), Scale(660)};
     size.DecTo(wxDisplay{parent}.GetClientArea().GetSize() * 0.95);
     SetSize(size);
+    clMakeTextSelectable(this);
     CentreOnParent();
 }
 
@@ -644,7 +646,11 @@ void clAddCrateDlg::AddLinks(wxBoxSizer* sizer, const clCrates::Crate& crate)
         link->SetForegroundColour(clTheme::Get(clThemeColour::kLink));
         link->SetCursor(wxCURSOR_HAND);
         link->SetToolTip(ToWx(address));
-        link->Bind(wxEVT_LEFT_UP, [address = ToWx(address)](wxMouseEvent&) { ::wxLaunchDefaultBrowser(address); });
+        link->Bind(wxEVT_LEFT_UP, [link, address = ToWx(address)](wxMouseEvent&) {
+            if (!clHasSelectedText(link)) {
+                ::wxLaunchDefaultBrowser(address);
+            }
+        });
         row->Add(link, wxSizerFlags().Border(wxRIGHT, Scale(16)));
     };
     add(_("Documentation"), crate.documentation);
@@ -752,6 +758,7 @@ void clAddCrateDlg::FillFeatures()
     }
     m_feature_list->Show(!m_feature_list->IsEmpty());
     ReadFeatures();
+    clMakeTextSelectable(m_details);
     m_details->FitInside();
 }
 
@@ -810,6 +817,7 @@ void clAddCrateDlg::UpdateNewLine()
         }
         UpdateSize();
     }
+    clMakeTextSelectable(m_details);
     m_details->FitInside();
     m_details->Layout();
 }
@@ -857,6 +865,7 @@ void clAddCrateDlg::UpdateSize()
     m_size_text->SetLabelText(text);
     m_size_text->Wrap(-1);
     m_size_text->Wrap(Scale(kDetailsWidth));
+    clMakeTextSelectable(m_details);
     m_details->FitInside();
     m_details->Layout();
 }
@@ -936,6 +945,7 @@ void clAddCrateDlg::UpdateDetails()
             UpdateNewLine();
         }
     }
+    clMakeTextSelectable(m_details);
     m_details->FitInside();
     m_details->Layout();
     UpdateButtons();
