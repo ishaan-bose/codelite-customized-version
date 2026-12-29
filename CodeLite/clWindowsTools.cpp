@@ -13,10 +13,11 @@ namespace clWindowsTools
 {
 wxString GetToolsFolderFor(const wxString& local_app_data)
 {
-    const bool is_simple = !local_app_data.empty() && std::all_of(local_app_data.begin(), local_app_data.end(), [](auto c) {
-        const auto value = static_cast<wxUniChar>(c).GetValue();
-        return value > 32 && value < 127;
-    });
+    const bool is_simple =
+        !local_app_data.empty() && std::all_of(local_app_data.begin(), local_app_data.end(), [](auto c) {
+            const auto value = static_cast<wxUniChar>(c).GetValue();
+            return value > 32 && value < 127;
+        });
     return is_simple ? local_app_data + "\\CodeLite\\tools" : wxString("C:\\CodeLiteTools");
 }
 
@@ -71,6 +72,14 @@ void AddToPath()
     }
     if (!msys.empty() && parts.Index(msys + "\\usr\\bin", false) == wxNOT_FOUND) {
         parts.Add(msys + "\\usr\\bin");
+    }
+    // Where the installers of the AI agents put them. They change the PATH of the user, not of a running program
+    wxString local;
+    ::wxGetEnv("LOCALAPPDATA", &local);
+    for (const wxString& folder : {wxGetHomeDir() + "\\.local\\bin", local + "\\Programs\\OpenAI\\Codex\\bin"}) {
+        if (wxFileName::DirExists(folder) && parts.Index(folder, false) == wxNOT_FOUND) {
+            parts.Add(folder);
+        }
     }
     ::wxSetEnv("PATH", ::wxJoin(parts, ';', 0));
 }
