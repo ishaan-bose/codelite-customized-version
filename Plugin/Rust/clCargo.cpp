@@ -3,6 +3,7 @@
 #include "Platform/Platform.hpp"
 #include "clDirChanger.hpp"
 #include "clProcessLock.hpp"
+#include "clWindowsSetup.hpp"
 #include "clWindowsTools.hpp"
 #include "fileutils.h"
 #include "procutils.h"
@@ -281,6 +282,11 @@ wxArrayString GetMissingTools()
             missing.Add(name);
         }
     }
+#ifdef __WXMSW__
+    if (wxFileName(GetToolchain()).GetFullName().EndsWith("-msvc") && !clWindowsSetup::HasMsvcTools()) {
+        missing.Add("Rust for MinGW");
+    }
+#endif
     return missing;
 }
 

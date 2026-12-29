@@ -19,7 +19,15 @@ wxString GetToolsFolderFor(const wxString& local_app_data)
             const auto value = static_cast<wxUniChar>(c).GetValue();
             return value > 32 && value < 127;
         });
-    return is_simple ? local_app_data + "\\CodeLite\\tools" : wxString("C:\\CodeLiteTools");
+    if (is_simple) {
+        return local_app_data + "\\CodeLite\\tools";
+    }
+    // Each user needs an own folder: a number that comes from the user's folder (FNV-1a)
+    wxUint32 hash = 2166136261u;
+    for (const wxUniChar c : local_app_data) {
+        hash = (hash ^ c.GetValue()) * 16777619u;
+    }
+    return wxString::Format("C:\\CodeLiteTools-%08x", hash);
 }
 
 #ifdef __WXMSW__
@@ -83,6 +91,15 @@ void AddToPath()
         }
     }
     ::wxSetEnv("PATH", ::wxJoin(parts, ';', 0));
+
+    // Libraries are built in the folder of Xmake. When the user's own folder can not be used for tools, it can not be
+    // used for this either. A folder that is there already stays
+    const wxString tools = GetToolsFolder();
+    wxString global;
+    if (!local.empty() && !tools.StartsWith(local) && !::wxGetEnv("XMAKE_GLOBALDIR", &global) &&
+        !wxFileName::DirExists(local + "\\.xmake")) {
+        ::wxSetEnv("XMAKE_GLOBALDIR", tools);
+    }
 }
 
 wxString GetBash()

@@ -31,14 +31,37 @@ wxString Quote(const wxString& text)
 
 clPython::Step Remove(const wxString& text, const wxString& file)
 {
-    return {
-        text, {GetPowerShell(), "-NoProfile", "-Command", "Remove-Item -Force -LiteralPath " + Quote(file)}, {}, {}};
+    return {text,
+            {GetPowerShell(), "-NoProfile", "-Command", "Remove-Item -Force -LiteralPath " + Quote(file)},
+            {},
+            {},
+            true};
 }
 } // namespace
 
 namespace clWindowsSetup
 {
 wxString GetSystemProgram(const wxString& name) { return GetSystemRoot() + "\\System32\\" + name; }
+
+bool HasMsvcTools()
+{
+    static int answer = -1; // asked often, and it starts a program
+    if (answer == -1) {
+        wxString programs;
+        ::wxGetEnv("ProgramFiles(x86)", &programs);
+        const wxString vswhere = programs + "\\Microsoft Visual Studio\\Installer\\vswhere.exe";
+        wxArrayString output, errors;
+        answer = wxFileName::FileExists(vswhere) &&
+                 wxExecute("\"" + vswhere +
+                               "\" -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 "
+                               "-property installationPath",
+                           output,
+                           errors,
+                           wxEXEC_SYNC | wxEXEC_NOEVENTS) == 0 &&
+                 !output.empty();
+    }
+    return answer == 1;
+}
 
 bool HasCppTools(const wxString& msys)
 {
@@ -79,6 +102,23 @@ std::vector<clPython::Step> GetCppSteps(const wxString& tools, bool with_git)
     if (!wxFileName::FileExists(ready)) {
         wxFileName::Mkdir(tools, wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL);
         const wxString installer = Join(tools, "msys2-base.sfx.exe");
+        std::vector<clPython::Step> protect;
+        wxString user, domain;
+        if (tools.StartsWith("C:\\CodeLiteTools") && ::wxGetEnv("USERNAME", &user) &&
+            ::wxGetEnv("USERDOMAIN", &domain)) {
+            // A folder in C:\ can be changed by every user of the computer, and it holds programs
+            protect.push_back({_("Protecting the folder of the tools..."),
+                               {GetSystemProgram("icacls.exe"),
+                                tools,
+                                "/inheritance:r",
+                                "/grant:r",
+                                domain + "\\" + user + ":(OI)(CI)F",
+                                "*S-1-5-18:(OI)(CI)F",
+                                "*S-1-5-32-544:(OI)(CI)F"},
+                               {},
+                               {},
+                               true});
+        }
         steps = GetDownloadSteps(
             _("Downloading MSYS2, the home of the compiler (43 MB)..."), kMsysUrl, kMsysSha256, installer);
         if (wxFileName::DirExists(msys)) {
@@ -86,8 +126,10 @@ std::vector<clPython::Step> GetCppSteps(const wxString& tools, bool with_git)
                          {_("Removing a half installed MSYS2..."),
                           {GetSystemProgram("cmd.exe"), "/c", "rmdir", "/s", "/q", msys},
                           {},
-                          {}});
+                          {},
+                          true});
         }
+        steps.insert(steps.begin(), protect.begin(), protect.end());
         steps.push_back({_("Unpacking MSYS2..."), {installer, "-y", "-o" + tools + "\\"}, bash, {}});
         steps.push_back(Remove(_("Unpacking MSYS2..."), installer));
         // The first start prepares MSYS2. Then it updates itself, twice as its documentation says
@@ -95,9 +137,11 @@ std::vector<clPython::Step> GetCppSteps(const wxString& tools, bool with_git)
         steps.push_back({_("Starting MSYS2 for the first time..."),
                          run("[ -s /etc/pacman.d/gnupg/pubring.gpg ] && touch /" + wxString(kMsysReadyFile)),
                          {},
-                         {}});
-        steps.push_back({_("Updating MSYS2..."), run(unlock + "pacman --noconfirm -Syuu"), {}, {}});
-        steps.push_back({_("Updating MSYS2..."), run(unlock + "pacman --noconfirm -Syuu"), {}, {}});
+                         {},
+                         true});
+        // The first update can end with an error when it updates MSYS2 itself
+        steps.push_back({_("Updating MSYS2..."), run(unlock + "pacman --noconfirm -Syuu"), {}, {}, true});
+        steps.push_back({_("Updating MSYS2..."), run(unlock + "pacman --noconfirm -Syuu"), {}, {}, true});
     }
     wxString command = "pacman --noconfirm -Syu --needed";
     for (const char* name : {"gcc", "gdb", "make", "clang-tools-extra", "xmake", "pkgconf"}) {
@@ -114,22 +158,27 @@ std::vector<clPython::Step> GetCppSteps(const wxString& tools, bool with_git)
 }
 
 std::vector<clPython::Step>
-GetRustSteps(const wxString& tools, const wxString& cargo_home, const wxString& toolchain, bool has_visual_studio)
+GetRustSteps(const wxString& tools, const wxString& cargo_home, const wxString& toolchain, bool has_msvc_tools)
 {
     std::vector<clPython::Step> steps;
     const wxString rustup = Join(cargo_home, "bin\\rustup.exe");
     const wxString analyzer = Join(cargo_home, "bin\\rust-analyzer.exe");
     if (wxFileName::FileExists(rustup)) {
-        // Rust is there, only a part of it is missing
-        const bool needs_gnu = toolchain.empty() || (toolchain.Contains("windows-msvc") && !has_visual_studio);
+        // Rust is there, only a part of it is missing. gdb can debug only what the Rust for MinGW builds, so it is
+        // added next to one for the Microsoft compiler
+        const bool needs_gnu = toolchain.empty() || toolchain.Contains("windows-msvc");
         if (needs_gnu) {
             steps.push_back({_("Downloading Rust..."),
                              {rustup, "toolchain", "install", kRustToolchain, "--profile", "minimal"},
                              {},
                              {}});
-            steps.push_back({_("Downloading Rust..."), {rustup, "default", kRustToolchain}, {}, {}});
+            // A Rust for the Microsoft compiler that works stays the default
+            if (toolchain.empty() || !has_msvc_tools) {
+                steps.push_back({_("Downloading Rust..."), {rustup, "default", kRustToolchain}, {}, {}});
+            }
         }
-        std::vector<wxString> add = {rustup, "component", "add"};
+        std::vector<wxString> add = {
+            rustup, "component", "add", "--toolchain", needs_gnu ? wxString(kRustToolchain) : toolchain};
         for (const char* name : {"rust-analyzer", "rust-src", "rustfmt", "clippy"}) {
             add.push_back(name);
         }

@@ -143,14 +143,22 @@ std::vector<clPython::Step> GetWindowsCppSteps()
 
 std::vector<clPython::Step> GetWindowsRustSteps()
 {
-    wxString programs;
-    ::wxGetEnv("ProgramFiles(x86)", &programs);
-    const bool has_visual_studio =
-        wxFileName::FileExists(programs + "\\Microsoft Visual Studio\\Installer\\vswhere.exe");
+    // rustup stops when it finds another Rust in the PATH. That one stays as it is
+    ::wxSetEnv("RUSTUP_INIT_SKIP_PATH_CHECK", "yes");
     return clWindowsSetup::GetRustSteps(clWindowsTools::GetToolsFolder(),
                                         clCargo::GetCargoHome(),
                                         wxFileName(clCargo::GetToolchain()).GetFullName(),
-                                        has_visual_studio);
+                                        clWindowsSetup::HasMsvcTools());
+}
+
+/// Windows: a Rust project is debugged with gdb, and some libraries compile C code with gcc
+bool HasGnuTools() { return !kWindows || (ThePlatform->Which("gcc") && ThePlatform->Which("gdb")); }
+
+/// Is there something of Rust itself to download?
+bool NeedsRustDownload()
+{
+    return !clCargo::GetMissingTools().empty() ||
+           (kWindows && wxFileName(clCargo::GetToolchain()).GetFullName().EndsWith("-msvc"));
 }
 
 /// What the C and C++ tools of Windows are, and a warning when the disk is nearly full
@@ -519,7 +527,8 @@ bool clToolSetupDlg::StartNextStep()
     }
     const auto step = m_steps.front();
     m_steps.erase(m_steps.begin());
-    const bool worked = (step.file.empty() || wxFileName::Exists(step.file)) &&
+    const bool worked = (step.may_fail || m_exit_code.value_or(0) == 0) &&
+                        (step.file.empty() || wxFileName::Exists(step.file)) &&
                         (step.output.empty() || m_step_output.Contains(step.output));
     return !m_is_stopped && worked && StartStep();
 }
@@ -543,6 +552,7 @@ void clToolSetupDlg::OnTerminated(clProcessEvent& event)
         m_step_output << event.GetOutput();
         m_log->AppendText(event.GetOutput());
     }
+    m_exit_code = m_process ? m_process->GetExitCode() : std::nullopt;
     wxDELETE(m_process);
     if (StartNextStep()) {
         return;
@@ -710,7 +720,7 @@ private:
                         : wxFileName::IsFileExecutable(clCargo::GetCargoHome() + "/bin/rustup");
     }
 
-    bool IsInstalled() const override { return clCargo::GetMissingTools().empty(); }
+    bool IsInstalled() const override { return !NeedsRustDownload() && HasGnuTools(); }
 
     wxString GetDescription() const override
     {
@@ -718,7 +728,8 @@ private:
         if (kWindows) {
             text << _("Rust comes with Cargo, which builds your projects and downloads the libraries that you choose.")
                  << "\n\n"
-                 << _("If you agree, CodeLite does this now:") << GetWindowsRustText() << "\n\n"
+                 << _("If you agree, CodeLite does this now:") << (NeedsRustDownload() ? GetWindowsRustText() : "")
+                 << (HasGnuTools() ? wxString() : GetWindowsCppText()) << "\n\n"
                  << _("It needs no password. To remove it later: rustup self uninstall");
             return text;
         }
@@ -755,7 +766,18 @@ private:
     std::vector<wxString> GetScriptArguments() const override { return {kRustUrl, kRustTools}; }
     std::vector<clPython::Step> GetSteps() const override
     {
-        return kWindows ? GetWindowsRustSteps() : std::vector<clPython::Step>{};
+        if (!kWindows) {
+            return {};
+        }
+        std::vector<clPython::Step> steps;
+        if (!HasGnuTools()) {
+            steps = GetWindowsCppSteps();
+        }
+        if (NeedsRustDownload()) {
+            const auto rust = GetWindowsRustSteps();
+            steps.insert(steps.end(), rust.begin(), rust.end());
+        }
+        return steps;
     }
     void SendDone() const override { Send(wxEVT_CARGO_SETUP_DONE); }
     Programs GetMissingPrograms(bool needed) const override { return GetMissingForRust(needed); }
@@ -808,7 +830,10 @@ private:
              << wxString::Format(
                     _("downloads uv %s from github.com/astral-sh/uv (17 MB), if you have none"), clPython::kUvVersion)
              << "\n"
-             << L"  \u2022 " << _("downloads Python, only if this computer has none (about 35 MB)") << "\n"
+             << L"  \u2022 "
+             << (kWindows ? _("downloads a Python of its own, also when this computer has one (about 35 MB)")
+                          : _("downloads Python, only if this computer has none (about 35 MB)"))
+             << "\n"
              << L"  \u2022 " << _("downloads from pypi.org the tools that complete, check and debug your code (60 MB)")
              << "\n\n"
              << _("It needs no password. It puts them into CodeLite's folder in your home folder, and no project has "
@@ -970,7 +995,9 @@ private:
     {
         return m_cpp->GetValue() && (kWindows ? !HasCppTools() : clXmake::FindProgram().empty());
     }
-    bool NeedsRust() const { return m_rust->GetValue() && !clCargo::GetMissingTools().empty(); }
+    bool NeedsRust() const { return m_rust->GetValue() && NeedsRustDownload(); }
+    /// Windows: the C and C++ tools, because C++ is ticked or because Rust needs gcc and gdb
+    bool NeedsWindowsCpp() const { return kWindows && (NeedsXmake() || (m_rust->GetValue() && !HasGnuTools())); }
     bool NeedsPython() const { return m_python->GetValue() && !clPython::IsSetUp(); }
     const Agent& GetAgent() const { return GetAgents()[std::max(0, m_agent->GetSelection())]; }
     bool NeedsAgent() const { return m_ai->GetValue() && !HasAgent(GetAgent()); }
@@ -988,13 +1015,16 @@ private:
         return m_has_lock;
     }
 
-    bool IsInstalled() const override { return !NeedsXmake() && !NeedsRust() && !NeedsPython() && !NeedsAgent(); }
+    bool IsInstalled() const override
+    {
+        return !NeedsXmake() && !NeedsWindowsCpp() && !NeedsRust() && !NeedsPython() && !NeedsAgent();
+    }
 
     wxString GetDescription() const override
     {
         wxString text;
         const wxString bullet = L"\n  \u2022 ";
-        if (NeedsXmake() && kWindows) {
+        if (NeedsWindowsCpp()) {
             text << GetWindowsCppText();
         } else if (NeedsXmake()) {
             text << bullet
@@ -1010,8 +1040,10 @@ private:
         }
         if (NeedsPython()) {
             text << bullet
-                 << _("uv and the Python tools (basedpyright, ruff, debugpy): about 80 MB from github.com and "
-                      "pypi.org, plus Python itself if there is none");
+                 << (kWindows ? _("uv, a Python of its own and the Python tools (basedpyright, ruff, debugpy): about "
+                                  "115 MB from github.com and pypi.org")
+                              : _("uv and the Python tools (basedpyright, ruff, debugpy): about 80 MB from github.com "
+                                  "and pypi.org, plus Python itself if there is none"));
         }
         if (NeedsAgent() && kWindows) {
             const wxString program = GetAgent().program;
@@ -1081,7 +1113,7 @@ private:
         const auto add = [&steps](const std::vector<clPython::Step>& more) {
             steps.insert(steps.end(), more.begin(), more.end());
         };
-        if (kWindows && NeedsXmake()) {
+        if (NeedsWindowsCpp()) {
             add(GetWindowsCppSteps());
         }
         if (kWindows && NeedsRust()) {
@@ -1101,7 +1133,7 @@ private:
         if (!clXmake::FindProgram().empty()) {
             Send(wxEVT_XMAKE_SETUP_DONE);
         }
-        if (clCargo::GetMissingTools().empty()) {
+        if (!NeedsRustDownload()) {
             Send(wxEVT_CARGO_SETUP_DONE);
         }
         if (m_python->GetValue() && clPython::IsSetUp()) {
@@ -1179,7 +1211,7 @@ private:
              kWindows
                  ? HasCppTools()
                  : !clXmake::FindProgram().empty() && GetMissingForXmake(false).empty() && GetMissingForCpp().empty());
-        show(m_rust_status, clCargo::GetMissingTools().empty() && GetMissingForRust(false).empty());
+        show(m_rust_status, !NeedsRustDownload() && HasGnuTools() && GetMissingForRust(false).empty());
         show(m_python_status, clPython::IsSetUp());
         m_ai_status->SetLabel(!m_ai->GetValue()                   ? wxString()
                               : HasAgent(GetAgent()) && HasLock() ? _("Ready")

@@ -59,13 +59,18 @@ READY = {
     "FFmpeg": (["ffmpeg"], "libavcodec", ["avformat", "avutil", "avfilter", "avdevice", "swscale", "swresample"]),
     "GTK 3": (["gtk3"], "gtk+-3.0", []),
     "ncurses": (["ncurses"], "ncursesw", []),
-    "ICU": (["icu"], "icu-uc", ["icui18n"]),
+    "ICU": (["icu"], "icu-uc", ["icuin"]),
     "ONNX Runtime": (["onnxruntime"], "libonnxruntime", []),
     "libpq (PostgreSQL C)": (["postgresql"], "libpq", []),
     "GNU Scientific Library": (["gsl"], "gsl", []),
     "OpenAL Soft": (["openal"], "openal", []),
     "Vulkan SDK": (["vulkan-loader", "vulkan-headers"], "vulkan", []),
     "OpenBLAS": (["openblas"], "openblas", []),
+}
+
+# Libraries that MSYS2 has, but that do not work from there
+NOT_READY = {
+    "LibreSSL": "MSYS2 keeps it apart from OpenSSL, where the compiler does not look.",
 }
 
 # Lines of the entry itself that only work on Linux
@@ -239,6 +244,9 @@ def main():
             continue
         package = library["package"]
         name = library["name"]
+        if name in NOT_READY:
+            unavailable[name] = NOT_READY[name]
+            continue
         links = set(library.get("links", []))
         text = " ".join(library.get("target_lines", []))
         own = " ".join(library.get("root_lines", []))

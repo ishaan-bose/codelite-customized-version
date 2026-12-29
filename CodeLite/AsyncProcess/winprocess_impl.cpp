@@ -196,7 +196,8 @@ wxString ArrayJoin(const wxArrayString& args, size_t flags)
         arr.reserve(args.size());
         arr = args;
         for (auto& arg : arr) {
-            if (arg.Contains(" ")) {
+            // The programs of MSYS2 also read ' as a quote, unless it is between double quotes
+            if (arg.Contains(" ") || arg.Contains("'")) {
                 // escape any " before we start escaping
                 arg.Replace("\"", "\\\"");
                 // now wrap with double quotes
@@ -683,5 +684,16 @@ void WinProcessImpl::Detach()
 }
 
 void WinProcessImpl::Signal(wxSignal sig) { wxKill(GetPid(), sig, nullptr, wxKILL_CHILDREN); }
+
+std::optional<int> WinProcessImpl::GetExitCode() const
+{
+    DWORD code = 0;
+    // The end of the output can come a moment before the end of the program
+    if (!piProcInfo.hProcess || ::WaitForSingleObject(piProcInfo.hProcess, 2000) != WAIT_OBJECT_0 ||
+        !::GetExitCodeProcess(piProcInfo.hProcess, &code)) {
+        return std::nullopt;
+    }
+    return static_cast<int>(code);
+}
 
 #endif //__WXMSW__

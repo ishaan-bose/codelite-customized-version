@@ -42,7 +42,7 @@ puts them into folders of your user.
 
 | Entry | What is downloaded | Where it goes |
 |---|---|---|
-| C and C++ | MSYS2 from repo.msys2.org (43 MB), and with it `g++`, `gdb`, `make`, `clangd`, Xmake and Git (about 400 MB) | `%LOCALAPPDATA%\CodeLite\tools` (about 2.5 GB). `C:\CodeLiteTools` when your user name has spaces or special letters |
+| C and C++ | MSYS2 from repo.msys2.org (43 MB), and with it `g++`, `gdb`, `make`, `clangd`, Xmake and Git (about 400 MB) | `%LOCALAPPDATA%\CodeLite\tools` (about 2.5 GB). `C:\CodeLiteTools-` and a number when your user name has spaces or special letters (only you can change it) |
 | Rust | Rust for MinGW with `rustup` (about 175 MB) | `.cargo` and `.rustup` in your user folder |
 | Python | uv (17 MB), Python if needed, and the Python tools | CodeLite's settings folder |
 

@@ -34,6 +34,7 @@ struct Step {
     std::vector<wxString> command; ///< no shell
     wxString file;                 ///< it worked when this file or folder is there after it
     wxString output;               ///< or when the program wrote this
+    bool may_fail = false;         ///< go on also when the program ends with an error (Windows)
 };
 /// Get uv (when there is none), the tools that complete and check the code, and the debugger. uv downloads Python too
 /// when the computer has none. All goes into the folder of CodeLite, and no password is needed
