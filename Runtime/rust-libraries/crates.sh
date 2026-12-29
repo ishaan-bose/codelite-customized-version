@@ -22,6 +22,8 @@ what=$2
 place=$3
 shift 3
 
+# Windows: CodeLite starts this with the bash of MSYS2, see clWindowsTools
+[ -n "$WINDIR" ] && PATH="/ucrt64/bin:/usr/bin:$PATH"
 export CARGO_TERM_COLOR=never CARGO_TERM_PROGRESS_WHEN=never GIT_TERMINAL_PROMPT=0
 # Prefer versions that work with the installed Rust, as new projects do
 export CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback

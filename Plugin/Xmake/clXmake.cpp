@@ -2,6 +2,7 @@
 
 #include "Platform/Platform.hpp"
 #include "clProcessLock.hpp"
+#include "clWindowsTools.hpp"
 #include "cl_standard_paths.h"
 #include "fileutils.h"
 #include "procutils.h"
@@ -330,11 +331,12 @@ wxString WriteInstallProject(const wxString& name, const wxArrayString& lines)
 
 std::vector<wxString> GetInstallCommand(const wxString& folder, const wxString& vcpkg, Install what)
 {
-    return {"/bin/bash",
-            clStandardPaths::Get().GetDataDir() + "/cpp-libraries/install-library.sh",
-            folder,
-            FindProgram(),
-            vcpkg.empty() ? wxString("-") : vcpkg,
+    using clWindowsTools::ToShellPath;
+    return {clWindowsTools::GetBash(),
+            ToShellPath(clStandardPaths::Get().GetDataDir() + "/cpp-libraries/install-library.sh"),
+            ToShellPath(folder),
+            ToShellPath(FindProgram()),
+            vcpkg.empty() ? wxString("-") : ToShellPath(vcpkg),
             what == Install::kLibraries                ? "libraries"
             : what == Install::kLibrariesOfBuild       ? "build"
             : what == Install::kLibrariesAndCompletion ? "libraries+completion"

@@ -30,6 +30,8 @@ const std::vector<Known>& GetKnown()
         {Manager::kDnf, "dnf", "sudo dnf install", "rpm", {"fedora", "rhel", "centos"}},
         {Manager::kZypper, "zypper", "sudo zypper install", "rpm", {"suse", "opensuse"}},
         {Manager::kPacman, "pacman", "sudo pacman -S --needed", "pacman", {"arch"}},
+        // Windows only, see GetManager(): its program is "pacman" too
+        {Manager::kMsys2, "", "pacman -S --needed", "msys2", {}},
     };
     return known;
 }
@@ -66,6 +68,20 @@ wxString ReadOsRelease()
 /// Only what is not the same everywhere
 wxString GetPackages(const wxString& program, Manager manager)
 {
+    if (manager == Manager::kMsys2) {
+        // The programs for the user are those of MinGW, the Unix tools are those of MSYS2
+        static const std::map<wxString, wxString> mingw = {{"c++", "gcc"},
+                                                           {"cc", "gcc"},
+                                                           {"make", "make"},
+                                                           {"clangd", "clang-tools-extra"},
+                                                           {"gdb", "gdb"},
+                                                           {"git", "git"},
+                                                           {"python3", "python"},
+                                                           {"debugpy", "python-debugpy"}};
+        const auto where = mingw.find(program);
+        return where == mingw.end() ? program : "mingw-w64-ucrt-x86_64-" + where->second;
+    }
+
     struct Names {
         const char* apt;
         const char* dnf;
@@ -128,6 +144,8 @@ Manager clSystemPackages::GetManager()
             }
         }
         return FindManager(ReadOsRelease(), programs);
+#elif defined(__WXMSW__)
+        return Manager::kMsys2;
 #else
         return Manager::kNone;
 #endif

@@ -50,6 +50,9 @@ You can also keep your own entries in `~/.codelite/cpp-libraries.json` (same for
 - `system-packages.json`: what the Ubuntu packages are on Fedora, openSUSE and Arch. The list itself always has the Ubuntu names. For a
   new package, add the name of its `.pc` file (`pkgconfig`) and its name on Arch (`pacman`). Without an entry, the library is
   `by hand` on these systems.
+- `windows-libraries.json`: the list on Windows. Some libraries are taken ready from MSYS2, others can not be installed
+  there. `system-packages.json` has the `msys2` names too. Write both again with
+  `scripts/windows/make-windows-libraries.py` after a change of the list.
 - `check-system-packages.sh`: asks the package manager what is missing. Changes nothing.
 - `install-system-packages.sh`: runs in the terminal of the window. The only file that uses `sudo`, after the user pressed Enter.
 - `install-library.sh`: runs Xmake, and sets up vcpkg the first time.

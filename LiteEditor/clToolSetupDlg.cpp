@@ -9,6 +9,8 @@
 #include "Xmake/clXmake.hpp"
 #include "Xmake/clXmakeProject.hpp"
 #include "clSystemPackages.hpp"
+#include "clWindowsSetup.hpp"
+#include "clWindowsTools.hpp"
 #include "cl_standard_paths.h"
 #include "event_notifier.h"
 #include "fileutils.h"
@@ -35,6 +37,12 @@
 
 namespace
 {
+// Windows has no shell for the scripts below: there, the windows start programs one by one, see clWindowsSetup
+#ifdef __WXMSW__
+constexpr bool kWindows = true;
+#else
+constexpr bool kWindows = false;
+#endif
 constexpr int kCheckIntervalMs = 1000;
 const wxString kTerminalTitle = "Install programs";
 
@@ -125,6 +133,55 @@ fi
 CODEX_NON_INTERACTIVE=1 "$2" install.sh </dev/null
 )sh";
 
+bool HasCppTools() { return clWindowsSetup::HasCppTools(clWindowsTools::GetMsysRoot()); }
+
+std::vector<clPython::Step> GetWindowsCppSteps()
+{
+    return clWindowsSetup::GetCppSteps(clWindowsTools::GetToolsFolder(), !ThePlatform->Which("git"));
+}
+
+std::vector<clPython::Step> GetWindowsRustSteps()
+{
+    wxString programs;
+    ::wxGetEnv("ProgramFiles(x86)", &programs);
+    const bool has_visual_studio =
+        wxFileName::FileExists(programs + "\\Microsoft Visual Studio\\Installer\\vswhere.exe");
+    return clWindowsSetup::GetRustSteps(clWindowsTools::GetToolsFolder(),
+                                        clCargo::GetCargoHome(),
+                                        wxFileName(clCargo::GetToolchain()).GetFullName(),
+                                        has_visual_studio);
+}
+
+/// What the C and C++ tools of Windows are, and a warning when the disk is nearly full
+wxString GetWindowsCppText()
+{
+    const wxString folder = clWindowsTools::GetToolsFolder();
+    wxString text;
+    text << L"\n  \u2022 " << _("downloads MSYS2 from repo.msys2.org (43 MB), if it is not there yet") << L"\n  \u2022 "
+         << _("downloads with it the compiler g++, the debugger gdb, make, clangd, Xmake and Git (about 400 MB)")
+         << L"\n  \u2022 " << wxString::Format(_("puts all of this into the folder %s (about 2.5 GB)"), folder);
+    wxLongLong free;
+    if (wxGetDiskSpace(folder.BeforeFirst('\\') + "\\", nullptr, &free) &&
+        free < wxLongLong(clWindowsSetup::kCppNeededGb) * 1024 * 1024 * 1024) {
+        text << "\n\n"
+             << wxString::Format(
+                    _("This disk has less than %d GB free. That may not be enough."), clWindowsSetup::kCppNeededGb);
+    }
+    return text;
+}
+
+wxString GetWindowsRustText()
+{
+    wxString text;
+    text << L"\n  \u2022 "
+         << _("downloads Rust for MinGW with rustup, its official installer, from static.rust-lang.org (about "
+              "175 MB), with rust-analyzer, rustfmt and clippy")
+         << L"\n  \u2022 "
+         << _("puts it into the folders .cargo and .rustup in your user folder (about 800 MB), and adds "
+              ".cargo to your PATH");
+    return text;
+}
+
 bool HasAny(std::initializer_list<const char*> names)
 {
     for (const char* name : names) {
@@ -149,6 +206,9 @@ void AddMissing(Programs& missing, std::initializer_list<const char*> names)
 Programs GetMissingForXmake(bool needed)
 {
     Programs missing;
+    if (kWindows) {
+        return missing;
+    }
     if (needed) {
         if (!HasAny({"cc", "gcc", "clang"}) || !HasAny({"c++", "g++", "clang++"})) {
             missing.push_back("c++");
@@ -166,6 +226,9 @@ Programs GetMissingForXmake(bool needed)
 Programs GetMissingForRust(bool needed)
 {
     Programs missing;
+    if (kWindows) {
+        return missing;
+    }
     if (needed) {
         if (!HasAny({"curl", "wget"})) {
             missing.push_back("curl");
@@ -480,6 +543,8 @@ void clToolSetupDlg::OnTerminated(clProcessEvent& event)
         return;
     }
     m_steps.clear();
+    // Windows: the new tools are used at once
+    clWindowsTools::AddToPath();
     CheckPrograms();
     if (!IsInstalled()) {
         SetState(m_is_stopped ? State::kReady : State::kFailed);
@@ -566,17 +631,25 @@ class XmakeSetupDlg : public clToolSetupDlg
 {
 public:
     explicit XmakeSetupDlg(wxWindow* parent)
-        : clToolSetupDlg(parent, "Xmake", _("Set Up Xmake"))
+        : clToolSetupDlg(parent,
+                         kWindows ? wxString(_("The C++ tools")) : wxString("Xmake"),
+                         kWindows ? wxString(_("Set Up C and C++")) : wxString(_("Set Up Xmake")))
     {
         Start();
     }
 
 private:
-    bool IsInstalled() const override { return !clXmake::FindProgram().empty(); }
+    bool IsInstalled() const override { return kWindows ? HasCppTools() : !clXmake::FindProgram().empty(); }
 
     wxString GetDescription() const override
     {
         wxString text;
+        if (kWindows) {
+            text << _("CodeLite builds C and C++ with the tools of MinGW and Xmake.") << "\n\n"
+                 << _("If you agree, CodeLite does this now:") << GetWindowsCppText() << "\n\n"
+                 << _("It needs no password. To remove it later, delete that folder.");
+            return text;
+        }
         wxString old;
         if (clXmake::FindProgram(&old).empty() && !old.empty()) {
             text << wxString::Format(_("Xmake %s is on this computer, but it is too old. It stays as it is."), old)
@@ -594,8 +667,12 @@ private:
     }
 
     wxString GetDoneText() const override { return _("Xmake is ready. CodeLite can build your projects now."); }
-    wxString GetScript() const override { return kXmakeScript; }
+    wxString GetScript() const override { return kWindows ? wxString() : wxString(kXmakeScript); }
     std::vector<wxString> GetScriptArguments() const override { return GetXmakeArguments(); }
+    std::vector<clPython::Step> GetSteps() const override
+    {
+        return kWindows ? GetWindowsCppSteps() : std::vector<clPython::Step>{};
+    }
     void SendDone() const override { Send(wxEVT_XMAKE_SETUP_DONE); }
     Programs GetMissingPrograms(bool needed) const override { return GetMissingForXmake(needed); }
 };
@@ -614,13 +691,24 @@ public:
     }
 
 private:
-    static bool HasRustup() { return wxFileName::IsFileExecutable(clCargo::GetCargoHome() + "/bin/rustup"); }
+    static bool HasRustup()
+    {
+        return kWindows ? wxFileName::FileExists(clCargo::GetCargoHome() + "/bin/rustup.exe")
+                        : wxFileName::IsFileExecutable(clCargo::GetCargoHome() + "/bin/rustup");
+    }
 
     bool IsInstalled() const override { return clCargo::GetMissingTools().empty(); }
 
     wxString GetDescription() const override
     {
         wxString text;
+        if (kWindows) {
+            text << _("Rust comes with Cargo, which builds your projects and downloads the libraries that you choose.")
+                 << "\n\n"
+                 << _("If you agree, CodeLite does this now:") << GetWindowsRustText() << "\n\n"
+                 << _("It needs no password. To remove it later: rustup self uninstall");
+            return text;
+        }
         if (HasRustup() && !clCargo::FindProgram().empty()) {
             text << _("Rust is on this computer, but a part of it is missing:") << " "
                  << wxJoin(clCargo::GetMissingTools(), ',', 0) << "\n\n"
@@ -650,8 +738,12 @@ private:
     }
 
     wxString GetDoneText() const override { return _("Rust is ready. CodeLite can build your projects now."); }
-    wxString GetScript() const override { return kRustScript; }
+    wxString GetScript() const override { return kWindows ? wxString() : wxString(kRustScript); }
     std::vector<wxString> GetScriptArguments() const override { return {kRustUrl, kRustTools}; }
+    std::vector<clPython::Step> GetSteps() const override
+    {
+        return kWindows ? GetWindowsRustSteps() : std::vector<clPython::Step>{};
+    }
     void SendDone() const override { Send(wxEVT_CARGO_SETUP_DONE); }
     Programs GetMissingPrograms(bool needed) const override { return GetMissingForRust(needed); }
 };
@@ -663,6 +755,9 @@ private:
 Programs GetMissingForPython()
 {
     Programs missing;
+    if (kWindows) {
+        return missing; // curl and tar are a part of Windows
+    }
     AddMissing(missing, {"tar"});
     if (!HasAny({"curl"})) {
         missing.push_back("curl");
@@ -797,7 +892,10 @@ public:
     }
 
 private:
-    bool NeedsXmake() const { return m_cpp->GetValue() && clXmake::FindProgram().empty(); }
+    bool NeedsXmake() const
+    {
+        return m_cpp->GetValue() && (kWindows ? !HasCppTools() : clXmake::FindProgram().empty());
+    }
     bool NeedsRust() const { return m_rust->GetValue() && !clCargo::GetMissingTools().empty(); }
     bool NeedsPython() const { return m_python->GetValue() && !clPython::IsSetUp(); }
     const Agent& GetAgent() const { return GetAgents()[std::max(0, m_agent->GetSelection())]; }
@@ -822,12 +920,16 @@ private:
     {
         wxString text;
         const wxString bullet = L"\n  \u2022 ";
-        if (NeedsXmake()) {
+        if (NeedsXmake() && kWindows) {
+            text << GetWindowsCppText();
+        } else if (NeedsXmake()) {
             text << bullet
                  << _("Xmake, which builds C and C++ projects and gets libraries: 3.4 MB from github.com, into the "
                       "folder .local");
         }
-        if (NeedsRust()) {
+        if (NeedsRust() && kWindows) {
+            text << GetWindowsRustText();
+        } else if (NeedsRust()) {
             text << bullet
                  << _("Rust with its tools: about 170 MB from static.rust-lang.org, into the folders .cargo and "
                       ".rustup (750 MB), and one line in the settings of your shell");
@@ -846,6 +948,9 @@ private:
         if (text.empty()) {
             return IsNothingTicked() ? _("Nothing is ticked.") : wxString(_("Your home folder has all that it needs."));
         }
+        if (kWindows) {
+            return _("CodeLite downloads this. It needs no password:") + text;
+        }
         return _("CodeLite downloads this into your home folder. It needs no password:") + text;
     }
 
@@ -862,6 +967,9 @@ private:
     wxString GetScript() const override
     {
         // Each part is on its own: when one of them fails, the others are still installed
+        if (kWindows) {
+            return {};
+        }
         if (!NeedsXmake() && !NeedsRust() && !NeedsAgent()) {
             return {};
         }
@@ -889,7 +997,20 @@ private:
 
     std::vector<clPython::Step> GetSteps() const override
     {
-        return NeedsPython() ? clPython::GetSetupSteps() : std::vector<clPython::Step>{};
+        std::vector<clPython::Step> steps;
+        const auto add = [&steps](const std::vector<clPython::Step>& more) {
+            steps.insert(steps.end(), more.begin(), more.end());
+        };
+        if (kWindows && NeedsXmake()) {
+            add(GetWindowsCppSteps());
+        }
+        if (kWindows && NeedsRust()) {
+            add(GetWindowsRustSteps());
+        }
+        if (NeedsPython()) {
+            add(clPython::GetSetupSteps());
+        }
+        return steps;
     }
 
     void SendDone() const override
@@ -937,6 +1058,9 @@ private:
     static Programs GetMissingForCpp()
     {
         Programs missing;
+        if (kWindows) {
+            return missing; // they come with the setup, see HasCppTools()
+        }
         if (!HasAny({"c++", "g++", "clang++"})) {
             missing.push_back("c++");
         }
@@ -964,7 +1088,9 @@ private:
             }
         };
         show(m_cpp_status,
-             !clXmake::FindProgram().empty() && GetMissingForXmake(false).empty() && GetMissingForCpp().empty());
+             kWindows
+                 ? HasCppTools()
+                 : !clXmake::FindProgram().empty() && GetMissingForXmake(false).empty() && GetMissingForCpp().empty());
         show(m_rust_status, clCargo::GetMissingTools().empty() && GetMissingForRust(false).empty());
         show(m_python_status, clPython::IsSetUp());
         m_ai_status->SetLabel(!m_ai->GetValue()                   ? wxString()

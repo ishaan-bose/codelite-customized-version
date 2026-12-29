@@ -5,6 +5,7 @@
 #include "Platform/Platform.hpp"
 #include "StringUtils.h"
 #include "clSystemPackages.hpp"
+#include "clWindowsTools.hpp"
 #include "cl_config.h"
 #include "cl_standard_paths.h"
 #include "event_notifier.h"
@@ -293,7 +294,19 @@ wxString FindInterpreter(const wxString& folder)
 
     const wxString path = FindVirtualEnvironment(folder);
     // the same order as "Run"
-    return path.empty() ? ThePlatform->AnyWhich({"python", "python3"}).value_or(wxString()) : path;
+    if (!path.empty()) {
+        return path;
+    }
+    const wxString found = ThePlatform->AnyWhich({"python", "python3"}).value_or(wxString());
+    // On Windows the PATH of CodeLite has the Python of MSYS2, which gdb needs. It is not the one for the user's files
+    const wxString msys = clWindowsTools::GetMsysRoot();
+    if (!msys.empty() && (found.empty() || found.Lower().StartsWith(msys.Lower()))) {
+        const wxString own = GetPrivateTool("python");
+        if (wxFileName::FileExists(own)) {
+            return own;
+        }
+    }
+    return found;
 }
 
 wxString GetProjectFolder(const wxString& folder, const wxString& interpreter)

@@ -1069,9 +1069,13 @@ void clAddCrateDlg::OnSystemChecked(clCommandEvent& event)
     m_terminal->SetMinSize(ScaleSize(300, 100)); // or else it takes the room of the text
     m_install_page->GetSizer()->Add(m_terminal, wxSizerFlags(1).Expand());
     m_log->Hide();
-    SetState(State::kSystemPackages,
-             _("It also needs some packages of your system. The command is ready in the terminal below: press Enter "
-               "there, type your password, and press Enter once more if it asks. CodeLite goes on by itself."));
+    SetState(
+        State::kSystemPackages,
+        clSystemPackages::GetManager() == clSystemPackages::Manager::kMsys2
+            ? _("It also needs some packages from MSYS2. The command is ready in the terminal below: press Enter "
+                "there. CodeLite goes on by itself.")
+            : _("It also needs some packages of your system. The command is ready in the terminal below: press Enter "
+                "there, type your password, and press Enter once more if it asks. CodeLite goes on by itself."));
     m_system_timer.Start(kSystemCheckInterval);
     m_terminal->CallAfter(&TerminalHost::SetFocus);
 }

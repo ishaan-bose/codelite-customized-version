@@ -694,7 +694,8 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
         if (!wxDirExists(wxGetHomeDir() + "/.xmake/repositories/xmake-repo")) {
             add_download(_("The package list of Xmake (only once)"), "github.com", 45);
         }
-        if (source == clCppLibrary::Source::kVcpkg && !wxFileName::IsFileExecutable(vcpkg + "/vcpkg")) {
+        if (source == clCppLibrary::Source::kVcpkg &&
+            !(wxFileName::IsFileExecutable(vcpkg + "/vcpkg") || wxFileName::FileExists(vcpkg + "/vcpkg.exe"))) {
             // The program with its recipes, and the CMake that it downloads for itself
             add_download(_("vcpkg, the second package manager (only once)"), "github.com", 90);
         }
@@ -751,8 +752,9 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
                         unknown);
         }
         AddText(sizer, text);
+        const bool is_windows = clSystemPackages::GetManager() == clSystemPackages::Manager::kMsys2;
         const bool needs_password =
-            m_is_checked && NeedsSystemCheck() && !m_installer.GetSystemPackages().missing.empty();
+            !is_windows && m_is_checked && NeedsSystemCheck() && !m_installer.GetSystemPackages().missing.empty();
         if (is_copy) {
             AddText(
                 sizer,
@@ -760,6 +762,11 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
                                    "so you can read and change them."),
                                  ToWx(chosen.GetCopyFolder())),
                 true);
+        } else if (source != clCppLibrary::Source::kSystem && is_windows) {
+            AddText(sizer,
+                    _("Most libraries are built on your computer, which can take some minutes. They go into hidden "
+                      "folders of your user folder and of the CodeLite tools."),
+                    true);
         } else if (source != clCppLibrary::Source::kSystem) {
             AddText(
                 sizer,
@@ -769,6 +776,11 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
                     : _("Most libraries are built on your computer, which can take some minutes. They go into the "
                         "hidden folder ~/.xmake in your home folder."),
                 true);
+        }
+        if (is_windows && m_is_checked && NeedsSystemCheck() && !m_installer.GetSystemPackages().missing.empty()) {
+            AddText(sizer,
+                    _("The part from MSYS2 is downloaded in a terminal, where you press Enter. It needs no password."),
+                    true);
         }
         if (needs_password) {
             AddText(sizer,
@@ -922,13 +934,19 @@ void clAddLibraryDlg::UpdateDetails()
 
         if (m_library->install == clCppLibrary::Install::kNone) {
             AddTitle(sizer, _("Nothing to install"));
-            AddText(sizer, _("It is a part of your compiler or of Linux. Include the header and use it."));
+            AddText(sizer,
+                    clSystemPackages::GetManager() == clSystemPackages::Manager::kMsys2
+                        ? _("It is a part of your compiler or of Windows. Include the header and use it.")
+                        : _("It is a part of your compiler or of Linux. Include the header and use it."));
         } else if (m_library->install == clCppLibrary::Install::kByHand) {
-            const bool is_windows = m_library->only_for == "windows";
+            const bool on_windows = clSystemPackages::GetManager() == clSystemPackages::Manager::kMsys2;
+            const bool is_windows = m_library->only_for == "windows" && !on_windows;
             AddTitle(sizer, is_windows ? _("Only for Windows") : _("Not automatic yet"));
             AddText(sizer,
                     is_windows ? _("This library does not work on Linux.")
-                               : _("This library needs steps that CodeLite cannot do yet. You can add it by hand."));
+                    : on_windows && m_library->only_for == "linux"
+                        ? _("This library does not work on Windows.")
+                        : _("This library needs steps that CodeLite cannot do yet. You can add it by hand."));
         } else {
             AddParts(sizer);
             AddPlan(sizer);
@@ -1018,11 +1036,15 @@ void clAddLibraryDlg::InstallSystemPackages()
     m_terminal->SetMinSize(ScaleSize(300, 100)); // or else it takes the room of the text
     m_install_page->GetSizer()->Add(m_terminal, wxSizerFlags(1).Expand());
     m_log->Hide();
-    SetState(State::kSystemPackages,
-             wxString::Format(_("First some packages from %s. The command is ready in the terminal below: press Enter "
-                                "there, type your password, and press Enter once more if it asks. CodeLite goes on by "
-                                "itself."),
-                              clSystemPackages::GetSystemName()));
+    SetState(
+        State::kSystemPackages,
+        clSystemPackages::GetManager() == clSystemPackages::Manager::kMsys2
+            ? wxString(_("First some packages from MSYS2. The command is ready in the terminal below: press Enter "
+                         "there. CodeLite goes on by itself."))
+            : wxString::Format(_("First some packages from %s. The command is ready in the terminal below: press Enter "
+                                 "there, type your password, and press Enter once more if it asks. CodeLite goes on by "
+                                 "itself."),
+                               clSystemPackages::GetSystemName()));
     m_system_timer.Start(kSystemCheckInterval);
     m_terminal->CallAfter(&TerminalHost::SetFocus);
 }
