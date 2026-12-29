@@ -31,8 +31,8 @@ struct Version {
     std::map<std::string, std::vector<std::string>> features;
 
     /// The features that are on when nobody chooses, and all the others
-    std::vector<std::string> GetDefaultFeatures() const;
-    std::vector<std::string> GetOtherFeatures(bool with_default) const;
+    WXDLLIMPEXP_SDK std::vector<std::string> GetDefaultFeatures() const;
+    WXDLLIMPEXP_SDK std::vector<std::string> GetOtherFeatures(bool with_default) const;
 };
 
 struct Crate {
