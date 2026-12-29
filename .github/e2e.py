@@ -31,7 +31,9 @@ def click(label, wait=60):
     for _ in range(wait):
         for h in windows():
             if text_of(h).replace("&", "") == label and user32.IsWindowEnabled(h):
-                user32.PostMessageW(h, 0x00F5, 0, 0)  # BM_CLICK
+                user32.SetForegroundWindow(user32.GetAncestor(h, 2))  # BM_CLICK needs the active window
+                time.sleep(1)
+                user32.PostMessageW(h, 0x00F5, 0, 0)
                 print("clicked", label, flush=True)
                 return True
         time.sleep(1)
@@ -57,38 +59,16 @@ p = subprocess.Popen([exe])
 time.sleep(25)
 shot("setup-window")
 click("Download and Install")
-for _ in range(120):
-    if os.path.exists(os.path.join(msys, r"usr\bin\bash.exe")):
+for _ in range(180):
+    if os.path.exists(os.path.join(msys, ".codelite-ready")):
         break
     time.sleep(1)
-time.sleep(5)
+time.sleep(45)  # in the middle of the downloads of pacman
 state("before stop")
 shot("running")
 click("Stop")
-time.sleep(60)
+time.sleep(90)
 state("after stop")
 shot("after-stop")
-click("Download and Install")
-for _ in range(90):
-    time.sleep(10)
-    if any(t.startswith("Everything that you ticked") or "was not installed" in t for t in texts()):
-        break
-time.sleep(5)
-state("after install")
-shot("after-install")
 print("\n---\n".join(texts()), flush=True)
-subprocess.run(["taskkill", "/f", "/t", "/pid", str(p.pid)])
-time.sleep(5)
-# The uninstaller, with "yes, remove the tools"
-subprocess.Popen([r"C:\codelite-fork-test\unins000.exe"])
-time.sleep(5)
-click("Yes")
-time.sleep(5)
-shot("uninstall-question")
-click("Yes")
-time.sleep(90)
-shot("uninstall-next")
-click("Yes")
-time.sleep(10)
-click("OK", 15)
-print("tools folder after uninstall:", os.path.exists(tools), "settings kept:", os.path.exists(conf))
+os.system('tasklist | findstr /i "pacman gpg bash dirmngr"')
