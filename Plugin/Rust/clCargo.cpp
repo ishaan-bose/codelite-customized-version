@@ -1,6 +1,7 @@
 #include "clCargo.hpp"
 
 #include "Platform/Platform.hpp"
+#include "clDirChanger.hpp"
 #include "clProcessLock.hpp"
 #include "clWindowsTools.hpp"
 #include "fileutils.h"
@@ -495,7 +496,7 @@ wxString CreateProject(const wxString& folder, const wxString& name, Kind kind, 
                 << (kind == Kind::kLibrary ? " --lib " : " --bin ") << "\"" << folder << "\"";
         {
             // The project folder is given in full, so settings of the current folder do not matter
-            wxDirChanger home{wxGetHomeDir()};
+            clDirChanger home{wxGetHomeDir()};
             ProcUtils::SafeExecuteCommand(command, lines);
         }
 #else
