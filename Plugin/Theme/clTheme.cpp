@@ -297,6 +297,18 @@ wxColour clTheme::Get(clThemeColour colour)
 
 int clTheme::Scale(int pixels)
 {
+#ifdef __WXMSW__
+    // Linux and macOS scale the whole program by themselves, Windows does not
+    return wxWindow::FromDIP(ScaleDIP(pixels), wxTheApp ? wxTheApp->GetTopWindow() : nullptr);
+#else
+    return ScaleDIP(pixels);
+#endif
+}
+
+wxFont clTheme::UIFont() { return clThemeNative::GetUIFont(); }
+
+int clTheme::ScaleDIP(int pixels)
+{
     if (active_zoom == 100 || pixels == 0) {
         return pixels;
     }
@@ -451,7 +463,8 @@ void clThemeManager::ApplyColours()
         SaveUserScheme(*scheme);
     }
 
-#if wxCHECK_VERSION(3, 3, 0)
+// Windows: clThemeNative::Apply() does this, together with the colours of the dark mode
+#if wxCHECK_VERSION(3, 3, 0) && !defined(__WXMSW__)
     if (scheme.has_value()) {
         wxTheApp->SetAppearance(scheme->IsDark() ? wxApp::Appearance::Dark : wxApp::Appearance::Light);
     } else {

@@ -117,7 +117,7 @@ void SideBar::CreateGUIControls()
 
     // Calculate the widest tab (the one with the 'Workspace' label)
     int xx, yy;
-    wxFont fnt = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
+    wxFont fnt = clTheme::UIFont();
     wxWindow::GetTextExtent(WorkspaceLabel(), &xx, &yy, nullptr, nullptr, &fnt);
 
     mainSizer->Add(m_book, 1, wxEXPAND | wxALL, 0);

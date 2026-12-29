@@ -2,6 +2,7 @@
 
 #include "DapLogger.hpp"
 #include "DebugAdapterClient.hpp"
+#include "Theme/clTheme.hpp"
 #include "globals.h"
 #include "macros.h"
 
@@ -56,7 +57,7 @@ DAPMainView::DAPMainView(wxWindow* parent, DebugAdapterClient* plugin)
     m_timer->Start(250);
 
     wxClientDC dc(this);
-    dc.SetFont(wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT));
+    dc.SetFont(clTheme::UIFont());
 
     auto width = dc.GetTextExtent("1234567890 X Thread Name").GetWidth();
     m_splitterThreadsFrames->SetSashPosition(width);

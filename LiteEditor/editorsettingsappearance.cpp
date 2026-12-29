@@ -100,6 +100,10 @@ void EditorSettingsAppearance::Build()
                 SaveTo(&m_settings.light_scheme, light));
     Describe(_("Used when \"App colours\" follows the system and the desktop is light."), _("theme day"));
 
+#ifdef __WXMSW__
+    AddHeader(_("After a change between a dark and a light scheme, restart CodeLite to finish it."));
+#endif
+
     AddHeader(_("Size"));
     wxArrayString zoom_levels;
     size_t selected_zoom = 2;

@@ -292,6 +292,8 @@ void clThemeNative::Initialise()
 
 bool clThemeNative::IsDesktopDark() { return desktop_prefers_dark || desktop_theme_is_dark; }
 
+wxFont clThemeNative::GetUIFont() { return wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT); }
+
 void clThemeNative::Apply(const clThemePalette* palette, bool dark, const clThemeSettings& theme_settings)
 {
     GtkSettings* settings = gtk_settings_get_default();
@@ -349,11 +351,175 @@ void clThemeNative::Apply(const clThemePalette* palette, bool dark, const clThem
     g_object_notify(G_OBJECT(settings), "gtk-font-name");
 }
 
+#elif defined(__WXMSW__)
+
+#include <wx/msw/darkmode.h>
+#include <wx/pen.h>
+#include <wx/window.h>
+
+namespace
+{
+/// The font after the zoom and the choice of the user. Not ok: the font of the system, and no window is changed
+wxFont chosen_font;
+bool desktop_was_dark = false;
+
+/// The colours of the native controls while a dark scheme is used. Windows has no such thing for light mode
+class SchemeDarkColours : public wxDarkModeSettings
+{
+public:
+    explicit SchemeDarkColours(const clThemePalette& palette)
+        : m_palette(palette)
+    {
+    }
+
+    wxColour GetColour(wxSystemColour index) override
+    {
+        switch (index) {
+        case wxSYS_COLOUR_WINDOW: // also the background of dialogs
+        case wxSYS_COLOUR_LISTBOX:
+        case wxSYS_COLOUR_APPWORKSPACE:
+        case wxSYS_COLOUR_BTNFACE:
+            return Get(clThemeColour::kPanelBg);
+        case wxSYS_COLOUR_WINDOWTEXT:
+        case wxSYS_COLOUR_BTNTEXT:
+        case wxSYS_COLOUR_LISTBOXTEXT:
+        case wxSYS_COLOUR_MENUTEXT:
+        case wxSYS_COLOUR_CAPTIONTEXT:
+        case wxSYS_COLOUR_INFOTEXT:
+            return Get(clThemeColour::kText);
+        case wxSYS_COLOUR_HIGHLIGHT:
+        case wxSYS_COLOUR_LISTBOXHIGHLIGHT:
+            return Get(clThemeColour::kSelectionBg);
+        case wxSYS_COLOUR_HIGHLIGHTTEXT:
+        case wxSYS_COLOUR_LISTBOXHIGHLIGHTTEXT:
+            return Get(clThemeColour::kSelectionText);
+        case wxSYS_COLOUR_MENU:
+        case wxSYS_COLOUR_INFOBK:
+            return Get(clThemeColour::kPopupBg);
+        case wxSYS_COLOUR_MENUBAR:
+            return Get(clThemeColour::kBarBg);
+        case wxSYS_COLOUR_HOTLIGHT:
+            return Get(clThemeColour::kLink);
+        case wxSYS_COLOUR_SCROLLBAR:
+            return Get(clThemeColour::kButtonBg);
+        case wxSYS_COLOUR_GRIDLINES:
+        case wxSYS_COLOUR_3DLIGHT:
+        case wxSYS_COLOUR_BTNHIGHLIGHT:
+            return Get(clThemeColour::kBorder);
+        default:
+            return wxDarkModeSettings::GetColour(index);
+        }
+    }
+
+    wxColour GetMenuColour(wxMenuColour which) override
+    {
+        switch (which) {
+        case wxMenuColour::StandardFg:
+            return Get(clThemeColour::kText);
+        case wxMenuColour::StandardBg:
+            return Get(clThemeColour::kBarBg);
+        case wxMenuColour::DisabledFg:
+            return Get(clThemeColour::kDisabledText);
+        case wxMenuColour::HotBg:
+            return Get(clThemeColour::kHoverBg);
+        }
+        return wxDarkModeSettings::GetMenuColour(which);
+    }
+
+    wxPen GetBorderPen() override { return wxPen(Get(clThemeColour::kInputBorder)); }
+
+private:
+    wxColour Get(clThemeColour colour) const { return m_palette[static_cast<size_t>(colour)]; }
+    clThemePalette m_palette;
+};
+
+/// Give `window` the chosen font, when it still has the font that all windows had
+void ReplaceFont(wxWindow* window, const wxFont& old_font, const wxFont& new_font)
+{
+    for (wxWindow* child : window->GetChildren()) {
+        // Dialogs are also in wxTopLevelWindows
+        if (!child->IsTopLevel()) {
+            ReplaceFont(child, old_font, new_font);
+        }
+    }
+    if (window->GetFont() == old_font) {
+        window->SetFont(new_font);
+    }
+}
+
+/// Windows created later get the chosen font too. A font that is set after the creation still wins
+class FontFilter : public wxEventFilter
+{
+public:
+    int FilterEvent(wxEvent& event) override
+    {
+        if (event.GetEventType() == wxEVT_CREATE && chosen_font.IsOk()) {
+            auto window = dynamic_cast<wxWindow*>(event.GetEventObject());
+            // A parent with a font of its own gives it to its children
+            const wxWindow* parent = window ? window->GetParent() : nullptr;
+            if (window && (!parent || window->IsTopLevel() || parent->GetFont() == chosen_font)) {
+                window->SetFont(chosen_font);
+            }
+        }
+        return Event_Skip;
+    }
+};
+} // namespace
+
+bool clThemeNative::IsSupported() { return true; }
+
+void clThemeNative::Initialise()
+{
+    // Never deleted: it is used until the program ends
+    wxEvtHandler::AddFilter(new FontFilter());
+    desktop_was_dark = IsDesktopDark();
+    // Windows does not tell wxWidgets when the user changes between dark and light: look when the user comes back
+    wxTheApp->Bind(wxEVT_ACTIVATE_APP, [](wxActivateEvent& event) {
+        event.Skip();
+        if (event.GetActive() && desktop_was_dark != IsDesktopDark()) {
+            desktop_was_dark = !desktop_was_dark;
+            wxCommandEvent changed{wxEVT_DESKTOP_COLOURS_CHANGED};
+            wxTheApp->QueueEvent(changed.Clone());
+        }
+    });
+}
+
+bool clThemeNative::IsDesktopDark() { return wxSystemSettings::GetAppearance().AreAppsDark(); }
+
+wxFont clThemeNative::GetUIFont()
+{
+    return chosen_font.IsOk() ? chosen_font : wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
+}
+
+void clThemeNative::Apply(const clThemePalette* palette, bool dark, const clThemeSettings& theme_settings)
+{
+    const wxFont old_font = GetUIFont();
+    chosen_font = wxNullFont;
+    if (theme_settings.zoom != 100 || theme_settings.ui_font.IsOk()) {
+        chosen_font = theme_settings.ui_font.IsOk() ? theme_settings.ui_font : GetUIFont();
+        chosen_font.SetFractionalPointSize(chosen_font.GetFractionalPointSize() * theme_settings.zoom / 100.0);
+    }
+    if (const wxFont new_font = GetUIFont(); new_font != old_font) {
+        for (wxWindow* window : wxTopLevelWindows) {
+            ReplaceFont(window, old_font, new_font);
+        }
+    }
+
+    // The native controls take the dark or light look when they are created: after a change between dark and light,
+    // the open windows are only complete after a restart
+    if (palette && dark) {
+        wxTheApp->MSWEnableDarkMode(wxApp::DarkMode_Always, new SchemeDarkColours(*palette));
+    } else {
+        wxTheApp->SetAppearance(palette ? wxApp::Appearance::Light : wxApp::Appearance::System);
+    }
+}
+
 #else
 
-// Windows and macOS: the colours come from the system, only dark or light can be chosen (wxApp::SetAppearance)
+// macOS: the colours come from the system, only dark or light can be chosen (wxApp::SetAppearance)
 bool clThemeNative::IsSupported() { return false; }
 void clThemeNative::Initialise() {}
 bool clThemeNative::IsDesktopDark() { return wxSystemSettings::GetAppearance().IsSystemDark(); }
+wxFont clThemeNative::GetUIFont() { return wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT); }
 void clThemeNative::Apply(const clThemePalette*, bool, const clThemeSettings&) {}
 #endif

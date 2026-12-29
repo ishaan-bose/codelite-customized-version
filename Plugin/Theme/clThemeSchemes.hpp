@@ -31,7 +31,7 @@ std::optional<clThemeScheme> FindBuiltin(const wxString& name);
 clThemePalette MakePalette(const clThemeScheme& scheme);
 } // namespace clThemeSchemes
 
-/// The part that talks to the native controls (GTK). It does nothing on the other platforms
+/// The part that talks to the native controls (GTK and Windows). On macOS it does almost nothing
 namespace clThemeNative
 {
 bool IsSupported();
@@ -39,6 +39,8 @@ bool IsSupported();
 void Initialise();
 /// Is the desktop dark?
 bool IsDesktopDark();
+/// The font of the native controls. GTK and macOS: the one of the system, which already follows the settings
+wxFont GetUIFont();
 /// `palette`: the colours, or nullptr for the colours of the desktop
 void Apply(const clThemePalette* palette, bool dark, const clThemeSettings& settings);
 } // namespace clThemeNative

@@ -17,6 +17,10 @@
 #undef GSocket
 #endif
 
+#ifdef __WXMSW__
+#include <wx/msw/wrapwin.h>
+#endif
+
 namespace
 {
 constexpr double kAreaOpacity = 0.35;
@@ -27,6 +31,8 @@ bool CanBeTransparent()
 {
 #ifdef __WXGTK__
     return gdk_screen_is_composited(gdk_screen_get_default());
+#elif defined(__WXMSW__)
+    return true;
 #else
     return false;
 #endif
@@ -96,6 +102,12 @@ public:
         }
         gdk_window_shape_combine_region(window, region, 0, 0);
         cairo_region_destroy(region);
+#elif defined(__WXMSW__)
+        // See-through, and the mouse goes through it
+        HWND hwnd = static_cast<HWND>(GetHandle());
+        ::SetWindowLongPtr(
+            hwnd, GWL_EXSTYLE, ::GetWindowLongPtr(hwnd, GWL_EXSTYLE) | WS_EX_LAYERED | WS_EX_TRANSPARENT);
+        ::SetLayeredWindowAttributes(hwnd, 0, static_cast<BYTE>(kAreaOpacity * 255), LWA_ALPHA);
 #else
         wxRegion region{wxRect(GetClientSize())};
         region.Subtract(wxRect(GetClientSize()).Deflate(clTheme::Scale(3)));

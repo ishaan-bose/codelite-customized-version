@@ -26,6 +26,7 @@
 
 #include "ColoursAndFontsManager.h"
 #include "TextFile.hpp"
+#include "Theme/clTheme.hpp"
 #include "clFileSystemEvent.h"
 #include "clStrings.h"
 #include "clSystemSettings.h"
@@ -521,8 +522,7 @@ void ReplaceInFilesPanel::SetStyles(wxStyledTextCtrl* sci)
 
 #ifdef __WXMSW__
     auto font = lexer->GetFontForStyle(0, nullptr);
-    font.SetFractionalPointSize(wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT).GetFractionalPointSize() +
-                                wxTheApp->GetTopWindow()->FromDIP(2));
+    font.SetFractionalPointSize(clTheme::UIFont().GetFractionalPointSize() + wxTheApp->GetTopWindow()->FromDIP(2));
 
     m_replaceWith->SetFont(font);
 #endif

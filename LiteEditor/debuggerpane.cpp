@@ -31,6 +31,7 @@
 #include "DebuggerDisassemblyTab.h"
 #include "RunDebug/DebugConsolePanel.hpp"
 #include "RunDebug/InlineValuesView.hpp"
+#include "Theme/clTheme.hpp"
 #include "clStrings.h"
 #include "codelite_events.h"
 #include "debugger.h"
@@ -111,7 +112,7 @@ void DebuggerPane::CreateGUIControls()
 
     // Calculate the widthest tab (the one with the 'Call Stack' label)
     int xx, yy;
-    wxFont fnt = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
+    wxFont fnt = clTheme::UIFont();
     wxWindow::GetTextExtent(_("Breakpoints"), &xx, &yy, nullptr, nullptr, &fnt);
 
     // load list of detached panes
