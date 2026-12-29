@@ -53,7 +53,9 @@ clLocalHistoryDlg::clLocalHistoryDlg(wxWindow* parent,
     for (const auto& version : m_versions) {
         wxVector<wxVariant> row;
         row.push_back(FormatTime(version.time_ms));
-        row.push_back(version.kind == clLocalHistoryStore::Kind::kBeforeSave ? _("Before a save") : _("Saved"));
+        row.push_back(version.kind == clLocalHistoryStore::Kind::kBeforeSave ? _("Before a save")
+                      : version.kind == clLocalHistoryStore::Kind::kUnsaved  ? _("Not saved")
+                                                                             : _("Saved"));
         row.push_back(wxFileName::GetHumanReadableSize(wxULongLong(version.size), _("Empty")));
         m_list->AppendItem(row);
     }

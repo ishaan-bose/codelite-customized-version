@@ -48,6 +48,8 @@ private:
     void Add();
     void RunNextStep();
     void Finish();
+    /// Is the selected library in the pyproject.toml of the project?
+    bool IsListed() const;
     void Log(const wxString& text);
 
     void OnSearch(wxCommandEvent& event);
@@ -71,6 +73,7 @@ private:
     std::vector<std::string> m_all;     // all names of pypi.org, when they were downloaded
     std::vector<std::string> m_rows;    // the names in the list
     std::string m_selected;
+    std::string m_wanted; // the version that must be there after adding, or empty for any
 
     // What pypi.org said about m_selected
     std::string m_info_of;

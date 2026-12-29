@@ -740,7 +740,9 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
 
     if (is_download) {
         wxString text;
-        if (total > 0) {
+        if (total > 0 && total < 0.1) {
+            text << _("Download: under 0.1 MB. Parts that are already on this computer are left out.");
+        } else if (total > 0) {
             text << wxString::Format(
                 _("Download: up to about %s. Parts that are already on this computer are left out."),
                 FormatSize(total));
