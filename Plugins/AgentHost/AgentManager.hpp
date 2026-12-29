@@ -106,6 +106,12 @@ private:
     AgentLocks::Spec MakeRunSpec(const wxString& label, const wxString& folder) const;
     /// The variables that the user or CodeLite set for this program
     std::map<wxString, wxString> GetRunEnvironment() const;
+#ifdef __WXMSW__
+    /// The compiler, Python and other tools that the AI must find in the lock
+    wxArrayString GetToolPrograms() const;
+    /// Let the lock read the folders of these tools
+    void ShareToolFolders(wxArrayString& shared) const;
+#endif
     /// What has to be shared so that `program` can start in a lock
     static wxArrayString GetProgramFolders(const wxString& program);
     wxString GetStartCommand() const;

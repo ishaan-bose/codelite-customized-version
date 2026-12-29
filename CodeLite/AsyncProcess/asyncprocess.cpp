@@ -295,6 +295,13 @@ IProcess* CreateAsyncProcess(wxEvtHandler* parent,
             c.Add(why);
 #endif
         }
+#ifdef __WXMSW__
+        else {
+            // The command starts the guard now, not the shell. So quote arguments that have spaces, like the path of
+            // the user folder
+            flags &= ~IProcessWrapInShell;
+        }
+#endif
     }
 
 #ifdef __WXMSW__

@@ -55,6 +55,9 @@ them by itself.
 CodeLite then writes the new lines into `xmake.lua`, installs the library, and completion knows its headers. Nothing is
 downloaded before the click. When the installation fails, `xmake.lua` gets its old text back.
 
+For a project that CodeLite did not make, it asks **Do you trust this project?** before the first build and before the
+first library, because both run the code in `xmake.lua`.
+
 A coloured tag below the name tells how much is downloaded. It counts everything that is still missing on your computer, also the
 other libraries that it needs. The exact size stands under `What is installed`.
 

@@ -71,6 +71,10 @@ WXDLLIMPEXP_SDK std::optional<Info> ParseInfo(const wxString& json);
 // libraries outside of the lock, but never with the xmake.lua of the project: an AI can have written it, and it is a
 // program. CodeLite writes a small one of its own, which has only the names of the libraries.
 
+/// The folder ".xmake" of Xmake, with the downloaded libraries. On Windows it is in %LOCALAPPDATA%, not in the home
+/// folder
+WXDLLIMPEXP_SDK wxString GetGlobalFolder();
+
 /// The folder of the vcpkg that Xmake uses, or an empty text
 WXDLLIMPEXP_SDK wxString FindVcpkg();
 /// The place where CodeLite installs vcpkg when there is none

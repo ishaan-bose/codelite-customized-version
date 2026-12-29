@@ -691,7 +691,7 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
     }
     const bool is_copy = source == clCppLibrary::Source::kCopy;
     if (source != clCppLibrary::Source::kSystem && !is_copy) {
-        if (!wxDirExists(wxGetHomeDir() + "/.xmake/repositories/xmake-repo")) {
+        if (!wxDirExists(clXmake::GetGlobalFolder() + "/repositories/xmake-repo")) {
             add_download(_("The package list of Xmake (only once)"), "github.com", 45);
         }
         if (source == clCppLibrary::Source::kVcpkg &&
@@ -1008,6 +1008,10 @@ void clAddLibraryDlg::OnMainButton(wxCommandEvent& event)
 
 void clAddLibraryDlg::Start()
 {
+    // Installing reads xmake.lua, and this runs its code
+    if (!clXmakeProject::ConfirmTrust(this, m_project)) {
+        return;
+    }
     m_job_library = GetChosen();
     m_is_stopped = false;
     m_log->Clear();
@@ -1089,8 +1093,6 @@ void clAddLibraryDlg::AddAndInstall()
         return;
     }
 
-    // The user agreed to run this project: installing reads its xmake.lua
-    clXmakeProject::Trust(m_project);
     SetState(State::kInstalling,
              _("What is missing is downloaded and built now. You can go on with your work in the meantime."));
     clLibraryInstaller::Job job;

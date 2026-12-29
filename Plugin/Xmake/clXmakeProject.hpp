@@ -59,6 +59,9 @@ public:
     /// The user made this project, or wants to run its code
     static void Trust(const wxString& folder);
 
+    /// Ask before the code of a project runs that the user never trusted. True: it is trusted now
+    static bool ConfirmTrust(wxWindow* parent, const wxString& folder);
+
 private:
     clXmakeProject();
     ~clXmakeProject() override = default;

@@ -282,6 +282,24 @@ void clXmakeProject::Trust(const wxString& folder)
     clConfig::Get().Write(kTrustedFolders, folders);
 }
 
+bool clXmakeProject::ConfirmTrust(wxWindow* parent, const wxString& folder)
+{
+    if (IsTrusted(folder)) {
+        return true;
+    }
+    wxMessageDialog dialog(parent,
+                           _("This runs the code in the file xmake.lua of the project, with all your rights:") + "\n" +
+                               folder + "\n\n" + _("Do you trust this project?"),
+                           _("Trust this project?"),
+                           wxOK | wxCANCEL | wxCENTER | wxICON_QUESTION);
+    dialog.SetOKCancelLabels(_("Trust It"), _("Cancel"));
+    if (dialog.ShowModal() != wxID_OK) {
+        return false;
+    }
+    Trust(folder);
+    return true;
+}
+
 // ---------------------------------------------------------------------------
 // Read the project
 // ---------------------------------------------------------------------------
@@ -440,7 +458,12 @@ void clXmakeProject::Build(const wxString& target)
         EventNotifier::Get()->TopFrame()->GetEventHandler()->AddPendingEvent(setup);
         return;
     }
-    Trust(GetFolder());
+    const wxString folder = GetFolder();
+    // The workspace can be closed while the question is open
+    if (!ConfirmTrust(EventNotifier::Get()->TopFrame(), folder) || !IsOpen() || GetFolder() != folder) {
+        NotStarted();
+        return;
+    }
     m_timer.Stop();
     if (target == "clean") {
         StartBuild(target);

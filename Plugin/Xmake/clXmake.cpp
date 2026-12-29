@@ -289,14 +289,37 @@ wxString CreateProject(const wxString& folder, const wxString& name, Language la
 
 wxString GetNewVcpkgFolder() { return wxGetHomeDir() + "/.local/share/vcpkg"; }
 
+wxString GetGlobalFolder()
+{
+    // As "global.directory()" of Xmake does it
+    wxString folder;
+    if (::wxGetEnv("XMAKE_GLOBALDIR", &folder) && !folder.empty()) {
+        return folder + "/.xmake";
+    }
+#ifdef __WXMSW__
+    // Older versions used %APPDATA%, and Xmake keeps a folder that is there already
+    if (::wxGetEnv("APPDATA", &folder) && wxFileName::DirExists(folder + "/.xmake")) {
+        return folder + "/.xmake";
+    }
+    if (::wxGetEnv("LOCALAPPDATA", &folder) && !folder.empty()) {
+        return folder + "/.xmake";
+    }
+#endif
+    return wxGetHomeDir() + "/.xmake";
+}
+
 wxString FindVcpkg()
 {
     const auto is_vcpkg = [](const wxString& folder) {
+#ifdef __WXMSW__
+        return !folder.empty() && wxFileName::FileExists(folder + "/vcpkg.exe");
+#else
         return !folder.empty() && wxFileName::IsFileExecutable(folder + "/vcpkg");
+#endif
     };
     // The setting that "xmake global --vcpkg=..." writes
     wxString text;
-    const wxFileName config{wxGetHomeDir() + "/.xmake/xmake.conf"};
+    const wxFileName config{GetGlobalFolder() + "/xmake.conf"};
     if (config.FileExists() && FileUtils::ReadFileContent(config, text)) {
         static const wxRegEx setting{"vcpkg = \"([^\"]+)\""};
         if (setting.Matches(text) && is_vcpkg(setting.GetMatch(text, 1))) {
@@ -305,6 +328,10 @@ wxString FindVcpkg()
     }
     if (wxString folder; ::wxGetEnv("VCPKG_ROOT", &folder) && is_vcpkg(folder)) {
         return folder;
+    }
+    // Windows: CodeLite puts it next to its other tools, see clLibraryInstaller::GetVcpkgFolder()
+    if (const wxString tools = clWindowsTools::GetToolsFolder(); !tools.empty() && is_vcpkg(tools + "/vcpkg")) {
+        return tools + "/vcpkg";
     }
     return is_vcpkg(GetNewVcpkgFolder()) ? GetNewVcpkgFolder() : wxString();
 }
@@ -317,7 +344,7 @@ wxArrayString GetSharedFolders()
     if (wxFileName::DirExists(GetLibraryFilesFolder())) {
         folders.Add(GetLibraryFilesFolder());
     }
-    const wxString data = wxGetHomeDir() + "/.xmake";
+    const wxString data = GetGlobalFolder();
     if (wxFileName::DirExists(data + "/packages")) {
         folders.Add(data + "/packages");
     }
@@ -336,7 +363,7 @@ wxArrayString GetNoteFiles()
     // ~/.xmake/packages/f/fmt/VERSION/HASH/references.txt
     wxArrayString files;
     std::error_code ec;
-    const std::filesystem::path packages{(wxGetHomeDir() + "/.xmake/packages").ToStdString(wxConvUTF8)};
+    const std::filesystem::path packages{(GetGlobalFolder() + "/packages").ToStdWstring()};
     std::filesystem::recursive_directory_iterator iter{packages, ec};
     for (; !ec && iter != std::filesystem::recursive_directory_iterator{}; iter.increment(ec)) {
         if (iter.depth() == 3) {

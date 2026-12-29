@@ -51,6 +51,7 @@ enum IProcessCreateFlags {
     IProcessCreateSSH = (1 << 7),   // Create a remote process, over SSH
     IProcessWrapInShell = (1 << 8), // wrap the command in the OS shell (CMD, BASH)
     IProcessNoPty = (1 << 9),       // Unix only: do not use forkpty, use normal fork()
+    IProcessKillTree = (1 << 10),   // Windows only: Terminate() also ends all the programs that this one started
 };
 
 class WXDLLIMPEXP_CL IProcess;

@@ -1,5 +1,8 @@
 #include "MxcPolicy.hpp"
 
+#include <algorithm>
+#include <cctype>
+
 using json = nlohmann::json;
 
 namespace MxcPolicy
@@ -25,14 +28,28 @@ std::string QuoteArg(const std::string& arg)
     return out + "\"";
 }
 
+namespace
+{
+bool EqualNoCase(const std::string& a, const std::string& b)
+{
+    return std::ranges::equal(
+        a, b, [](unsigned char x, unsigned char y) { return std::tolower(x) == std::tolower(y); });
+}
+} // namespace
+
 std::string CommandLine(const std::vector<std::string>& args)
 {
-    // cmd.exe does not split its command line like other programs: the text after /c is taken as it is
-    if (args.size() == 5 && args[1] == "/d" && args[2] == "/s" && args[3] == "/c") {
-        const std::string name = args[0].substr(args[0].find_last_of("/\\") + 1);
-        if (name == "cmd.exe") {
-            return QuoteArg(args[0]) + " /d /s /c \"" + args[4] + "\"";
+    // cmd.exe does not split its command line like other programs: the text after /c is taken as it is. With /s, it
+    // loses the first and the last quote, so we add them. Without /s, the caller has written the quotes already
+    if (args.size() >= 3 && EqualNoCase(args[args.size() - 2], "/c") &&
+        EqualNoCase(args[0].substr(args[0].find_last_of("/\\") + 1), "cmd.exe")) {
+        std::string line = QuoteArg(args[0]);
+        bool strips = false;
+        for (size_t i = 1; i + 1 < args.size(); ++i) {
+            line += " " + args[i];
+            strips = strips || EqualNoCase(args[i], "/s");
         }
+        return line + " " + (strips ? "\"" + args.back() + "\"" : args.back());
     }
     std::string line;
     for (const auto& arg : args) {

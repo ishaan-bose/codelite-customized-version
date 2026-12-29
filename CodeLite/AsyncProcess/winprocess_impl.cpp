@@ -390,6 +390,11 @@ IProcess* WinProcessImpl::Execute(
         }
     }
 
+    if (flags & IProcessKillTree) {
+        // It must be in the job before it starts another program
+        creationFlags |= CREATE_SUSPENDED;
+    }
+
     LOG_IF_TRACE { clDEBUG1() << "Running process:" << cmd << endl; }
     BOOL ret = FALSE;
     {
@@ -407,6 +412,14 @@ IProcess* WinProcessImpl::Execute(
 
     if (ret) {
         prc->dwProcessId = prc->piProcInfo.dwProcessId;
+        if (flags & IProcessKillTree) {
+            prc->m_job = ::CreateJobObject(nullptr, nullptr);
+            if (prc->m_job && !::AssignProcessToJobObject(prc->m_job, prc->piProcInfo.hProcess)) {
+                ::CloseHandle(prc->m_job);
+                prc->m_job = nullptr;
+            }
+            ::ResumeThread(prc->piProcInfo.hThread);
+        }
     } else {
         int err = GetLastError();
         wxUnusedVar(err);
@@ -541,6 +554,9 @@ void WinProcessImpl::Cleanup()
     m_thr = nullptr;
 
     // terminate the process
+    if (m_job && IsAlive()) {
+        ::TerminateJobObject(m_job, 1);
+    }
     if (IsAlive()) {
         const auto tree = ProcUtils::GetProcTree(GetPid());
 
@@ -563,6 +579,12 @@ void WinProcessImpl::Cleanup()
         CLOSE_HANDLE(hChildStdoutRdDup);
         CLOSE_HANDLE(hChildStderrWr);
         CLOSE_HANDLE(hChildStderrRdDup);
+    }
+
+    if (m_job) {
+        // This does not end the programs of the job
+        ::CloseHandle(m_job);
+        m_job = nullptr;
     }
 
     CLOSE_HANDLE(piProcInfo.hProcess);
@@ -630,6 +652,9 @@ bool WinProcessImpl::DoReadFromPipe(HANDLE pipe, wxString& buff, std::string& ra
 void WinProcessImpl::Terminate()
 {
     // terminate the process
+    if (m_job) {
+        ::TerminateJobObject(m_job, 1);
+    }
     if (IsAlive()) {
         const std::set<unsigned long> tree = ProcUtils::GetProcTree(GetPid());
 

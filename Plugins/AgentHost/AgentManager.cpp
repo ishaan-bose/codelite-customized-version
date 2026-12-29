@@ -5,11 +5,13 @@
 #include "AgentFiles.hpp"
 #include "AgentTools.hpp"
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
+#include "LSP/PythonTools.hpp"
 #include "Platform/Platform.hpp"
 #include "Python/clPython.hpp"
 #include "Rust/clCargo.hpp"
 #include "StringUtils.h"
 #include "Xmake/clXmake.hpp"
+#include "clWindowsTools.hpp"
 #include "clWorkspaceManager.h"
 #include "cl_config.h"
 #include "cl_standard_paths.h"
@@ -291,6 +293,18 @@ wxArrayString AgentManager::GetProgramFolders(const wxString& program)
     if (!real || !home) {
         return folders;
     }
+    // A compiler needs more than its "bin" folder. Not the whole MSYS2: it has a home folder of the user
+    const wxString msys = clWindowsTools::GetMsysRoot();
+    if (const auto root = WinUtil::RealPath(msys.ToStdWstring());
+        !msys.empty() && root && AgentRules::IsInside(*real, *root)) {
+        for (const wchar_t* part : {L"ucrt64", L"mingw64", L"clang64", L"usr", L"etc"}) {
+            std::error_code ec;
+            if (std::filesystem::is_directory(*root / part, ec)) {
+                folders.Add(wxString((*root / part).wstring()));
+            }
+        }
+        return folders;
+    }
     if (AgentRules::IsInside(*real, *home)) {
         folders.Add(wxString(real->parent_path().wstring()));
         return folders;
@@ -340,6 +354,43 @@ wxArrayString AgentManager::GetProgramFolders(const wxString& program)
 }
 #endif
 
+#ifdef __WXMSW__
+wxArrayString AgentManager::GetToolPrograms() const
+{
+    wxArrayString programs;
+    // The compiler of CodeLite, or the one of the user
+    const wxString mingw = clWindowsTools::GetMingwRoot();
+    if (!mingw.empty()) {
+        programs.Add(mingw + "\\bin\\g++.exe");
+    }
+    wxString python = clPython::IsProject(m_project.folder) ? PythonTools::FindInterpreter(m_project.folder)
+                                                            : PythonTools::FindSystemPython();
+    if (!python.empty()) {
+        programs.Add(python);
+    }
+    // "node" starts the agents that were installed with npm
+    for (const char* name : {"g++", "cmake", "node"}) {
+        if (const auto found = ThePlatform->Which(name)) {
+            AddOnce(programs, *found);
+        }
+    }
+    return programs;
+}
+
+void AgentManager::ShareToolFolders(wxArrayString& shared) const
+{
+    for (const wxString& program : GetToolPrograms()) {
+        for (const wxString& folder : GetProgramFolders(program)) {
+            // A folder that the rules refuse would stop the whole lock, so leave it out
+            std::string why;
+            if (AgentRules::CheckFolder(ToPath(folder), ToPath(wxGetHomeDir()), AgentRules::Share::kReadOnly, why)) {
+                AddOnce(shared, folder);
+            }
+        }
+    }
+}
+#endif
+
 std::map<wxString, wxString> AgentManager::GetRunEnvironment() const
 {
     static const std::array kNames = {"PATH",        "CC",         "CXX",       "CFLAGS",          "CXXFLAGS",
@@ -352,7 +403,16 @@ std::map<wxString, wxString> AgentManager::GetRunEnvironment() const
     for (const auto& [name, value] : environment) {
         const auto before = m_startEnvironment.find(name);
         const bool is_new = before == m_startEnvironment.end() || before->second != value;
-        if (is_new || std::ranges::any_of(kNames, [&name = name](const char* known) { return name == known; })) {
+        const auto known = std::ranges::find_if(kNames, [&name = name](const char* known_name) {
+#ifdef __WXMSW__
+            return name.CmpNoCase(known_name) == 0; // Windows writes "Path"
+#else
+            return name == known_name;
+#endif
+        });
+        if (known != kNames.end()) {
+            result[*known] = value;
+        } else if (is_new) {
             result[name] = value;
         }
     }
@@ -388,7 +448,11 @@ wxArrayString AgentManager::GetRustFolders()
 wxArrayString AgentManager::GetPythonFolders()
 {
     // The Pythons that uv downloaded. The .venv of a project can point to one of them
+#ifdef __WXMSW__
+    const wxString pythons = wxGetHomeDir() + "\\AppData\\Roaming\\uv\\python";
+#else
     const wxString pythons = wxGetHomeDir() + "/.local/share/uv/python";
+#endif
     wxArrayString folders;
     std::string why;
     if (wxDirExists(pythons) &&
@@ -471,6 +535,9 @@ AgentLocks::Spec AgentManager::MakeRunSpec(const wxString& label, const wxString
     // A home folder that is kept, or each build would fill its caches again
     spec.home = GetRunHome();
     spec.env = GetRunEnvironment();
+#ifdef __WXMSW__
+    ShareToolFolders(spec.shared);
+#endif
     if (const wxString vcpkg = clXmake::FindVcpkg(); spec.own_folders.Index(vcpkg) != wxNOT_FOUND) {
         spec.env["VCPKG_ROOT"] = vcpkg;
     }
@@ -578,7 +645,21 @@ std::optional<wxArrayString> AgentManager::PrepareAgent(const AgentDescription& 
     // The guard puts its own folders around these, and MXC sets the variables of the gate
     spec.env["BROWSER"] = "xdg-open";
     spec.env["CLAUDE_CODE_USE_POWERSHELL_TOOL"] = "1"; // Git Bash starts in a lock only from Git 2.98 on
-    spec.env["PATH"] = wxFileName(program).GetPath();
+    ShareToolFolders(spec.shared);
+    wxArrayString path;
+    path.Add(wxFileName(program).GetPath());
+    for (const wxString& tool : GetToolPrograms()) {
+        AddOnce(path, wxFileName(tool).GetPath());
+    }
+    if (const wxString msys = clWindowsTools::GetMsysRoot(); !msys.empty()) {
+        // After the folders of Windows: the Unix tools have programs with the same names, like "find"
+        wxString windows;
+        ::wxGetEnv("SystemRoot", &windows);
+        AddOnce(path, windows + "\\System32");
+        AddOnce(path, windows);
+        AddOnce(path, msys + "\\usr\\bin");
+    }
+    spec.env["PATH"] = wxJoin(path, ';', 0);
     const wxString path_separator = ";";
 #else
     spec.env["BROWSER"] = "/run/codelite-bin/xdg-open";
