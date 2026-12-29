@@ -18,7 +18,7 @@ wxDEFINE_EVENT(wxEVT_LIBRARY_INSTALL_DONE, clCommandEvent);
 
 namespace
 {
-constexpr size_t kProcessFlags = IProcessCreateDefault | IProcessNoPty;
+constexpr size_t kProcessFlags = IProcessCreateDefault | IProcessNoPty | IProcessKillTree;
 
 /// Tells the scripts which names the packages have. Nothing for Ubuntu
 wxString GetSystemOption()
@@ -157,6 +157,7 @@ void clLibraryInstaller::Install(const Job& job)
         return;
     }
     m_install_output.clear();
+    m_is_stopped = false;
     m_steps = GetSteps(job);
     if (m_steps.empty()) {
         // Only new lines in xmake.lua, for something that the system has already
@@ -179,8 +180,14 @@ void clLibraryInstaller::Stop()
 {
     m_steps.clear();
     if (m_install) {
+        m_is_stopped = true;
+#ifdef __WXMSW__
+        // wxKill() with wxSIGTERM only closes windows, and these programs have none
+        m_install->Terminate();
+#else
         // The compilers too: the script is the leader of a process group
         wxKill(m_install->GetPid(), wxSIGTERM, nullptr, wxKILL_CHILDREN);
+#endif
     }
 }
 
@@ -203,6 +210,8 @@ void clLibraryInstaller::OnTerminated(clProcessEvent& event)
     } else if (process == m_install) {
         m_install = nullptr;
         ReadInstallLines(true);
+        // Stop() dropped the steps that were left, so this one alone is not a success
+        m_is_ok = m_is_ok && !m_is_stopped;
         if (m_is_ok && !m_steps.empty() && StartNext()) {
             delete process;
             return;

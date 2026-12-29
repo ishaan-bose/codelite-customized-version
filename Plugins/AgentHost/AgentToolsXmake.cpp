@@ -93,7 +93,8 @@ Installed ReadInstalled()
 {
     const wxString vcpkg = clXmake::FindVcpkg() + "/installed/vcpkg/";
     Installed result;
-    result.xmake = AgentLibraries::ReadXmake(ToPath(clProcessLock::GetRealPath(wxGetHomeDir() + "/.xmake/packages")));
+    result.xmake =
+        AgentLibraries::ReadXmake(ToPath(clProcessLock::GetRealPath(clXmake::GetGlobalFolder() + "/packages")));
     result.vcpkg = AgentLibraries::ReadStatusFile(ToPath(vcpkg + "status"));
     AgentLibraries::ReadStatusFolder(ToPath(vcpkg + "updates"), result.vcpkg);
     result.system = AgentLibraries::ReadStatusFile("/var/lib/dpkg/status");

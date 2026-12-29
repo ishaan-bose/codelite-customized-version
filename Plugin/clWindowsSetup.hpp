@@ -22,6 +22,9 @@ constexpr const char* kRustupSha256 = "3363f8d4543cb7fc4fccd01acfd3cab48d17d6c22
 /// The Rust that builds with MinGW, as the C and C++ projects do
 constexpr const char* kRustToolchain = "stable-x86_64-pc-windows-gnu";
 
+/// In the MSYS2 of CodeLite: it was set up completely
+constexpr const char* kMsysReadyFile = ".codelite-ready";
+
 /// How much room the C and C++ tools need, in GB
 constexpr int kCppNeededGb = 4;
 

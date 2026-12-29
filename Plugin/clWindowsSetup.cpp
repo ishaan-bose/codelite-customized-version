@@ -72,17 +72,32 @@ std::vector<clPython::Step> GetCppSteps(const wxString& tools, bool with_git)
     const wxString msys = Join(tools, "msys64");
     const wxString bash = Join(msys, "usr\\bin\\bash.exe");
     const auto run = [&bash](const wxString& command) { return std::vector<wxString>{bash, "-lc", command}; };
-    if (!wxFileName::FileExists(bash)) {
+    // A lock that a stopped pacman left behind stops every later one. It stays while a pacman of this MSYS2 runs
+    const wxString unlock = "ps -e | grep -q /pacman || rm -f /var/lib/pacman/db.lck; ";
+    // Written when MSYS2 was unpacked and started once. Without it, a stop or a full disk left a half MSYS2
+    const wxString ready = Join(msys, kMsysReadyFile);
+    if (!wxFileName::FileExists(ready)) {
         wxFileName::Mkdir(tools, wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL);
         const wxString installer = Join(tools, "msys2-base.sfx.exe");
         steps = GetDownloadSteps(
             _("Downloading MSYS2, the home of the compiler (43 MB)..."), kMsysUrl, kMsysSha256, installer);
+        if (wxFileName::DirExists(msys)) {
+            steps.insert(steps.begin(),
+                         {_("Removing a half installed MSYS2..."),
+                          {GetSystemProgram("cmd.exe"), "/c", "rmdir", "/s", "/q", msys},
+                          {},
+                          {}});
+        }
         steps.push_back({_("Unpacking MSYS2..."), {installer, "-y", "-o" + tools + "\\"}, bash, {}});
         steps.push_back(Remove(_("Unpacking MSYS2..."), installer));
         // The first start prepares MSYS2. Then it updates itself, twice as its documentation says
         steps.push_back({_("Starting MSYS2 for the first time..."), run("true"), {}, {}});
-        steps.push_back({_("Updating MSYS2..."), run("pacman --noconfirm -Syuu"), {}, {}});
-        steps.push_back({_("Updating MSYS2..."), run("pacman --noconfirm -Syuu"), {}, {}});
+        steps.push_back({_("Starting MSYS2 for the first time..."),
+                         run("[ -s /etc/pacman.d/gnupg/pubring.gpg ] && touch /" + wxString(kMsysReadyFile)),
+                         {},
+                         {}});
+        steps.push_back({_("Updating MSYS2..."), run(unlock + "pacman --noconfirm -Syuu"), {}, {}});
+        steps.push_back({_("Updating MSYS2..."), run(unlock + "pacman --noconfirm -Syuu"), {}, {}});
     }
     wxString command = "pacman --noconfirm -Syu --needed";
     for (const char* name : {"gcc", "gdb", "make", "clang-tools-extra", "xmake", "pkgconf"}) {
@@ -92,7 +107,7 @@ std::vector<clPython::Step> GetCppSteps(const wxString& tools, bool with_git)
         command << " mingw-w64-ucrt-x86_64-git";
     }
     steps.push_back({_("Downloading the compiler, debugger and tools (about 400 MB, this takes a while)..."),
-                     run(command),
+                     run(unlock + command),
                      Join(msys, "ucrt64\\bin\\xmake.exe"),
                      {}});
     return steps;

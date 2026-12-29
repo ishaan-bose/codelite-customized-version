@@ -500,7 +500,8 @@ bool clToolSetupDlg::StartStep()
     }
     const auto& step = m_steps.front();
     m_step_output.clear();
-    m_process = ::CreateAsyncProcess(this, step.command, IProcessCreateDefault, wxGetHomeDir());
+    // "Stop" ends also the programs that the step started
+    m_process = ::CreateAsyncProcess(this, step.command, IProcessCreateDefault | IProcessKillTree, wxGetHomeDir());
     if (m_process) {
         m_log->AppendText(step.text + "\n");
         m_status->SetLabel(step.text);

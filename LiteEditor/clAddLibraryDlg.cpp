@@ -691,7 +691,7 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
     }
     const bool is_copy = source == clCppLibrary::Source::kCopy;
     if (source != clCppLibrary::Source::kSystem && !is_copy) {
-        if (!wxDirExists(wxGetHomeDir() + "/.xmake/repositories/xmake-repo")) {
+        if (!wxDirExists(clXmake::GetGlobalFolder() + "/repositories/xmake-repo")) {
             add_download(_("The package list of Xmake (only once)"), "github.com", 45);
         }
         if (source == clCppLibrary::Source::kVcpkg &&

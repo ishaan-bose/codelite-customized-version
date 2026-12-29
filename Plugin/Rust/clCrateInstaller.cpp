@@ -21,7 +21,7 @@ wxDEFINE_EVENT(wxEVT_CRATES_MEASURED, clCommandEvent);
 
 namespace
 {
-constexpr size_t kProcessFlags = IProcessCreateDefault | IProcessNoPty;
+constexpr size_t kProcessFlags = IProcessCreateDefault | IProcessNoPty | IProcessKillTree;
 
 std::vector<clCrates::Locked> ReadLock(const wxString& folder)
 {
@@ -157,7 +157,12 @@ void clCrateInstaller::StopMeasuring()
 {
     if (m_measure) {
         // Its end is ignored, see OnTerminated()
+#ifdef __WXMSW__
+        // wxKill() with wxSIGTERM only closes windows, and these programs have none
+        m_measure->Terminate();
+#else
         wxKill(m_measure->GetPid(), wxSIGTERM, nullptr, wxKILL_CHILDREN);
+#endif
         m_measure = nullptr;
     }
 }
@@ -297,7 +302,12 @@ void clCrateInstaller::Stop()
 {
     if (m_work) {
         // Cargo too: the script is the leader of a process group
+#ifdef __WXMSW__
+        // wxKill() with wxSIGTERM only closes windows, and these programs have none
+        m_work->Terminate();
+#else
         wxKill(m_work->GetPid(), wxSIGTERM, nullptr, wxKILL_CHILDREN);
+#endif
     }
 }
 
