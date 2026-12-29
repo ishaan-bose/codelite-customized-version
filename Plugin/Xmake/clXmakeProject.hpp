@@ -38,6 +38,8 @@ public:
 
     /// The program to start. Empty: it is not known, or the project has only libraries
     wxString GetProgram() const;
+    /// The files that all programs of the project are built into
+    wxArrayString GetPrograms() const;
 
     /// Build ("build") or clean ("clean") the project. It ends with wxEVT_BUILD_ENDED or wxEVT_BUILD_NOT_STARTED
     void Build(const wxString& target);

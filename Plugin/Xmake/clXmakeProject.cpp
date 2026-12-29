@@ -239,6 +239,19 @@ wxString clXmakeProject::GetProgram() const
     return target ? target->file : wxString();
 }
 
+wxArrayString clXmakeProject::GetPrograms() const
+{
+    wxArrayString programs;
+    if (m_info) {
+        for (const auto& target : m_info->targets) {
+            if (target.kind == "binary" && !target.file.empty()) {
+                programs.Add(target.file);
+            }
+        }
+    }
+    return programs;
+}
+
 bool clXmakeProject::HasSource(const wxString& filename) const
 {
     return IsOpen() && m_info && clXmake::HasSource(*m_info, GetRealPath(filename));

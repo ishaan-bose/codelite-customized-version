@@ -1270,9 +1270,15 @@ std::optional<AgentTools::Reply> AgentTools::DoDisassembly(const Request& reques
                       "codelite-tools setup-project program=<path>");
     }
     // In the lock, without internet and secrets. The program itself is only read, so "run" is not needed
-    const wxString command = "bash " + clProcessLock::Quote(GetAgentResources() + "/disassembly.sh") + " " +
-                             clProcessLock::Quote(program) + " " + clProcessLock::Quote(request.args[1]) + " " +
-                             wxString::Format("%ld", first);
+    wxString command = "bash " + clProcessLock::Quote(GetAgentResources() + "/disassembly.sh") + " " +
+                       clProcessLock::Quote(request.args[1]) + " " + wxString::Format("%ld", first) + " " +
+                       clProcessLock::Quote(program);
+    // The function can be in another target of an Xmake project, for example in its tests
+    for (const wxString& other : clXmakeProject::Get().GetPrograms()) {
+        if (other != program) {
+            command << " " << clProcessLock::Quote(other);
+        }
+    }
     auto reply = StartProgram(request, command, folder, false, {}, _("Assembly for the AI"), 2);
     if (!reply) {
         Job& job = m_jobs[m_jobCount];
