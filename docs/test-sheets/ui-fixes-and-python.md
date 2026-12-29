@@ -97,3 +97,24 @@ def test_add() -> None:
 | # | Do this | You should see |
 |---|---|---|
 | 1 | In a terminal: `cp -r ~/Projects/my_project ~/py-copy` (change the path if your project is elsewhere). Then `File` > `Open Folder...`, pick `py-copy`, and open its `main.py`. | A question: `... Do you trust this project?` with `Trust It` and `Not Now`. |
+
+## J. Assembly (C++ and Rust)
+
+Use any C++ or Rust project made by CodeLite.
+
+| # | Do this | You should see |
+|---|---|---|
+| 1 | Open a source file, click in a line inside `main` that does some work, press F9, then F5. | The program stops on that line. |
+| 2 | In the debugger panel, click the `Disassemble` tab. | The name of the function, and its assembly from the first instruction: address, `<+number>`, instruction. The current line is marked. Registers on the right. |
+| 3 | Press Shift+F5, then F9 on the same line. | The debugger ends and the breakpoint is gone. |
+
+## K. AI on C++ and Rust (needs an AI agent with an account)
+
+Switch on `AI` > `Use AI`, open a C++ or Rust project, build it once (F7) and start an agent from the `AI` menu.
+
+| # | Do this | You should see |
+|---|---|---|
+| 1 | Ask: `Show me the assembly of the function main and explain it.` (Use any function of your program.) | The agent uses `codelite-tools disassembly` and explains the instructions. It does not start your program. |
+| 2 | In `AI` > `Project AI Settings...`, tick `Allow run` and save. Ask: `Debug the program with an argument that it understands and show me the local variables at a breakpoint in main.` | The debugger opens, the agent sets a breakpoint and shows variables. No question window about cancelling the debugger. |
+| 3 | (A project with tests.) Ask: `Run the tests. Make one fail first, then debug that one test.` | The agent sees that a test failed, stops inside that test, and fixes it again if you ask. |
+| 4 | Open a source file, click into the code and press Ctrl+Alt+Shift+X. | The agent stops (open its tab: `Stopped.`). No strange character appears in the code. |

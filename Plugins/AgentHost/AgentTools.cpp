@@ -1062,7 +1062,8 @@ void AgentTools::OnBuildEnded(clBuildEvent& event)
         const wxString output = GetBuildText();
         const bool ok = errors == 0 && clGetManager()->IsBuildEndedSuccessfully();
         wxString text;
-        text << (ok ? "Build finished." : "Build FAILED.");
+        const bool test_failed = output.Contains("test result: FAILED");
+        text << (ok ? "Build finished." : test_failed ? "The build finished, but a test FAILED." : "Build FAILED.");
         // A project folder reports its end without the numbers
         if (errors > 0 || warnings > 0) {
             text << " " << errors << " errors, " << warnings << " warnings.";

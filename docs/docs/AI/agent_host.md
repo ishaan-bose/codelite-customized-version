@@ -90,6 +90,10 @@ install anything: you decide in the window. It cannot change the selection while
 A [Rust project](../fork/rust-projects.md#with-an-ai-agent) works in the same way. The agent can also run its tests, and check it with Clippy
 (`codelite-tools build clippy`). For a library it opens `Add Library` with the name selected.
 
+The agent can read the assembly of a C, C++ or Rust function (`codelite-tools disassembly <function>`). This reads the built
+program and does not start it, so build first. It can also give your program arguments when it debugs
+(`codelite-tools debug <arguments>`), and debug another program of the project, for example one test.
+
 The builds that the agent starts have no internet, unless you tick `With internet` in the project settings.
 
 ## Force Stop

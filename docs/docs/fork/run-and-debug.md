@@ -88,6 +88,7 @@ or folder that is renamed in CodeLite.
 - **Debug Console**: a tab where you type an expression and see its value. With gdb, `-exec <command>` runs a gdb command.
 - **Step into my code only**: ++f11++ does not go into the C++ library and the system headers. On by default.
   Switch: `Toggle Step Into My Code Only` in the Command Palette. For Python, `debugpy` already does this.
+- **Assembly** (C, C++, Rust): the `Disassemble` tab shows the whole current function, with `<+offset>` and the current line.
 - **Locals** shows the types without opening each entry.
 - The **debugger toolbar** floats above the code. Drag its left edge to move it. CodeLite remembers the place.
 - The program runs in a **Debug** tab of the Terminal panel. There is no extra terminal window, and `xterm` is not needed.
