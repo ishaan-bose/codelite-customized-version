@@ -345,6 +345,8 @@ void clAddPythonDlg::Select(const wxString& name)
 void clAddPythonDlg::AskPyPI(const wxString& name)
 {
     const std::string wanted = name.ToStdString(wxConvUTF8);
+    // This is the newest choice: an older one that still waits must not replace it
+    m_waiting.clear();
     if (!clPython::IsValidName(wanted) || m_info_of == wanted) {
         UpdateDetails();
         return;
@@ -362,7 +364,6 @@ void clAddPythonDlg::AskPyPI(const wxString& name)
             return;
         }
     }
-    m_waiting.clear();
     m_job = Job::kInfo;
     m_output.clear();
     m_info_of = wanted;
