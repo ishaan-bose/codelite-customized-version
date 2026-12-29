@@ -7,6 +7,7 @@
 #include "Xmake/clXmake.hpp"
 #include "Xmake/clXmakeProject.hpp"
 #include "clProjectLibraries.hpp"
+#include "clSelectableText.hpp"
 #include "clSizeTag.hpp"
 #include "clSystemPackages.hpp"
 #include "clThemedListCtrl.h"
@@ -89,7 +90,11 @@ wxStaticText* NewLink(wxWindow* parent, const wxString& address)
     link->SetForegroundColour(clTheme::Get(clThemeColour::kLink));
     link->SetCursor(wxCURSOR_HAND);
     link->SetToolTip(_("Open in the browser"));
-    link->Bind(wxEVT_LEFT_UP, [address](wxMouseEvent&) { ::wxLaunchDefaultBrowser(address); });
+    link->Bind(wxEVT_LEFT_UP, [link, address](wxMouseEvent&) {
+        if (!clHasSelectedText(link)) {
+            ::wxLaunchDefaultBrowser(address);
+        }
+    });
     return link;
 }
 } // namespace
@@ -174,6 +179,7 @@ clAddLibraryDlg::clAddLibraryDlg(wxWindow* parent)
     wxSize size{Scale(960), Scale(620)};
     size.DecTo(wxDisplay{parent}.GetClientArea().GetSize() * 0.95);
     SetSize(size);
+    clMakeTextSelectable(this);
     CentreOnParent();
 }
 
@@ -971,6 +977,7 @@ void clAddLibraryDlg::UpdateDetails()
             AddAdvanced(sizer);
         }
     }
+    clMakeTextSelectable(m_details);
     m_details->FitInside();
     m_details->Layout();
     UpdateButtons();

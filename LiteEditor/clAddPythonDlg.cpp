@@ -7,6 +7,7 @@
 #include "Rust/clCargoProject.hpp"
 #include "Theme/clTheme.hpp"
 #include "clProjectLibraries.hpp"
+#include "clSelectableText.hpp"
 #include "clSizeTag.hpp"
 #include "clThemedListCtrl.h"
 #include "cl_standard_paths.h"
@@ -207,6 +208,7 @@ clAddPythonDlg::clAddPythonDlg(wxWindow* parent)
     bottom->Add(new wxButton(this, wxID_CANCEL, _("Close")), wxSizerFlags().CenterVertical().Border(wxLEFT, 6));
     sizer->Add(bottom, wxSizerFlags().Expand().Border(wxALL, 10));
     SetSizerAndFit(sizer);
+    clMakeTextSelectable(this);
     CentreOnParent();
 
     m_search->Bind(wxEVT_TEXT, &clAddPythonDlg::OnSearch, this);
@@ -479,7 +481,11 @@ void clAddPythonDlg::UpdateDetails()
                     m_details, wxID_ANY, url, wxDefaultPosition, wxSize(width, -1), wxST_ELLIPSIZE_END);
                 link->SetForegroundColour(clTheme::Get(clThemeColour::kLink));
                 link->SetCursor(wxCURSOR_HAND);
-                link->Bind(wxEVT_LEFT_UP, [url](wxMouseEvent&) { ::wxLaunchDefaultBrowser(url); });
+                link->Bind(wxEVT_LEFT_UP, [link, url](wxMouseEvent&) {
+                    if (!clHasSelectedText(link)) {
+                        ::wxLaunchDefaultBrowser(url);
+                    }
+                });
                 sizer->Add(link, wxSizerFlags().Border(wxBOTTOM, 6));
             }
         }
@@ -490,6 +496,7 @@ void clAddPythonDlg::UpdateDetails()
             false,
             true);
     }
+    clMakeTextSelectable(m_details);
     m_details->FitInside();
     m_details->Layout();
 

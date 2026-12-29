@@ -304,5 +304,18 @@
 "vulkan-tools": {"rpm": ["vulkan-tools"], "pacman": ["vulkan-tools"], "msys2": []},
 "wayland-protocols": {"pkgconfig": "wayland-protocols", "pacman": ["wayland-protocols"], "msys2": []},
 "x11proto-dev": {"pkgconfig": "xproto", "rpm": ["pkgconfig(xproto)"], "pacman": ["xorgproto"], "msys2": []},
-"xtrans-dev": {"pkgconfig": "xtrans", "pacman": ["xtrans"], "msys2": []}
+"xtrans-dev": {"pkgconfig": "xtrans", "pacman": ["xtrans"], "msys2": []},
+"libz3-dev": {"pkgconfig": "z3", "pacman": ["z3"], "msys2": ["mingw-w64-ucrt-x86_64-z3"]},
+"libicu-dev": {"pkgconfig": "icu-i18n", "pacman": ["icu"], "msys2": ["mingw-w64-ucrt-x86_64-icu"]},
+"librocksdb-dev": {"pkgconfig": "rocksdb", "pacman": ["rocksdb"], "msys2": ["mingw-w64-ucrt-x86_64-rocksdb"]},
+"libopencv-dev": {"pkgconfig": "opencv4", "pacman": ["opencv"], "msys2": ["mingw-w64-ucrt-x86_64-opencv"]},
+"libgdal-dev": {"pkgconfig": "gdal", "pacman": ["gdal"], "msys2": ["mingw-w64-ucrt-x86_64-gdal"]},
+"libnode-dev": {"rpm": ["nodejs-devel"], "pacman": ["nodejs"]},
+"libavcodec-dev": {"pkgconfig": "libavcodec", "pacman": ["ffmpeg"], "msys2": ["mingw-w64-ucrt-x86_64-ffmpeg"]},
+"libavformat-dev": {"pkgconfig": "libavformat", "pacman": ["ffmpeg"], "msys2": ["mingw-w64-ucrt-x86_64-ffmpeg"]},
+"libavutil-dev": {"pkgconfig": "libavutil", "pacman": ["ffmpeg"], "msys2": ["mingw-w64-ucrt-x86_64-ffmpeg"]},
+"libavfilter-dev": {"pkgconfig": "libavfilter", "pacman": ["ffmpeg"], "msys2": ["mingw-w64-ucrt-x86_64-ffmpeg"]},
+"libavdevice-dev": {"pkgconfig": "libavdevice", "pacman": ["ffmpeg"], "msys2": ["mingw-w64-ucrt-x86_64-ffmpeg"]},
+"libswscale-dev": {"pkgconfig": "libswscale", "pacman": ["ffmpeg"], "msys2": ["mingw-w64-ucrt-x86_64-ffmpeg"]},
+"libswresample-dev": {"pkgconfig": "libswresample", "pacman": ["ffmpeg"], "msys2": ["mingw-w64-ucrt-x86_64-ffmpeg"]}
 }
