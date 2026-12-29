@@ -9,8 +9,33 @@ the other entries of the `AI` menu are grey. This is also so after an update fro
 AI before keep their settings, and use them again when you switch AI on.
 
 !!! Note
-    This version of the plugin is for **Linux**, and for projects on your own computer. Projects on another computer (SSH) are
-    refused for now.
+    This plugin is for **Linux** and, new and **not yet tried on a real computer**, for **Windows** (see
+    [On Windows](#on-windows)). It works for projects on your own computer. Projects on another computer (SSH) are refused.
+
+## On Windows
+
+The lock is made by Microsoft Execution Containers (MXC). You need:
+
+- Windows 11 24H2 or newer with all updates. Older Windows has no AI agents.
+- [Git for Windows](https://git-scm.com/download/win).
+- MXC and the internet gate beside `codelite.exe`. This script shows what it downloads, asks, and puts them there (it needs
+  [Go](https://go.dev/dl/)):
+
+```
+powershell -ExecutionPolicy Bypass -File scripts\install-agent-tools.ps1 -BinDir <folder of codelite.exe>
+```
+
+Before each start, CodeLite looks at the lock from inside. If a file outside of your folders can be read, `.git` can be
+changed, the internet or another program of your computer can be reached, or the clipboard is open, **nothing starts**.
+There is no weaker second way.
+
+What is different from Linux:
+
+- MXC sends some diagnostic data to Microsoft, and this cannot be switched off.
+- Other programs on your computer can connect to a server that runs inside the lock. The lock itself cannot connect to them.
+- A script of the project cannot be run with internet, and `codelite-tools disassembly` does not work yet.
+- Builds run in the lock as on Linux. Some MSYS2 tools may not start there. You can switch off builds in the lock for a
+  project in AI > Project AI Settings, when you trust what the AI changed.
 
 ## Setup
 

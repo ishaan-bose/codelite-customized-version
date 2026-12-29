@@ -11,7 +11,12 @@
 #include <cstdio>
 #include <map>
 #include <set>
+#ifdef __WXMSW__
+#include "../../AgentGuard/windows/MxcPolicy.hpp"
+#include "../../AgentGuard/windows/WinUtil.hpp"
+#else
 #include <sys/wait.h>
+#endif
 
 wxDEFINE_EVENT(wxEVT_AGENT_POINT_SAVED, clCommandEvent);
 
@@ -19,6 +24,14 @@ using json = nlohmann::json;
 
 namespace
 {
+#ifdef __WXMSW__
+AgentCommandResult RunAndWait(const std::vector<std::string>& args, const std::string& input)
+{
+    AgentCommandResult result;
+    result.code = WinUtil::Run(WinUtil::Wide(MxcPolicy::CommandLine(args)), input, result.output);
+    return result;
+}
+#else
 std::string Quote(const std::string& arg)
 {
     std::string text = "'";
@@ -53,6 +66,7 @@ AgentCommandResult RunAndWait(const std::vector<std::string>& args, const std::s
     result.code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
     return result;
 }
+#endif
 
 std::vector<std::string> PointCommand(const char* action, const wxString& folder)
 {

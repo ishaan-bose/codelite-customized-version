@@ -259,7 +259,7 @@ wxArrayString GetBuildTypes(wxString& selected)
 /// "app" alone would be searched in the PATH. Variables such as $(WorkspacePath) stay as they are
 wxString ToProjectPath(const wxString& path)
 {
-    if (path.empty() || path.StartsWith("$") || path.StartsWith("/")) {
+    if (path.empty() || path.StartsWith("$") || wxFileName(path).IsAbsolute()) {
         return path;
     }
     wxFileName file(path);
@@ -850,7 +850,7 @@ std::optional<AgentTools::Reply> AgentTools::DoEditor(const Request& request)
 bool AgentTools::IsPython(const wxString& program)
 {
     static const wxRegEx kPython("^python[0-9.]*$");
-    const wxString name = wxString(program).Trim().AfterLast('/');
+    const wxString name = wxFileName(wxString(program).Trim()).GetFullName();
     return kPython.Matches(name) || name.EndsWith(".py");
 }
 
@@ -1278,6 +1278,9 @@ std::optional<AgentTools::Reply> AgentTools::DoDisassembly(const Request& reques
         return Refuse("The project has no program yet. Build it first: codelite-tools build. Or set it: "
                       "codelite-tools setup-project program=<path>");
     }
+#ifdef __WXMSW__
+    return Refuse("Disassembly is not possible on Windows yet.");
+#endif
     // In the lock, without internet and secrets. The program itself is only read, so "run" is not needed
     wxString command = "bash " + clProcessLock::Quote(GetAgentResources() + "/disassembly.sh") + " " +
                        clProcessLock::Quote(request.args[1]) + " " + wxString::Format("%ld", first) + " " +

@@ -73,6 +73,14 @@ void AddToPath()
     if (!msys.empty() && parts.Index(msys + "\\usr\\bin", false) == wxNOT_FOUND) {
         parts.Add(msys + "\\usr\\bin");
     }
+    // Where the installers of the AI agents put them. They change the PATH of the user, not of a running program
+    wxString local;
+    ::wxGetEnv("LOCALAPPDATA", &local);
+    for (const wxString& folder : {wxGetHomeDir() + "\\.local\\bin", local + "\\Programs\\OpenAI\\Codex\\bin"}) {
+        if (wxFileName::DirExists(folder) && parts.Index(folder, false) == wxNOT_FOUND) {
+            parts.Add(folder);
+        }
+    }
     ::wxSetEnv("PATH", ::wxJoin(parts, ';', 0));
 }
 

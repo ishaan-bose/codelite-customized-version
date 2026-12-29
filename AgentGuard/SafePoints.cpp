@@ -10,8 +10,14 @@
 #include <fstream>
 #include <iostream>
 #include <sstream>
+
+#ifdef _WIN32
+#include "windows/Lock.hpp"
+#include "windows/WinUtil.hpp"
+#else
 #include <sys/file.h>
 #include <unistd.h>
+#endif
 
 using json = nlohmann::json;
 namespace fs = std::filesystem;
@@ -21,6 +27,12 @@ namespace
 constexpr uintmax_t kMaxFileSize = 50 * 1024 * 1024;
 constexpr size_t kMaxPoints = 60;
 constexpr size_t kMaxEntries = 1000000;
+
+std::string Utf8(const fs::path& path)
+{
+    const auto text = path.u8string();
+    return {text.begin(), text.end()};
+}
 
 struct Store {
     fs::path store;
@@ -33,9 +45,18 @@ struct Store {
 bool CanBeMadeAgain(const fs::path& folder)
 {
     std::error_code ec;
-    const std::string name = folder.filename();
+    const std::string name = Utf8(folder.filename());
     return name == "node_modules" || name == "__pycache__" || fs::exists(folder / "CMakeCache.txt", ec) ||
            fs::exists(folder / "CACHEDIR.TAG", ec) || fs::exists(folder / "pyvenv.cfg", ec);
+}
+
+bool CanRead(const fs::path& file)
+{
+#ifdef _WIN32
+    return std::ifstream(file, std::ios::binary).good();
+#else
+    return access(file.c_str(), R_OK) == 0;
+#endif
 }
 
 void Scan(Store& s)
@@ -43,7 +64,8 @@ void Scan(Store& s)
     std::error_code ec;
     size_t count = 0;
     const auto exclude = [&s](const fs::path& path) {
-        s.excluded += ":(exclude,top,literal)" + path.lexically_relative(s.folder).string();
+        const auto name = path.lexically_relative(s.folder).generic_u8string(); // git wants "/"
+        s.excluded += ":(exclude,top,literal)" + std::string(name.begin(), name.end());
         s.excluded.push_back('\0');
     };
     fs::recursive_directory_iterator it(s.folder, fs::directory_options::skip_permission_denied, ec);
@@ -53,7 +75,7 @@ void Scan(Store& s)
         }
         std::error_code entry;
         if (it->path().filename() == ".git") {
-            s.gitPlaces.push_back(it->path().lexically_relative(s.folder).string());
+            s.gitPlaces.push_back(Utf8(it->path().lexically_relative(s.folder)));
             it.disable_recursion_pending();
         } else if (it->is_symlink(entry)) {
             continue;
@@ -62,13 +84,73 @@ void Scan(Store& s)
                 exclude(it->path());
                 it.disable_recursion_pending();
             }
-        } else if (!it->is_regular_file(entry) || it->file_size(entry) > kMaxFileSize ||
-                   access(it->path().c_str(), R_OK) != 0) {
+        } else if (!it->is_regular_file(entry) || it->file_size(entry) > kMaxFileSize || !CanRead(it->path())) {
             exclude(it->path());
         }
     }
 }
 
+#ifdef _WIN32
+/// The same as below, in a lock of Windows. git runs commands that a repository can name, so it is never free
+int Git(const Store& s,
+        std::vector<std::string> command,
+        const std::string& input,
+        std::string& output,
+        bool writeProject = false)
+{
+    const std::string git = FindTool("git");
+    if (git.empty()) {
+        Refuse("Git for Windows is not installed.");
+    }
+    const fs::path temp = s.store / "tmp";
+    std::error_code ec;
+    fs::create_directories(temp, ec);
+    MxcPolicy::Request request;
+    request.id = "codelite-git-" + WinUtil::RandomName();
+    request.cwd = Utf8(s.folder);
+    request.command = {git,
+                       "--git-dir=" + Utf8(s.store / "git"),
+                       "--work-tree=" + Utf8(s.folder),
+                       "-c",
+                       "core.fsmonitor=false",
+                       "-c",
+                       "core.hooksPath=NUL",
+                       "-c",
+                       "core.quotePath=false",
+                       "-c",
+                       "core.safecrlf=false",
+                       "-c",
+                       "core.autocrlf=false",
+                       "-c",
+                       "core.longpaths=true",
+                       "-c",
+                       "core.symlinks=false",
+                       "-c",
+                       "gc.auto=2000",
+                       "-c",
+                       "gc.autoDetach=false",
+                       "-c",
+                       "safe.directory=*"};
+    request.command.insert(request.command.end(), command.begin(), command.end());
+    request.writable = {Utf8(s.store / "git"), Utf8(temp)};
+    (writeProject ? request.writable : request.readonly).push_back(Utf8(s.folder));
+    for (const auto& place : s.gitPlaces) {
+        // git must neither read nor change the repositories of the project
+        request.hidden.push_back(Utf8(s.folder / WinUtil::Wide(place)));
+    }
+    request.env = Lock::BaseEnvironment(temp, temp);
+    request.env["GIT_CONFIG_GLOBAL"] = "NUL";
+    request.env["GIT_CONFIG_NOSYSTEM"] = "1";
+    for (const char* name : {"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"}) {
+        request.env[name] = "CodeLite";
+    }
+    for (const char* name : {"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"}) {
+        request.env[name] = "codelite";
+    }
+    request.env["GIT_TERMINAL_PROMPT"] = "0";
+    return Lock::RunAndWait(request, s.store / "git-lock.json", input, output);
+}
+#else
 int Git(const Store& s,
         std::vector<std::string> command,
         const std::string& input,
@@ -132,6 +214,7 @@ int Git(const Store& s,
     };
     return RunTool(args, env, input, output);
 }
+#endif
 
 std::string GitOrRefuse(const Store& s,
                         const std::vector<std::string>& command,
@@ -221,21 +304,49 @@ int SafePointCommand(const std::vector<std::string>& args)
     const std::string& command = args[0];
     std::error_code ec;
     Store s;
+#ifdef _WIN32
+    const auto real = WinUtil::RealPath(fs::path(WinUtil::Wide(args[2])));
+    s.folder = real.value_or(fs::path());
+    ec = real ? std::error_code() : std::make_error_code(std::errc::no_such_file_or_directory);
+#else
     s.folder = fs::canonical(args[2], ec);
+#endif
     if (ec || !fs::is_directory(s.folder, ec)) {
         Refuse("The folder does not exist.");
     }
+#ifdef _WIN32
+    fs::create_directories(fs::path(WinUtil::Wide(args[1])));
+    s.store = WinUtil::RealPath(fs::path(WinUtil::Wide(args[1]))).value_or(fs::path());
+    if (s.store.empty()) {
+        Refuse("The safe points can not be opened.");
+    }
+#else
     fs::create_directories(args[1]);
     s.store = fs::canonical(args[1]);
+#endif
     if (AgentRules::IsInside(s.store, s.folder)) {
         Refuse("The safe points would be inside the project.");
     }
 
+#ifdef _WIN32
+    // One at a time: a file that only one program can have open. It is closed when this program ends
+    HANDLE lock = INVALID_HANDLE_VALUE;
+    for (int i = 0; i < 6000 && lock == INVALID_HANDLE_VALUE; ++i) {
+        lock = CreateFileW((s.store / "lock").c_str(), GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS, 0, nullptr);
+        if (lock == INVALID_HANDLE_VALUE) {
+            Sleep(100);
+        }
+    }
+    if (lock == INVALID_HANDLE_VALUE) {
+        Refuse("The safe points can not be opened.");
+    }
+#else
     const int lock = open((s.store / "lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
     if (lock < 0 || flock(lock, LOCK_EX) != 0) {
         Refuse("The safe points can not be opened.");
     }
-    WriteFile(s.store / "empty", "");
+#endif
+    WriteFile(Utf8(s.store / "empty"), "");
     if (!fs::exists(s.store / "git" / "HEAD", ec)) {
         std::string output;
         if (Git(s, {"init", "-q"}, {}, output) != 0) {
@@ -243,9 +354,11 @@ int SafePointCommand(const std::vector<std::string>& args)
         }
         fs::create_directories(s.store / "git" / "info");
         // The files must come back exactly as they were, whatever the .gitattributes of the project say
-        WriteFile(s.store / "git" / "info" / "attributes", "* -text -filter -ident -eol -working-tree-encoding\n");
+        WriteFile(
+            Utf8(s.store / "git" / "info" / "attributes"), "* -text -filter -ident -eol -working-tree-encoding\n");
     }
-    unlink((s.store / "git" / "index.lock").c_str()); // left over when CodeLite was killed. We hold the lock
+    std::error_code removed;
+    fs::remove(s.store / "git" / "index.lock", removed); // left over when CodeLite was killed. We hold the lock
 
     if (command == "list") {
         std::cout << json(List(s)).dump() << std::endl;

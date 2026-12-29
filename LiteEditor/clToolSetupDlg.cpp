@@ -31,6 +31,7 @@
 #include <wx/log.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
+#include <wx/stdpaths.h>
 #include <wx/textctrl.h>
 #include <wx/utils.h>
 #include <wx/weakref.h>
@@ -375,7 +376,10 @@ void clToolSetupDlg::CheckPrograms()
     if (!names.empty()) {
         text << _("Your system does not have these programs yet: ") << wxJoin(names, ',', 0) << ".\n";
         text.Replace(",", ", ");
-        if (is_known) {
+        if (is_known && kWindows) {
+            text << _("You start this command yourself: press Enter in the terminal. It shows what it downloads and "
+                      "asks first. It needs Go (winget install GoLang.Go).");
+        } else if (is_known) {
             text << _("They need your password, so you start this command yourself: press Enter in the terminal.");
         } else {
             m_command.clear();
@@ -832,6 +836,67 @@ const std::vector<Agent>& GetAgents()
     return agents;
 }
 
+/// The official ways to get an agent on Windows. None of them needs an administrator
+std::vector<clPython::Step> GetWindowsAgentSteps(const Agent& agent)
+{
+    const wxString program = agent.program;
+    const wxString temp = wxStandardPaths::Get().GetTempDir() + "\\";
+    const wxString curl = clWindowsSetup::GetSystemProgram("curl.exe");
+    const wxString powershell = clWindowsSetup::GetSystemProgram("WindowsPowerShell\\v1.0\\powershell.exe");
+    const wxString downloading = wxString::Format(_("Downloading %s, this takes a few minutes..."), agent.name);
+    const wxString installing = wxString::Format(_("Installing %s..."), agent.name);
+
+    if (program == "opencode") {
+        // Its installer is a shell script, so the program comes from its official package on npm
+        const wxString archive = temp + "codelite-opencode.tgz";
+        const wxString folder = wxGetHomeDir() + "\\.local\\bin";
+        wxFileName::Mkdir(folder, wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL);
+        auto steps = clWindowsSetup::GetDownloadSteps(
+            downloading,
+            "https://registry.npmjs.org/opencode-windows-x64/-/opencode-windows-x64-1.19.6.tgz",
+            "193569560a6e3fbb2977737ac3a7b7a05b7f262dec9bef29974967ffdacb1d7a",
+            archive);
+        steps.push_back({installing,
+                         {clWindowsSetup::GetSystemProgram("tar.exe"),
+                          "-xzf",
+                          archive,
+                          "-C",
+                          folder,
+                          "--strip-components=2",
+                          "package/bin/opencode.exe"},
+                         folder + "\\opencode.exe",
+                         {}});
+        return steps;
+    }
+
+    // The whole file first: half of an installer must not run
+    const wxString script = temp + "codelite-" + program + "-install.ps1";
+    wxString quoted = script;
+    quoted.Replace("'", "''");
+    wxString installed;
+    if (program == "codex") {
+        wxString local;
+        ::wxGetEnv("LOCALAPPDATA", &local);
+        installed = local + "\\Programs\\OpenAI\\Codex\\bin\\codex.exe";
+    } else {
+        installed = wxGetHomeDir() + "\\.local\\bin\\claude.exe";
+    }
+    wxString url = agent.url;
+    url.Replace(".sh", ".ps1");
+    return {
+        {downloading, {curl, "-fsSL", "--retry", "2", "-o", script, url}, script, {}},
+        {installing,
+         {powershell,
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-Command",
+          "$env:CODEX_NON_INTERACTIVE='1'; & '" + quoted + "'"},
+         installed,
+         {}},
+    };
+}
+
 bool HasAgent(const Agent& agent)
 {
     // AgentDescription::FindInstalledProgram() knows more folders, but these are the ones of the installers
@@ -883,9 +948,9 @@ public:
         m_agent->Bind(wxEVT_CHOICE, &ComputerSetupDlg::OnChanged, this);
         grid->Add(m_agent, wxSizerFlags().Expand());
         sizer->Add(grid, flags);
-        m_guard = clStandardPaths::Get().GetBinFolder() + "/codelite-agent-guard";
+        m_guard = clStandardPaths::Get().GetBinFolder() + "/codelite-agent-guard" + (kWindows ? ".exe" : "");
         if (!wxFileName::IsFileExecutable(m_guard)) {
-            m_ai->Hide(); // the AI agents work only on Linux
+            m_ai->Hide(); // this system or this build has no AI agents
             m_ai_status->Hide();
         }
         Start();
@@ -939,7 +1004,13 @@ private:
                  << _("uv and the Python tools (basedpyright, ruff, debugpy): about 80 MB from github.com and "
                       "pypi.org, plus Python itself if there is none");
         }
-        if (NeedsAgent()) {
+        if (NeedsAgent() && kWindows) {
+            const wxString program = GetAgent().program;
+            const wxString what = program == "claude"  ? _("about 170 MB (330 MB on the disk) from claude.ai")
+                                  : program == "codex" ? _("about 170 MB (520 MB on the disk) from chatgpt.com")
+                                                       : _("about 80 MB (210 MB on the disk) from registry.npmjs.org");
+            text << bullet << wxString::Format(_("%s: %s. You need an account for it"), GetAgent().name, what);
+        } else if (NeedsAgent()) {
             text << bullet
                  << wxString::Format(_("%s, with its own installer from %s. You need an account there"),
                                      GetAgent().name,
@@ -1010,6 +1081,9 @@ private:
         if (NeedsPython()) {
             add(clPython::GetSetupSteps());
         }
+        if (kWindows && NeedsAgent()) {
+            add(GetWindowsAgentSteps(GetAgent()));
+        }
         return steps;
     }
 
@@ -1076,6 +1150,11 @@ private:
             return {};
         }
         name = _("the safety tools for AI agents");
+        if (kWindows) {
+            // The script says what it downloads and asks first. It builds the internet gate with Go
+            return "powershell -ExecutionPolicy Bypass -File \"" + clStandardPaths::Get().GetDataDir() +
+                   "\\agent\\install-agent-tools.ps1\" -BinDir \"" + clStandardPaths::Get().GetBinFolder() + "\"";
+        }
         return "bash " + clStandardPaths::Get().GetDataDir() + "/agent/install-agent-tools.sh";
     }
 

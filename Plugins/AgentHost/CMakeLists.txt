@@ -19,6 +19,10 @@ wxcrafter_target(
 file(GLOB SRCS "*.cpp")
 # The rules about folders and files. The guard uses the same source
 list(APPEND SRCS "${CL_SRC_ROOT}/AgentGuard/Rules.cpp")
+if(WIN32)
+  list(APPEND SRCS "${CL_SRC_ROOT}/AgentGuard/windows/WinUtil.cpp"
+       "${CL_SRC_ROOT}/AgentGuard/windows/MxcPolicy.cpp")
+endif()
 
 # Define the output
 add_library(${PLUGIN_NAME} SHARED ${SRCS} ${WXCRAFTER_AgentHost_OUTPUTS})
@@ -47,6 +51,11 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/" DESTINATION "${CL_RES
 # The installer of the safety tools, for the window "Set Up This Computer"
 if(UNIX AND NOT APPLE)
   install(PROGRAMS "${CL_SRC_ROOT}/scripts/install-agent-tools.sh" DESTINATION "${CL_RESOURCES_DIR}/agent")
+  install(FILES "${CL_SRC_ROOT}/AgentGuard/gate/go.mod" "${CL_SRC_ROOT}/AgentGuard/gate/go.sum"
+          DESTINATION "${CL_RESOURCES_DIR}/agent/gate")
+endif()
+if(WIN32)
+  install(PROGRAMS "${CL_SRC_ROOT}/scripts/install-agent-tools.ps1" DESTINATION "${CL_RESOURCES_DIR}/agent")
   install(FILES "${CL_SRC_ROOT}/AgentGuard/gate/go.mod" "${CL_SRC_ROOT}/AgentGuard/gate/go.sum"
           DESTINATION "${CL_RESOURCES_DIR}/agent/gate")
 endif()
