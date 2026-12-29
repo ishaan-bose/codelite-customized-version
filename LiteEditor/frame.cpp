@@ -808,6 +808,13 @@ clMainFrame::clMainFrame(
         inf.SetFramePosition({100, 100});
     }
 
+    // The window manager sometimes gives the new window the size of its menu bar only, and that size was saved and
+    // used again. So the window has a smallest size, and a smaller saved one is replaced by the default
+    const wxSize min_size = wxWindow::FromDIP(wxSize(600, 400), nullptr);
+    if (inf.GetFrameSize().x < min_size.x || inf.GetFrameSize().y < min_size.y) {
+        inf.SetFrameSize(GeneralInfo().GetDefaultRect().GetSize());
+    }
+
     wxPoint create_point = inf.GetFramePosition();
 #ifdef __WXMSW__
     // on Windows, create the frame outside of the display
@@ -817,6 +824,8 @@ clMainFrame::clMainFrame(
     if (!wxFrame::Create(pParent, id, title, create_point, inf.GetFrameSize(), style)) {
         return;
     }
+
+    SetMinSize(min_size);
 
     // Initialise the bitmaps once.
     clBitmaps::Initialise(this);
@@ -1459,8 +1468,10 @@ void clMainFrame::CreateGUIControls()
 #endif
         m_mainMenuBar->Hide();
     }
-    // The same command as File > Preferences > Settings
-    clMenuBarButton::Create(m_mainMenuBar, wxID_PREFERENCES, "settings", _("Settings"));
+    // The same command as File > Preferences > Settings. Between "Edit" and "Selection"
+    const int selection_menu = m_mainMenuBar->FindMenu(_("Selection"));
+    clMenuBarButton::Create(
+        m_mainMenuBar, selection_menu == wxNOT_FOUND ? 2 : selection_menu, wxID_PREFERENCES, "settings", _("Settings"));
 #endif
 
     // Layout the main panel ASAP
@@ -4032,6 +4043,29 @@ void clMainFrame::RestoreFrameSizeAndPosition()
     SetPosition(m_frameGeneralInfo.GetFramePosition());
     SetSize(m_frameGeneralInfo.GetFrameSize());
     Maximize(m_frameGeneralInfo.GetFlags() & CL_MAXIMIZE_FRAME);
+    // Some window managers answer late with a window of the size of the menu bar, in spite of the smallest size
+    m_sizeCheckTimer.Bind(wxEVT_TIMER, [this](wxTimerEvent&) {
+        // Look a few times, then never again: later the user decides the size
+        if (++m_sizeChecks >= 3) {
+            m_sizeCheckTimer.Stop();
+        }
+        if (IsMaximized() || IsFullScreen()) {
+            return;
+        }
+        wxSize size = GetSize();
+#ifdef __WXGTK__
+        // GetSize() can still have the size that was asked for, not the one of the window
+        gtk_window_get_size(GTK_WINDOW(GetHandle()), &size.x, &size.y);
+#endif
+        if (size.x < GetMinSize().x || size.y < GetMinSize().y) {
+            // wxWidgets does nothing for the size that it believes the window has: ask for another one first
+            const wxSize wanted = m_frameGeneralInfo.GetFrameSize();
+            SetSize(wanted - wxSize(0, 1));
+            SetSize(wanted);
+        }
+    });
+    m_sizeCheckTimer.Start(1000);
+    m_sizeChecks = 0;
     if (m_frameGeneralInfo.GetFlags() & CL_FULLSCREEN) {
         ShowFullScreen(
             true, wxFULLSCREEN_NOMENUBAR | wxFULLSCREEN_NOTOOLBAR | wxFULLSCREEN_NOBORDER | wxFULLSCREEN_NOCAPTION);
@@ -4057,7 +4091,7 @@ void clMainFrame::OnAppActivated(wxActivateEvent& e)
         // if workspace or project was modified, don't prompt for
         // file(s) reload
         if (!m_theFrame->ReloadExternallyModifiedProjectFiles()) {
-            m_theFrame->GetMainBook()->CallAfter(&MainBook::ReloadExternallyModified, true);
+            m_theFrame->GetMainBook()->CallAfter(&MainBook::ReloadExternallyModified);
         }
 
         // Notify plugins that we got the focus.
@@ -5131,13 +5165,13 @@ void clMainFrame::OnReloadExternallModified(wxCommandEvent& e)
 {
     wxUnusedVar(e);
     ReloadExternallyModifiedProjectFiles();
-    GetMainBook()->ReloadExternallyModified(true);
+    GetMainBook()->ReloadExternallyModified();
 }
 
 void clMainFrame::OnReloadExternallModifiedNoPrompt(wxCommandEvent& e)
 {
     wxUnusedVar(e);
-    GetMainBook()->ReloadExternallyModified(false);
+    GetMainBook()->ReloadExternallyModified();
 }
 
 bool clMainFrame::ReloadExternallyModifiedProjectFiles()

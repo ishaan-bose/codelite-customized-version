@@ -354,9 +354,14 @@ MissingLibraries::Offer MissingLibraries::FindHeader(const wxString& header, con
                 return {}; // clangd needs a moment to see it
             }
             offer.action = Action::kBuild;
-            offer.text = wxString::Format(_("%s was not found. %s is in your project, but not on this computer yet."),
-                                          header,
-                                          ToWx(library.name));
+            // A copy with other settings does not count, for example after a new line in xmake.lua
+            offer.text = wxString::Format(
+                clLibraryState::IsPackageInstalled(library.package, library.configs)
+                    ? _("%s was not found. %s is in your project, but Xmake has to build it again for the settings of "
+                        "your xmake.lua.")
+                    : _("%s was not found. %s is in your project, but not on this computer yet."),
+                header,
+                ToWx(library.name));
             offer.button = _("Build and Download...");
             return offer;
         }

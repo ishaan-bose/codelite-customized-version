@@ -73,6 +73,8 @@ void EnvironmentVariablesDlg::DoAddPage(const wxString& name, const wxString& co
     }
 
     page->SetText(content);
+    page->SetScrollWidth(1);
+    page->SetScrollWidthTracking(true);
     m_book->AddPage(page, name, select);
 }
 

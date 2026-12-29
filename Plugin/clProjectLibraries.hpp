@@ -12,7 +12,6 @@
 class clLinkButton;
 class clThemedListCtrl;
 class wxDataViewEvent;
-class wxStaticBitmap;
 class wxStaticText;
 class wxTimerEvent;
 
@@ -49,8 +48,8 @@ WXDLLIMPEXP_SDK std::vector<Library> ReadCargo(const wxArrayString& folders);
 WXDLLIMPEXP_SDK std::string ReadText(const wxString& path);
 } // namespace clProjectLibraries
 
-/// The part "Libraries" below the files of an open folder: the libraries of the project, and a button to add one. It is
-/// only shown for projects that have a package manager (Xmake and Cargo)
+/// The "Libraries" page of the side bar: the libraries of the project, and a button to add one. Only projects that have
+/// a package manager (Xmake and Cargo) have a list
 class WXDLLIMPEXP_SDK clLibrariesPanel : public wxPanel
 {
 public:
@@ -72,7 +71,7 @@ private:
     std::vector<clProjectLibraries::Library> Read(bool& has_project) const;
     void UpdateLibraries();
     void UpdateHeader();
-    void SetExpanded(bool expanded);
+    void UpdateEmptyText();
     void UpdateSizes();
     void ShowDetails(const clProjectLibraries::Library& library);
     void GoToLine(const clProjectLibraries::Library& library);
@@ -81,9 +80,7 @@ private:
     static constexpr int kUpdateDelay = 300;
 
     std::vector<clProjectLibraries::Library> m_libraries;
-    bool m_is_expanded = true;
-    wxPanel* m_header = nullptr;
-    wxStaticBitmap* m_arrow = nullptr;
+    bool m_has_project = false;
     wxStaticText* m_title = nullptr;
     wxStaticText* m_empty = nullptr;
     clThemedListCtrl* m_list = nullptr;

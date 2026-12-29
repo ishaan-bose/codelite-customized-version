@@ -718,6 +718,8 @@ private:
     DebuggerPane* m_debuggerPane;
     ePostBuildEndAction m_postBuildEndAction{ePostBuildEndAction::kNone};
     wxString m_droppedProjectFolder;
+    wxTimer m_sizeCheckTimer; // looks at the window size a few times after the start
+    int m_sizeChecks = 0;
     GeneralInfo m_frameGeneralInfo;
     std::map<int, std::pair<wxString, std::function<void()>>> m_panes;
     bool m_highlightWord{false};

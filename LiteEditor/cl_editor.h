@@ -781,6 +781,7 @@ public:
     void UnHighlightAll() override;
 
     // compiler warnings and errors
+    void ShowProblemTip(const wxString& tip, int fix_line) override;
     void SetWarningMarker(int lineno, CompilerMessage&& msg) override;
     void SetErrorMarker(int lineno, CompilerMessage&& msg) override;
     void DelAllCompilerMarkers() override;
@@ -1165,6 +1166,9 @@ private:
     /// Is the point on, or slightly beside, the strip of a changed line?
     bool IsNearChangesStrip(const wxPoint& pt, int line) const;
     bool ClickRunIcon(int line);
+    /// The click on the icon of the run margin or of the light bulb margin
+    void ClickMarginIcon(int margin, int line);
+    void OnProblemTipClicked(wxMouseEvent& event);
     void MoveBreakpoint(int from_line, int to_line);
     void EndBreakpointDrag();
     /// Find the link under the mouse, a click slightly beside the word is accepted. Return its position or wxNOT_FOUND
@@ -1287,6 +1291,9 @@ private:
     std::unique_ptr<clBracketColouriser> m_bracketColouriser;
     // Owned by the main book, it deletes itself when the editor is destroyed
     wxWeakRef<clStickyScroll> m_stickyScroll;
+    int m_pressedIconMargin = wxNOT_FOUND; // the mouse button is down on this margin icon
+    int m_pressedIconLine = wxNOT_FOUND;
+    int m_problemTipLine = wxNOT_FOUND; // of the problem tooltip that can be clicked
     int m_topSpace = 0;
     wxRect m_fullRect;       // with m_topSpace
     bool m_hasBulbs = false; // code actions are possible here, so the margin of the light bulbs is shown

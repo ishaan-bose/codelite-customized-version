@@ -194,6 +194,14 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
 - Base: `New File` and `New Folder` in the right-click menu of a folder used the folder that was selected before, not the one that you clicked.
 - Base: in a project folder, `Stop Build` ended with "build completed successfully". Now it says that you cancelled it.
 
+## Later fixes
+
+- The light bulb menu and the menu of the run icon closed again when the mouse button was released.
+- A pinned tab did not show that the file has unsaved changes.
+- The horizontal scroll bar stopped before the end of a very long line.
+- After a change in `xmake.lua`, a library could show as added and ready while the code said `file not found`.
+- The main window could start very small.
+
 ## Known problems that are still open
 
 - AI agents do not work for projects on another computer (SSH). The limits of the lock are in [AI agents](../AI/agent_host.md).

@@ -46,7 +46,7 @@ a file.
 
 ## Start
 
-Switch AI on once: `AI` > `Use AI`. Then press ++ctrl+shift+c++, or the button at the bottom of the left bar.
+Switch AI on once: `AI` > `Use AI`. Then press ++ctrl+shift+c++, or the robot icon below the other icons of the left bar.
 
 1. If no project is open, CodeLite asks for the folder of your project.
 2. Choose the agent.

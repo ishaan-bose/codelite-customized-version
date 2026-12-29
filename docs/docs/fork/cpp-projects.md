@@ -45,7 +45,7 @@ an own program or an own `build` command is used in the place of Xmake.
 
 ## Add a library
 
-`Build` > `Add Library...` finds and installs a library. The list has 2,177 C and C++ libraries. CodeLite can install 2,114 of
+`Build` > `Add Library...` finds and installs a library. The list has 2,165 C and C++ libraries. CodeLite can install 2,114 of
 them by itself.
 
 1. Type a name, a header (`fmt/format.h`) or what you need (`json`, `sound`, `window`).
@@ -83,13 +83,13 @@ you choose. This also works in a project that is not an Xmake project, but there
 
 ### The libraries of the project
 
-Below the files of an open project, the part `Libraries` lists the libraries of the project with their versions. Orange text means
-that a library is not on this computer yet: the next build downloads it, after a question.
+The `Libraries` page of the left side bar (the icon with the books) lists the libraries of the project with their versions.
+Orange text means that a library is not ready yet: the next build downloads or builds it, after a question. This can also happen
+to a library that is on this computer, when a change in `xmake.lua` needs another build of it.
 
 - `Add Library...` below the list opens the window.
 - Double-click a library to see its details, or right-click it to go to its line in `xmake.lua`. To remove a library, delete its
   lines there.
-- A click on the title `Libraries` closes and opens the list.
 
 ### Where the libraries come from
 
@@ -136,7 +136,7 @@ Thrift), `.y` (bison), `.l` (flex). `Good to know` in the window names the heade
   each library is used in the way it recommends.
 - `Copy:` in `Advanced`: all your projects share one copy of a library, so nothing is downloaded two times. Choose
   `A separate one for this project` only when you have a reason. It is downloaded and built again, and no other project uses it.
-- `by hand` after a name means: CodeLite cannot install this one yet (for example ANTLR). `Good to know` tells you how to
+- `by hand` after a name means: CodeLite cannot install this one (for example a library for Windows). `Good to know` tells you how to
   add it yourself.
 - On Fedora, openSUSE and Arch, CodeLite knows the names of most packages, but not of all. The others are `by hand` there, and the text says
   how Ubuntu calls the package.

@@ -369,7 +369,7 @@ void AgentHost::ShowSideBarButton()
     m_hasSideBarButton = m_manager->IsAiOn();
     if (m_hasSideBarButton) {
         sidebar->AddActionButton(
-            "claude-code", _("Launch an AI Agent for the Current Workspace"), kLaunchAgentAction, m_showAgentsDialog);
+            "chat-bot", _("Launch an AI Agent for the Current Workspace"), kLaunchAgentAction, m_showAgentsDialog);
     } else {
         sidebar->RemoveActionButton(kLaunchAgentAction);
     }

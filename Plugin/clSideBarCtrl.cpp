@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <wx/anybutton.h>
 #include <wx/dcbuffer.h>
+#include <wx/dcclient.h>
 #include <wx/gdicmn.h>
 #include <wx/log.h>
 #include <wx/sizer.h>
@@ -137,8 +138,15 @@ SideBarToolBarContainer::SideBarToolBarContainer(wxWindow* parent, int orientati
     m_buttonsBar->SetArtProvider(CreateSideBarToolBarArt());
     m_toolbar->SetArtProvider(CreateSideBarToolBarArt());
 #endif
-    GetSizer()->Add(m_toolbar, wxSizerFlags(1).Expand());
+    // The action buttons come right after the pages: one group of icons
+    GetSizer()->Add(m_toolbar, wxSizerFlags(0).Expand());
     GetSizer()->Add(m_buttonsBar, wxSizerFlags(0).Expand());
+    GetSizer()->AddStretchSpacer();
+    Bind(wxEVT_PAINT, [this](wxPaintEvent&) {
+        wxPaintDC dc(this);
+        dc.SetBackground(clTheme::Get(clThemeColour::kBarBg));
+        dc.Clear();
+    });
     Layout();
 }
 
@@ -791,7 +799,8 @@ int clSideBarCtrl::FilterEvent(wxEvent& event)
 
 int clSideBarCtrl::FindDropIndex(const wxPoint& mouse, wxRect* line) const
 {
-    if (!m_buttonsBar->GetToolBar()->GetScreenRect().Contains(mouse)) {
+    // The whole strip: also the room below the last icon
+    if (!m_buttonsBar->GetScreenRect().Contains(mouse)) {
         return wxNOT_FOUND;
     }
     const bool vertical = m_buttonsPosition == wxLEFT || m_buttonsPosition == wxRIGHT;

@@ -7,11 +7,10 @@ These rules protect your text. In base CodeLite several of these cases lost work
 | Your tab | What happens |
 |---|---|
 | Has no changes | It is refreshed by itself, after the other program finished writing |
-| Has changes that you did not save | CodeLite asks. **Reload** takes the version of the disk, and one undo brings your text back |
+| Has changes that you did not save | It is refreshed too, without a question. One ++ctrl+z++ brings your text back, and the status bar says so |
 
 - If you save a file that another program changed after you opened it, CodeLite asks before it overwrites that change.
 - If a file cannot be read any more, your text stays in the tab.
-- The question is never shown twice at the same time.
 
 ## A file is deleted while it is open
 

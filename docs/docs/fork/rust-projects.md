@@ -71,7 +71,7 @@ There are faster ways when a name in the code has a red underline because the li
 - Click the [light bulb](problems-and-language-tools.md#quick-fixes) beside the line, or put the cursor on the name and press
   ++alt+enter++. Then choose `Add the library "rand"...`.
 
-The part `Libraries` below the files of the project lists its libraries and versions, as in
+The `Libraries` page of the side bar lists its libraries and versions, as in
 [C++ projects](cpp-projects.md#the-libraries-of-the-project). There you go to the line in `Cargo.toml`.
 
 - **Version**: the newest finished version is selected. If you choose an older one, `Cargo.toml` gets exactly that version.

@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <wx/regex.h>
 
 namespace LSP
 {
@@ -20,7 +21,38 @@ constexpr size_t kMaxQuestions = 40;
 constexpr int kMaxTicks = 10;
 
 bool IsEnabled() { return clConfig::Get().Read(kConfigShowLightBulbs, true); }
+
+/// Is this a fix that really solves the error, not one that only hides it (a comment that switches the check off, a
+/// cast)? Only the known kinds: a missing include or import, a misspelt name, a missing ';'
+bool IsTrustedFix(const LSP::Diagnostic& diagnostic, const LSP::CodeAction& action)
+{
+    if (action.IsDisabled()) {
+        return false;
+    }
+    wxString title = action.GetTitle().Lower();
+    title.StartsWith("apply fix: ", &title); // clangd
+    title.Trim().Trim(false);
+    for (const char* start : {"include ", "add include ", "add import", "import ", "use `", "consider importing"}) {
+        if (title.StartsWith(start)) {
+            return true;
+        }
+    }
+    static const wxRegEx python_import("^from [a-z0-9_.]+ import ");
+    if (python_import.Matches(title) || title == "insert ';'" || title.StartsWith("add `;`")) {
+        return true;
+    }
+    // A misspelt name: the compiler asks "did you mean" or names a similar one
+    const wxString message = diagnostic.GetMessage().Lower();
+    static const wxRegEx rename("^change '[a-z0-9_:]+' to '[a-z0-9_:]+'$");
+    return (message.Contains("did you mean") && rename.Matches(title)) || title.Contains("with a similar name");
+}
 } // namespace
+
+wxString Manager::GetProblemKey(const LSP::Diagnostic& diagnostic)
+{
+    const auto& start = diagnostic.GetRange().GetStart();
+    return wxString::Format("%d:%d:", start.GetLine(), start.GetCharacter()) + diagnostic.GetMessage();
+}
 
 bool Manager::HasCodeActions(IEditor* editor) const
 {
@@ -84,12 +116,15 @@ void Manager::AskForFixes(IEditor* editor)
     m_bulbs.modification_count = editor->GetModificationCount();
     m_bulbs.questions.clear();
     m_bulbs.lines.clear();
+    m_bulbs.fixable.clear();
     m_bulbs.ticks = 0;
 
     const auto iter = m_diagnostics.find(m_bulbs.path);
     std::vector<LSP::Diagnostic> problems;
-    if (IsEnabled() && iter != m_diagnostics.end()) {
+    // Asked also without light bulbs: the answers decide the colour of the underlines
+    if (iter != m_diagnostics.end()) {
         problems = iter->second;
+        std::erase_if(problems, IsNote);
     }
     // The visible ones first
     auto ctrl = editor->GetCtrl();
@@ -108,6 +143,7 @@ void Manager::AskForFixes(IEditor* editor)
         const int line = diagnostic.GetRange().GetStart().GetLine();
         if (!GetMissingHeader(diagnostic).empty() || !GetMissingCrate(diagnostic).empty()) {
             m_bulbs.lines.insert(line); // CodeLite can look for the library
+            m_bulbs.fixable.insert(GetProblemKey(diagnostic));
             continue;
         }
         for (const auto& server : servers) {
@@ -115,7 +151,7 @@ void Manager::AskForFixes(IEditor* editor)
                 continue;
             }
             const auto ask = [&](const LSP::Range& range, const std::vector<LSP::Diagnostic>& diags) {
-                m_bulbs.questions.emplace(++m_bulbs.last_id, line);
+                m_bulbs.questions.emplace(++m_bulbs.last_id, std::pair{line, diagnostic});
                 server->SendCodeActionRequest(*editor, range, diags, only, m_bulbs.last_id);
             };
             ask(diagnostic.GetRange(), {diagnostic});
@@ -134,11 +170,12 @@ void Manager::AskForFixes(IEditor* editor)
 
 void Manager::AskForCaretActions(IEditor* editor)
 {
-    if (!IsEnabled()) {
-        return;
-    }
     const auto [start, end] = m_bulbs.caret;
     auto ctrl = editor->GetCtrl();
+    // A bulb is only shown beside an underlined line
+    if (!IsEnabled() || !HasProblemInLine(m_bulbs.caret_path, ctrl->LineFromPosition(start))) {
+        return;
+    }
     const LSP::Range range{LSP::Position{ctrl->LineFromPosition(start), editor->GetColumnInChars(start)},
                            LSP::Position{ctrl->LineFromPosition(end), editor->GetColumnInChars(end)}};
     for (const auto& server : GetServersForEditor(*editor)) {
@@ -172,8 +209,12 @@ void Manager::OnLightBulbActions(LSPEvent& event)
     if (question == m_bulbs.questions.end()) {
         return; // too late
     }
+    const auto& [line, diagnostic] = question->second;
     if (std::ranges::any_of(actions, [](const LSP::CodeAction& action) { return !action.IsDisabled(); })) {
-        m_bulbs.lines.insert(question->second);
+        m_bulbs.lines.insert(line);
+    }
+    if (std::ranges::any_of(actions, [&](const auto& action) { return IsTrustedFix(diagnostic, action); })) {
+        m_bulbs.fixable.insert(GetProblemKey(diagnostic));
     }
     m_bulbs.questions.erase(question);
     if (m_bulbs.questions.empty()) {
@@ -189,10 +230,29 @@ void Manager::ShowFixBulbs()
     }
     if (editor->GetModificationCount() == m_bulbs.modification_count) {
         editor->ShowFixBulbs(m_bulbs.lines);
+        m_fixable[m_bulbs.path] = m_bulbs.fixable;
+        UnderlineProblems(editor);
     } else {
         // The lines are not right any more. Ask again
         m_bulbs.new_problems.insert(m_bulbs.path);
     }
+}
+
+bool Manager::IsNote(const LSP::Diagnostic& diagnostic)
+{
+    // clangd sends a note ("'Widget' declared here") as a message of its own, which quotes the problem it belongs to
+    const wxString& message = diagnostic.GetMessage();
+    return diagnostic.GetSeverity() == LSP::DiagnosticSeverity::Information &&
+           (message.Contains(": error: ") || message.Contains(": warning: "));
+}
+
+bool Manager::HasProblemInLine(const wxString& path, int line) const
+{
+    const auto iter = m_diagnostics.find(path);
+    return iter != m_diagnostics.end() && std::ranges::any_of(iter->second, [line](const LSP::Diagnostic& diagnostic) {
+               return diagnostic.GetSeverity() != LSP::DiagnosticSeverity::Hint && !IsNote(diagnostic) &&
+                      diagnostic.GetRange().GetStart().GetLine() == line;
+           });
 }
 
 void Manager::OnLightBulbClicked(clEditorEvent& event)

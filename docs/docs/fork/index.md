@@ -17,7 +17,7 @@ These pages describe **everything that is different from base CodeLite**. "Base 
 | Page | What is in it |
 |---|---|
 | [Set up this computer](set-up.md) | One window that installs what is missing for C++, Rust and AI agents. Ubuntu, Fedora, Arch, openSUSE |
-| [C++ projects with libraries](cpp-projects.md) | New C++ projects with Xmake: ready to run, libraries are downloaded for you. `Add Library...` with 2,177 libraries |
+| [C++ projects with libraries](cpp-projects.md) | New C++ projects with Xmake: ready to run, libraries are downloaded for you. `Add Library...` with 2,165 libraries |
 | [Rust projects with libraries](rust-projects.md) | New Rust projects with Cargo, one-click setup, `Add Library...` with the official list crates.io, tests, Clippy |
 | [Completion and editing](completion-and-editing.md) | Completion list, placeholders, automatic `#include`, multiple cursors, selection, go to definition |
 | [Editor view](editor-view.md) | Sticky scroll, bracket colours, inlay hints, grey unused code, symbol highlight, margins, peek, call hierarchy |

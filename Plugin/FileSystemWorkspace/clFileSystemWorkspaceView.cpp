@@ -4,7 +4,6 @@
 #include "clAuiToolBarArt.h"
 #include "clFileSystemWorkspace.hpp"
 #include "clFileSystemWorkspaceDlg.h"
-#include "clProjectLibraries.hpp"
 #include "clToolBar.h"
 #include "clWorkspaceView.h"
 #include "codelite_events.h"
@@ -70,7 +69,6 @@ clFileSystemWorkspaceView::clFileSystemWorkspaceView(wxWindow* parent, const wxS
     GetToolBar()->Realize();
 
     // Below the files
-    GetSizer()->Add(new clLibrariesPanel(this), wxSizerFlags().Expand());
 
     // these events are connected using the App object (to support keyboard shortcuts)
     wxTheApp->Bind(wxEVT_TOOL, &clFileSystemWorkspaceView::OnRefreshView, this, XRCID("fsw_refresh_view"));

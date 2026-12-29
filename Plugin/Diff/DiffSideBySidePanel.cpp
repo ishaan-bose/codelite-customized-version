@@ -76,6 +76,11 @@ DiffSideBySidePanel::DiffSideBySidePanel(wxWindow* parent)
         lexer->Apply(m_stcLeft);
         lexer->Apply(m_stcRight);
     }
+    // Long lines: the scroll bar must reach their end
+    for (wxStyledTextCtrl* stc : {m_stcLeft, m_stcRight}) {
+        stc->SetScrollWidth(1);
+        stc->SetScrollWidthTracking(true);
+    }
 
     // Send wxEVT_STC_GOT_FOCUS so the "Find" dialog is able to work with these windows
     m_stcLeft->Bind(wxEVT_SET_FOCUS, [](wxFocusEvent& e) {

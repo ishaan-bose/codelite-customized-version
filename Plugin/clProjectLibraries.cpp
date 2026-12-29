@@ -31,7 +31,6 @@
 #include <wx/filename.h>
 #include <wx/menu.h>
 #include <wx/sizer.h>
-#include <wx/statbmp.h>
 #include <wx/stattext.h>
 #include <wx/wupdlock.h>
 #include <wx/xrc/xmlres.h>
@@ -40,8 +39,6 @@ wxDEFINE_EVENT(wxEVT_LIBRARIES_CHANGED, clCommandEvent);
 
 namespace
 {
-const wxString kExpanded = "libraries/expanded";
-constexpr int kMaxRows = 8;
 
 wxString ToWx(const std::string& text) { return wxString::FromUTF8(text); }
 
@@ -255,8 +252,9 @@ std::vector<clProjectLibraries::Library> clProjectLibraries::ReadXmake(const wxS
             item.name = ToWx(colon == std::string::npos ? package : package.substr(colon + 2));
             item.is_known = false;
             // Only for the packages that CodeLite can find
-            item.is_there = (colon != std::string::npos && !package.starts_with("vcpkg::")) ||
-                            clLibraryState::IsPackageInstalled(package);
+            item.is_there = !clXmakeProject::Get().IsMissing(project, package) &&
+                            ((colon != std::string::npos && !package.starts_with("vcpkg::")) ||
+                             clLibraryState::IsPackageInstalled(package));
             item.version = item.is_there ? GetXmakeVersion(package) : wxString();
             item.file = project + "/" + clXmake::kProjectFile;
             item.line = FindLine(text, package);
@@ -312,27 +310,11 @@ clLibrariesPanel::clLibrariesPanel(wxWindow* parent)
     : wxPanel(parent)
     , m_timer(this)
 {
-    Hide();
-    m_is_expanded = clConfig::Get().Read(kExpanded, true);
     const int gap = clTheme::Get(clThemeSize::kGap);
     const int padding = clTheme::Get(clThemeSize::kPadding);
-
-    m_header = new wxPanel(this);
-    m_header->SetCursor(wxCURSOR_HAND);
-    m_arrow = new wxStaticBitmap(m_header, wxID_ANY, wxNullBitmap);
-    m_title = new wxStaticText(m_header, wxID_ANY, _("Libraries"));
+    m_title = new wxStaticText(this, wxID_ANY, _("Libraries"));
     m_title->SetFont(m_title->GetFont().Bold());
-    auto* header = new wxBoxSizer(wxHORIZONTAL);
-    header->Add(m_arrow, wxSizerFlags().CenterVertical().Border(wxLEFT | wxRIGHT, gap));
-    header->Add(m_title, wxSizerFlags(1).CenterVertical().Border(wxTOP | wxBOTTOM, gap));
-    m_header->SetSizer(header);
-    for (wxWindow* window :
-         {static_cast<wxWindow*>(m_header), static_cast<wxWindow*>(m_arrow), static_cast<wxWindow*>(m_title)}) {
-        window->SetToolTip(_("The libraries of this project"));
-        window->Bind(wxEVT_LEFT_UP, [this](wxMouseEvent&) { SetExpanded(!m_is_expanded); });
-    }
-
-    m_empty = new wxStaticText(this, wxID_ANY, _("This project has no libraries yet."));
+    m_empty = new wxStaticText(this, wxID_ANY, wxEmptyString);
     m_list = new clThemedListCtrl(this);
     m_list->SetShowHeader(false);
     m_list->AppendTextColumn(_("Name"));
@@ -340,15 +322,15 @@ clLibrariesPanel::clLibrariesPanel(wxWindow* parent)
     m_add = new clLinkButton(this, wxID_ANY, "plus", _("Add Library..."));
     m_add->Bind(wxEVT_BUTTON, [](wxCommandEvent&) { clStartPanel::RunCommand("add_library"); });
 
-    auto* line = new wxPanel(this, wxID_ANY, wxDefaultPosition, wxSize(-1, 1));
-    line->SetMinSize(wxSize(-1, 1));
-    line->SetBackgroundColour(clTheme::Get(clThemeColour::kBorder));
     SetSizer(new wxBoxSizer(wxVERTICAL));
-    GetSizer()->Add(line, wxSizerFlags().Expand());
-    GetSizer()->Add(m_header, wxSizerFlags().Expand());
-    GetSizer()->Add(m_empty, wxSizerFlags().Border(wxLEFT | wxRIGHT | wxBOTTOM, padding));
-    GetSizer()->Add(m_list, wxSizerFlags().Expand());
-    GetSizer()->Add(m_add, wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, gap));
+    GetSizer()->Add(m_title, wxSizerFlags().Border(wxALL, padding));
+    GetSizer()->Add(m_empty, wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, padding));
+    GetSizer()->Add(m_list, wxSizerFlags(1).Expand());
+    GetSizer()->Add(m_add, wxSizerFlags().Expand().Border(wxALL, gap));
+    Bind(wxEVT_SIZE, [this](wxSizeEvent& event) {
+        event.Skip();
+        CallAfter(&clLibrariesPanel::UpdateEmptyText);
+    });
 
     m_list->Bind(wxEVT_DATAVIEW_ITEM_ACTIVATED, &clLibrariesPanel::OnOpenItem, this);
     m_list->Bind(wxEVT_DATAVIEW_ITEM_CONTEXT_MENU, &clLibrariesPanel::OnItemMenu, this);
@@ -448,7 +430,7 @@ void clLibrariesPanel::UpdateLibraries()
 {
     bool has_project = false;
     const auto libraries = Read(has_project);
-    if (libraries == m_libraries && has_project == IsShown()) {
+    if (libraries == m_libraries && has_project == m_has_project) {
         return;
     }
     wxWindowUpdateLocker locker{this};
@@ -467,34 +449,36 @@ void clLibrariesPanel::UpdateLibraries()
             m_list->Select(item);
         }
     }
-    Show(has_project);
+    m_has_project = has_project;
     UpdateHeader();
 }
 
 void clLibrariesPanel::UpdateHeader()
 {
-    m_arrow->SetBitmap(clGetManager()->GetStdIcons()->LoadBitmap(m_is_expanded ? "chevron-down" : "chevron-right"));
     m_title->SetLabel(m_libraries.empty()
                           ? _("Libraries")
                           : wxString::Format(_("Libraries (%d)"), static_cast<int>(m_libraries.size())));
     m_empty->SetForegroundColour(clTheme::Get(clThemeColour::kDimText));
-    m_empty->Show(m_is_expanded && m_libraries.empty());
-    m_list->Show(m_is_expanded && !m_libraries.empty());
-    m_add->Show(m_is_expanded);
-    if (!m_libraries.empty()) {
-        const int row = m_list->GetCharHeight() + clTheme::Get(clThemeSize::kPadding);
-        const int count = std::min(kMaxRows, static_cast<int>(m_libraries.size()));
-        m_list->SetMinSize(wxSize(-1, row * count + clTheme::Get(clThemeSize::kGap)));
-    }
+    m_empty->Show(m_libraries.empty());
+    m_list->Show(!m_libraries.empty());
+    m_add->Show(m_has_project);
+    UpdateEmptyText();
     Layout();
-    GetParent()->Layout();
 }
 
-void clLibrariesPanel::SetExpanded(bool expanded)
+void clLibrariesPanel::UpdateEmptyText()
 {
-    m_is_expanded = expanded;
-    clConfig::Get().Write(kExpanded, expanded);
-    UpdateHeader();
+    // The panel can be narrower than the text, above all at a large zoom. As in clStartPanel
+    const int padding = 2 * clTheme::Get(clThemeSize::kPadding);
+    const int width = std::clamp(GetClientSize().x - padding, clTheme::Scale(80), clTheme::Scale(220));
+    m_empty->SetLabel(m_has_project ? _("This project has no libraries yet.")
+                                    : _("The libraries of a project are listed here. Open a folder with a C++ "
+                                        "(Xmake) or Rust project."));
+    // wxWidgets 3.3.2 does nothing for a width that it had before, also when the text is new
+    m_empty->Wrap(-1);
+    m_empty->Wrap(width);
+    m_empty->InvalidateBestSize();
+    Layout();
 }
 
 void clLibrariesPanel::OnThemeChanged(clCommandEvent& event)

@@ -143,7 +143,7 @@ A dense summary. Each title links to the full page. The keys are those of the de
   It has the commands for Ubuntu, Fedora, Arch and openSUSE, and you press Enter for everything that needs a password.
 - **[C++ projects with libraries](docs/docs/fork/cpp-projects.md)**: a new C++ project is one name and one click. `F5` builds and
   starts it, Xmake downloads the libraries, and completion works at once. CodeLite sets up Xmake after one question.
-- **[Add Library](docs/docs/fork/cpp-projects.md#add-a-library)**: search 2,177 C and C++ libraries, a bar above the code offers the one that is missing, see what is downloaded and how big it is,
+- **[Add Library](docs/docs/fork/cpp-projects.md#add-a-library)**: search 2,165 C and C++ libraries, a bar above the code offers the one that is missing, see what is downloaded and how big it is,
   and click. Or press `Alt+Enter` on an `#include` that is not found.
 - **[Rust projects](docs/docs/fork/rust-projects.md)**: one window sets up Rust, then a new project is one name and one click. `F5`, tests, Clippy
   and completion work at once. `Add Library` searches crates.io, the official list, live: versions, features, documentation and licence are shown.
