@@ -1889,7 +1889,7 @@ void clMainFrame::Bootstrap()
     }
     if (!clConfig::Get().Read(kConfigBootstrapCompleted, false)) {
         clConfig::Get().Write(kConfigBootstrapCompleted, true);
-#ifdef __WXGTK__
+#if defined(__WXGTK__) || defined(__WXMSW__)
         // After the wizard, which can start CodeLite again
         clConfig::Get().Write("setup/show-computer-window", true);
 #endif

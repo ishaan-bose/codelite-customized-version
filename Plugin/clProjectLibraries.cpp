@@ -100,7 +100,7 @@ wxString GetXmakeVersion(const std::string& package)
         return {};
     }
     const wxString folder =
-        wxGetHomeDir() + "/.xmake/packages/" + wxString(wxTolower(wxUniChar(package[0]))) + "/" + ToWx(package);
+        clXmake::GetGlobalFolder() + "/packages/" + wxString(wxTolower(wxUniChar(package[0]))) + "/" + ToWx(package);
     wxString version;
     wxString other;
     if (wxDirExists(folder)) {
