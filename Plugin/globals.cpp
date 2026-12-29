@@ -794,12 +794,13 @@ wxSize clGetSize(const wxSize& size, const wxWindow* win)
 
 int clGetSize(int size, const wxWindow* win)
 {
+    // Includes the scaling of the screen on Windows
     size = clTheme::Scale(size);
+#ifdef __WXGTK__
     const wxWindow* winToUse = win ? win : wxTheApp->GetTopWindow();
     if (winToUse == nullptr)
         return size;
 
-#ifdef __WXGTK__
     static std::optional<double> gdk_dpi_scale{std::nullopt};
     if (!gdk_dpi_scale.has_value()) {
         wxString gdk_dpi_scale_str;
@@ -820,9 +821,10 @@ int clGetSize(int size, const wxWindow* win)
         return static_cast<int>(static_cast<double>(size) * gdk_dpi_scale.value());
     }
     return winToUse->FromDIP(size);
-#endif
-    wxUnusedVar(winToUse);
+#else
+    wxUnusedVar(win);
     return size;
+#endif
 }
 
 bool clIsWaylandSession()

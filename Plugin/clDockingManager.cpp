@@ -62,7 +62,7 @@ void clDockingManager::SetManagedWindow(wxWindow* managedWnd)
     managedWnd->Bind(wxEVT_SIZE, &clDockingManager::OnFrameSize, this);
     EventNotifier::Get()->Bind(wxEVT_INIT_DONE, &clDockingManager::OnInitDone, this);
     EventNotifier::Get()->Bind(wxEVT_BITMAPS_UPDATED, &clDockingManager::OnBitmapsUpdated, this);
-    m_zoom = clTheme::Scale(100);
+    m_zoom = clTheme::ScaleDIP(100);
     clSashGrabber::Get().Add(this);
 }
 
@@ -182,7 +182,7 @@ void clDockingManager::OnBitmapsUpdated(clCommandEvent& event)
 {
     event.Skip();
     const int old_zoom = m_zoom;
-    m_zoom = clTheme::Scale(100);
+    m_zoom = clTheme::ScaleDIP(100);
     for (auto& [_, width] : m_collapsed) {
         width = width * m_zoom / old_zoom;
     }
@@ -191,7 +191,7 @@ void clDockingManager::OnBitmapsUpdated(clCommandEvent& event)
 
 void clDockingManager::ScaleForZoom(int zoom)
 {
-    const int new_zoom = clTheme::Scale(100);
+    const int new_zoom = clTheme::ScaleDIP(100);
     if (!m_frame || zoom <= 0 || zoom == new_zoom) {
         return;
     }

@@ -32,6 +32,7 @@
 #include "GitResetDlg.h"
 #include "MarkdownStyler.hpp"
 #include "StringUtils.h"
+#include "Theme/clTheme.hpp"
 #include "aui/clAuiToolBarArt.h"
 #include "aui/cl_aui_tool_stickness.h"
 #include "bitmap_loader.h"
@@ -237,7 +238,7 @@ GitView::GitView(wxWindow* parent, GitPlugin* git)
     if (lexer) {
         auto font = lexer->GetFontForStyle(0, this);
         if (font.IsOk()) {
-            font.SetFractionalPointSize(wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT).GetFractionalPointSize());
+            font.SetFractionalPointSize(clTheme::UIFont().GetFractionalPointSize());
             m_log_view->SetTextFont(font);
         }
     }

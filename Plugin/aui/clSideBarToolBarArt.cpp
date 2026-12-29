@@ -30,7 +30,7 @@ int ToolSide(const wxSize& iconSize, int margin) { return std::max(iconSize.x, i
 
 } // namespace
 
-clSideBarToolBarArt::clSideBarToolBarArt() { m_separatorSize = clTheme::Scale(kSeparatorSize); }
+clSideBarToolBarArt::clSideBarToolBarArt() { m_separatorSize = clTheme::ScaleDIP(kSeparatorSize); }
 
 void clSideBarToolBarArt::DrawBackground(wxDC& dc, wxWindow* wnd, const wxRect& rect)
 {
@@ -51,7 +51,7 @@ void clSideBarToolBarArt::DrawHighlight(
     dc.SetPen(*wxTRANSPARENT_PEN);
     if (hover || pressed) {
         wxRect fill = box;
-        fill.Deflate(clTheme::Scale(wnd->FromDIP(2)));
+        fill.Deflate(clTheme::Scale(2));
         dc.SetBrush(clTheme::Get(pressed ? clThemeColour::kPressedBg : clThemeColour::kHoverBg));
         dc.DrawRoundedRectangle(fill, clTheme::Get(clThemeSize::kRadius));
     }
@@ -107,7 +107,7 @@ void clSideBarToolBarArt::DrawBadge(wxDC& dc, wxWindow* wnd, const wxAuiToolBarI
     if (count == 0) {
         return;
     }
-    wxDCFontChanger font(dc, wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT).Scaled(0.75f));
+    wxDCFontChanger font(dc, clTheme::UIFont().Scaled(0.75f));
     const wxString text = count < 0 ? wxString() : count > 99 ? wxString("99+") : wxString::Format("%ld", count);
     const int height = count < 0 ? clTheme::Scale(9) : dc.GetCharHeight() + clTheme::Scale(1);
     const int width = std::max(height, dc.GetTextExtent(text).GetWidth() + clTheme::Scale(6));
@@ -187,7 +187,7 @@ wxSize clSideBarToolBarArt::GetToolSize(wxReadOnlyDC& dc, wxWindow* wnd, const w
     if (!bmp.IsOk()) {
         return wxAuiGenericToolBarArt::GetToolSize(dc, wnd, item);
     }
-    const int side = ToolSide(DrawnSize(bmp), clTheme::Scale(wnd->FromDIP(kMargin)));
+    const int side = ToolSide(DrawnSize(bmp), clTheme::Scale(kMargin));
     wxSize size(side, side);
 
     if (item.HasDropDown()) {

@@ -1,6 +1,7 @@
 #include "clRichTextMarkdownRenderer.hpp"
 
 #include "ColoursAndFontsManager.h"
+#include "Theme/clTheme.hpp"
 #include "clSystemSettings.h"
 #include "globals.h"
 #include "lexer_configuration.h"
@@ -205,7 +206,7 @@ clRichTextMarkdownRenderer::clRichTextMarkdownRenderer(wxRichTextCtrl* ctrl)
 
 clRichTextMarkdownRenderer::Theme clRichTextMarkdownRenderer::MakeDefaultTheme(const wxWindow* win)
 {
-    const wxFont font = win != nullptr ? win->GetFont() : wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
+    const wxFont font = win != nullptr ? win->GetFont() : clTheme::UIFont();
     const wxFont monospace_font(wxFontInfo(font.GetFractionalPointSize()).Family(wxFONTFAMILY_TELETYPE));
     return MakeTheme(font,
                      monospace_font,

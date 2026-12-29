@@ -1425,7 +1425,7 @@ void clMainFrame::CreateGUIControls()
     int captionSize = (int)(height * 1.5);
 #endif
 
-    m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_CAPTION_SIZE, captionSize);
+    m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_CAPTION_SIZE, ToDIP(captionSize));
     m_mgr.GetArtProvider()->SetColor(wxAUI_DOCKART_SASH_COLOUR, DrawingUtils::GetPanelBgColour());
 
 #ifdef __WXMSW__
@@ -1444,7 +1444,7 @@ void clMainFrame::CreateGUIControls()
     clCxxWorkspaceST::Get()->SetStartupDir(ManagerST::Get()->GetStartupDirectory());
 
     m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_PANE_BORDER_SIZE, 0);
-    m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_PANE_BUTTON_SIZE, GetBestXButtonSize(this));
+    m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_PANE_BUTTON_SIZE, ToDIP(GetBestXButtonSize(this)));
     m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_SASH_SIZE, 4);
 
     CloseMenusWithTheirProgram();
@@ -1712,7 +1712,7 @@ namespace
 {
 wxBitmap load_bitmap_from_bundle(const wxString& name, int toolsize, wxWindow* win)
 {
-    const wxSize size{clTheme::Scale(toolsize), clTheme::Scale(toolsize)};
+    const wxSize size{clTheme::ScaleDIP(toolsize), clTheme::ScaleDIP(toolsize)};
     return ::clLoadIcon(name, size, clSystemSettings::IsDark()).GetBitmapFor(win);
 }
 
@@ -4015,7 +4015,7 @@ void clMainFrame::CompleteInitialization()
     UpdateAUI();
     m_mgr.UseBestSizes();
     m_defaultLayout = m_mgr.SavePerspective();
-    m_defaultLayoutZoom = clTheme::Scale(100);
+    m_defaultLayoutZoom = clTheme::ScaleDIP(100);
     Layout();
     SelectBestEnvSet();
 
@@ -6897,8 +6897,8 @@ void clMainFrame::OnBitmapsUpdated(clCommandEvent& event)
 #ifndef __WXMAC__
     // The title bars of the panels follow the zoom too
     const int button_size = GetBestXButtonSize(this);
-    m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_CAPTION_SIZE, button_size + clTheme::Get(clThemeSize::kGap));
-    m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_PANE_BUTTON_SIZE, button_size);
+    m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_CAPTION_SIZE, ToDIP(button_size) + clTheme::ScaleDIP(4));
+    m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_PANE_BUTTON_SIZE, ToDIP(button_size));
     m_mgr.Update();
 #endif
 }

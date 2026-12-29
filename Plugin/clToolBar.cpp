@@ -763,14 +763,14 @@ void clToolBarGeneric::PrepareForDrawings(wxDC& dc, std::vector<ToolVect_t>& G, 
 int clToolBarGeneric::GetXSpacer() const
 {
     int spacer = HasFlag(kMiniToolBar) ? 3 : 8;
-    spacer = clTheme::Scale(FromDIP(spacer));
+    spacer = clTheme::Scale(spacer);
     return spacer;
 }
 
 int clToolBarGeneric::GetYSpacer() const
 {
     int spacer = HasFlag(kMiniToolBar) ? 6 : 10;
-    spacer = clTheme::Scale(FromDIP(spacer));
+    spacer = clTheme::Scale(spacer);
     return spacer;
 }
 
