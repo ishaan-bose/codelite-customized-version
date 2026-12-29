@@ -331,8 +331,11 @@ int clTabArt::GetButtonRect(
         return 0;
     }
     const int width = clTheme::Get(clThemeSize::kButton) + clTheme::Scale(2);
-    *out_rect =
-        wxRect(orientation == wxLEFT ? in_rect.x : in_rect.GetRight() + 1 - width, in_rect.y, width, in_rect.height);
+    // wxWidgets 3.3.4 asks for the width only, without a rectangle
+    if (out_rect) {
+        *out_rect = wxRect(
+            orientation == wxLEFT ? in_rect.x : in_rect.GetRight() + 1 - width, in_rect.y, width, in_rect.height);
+    }
     return width;
 }
 
