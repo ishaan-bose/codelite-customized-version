@@ -93,8 +93,9 @@ public:
     bool Wrap(wxArrayString& args, const wxString& working_directory, Purpose purpose, wxString& why) override;
     wxString GetHomeOfBuilds() const override;
     wxArrayString GetLibraryFolders() const override;
-    /// The program of the active project of a CodeLite workspace, as a command for a shell
-    static wxString GetProjectProgram(wxString& folder);
+    /// The program of the active project of a CodeLite workspace, as a command for a shell. Without
+    /// `command_line` only its path, without quotes and arguments
+    static wxString GetProjectProgram(wxString& folder, bool command_line = true);
 
 private:
     wxString GetRunHome() const;

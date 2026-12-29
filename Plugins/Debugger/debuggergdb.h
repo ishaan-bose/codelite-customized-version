@@ -129,6 +129,8 @@ public:
     bool Continue() override;
     bool QueryFileLine() override;
     bool Disassemble(const wxString& filename, int lineNumber) override;
+    /// For an address outside of every function: the instructions from the current one on
+    void DisassembleFromPc();
     bool Interrupt() override;
     bool IsRunning() override;
     bool ExecuteCmd(const wxString& cmd) override;

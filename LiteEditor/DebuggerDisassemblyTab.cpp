@@ -124,8 +124,11 @@ void DebuggerDisassemblyTab::OnOutput(clCommandEvent& e)
         m_lines.insert(m_lines.end(), ded->m_disassembleLines.begin(), ded->m_disassembleLines.end());
 
         for (size_t i = 0; i < ded->m_disassembleLines.size(); ++i) {
-            m_stc->AppendText(ded->m_disassembleLines.at(i).m_address + "  " + ded->m_disassembleLines.at(i).m_inst +
-                              "\n");
+            // "+12" is the distance from the start of the function: jump instructions name it
+            const wxString& offset = ded->m_disassembleLines.at(i).m_offset;
+            const wxString where = offset.empty() ? wxString() : wxString::Format("<+%s>", offset);
+            m_stc->AppendText(wxString::Format(
+                "%s  %-8s %s\n", ded->m_disassembleLines.at(i).m_address, where, ded->m_disassembleLines.at(i).m_inst));
             // restore breakpoints
             if (addressSet.count(ded->m_disassembleLines.at(i).m_address)) {
                 m_stc->MarkerAdd(i, BREAKPOINT_MARKER);

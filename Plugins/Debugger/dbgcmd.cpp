@@ -1188,6 +1188,12 @@ bool DbgCmdStopHandler::ProcessOutput(const wxString& line)
 
 bool DbgCmdHandlerDisassemble::ProcessOutput(const wxString& line)
 {
+    if (line.StartsWith("^error")) {
+        // $pc is in no known function: show what follows it
+        m_gdb->DisassembleFromPc();
+        return true;
+    }
+
     clCommandEvent event(wxEVT_DEBUGGER_DISASSEMBLE_OUTPUT);
     GdbChildrenInfo info;
     ::gdbParseListChildren(line.mb_str(wxConvUTF8).data(), info);

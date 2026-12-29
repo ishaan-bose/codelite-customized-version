@@ -60,6 +60,8 @@ private:
         std::optional<int> code; ///< the exit code of the program, from its lock
         long long ended = 0;     ///< when its output ended
         wxString output;
+        size_t lines = 60;    ///< kProgram: how many lines of the end of the output the answer has
+        bool is_read = false; ///< kProgram: it only reads, its output is not the one of "program-output"
         Reply reply;
         wxString what;    ///< kInspect: what to read from the debugger. kLanguage: the old name of a rename
         int asked_by = 0; ///< kQuestion: the number of the request
@@ -101,6 +103,7 @@ private:
     std::optional<Reply> DoSetupProject(const Request& request);
     std::optional<Reply> DoRun(const Request& request);
     std::optional<Reply> DoStopRun(const Request& request);
+    std::optional<Reply> DoDisassembly(const Request& request);
     std::optional<Reply> DoProgramOutput(const Request& request);
     std::optional<Reply> DoBreakpoint(const Request& request);
     std::optional<Reply> DoProblems(const Request& request);

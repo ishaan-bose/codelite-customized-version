@@ -1217,6 +1217,8 @@ bool DbgGdb::DoInitializeGdb(const DebugSessionInfo& sessionInfo)
         ExecuteCmd("set print object on");
     }
 
+    // C++ and Rust names that can be read, in the Disassemble tab
+    ExecuteCmd("set print asm-demangle on");
     ExecuteCmd("set width 0");
     ExecuteCmd("set height 0");
     ExecuteCmd("set pagination off");
@@ -1596,13 +1598,22 @@ void DbgGdb::OnKillGDB(wxCommandEvent& e)
     m_observer->UpdateGotControl(DBG_DBGR_KILLED);
 }
 
+void DbgGdb::DisassembleFromPc()
+{
+    if (WriteCommand("-data-disassemble -s \"$pc\" -e \"$pc + 200\" -- 0",
+                     new DbgCmdHandlerDisassemble(m_observer, this, true))) {
+        WriteCommand("-data-disassemble -s \"$pc\" -e \"$pc + 1\" -- 0",
+                     new DbgCmdHandlerDisassembleCurLine(m_observer, this));
+    }
+}
+
 bool DbgGdb::Disassemble(const wxString& filename, int lineNumber)
 {
     // Trigger a "disassemble" call
     if (/*filename.IsEmpty() || lineNumber == wxNOT_FOUND*/ true) {
         // Use the $pc
-        if (!WriteCommand("-data-disassemble -s \"$pc -100\" -e \"$pc + 100\" -- 0",
-                          new DbgCmdHandlerDisassemble(m_observer, this)))
+        // The whole function: a range that starts before $pc can start in the middle of an instruction
+        if (!WriteCommand("-data-disassemble -a \"$pc\" -- 0", new DbgCmdHandlerDisassemble(m_observer, this)))
             return false;
 
     } else {

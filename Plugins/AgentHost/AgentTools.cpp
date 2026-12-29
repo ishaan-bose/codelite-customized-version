@@ -414,6 +414,7 @@ const std::map<wxString, AgentTools::Action>& AgentTools::GetActions()
         {"build-type", &AgentTools::DoBuildType},
         {"setup-project", &AgentTools::DoSetupProject},
         {"run", &AgentTools::DoRun},
+        {"disassembly", &AgentTools::DoDisassembly},
         {"stop-run", &AgentTools::DoStopRun},
         {"program-output", &AgentTools::DoProgramOutput},
         {"breakpoint", &AgentTools::DoBreakpoint},
@@ -1184,8 +1185,10 @@ void AgentTools::FinishProgram(int number)
     } else {
         text << "Ended with exit code " << code << ".\n";
     }
-    text << GetEnd(job.output, 60);
-    m_runOutput = job.output;
+    text << GetEnd(job.output, job.lines);
+    if (!job.is_read) {
+        m_runOutput = job.output;
+    }
     Finish(number, {code == 0, text});
 }
 
@@ -1220,6 +1223,44 @@ std::optional<AgentTools::Reply> AgentTools::DoRun(const Request& request)
     }
     return StartProgram(
         request, command, folder, project.run_internet, project.run_secrets, _("Program of the AI"), 10);
+}
+
+std::optional<AgentTools::Reply> AgentTools::DoDisassembly(const Request& request)
+{
+    long first = 1;
+    if (request.args.size() < 2 || request.args.size() > 3 ||
+        (request.args.size() == 3 && (!request.args[2].ToLong(&first) || first < 1 || first > 1000000))) {
+        return Refuse("Use: codelite-tools disassembly '<function>' [first line]. One function, for example main, "
+                      "'sales::Book::total' or in Rust mycrate::main. See also: codelite-tools call-stack");
+    }
+    wxString program;
+    wxString folder;
+    if (const auto config = GetFolderConfig()) {
+        wxString args;
+        clFileSystemWorkspace::Get().GetExecutable(program, args, folder);
+        if (!program.empty() && wxFileName(program).IsRelative()) {
+            wxFileName full(program);
+            full.MakeAbsolute(folder.empty() ? clFileSystemWorkspace::Get().GetDir() : folder);
+            program = full.GetFullPath();
+        }
+    } else {
+        program = AgentManager::GetProjectProgram(folder, false);
+    }
+    if (program.empty()) {
+        return Refuse("The project has no program yet. Build it first: codelite-tools build. Or set it: "
+                      "codelite-tools setup-project program=<path>");
+    }
+    // In the lock, without internet and secrets. The program itself is only read, so "run" is not needed
+    const wxString command = "bash " + clProcessLock::Quote(GetAgentResources() + "/disassembly.sh") + " " +
+                             clProcessLock::Quote(program) + " " + clProcessLock::Quote(request.args[1]) + " " +
+                             wxString::Format("%ld", first);
+    auto reply = StartProgram(request, command, folder, false, {}, _("Assembly for the AI"), 2);
+    if (!reply) {
+        Job& job = m_jobs[m_jobCount];
+        job.is_read = true;
+        job.lines = 320;
+    }
+    return reply;
 }
 
 std::optional<AgentTools::Reply> AgentTools::DoStopRun(const Request& request)

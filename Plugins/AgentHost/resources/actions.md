@@ -26,6 +26,7 @@
 
 - `run [command]`: start the program in the lock. Only if the user allowed it for this project
 - `stop-run`: end what you started with run or download
+- `disassembly '<function>' [first line]`: the assembly of one function of the built program (C, C++, Rust), with the source lines. It does not start the program. Rust names start with the crate, for example mycrate::main. For the build type Release, choose it and build first
 - `program-output [lines]`: what the last program printed, also one that the user started
 - `breakpoint <file>:<line> [on|off]`: add a breakpoint, or remove it with off
 - `breakpoints`: the list of the breakpoints

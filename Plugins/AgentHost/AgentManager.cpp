@@ -664,7 +664,7 @@ wxString GetDebuggerText(wxString path, wxString commands)
 }
 } // namespace
 
-wxString AgentManager::GetProjectProgram(wxString& folder)
+wxString AgentManager::GetProjectProgram(wxString& folder, bool command_line)
 {
     const ProjectPtr project = clCxxWorkspaceST::Get()->GetActiveProject();
     const BuildConfigPtr config = project ? project->GetBuildConfiguration() : nullptr;
@@ -689,6 +689,9 @@ wxString AgentManager::GetProjectProgram(wxString& folder)
         program.MakeAbsolute(folder);
     }
     program.Normalize(wxPATH_NORM_DOTS);
+    if (!command_line) {
+        return program.GetFullPath();
+    }
     return (clProcessLock::Quote(program.GetFullPath()) + " " + expand(config->GetCommandArguments())).Trim();
 }
 
