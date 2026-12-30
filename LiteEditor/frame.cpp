@@ -1564,6 +1564,8 @@ void clMainFrame::CreateGUIControls()
 
     // The debugger toolbar floats above the editor, so it is not part of the sizer
     m_debuggerToolbar = new DebuggerToolBar(container);
+    // it and the message bar stay over the editor
+    DrawingUtils::DrawOver(container, m_mainBook);
 
     m_mainBook->SetFindBar(new FindBar(m_mainPanel));
     m_mainBook->SetEditorBar(navbar);
