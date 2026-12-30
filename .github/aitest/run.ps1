@@ -9,7 +9,7 @@ Copy-Item package\bin\arm64\wxc-exec.exe C:\clfork\bin\mxc\wxc-exec.exe -Force
 Copy-Item .github\aitest\drive.py C:\clfork\drive.py
 $python = (Get-Command python).Source
 # The runner is an administrator, and CodeLite refuses that: a normal user
-$password = 'Aa1!' + [Guid]::NewGuid().ToString('N')
+$password = 'Aa1!' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
 net user aitest $password /add | Out-Null
 $cred = New-Object System.Management.Automation.PSCredential('aitest', (ConvertTo-SecureString $password -AsPlainText -Force))
 New-Item -ItemType Directory C:\out -Force | Out-Null
