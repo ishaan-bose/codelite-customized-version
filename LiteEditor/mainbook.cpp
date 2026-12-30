@@ -277,6 +277,14 @@ void MainBook::CreateGuiControls()
 #ifdef __WXMSW__
     m_emptyPainter = std::make_unique<EmptyNotebookPainter>(m_book);
     m_book->PushEventHandler(m_emptyPainter.get());
+
+    // Some windows are drawn over the editor: the sticky header, Peek Definition, the debugger tool bar and messages.
+    // Windows draws the editor over them unless every window that holds the editor clips its siblings
+    for (wxWindow* holder : {static_cast<wxWindow*>(this),
+                             static_cast<wxWindow*>(m_book->GetParent()),
+                             static_cast<wxWindow*>(m_book)}) {
+        holder->SetWindowStyleFlag(holder->GetWindowStyleFlag() | wxCLIP_SIBLINGS);
+    }
 #endif
     sz->Layout();
 }
