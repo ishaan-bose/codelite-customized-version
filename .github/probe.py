@@ -52,8 +52,8 @@ def session(tag, scheme):
     env = dict(os.environ)
     gdb = subprocess.Popen([r"C:\msys64\clang64\bin\gdb.exe", "-q", "-batch",
                             "-ex", "set print thread-events off", "-ex", "run", "-ex", "echo \\n=== STOPPED\\n",
-                            "-ex", "x/i $pc", "-ex", "bt 40", "-ex", "info symbol $pc", "-ex", "info sharedlibrary codelite",
-                            "-ex", "info files", "--args", exe],
+                            "-ex", "x/i $pc", "-ex", "bt 30", "-ex", "info symbol $pc", "-ex", "info sharedlibrary",
+                            "--args", exe],
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, text=True, errors="replace")
     lines = []
     threading.Thread(target=lambda: [lines.append(l) for l in gdb.stdout], daemon=True).start()
@@ -75,7 +75,7 @@ def session(tag, scheme):
         r = W.RECT(); u.GetWindowRect(c, ctypes.byref(r))
         u.SetCursorPos((r.left + r.right) // 2, (r.top + r.bottom) // 2); time.sleep(0.5)
         u.mouse_event(2, 0, 0, 0, 0); u.mouse_event(4, 0, 0, 0, 0); time.sleep(1.5)
-        for vk in ([0x28] if "Light" in scheme else [0x26]) + [0x0D]:
+        for vk in [0x24] + [0x28] * (2 if "Light" in scheme else 1) + [0x0D]:
             key(vk); key(vk, True); time.sleep(1)
         time.sleep(3); print("now", text(c), flush=True)
     time.sleep(5); dump(pid); shot(tag + "-after")
@@ -86,7 +86,11 @@ def session(tag, scheme):
         print("still running", flush=True); shot(tag + "-hang"); gdb.kill(); subprocess.run("taskkill /F /IM codelite.exe", capture_output=True)
     time.sleep(1)
     print("=== GDB " + tag, flush=True)
-    print("".join(lines[-90:]), flush=True)
+    start = next((i for i, l in enumerate(lines) if "=== STOPPED" in l), 0)
+    print("".join(lines[max(0, start - 30):start + 50]), flush=True)
+    for l in lines[start:]:
+        if "codelite" in l.lower() or "libplugin" in l or "libcodelite" in l or "wx" in l:
+            print("LIB", l.rstrip(), flush=True)
 
 session("to-light", "VS Code Light")
 session("to-dark", "VS Code Dark")
