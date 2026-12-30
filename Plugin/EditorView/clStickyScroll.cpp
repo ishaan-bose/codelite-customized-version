@@ -307,9 +307,15 @@ void clStickyScroll::DrawLine(wxDC& dc, int line, int y, int height)
         const wxString sample('0', 40);
         const int wanted = m_ctrl->TextWidth(style, sample);
         const int width = dc.GetTextExtent(sample).x;
-        if (wanted > 0 && width > 0 && wanted != width) {
-            font.SetFractionalPointSize(font.GetFractionalPointSize() * wanted / width);
-            dc.SetFont(font);
+        if (wanted > 0 && width > wanted) {
+            // Windows rounds a font to whole pixels, so one computed size can still be too wide: make it smaller until
+            // it fits
+            double size = font.GetFractionalPointSize() * wanted / width;
+            do {
+                font.SetFractionalPointSize(size);
+                dc.SetFont(font);
+                size -= 0.25;
+            } while (size > 2 && dc.GetTextExtent(sample).x > wanted);
         }
         dc.SetTextForeground(m_ctrl->StyleGetForeground(style));
     };
