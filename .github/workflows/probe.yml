@@ -23,7 +23,7 @@ jobs:
       with:
         msystem: ucrt64
         update: false
-        install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-gmp mingw-w64-ucrt-x86_64-xmake mingw-w64-ucrt-x86_64-pkgconf
+        install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-gmp mingw-w64-ucrt-x86_64-xmake mingw-w64-ucrt-x86_64-pkgconf git
     - shell: powershell
       env:
         MSYSROOT: ${{ steps.msys2.outputs.msys2-location }}

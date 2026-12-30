@@ -1,5 +1,6 @@
 $ErrorActionPreference = 'Continue'
 $root = $env:MSYSROOT
+$env:MSYSTEM = $null
 "root $root"
 $env:PATH = "$root\ucrt64\bin;$root\usr\bin;$env:SystemRoot\System32"
 $x = "$root\ucrt64\share\xmake\xmake.exe"
