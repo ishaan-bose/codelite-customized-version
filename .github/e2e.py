@@ -89,7 +89,7 @@ def tree(label):
             c = ctypes.create_unicode_buffer(128)
             user32.GetClassNameW(h, c, 128)
             style = user32.GetWindowLongW(h, -16) & 0xffffffff
-            if r.left >= 360 and r.top < 690:
+            if r.left >= 360 and r.top < 100:
                 print(label, hex(h), "parent", hex(user32.GetParent(h)), c.value, (r.left, r.top, r.right, r.bottom),
                       hex(style), flush=True)
         return True
@@ -104,60 +104,18 @@ type_text("x")
 key("ctrl+z", 1)
 key("ctrl+w", 3)
 shot("c18-after-close")
+tree("empty")
 # C10: the first terminal, then one more with "+"
 key("ctrl+`", 4)
 key("enter", 4)
-type_text("echo first")
+type_text("echo x > c:\\clt\\typed1.txt")
 key("enter", 3)
 shot("c10-first")
 click(17, 481)
 key("enter", 4)
-type_text("echo second")
+type_text("echo x > c:\\clt\\typed2.txt")
 key("enter", 3)
 shot("c10-plus")
+print("typed", os.path.exists(r"c:\clt\typed1.txt"), os.path.exists(r"c:\clt\typed2.txt"), flush=True)
 kill()
 
-# C14 peek, C8 sticky header
-start(cpp)
-time.sleep(10)
-key("ctrl+g", 1)
-type_text("12")
-key("enter", 1)
-key("end")
-for _ in range(5):
-    key("left", 0.1)
-key("alt+f12", 5)
-shot("c14-peek")
-tree("peek")
-user32.SetCursorPos(980, 337)
-time.sleep(2)
-shot("c14-peek-hover")
-key("esc", 1)
-key("ctrl+g", 1)
-type_text("45")
-key("enter", 2)
-shot("c8-sticky")
-
-# E6: unsaved text survives a kill
-key("ctrl+g", 1)
-type_text("1")
-key("enter", 1)
-key("home")
-type_text("// NOT SAVED")
-time.sleep(6)
-kill()
-start()
-time.sleep(5)
-shot("e6-dialog")
-for h, title in main_window():
-    def child(c, _):
-        b = ctypes.create_unicode_buffer(128)
-        user32.GetWindowTextW(c, b, 128)
-        if b.value == "Open With The Changes":
-            user32.SetForegroundWindow(h)
-            user32.PostMessageW(c, 0x00F5, 0, 0)
-        return True
-    user32.EnumChildWindows(h, PROC(child), 0)
-time.sleep(6)
-shot("e6-restored")
-kill()
