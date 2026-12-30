@@ -232,15 +232,6 @@ clPeekView::clPeekView(IEditor* editor, int line, const std::vector<LSP::Locatio
     // Create it hidden: its place is not known yet
     Hide();
     wxWindow::Create(parent, wxID_ANY, wxDefaultPosition, wxSize(1, 1), wxBORDER_NONE | wxCLIP_SIBLINGS);
-#ifdef __WXMSW__
-    // Windows draws the editor over this window unless the sibling that holds the editor clips its siblings
-    for (wxWindow* sibling = m_ctrl; sibling != nullptr; sibling = sibling->GetParent()) {
-        if (sibling->GetParent() == parent) {
-            sibling->SetWindowStyleFlag(sibling->GetWindowStyleFlag() | wxCLIP_SIBLINGS);
-            break;
-        }
-    }
-#endif
 
     m_panel = new wxPanel(this);
     m_panel->SetSizer(new wxBoxSizer(wxVERTICAL));
@@ -482,6 +473,7 @@ void clPeekView::DoUpdate()
     m_panel->SetSize(0, y - top, editor_size.x, height);
     m_panel->Layout();
     if (!IsShown()) {
+        DrawingUtils::DrawOver(GetParent(), m_ctrl);
         Show();
         Raise();
     }

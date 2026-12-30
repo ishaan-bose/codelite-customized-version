@@ -203,13 +203,14 @@ private:
 namespace
 {
 /// Without pages, nothing paints the area of the notebook on Windows: it keeps showing whatever was there before, such
-/// as a copy of the bottom panel. Pushed on top of the handlers of the notebook, since its wxAuiManager swallows the
-/// event
+/// as a copy of the bottom panel, and its empty tab row is black. Pushed on top of the handlers of the notebook and of
+/// its tab row, since the wxAuiManager of the notebook swallows the event
 class EmptyNotebookPainter : public wxEvtHandler
 {
 public:
-    explicit EmptyNotebookPainter(wxBookCtrlBase* book)
+    EmptyNotebookPainter(wxBookCtrlBase* book, wxWindow* window)
         : m_book(book)
+        , m_window(window)
     {
         Bind(wxEVT_PAINT, &EmptyNotebookPainter::OnPaint, this);
     }
@@ -221,12 +222,13 @@ private:
             event.Skip();
             return;
         }
-        wxPaintDC dc(m_book);
+        wxPaintDC dc(m_window);
         dc.SetBackground(clSystemSettings::GetDefaultPanelColour());
         dc.Clear();
     }
 
     wxBookCtrlBase* m_book = nullptr;
+    wxWindow* m_window = nullptr;
 };
 } // namespace
 #endif
@@ -275,8 +277,16 @@ void MainBook::CreateGuiControls()
     m_book->SetCanHaveCloseButton(true);
 #endif
 #ifdef __WXMSW__
-    m_emptyPainter = std::make_unique<EmptyNotebookPainter>(m_book);
-    m_book->PushEventHandler(m_emptyPainter.get());
+    std::vector<wxWindow*> areas{m_book};
+#if MAINBOOK_AUIBOOK && wxCHECK_VERSION(3, 3, 0)
+    for (wxAuiTabCtrl* tabs : m_book->GetAllTabCtrls()) {
+        areas.push_back(tabs);
+    }
+#endif
+    for (wxWindow* area : areas) {
+        m_emptyPainters.push_back({area, std::make_unique<EmptyNotebookPainter>(m_book, area)});
+        area->PushEventHandler(m_emptyPainters.back().second.get());
+    }
 #endif
     sz->Layout();
 }
@@ -319,8 +329,8 @@ void MainBook::ConnectEvents()
 
 MainBook::~MainBook()
 {
-    if (m_emptyPainter) {
-        m_book->RemoveEventHandler(m_emptyPainter.get());
+    for (const auto& [area, painter] : m_emptyPainters) {
+        area->RemoveEventHandler(painter.get());
     }
     clFileSystemWatcher::Get().Clear();
     clDEBUG() << "File System Watcher Stopped" << endl;

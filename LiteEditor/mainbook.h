@@ -546,6 +546,6 @@ private:
     wxSimplebook* m_miniMapsBook{nullptr};
     bool m_showMiniMap{false};
     /// Windows only: paints the notebook while it has no page
-    std::unique_ptr<wxEvtHandler> m_emptyPainter;
+    std::vector<std::pair<wxWindow*, std::unique_ptr<wxEvtHandler>>> m_emptyPainters;
 #endif
 };

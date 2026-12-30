@@ -275,6 +275,7 @@ void clStickyScroll::DoUpdate()
     const int height = static_cast<int>(m_lines.size()) * m_ctrl->TextHeight(0) + 1;
     SetSize(m_editorRect.x, m_editorRect.y, m_editorRect.width, height);
     if (!IsShown()) {
+        DrawingUtils::DrawOver(GetParent(), m_ctrl);
         Show();
         Raise();
     }

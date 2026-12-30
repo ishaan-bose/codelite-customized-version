@@ -88,6 +88,11 @@ public:
     static wxString GetFallbackFixedFontFace();
 
     static wxFont GetDefaultGuiFont();
+
+    /// Call this before showing a window over another one: `overlayParent` is the parent of the upper window and
+    /// `covered` is the window below it. Without this, Windows draws the lower window over the upper one. It does
+    /// nothing on the other systems
+    static void DrawOver(wxWindow* overlayParent, wxWindow* covered);
     static wxBitmap CreateDisabledBitmap(const wxBitmap& bmp);
     static wxSize GetBestSize(const wxString& label, int xspacer = 5, int yspacer = 5);
 
