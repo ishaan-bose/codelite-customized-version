@@ -76,17 +76,30 @@ def session(tag, scheme):
         n = u.GetGuiResources(h, 0)
         k.CloseHandle.argtypes = [W.HANDLE]; k.CloseHandle(h)
         return n
-    if tag == "to-light":
-        chord(0x11, ord('N')); time.sleep(3)
-        print("GDI before zoom", gdi(), flush=True)
-        for i in range(8):
-            chord(0x11, 0xBB if i % 4 < 2 else 0xBD); time.sleep(6); print("GDI after zoom step", i + 1, gdi(), flush=True)
-        chord(0x11, ord('F')); time.sleep(3); shot(tag + "-find", 1100)
-        key(0x1B); key(0x1B, True); time.sleep(1); chord(0x11, ord('W')); time.sleep(2)
+    if tag == "look":
+        def find_bar():
+            for c in children(main):
+                if u.IsWindowVisible(c) and cls(c) in ("Edit", "RICHEDIT50W"):
+                    r = W.RECT(); u.GetWindowRect(c, ctypes.byref(r))
+                    print("EDIT", r.left, r.top, r.right, r.bottom, flush=True)
+        def click_editor():
+            r = W.RECT(); u.GetWindowRect(main, ctypes.byref(r))
+            u.SetCursorPos(r.left + (r.right - r.left) * 2 // 3, (r.top + r.bottom) // 2)
+            u.mouse_event(2, 0, 0, 0, 0); u.mouse_event(4, 0, 0, 0, 0); time.sleep(1)
+        chord(0x11, ord('N')); time.sleep(3); click_editor()
+        chord(0x11, ord('F')); time.sleep(5); find_bar(); shot("find-a", 1100)
+        key(0x1B); key(0x1B, True); time.sleep(2); click_editor()
+        chord(0x11, ord('W')); time.sleep(8); shot("closed", 1100)
+        chord(0x11, ord('N')); time.sleep(3); click_editor()
+        chord(0x11, 0xBB); time.sleep(3); shot("zoom-3s", 1100); time.sleep(20); shot("zoom-23s", 1100)
+        chord(0x11, ord('F')); time.sleep(8); find_bar(); shot("find-b", 1100)
+        key(0x1B); key(0x1B, True); time.sleep(2); click_editor()
+        chord(0x11, 0xBD); time.sleep(20); shot("zoomback", 1100)
+        chord(0x11, ord('W')); time.sleep(8); shot("closed-b", 1100)
         dump(pid)
     combos = [c for c in children(main) if cls(c) == "ComboBox" and u.IsWindowVisible(c) and text(c).startswith("VS Code")]
     print("combos", [text(c) for c in combos], [(cls(c), text(c)) for c in children(main) if "Combo" in cls(c)], flush=True)
-    if combos:
+    if combos and tag != "look":
         c = combos[0]
         r = W.RECT(); u.GetWindowRect(c, ctypes.byref(r))
         u.SetCursorPos((r.left + r.right) // 2, (r.top + r.bottom) // 2); time.sleep(0.5)
@@ -110,3 +123,4 @@ def session(tag, scheme):
 
 session("to-light", "VS Code Light")
 session("to-dark", "VS Code Dark")
+session("look", "")
