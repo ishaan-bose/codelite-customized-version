@@ -1888,15 +1888,12 @@ void clMainFrame::Bootstrap()
 {
     // After the last session is loaded: give back the text that a crash did not let the user save
     m_unsavedBackup = std::make_unique<clUnsavedTextBackup>(GetMainBook());
-    CallAfter([this]() {
-        const size_t count = m_unsavedBackup->Restore();
-        m_unsavedBackup->Start();
-        if (count > 0) {
-            GetMessageBar()->DisplayMessage(
-                _("CodeLite did not close normally. The text that you had not saved is back in its tabs."),
-                wxICON_INFORMATION);
-        }
+    m_unsavedBackup->Bind(wxEVT_UNSAVED_TEXT_RESTORED, [this](wxCommandEvent&) {
+        GetMessageBar()->DisplayMessage(
+            _("CodeLite did not close normally. The text that you had not saved is back in its tabs."),
+            wxICON_INFORMATION);
     });
+    m_unsavedBackup->Start();
 
     if (const wxString message = GetTheApp()->GetResetMessage(); !message.empty()) {
         CallAfter([this, message]() { GetMessageBar()->DisplayMessage(message, wxICON_INFORMATION); });

@@ -13,8 +13,11 @@
 #include <wx/process.h>
 #include <wx/utils.h>
 
+wxDEFINE_EVENT(wxEVT_UNSAVED_TEXT_RESTORED, wxCommandEvent);
+
 namespace
 {
+constexpr int kFirstDelay = 500;
 constexpr int kInterval = 5000; // milliseconds
 // A larger file is not copied again and again
 constexpr int kMaxLength = 5 * 1024 * 1024;
@@ -23,6 +26,8 @@ constexpr int kMaxLength = 5 * 1024 * 1024;
 clUnsavedTextBackup::clUnsavedTextBackup(MainBook* book)
     : m_book(book)
     , m_timer(this)
+    // The number of a process is used again after a while: the time of the start makes the name unique
+    , m_folderName(wxString::Format("%lu-%s", wxGetProcessId(), wxGetUTCTimeMillis().ToString()))
 {
     Bind(wxEVT_TIMER, &clUnsavedTextBackup::OnTimer, this);
 }
@@ -37,14 +42,23 @@ wxString clUnsavedTextBackup::GetRootFolder() const
 wxString clUnsavedTextBackup::GetOwnFolder() const
 {
     // One folder for each running CodeLite
-    return GetRootFolder() + wxFileName::GetPathSeparator() + wxString::Format("%lu", wxGetProcessId());
+    return GetRootFolder() + wxFileName::GetPathSeparator() + m_folderName;
 }
 
-void clUnsavedTextBackup::Start() { m_timer.Start(kInterval); }
+void clUnsavedTextBackup::Start() { m_timer.StartOnce(kFirstDelay); }
 
 void clUnsavedTextBackup::OnTimer(wxTimerEvent& event)
 {
     wxUnusedVar(event);
+    if (!m_restored) {
+        m_restored = true;
+        if (Restore() > 0) {
+            wxCommandEvent restored(wxEVT_UNSAVED_TEXT_RESTORED);
+            ProcessEvent(restored);
+        }
+        m_timer.Start(kInterval);
+        return;
+    }
     Save();
 }
 
@@ -98,7 +112,8 @@ size_t clUnsavedTextBackup::Restore()
         while (found) {
             unsigned long pid = 0;
             // The folder of a CodeLite that still runs is its own business
-            if (name.ToULong(&pid) && pid != wxGetProcessId() && !wxProcess::Exists(static_cast<int>(pid))) {
+            if (name != m_folderName && name.BeforeFirst('-').ToULong(&pid) &&
+                (pid == wxGetProcessId() || !wxProcess::Exists(static_cast<int>(pid)))) {
                 folders.Add(root + wxFileName::GetPathSeparator() + name);
             }
             found = dir.GetNext(&name);
