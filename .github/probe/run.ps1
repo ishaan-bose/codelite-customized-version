@@ -15,16 +15,18 @@ cmd /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" $vcarch && cl /nologo /MT /EHsc
 C:\probe\bin\probe.exe set
 C:\probe\bin\probe.exe
 foreach ($clip in 'none', 'all') {
-  $cfg = @{ version = '1.0.0'; containerId = "p-$clip"; containment = 'processcontainer'
-    process = @{ commandLine = 'C:\probe\bin\probe.exe'; cwd = 'C:\probe\work'; env = @("SystemRoot=$env:SystemRoot", "PATH=$env:SystemRoot\System32", "LOCALAPPDATA=C:\probe\work", "APPDATA=C:\probe\work", "USERPROFILE=C:\probe\work", "TEMP=C:\probe\work", "TMP=C:\probe\work"); inheritDefaultEnv = $false; timeout = 0 }
-    filesystem = @{ readwritePaths = @('C:\probe\work'); readonlyPaths = @('C:\probe\bin') }
-    fallback = @{ allowDaclMutation = $false }
-    ui = @{ disable = $false; clipboard = $clip; injection = $false }
-    network = @{ egress = @{ default = 'deny' }; ingress = @{ default = 'deny'; hostLoopback = 'deny' } } }
-  $cfg | ConvertTo-Json -Depth 8 | Set-Content -Encoding ascii C:\probe\cfg.json
-  "--- inside, clipboard=$clip"
-  C:\probe\bin\probe.exe set
-  & $wxc --config C:\probe\cfg.json
-  "  exit $LASTEXITCODE"
-  C:\probe\bin\probe.exe get
+  foreach ($case in @(@('set','check'), @('clear','check'), @('set','nothing'))) {
+    $cfg = @{ version = '1.0.0'; containerId = "p-$clip-$($case[0])-$($case[1])"; containment = 'processcontainer'
+      process = @{ commandLine = "C:\probe\bin\probe.exe $($case[1])"; cwd = 'C:\probe\work'; env = @("SystemRoot=$env:SystemRoot", "PATH=$env:SystemRoot\System32", "LOCALAPPDATA=C:\probe\work", "APPDATA=C:\probe\work", "USERPROFILE=C:\probe\work", "TEMP=C:\probe\work", "TMP=C:\probe\work"); inheritDefaultEnv = $false; timeout = 0 }
+      filesystem = @{ readwritePaths = @('C:\probe\work'); readonlyPaths = @('C:\probe\bin') }
+      fallback = @{ allowDaclMutation = $false }
+      ui = @{ disable = $false; clipboard = $clip; injection = $false }
+      network = @{ egress = @{ default = 'deny' }; ingress = @{ default = 'deny'; hostLoopback = 'deny' } } }
+    $cfg | ConvertTo-Json -Depth 8 | Set-Content -Encoding ascii C:\probe\cfg.json
+    "--- clipboard=$clip before=$($case[0]) inside=$($case[1])"
+    C:\probe\bin\probe.exe $case[0] | Out-Null
+    & $wxc --config C:\probe\cfg.json
+    "  exit $LASTEXITCODE"
+    C:\probe\bin\probe.exe get
+  }
 }

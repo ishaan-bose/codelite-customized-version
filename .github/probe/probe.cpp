@@ -38,6 +38,41 @@ static void Write(const wchar_t* text)
     CloseClipboard();
 }
 
+/// Try to read and to write the clipboard: Windows must refuse both. MXC does not do this with the limits of a job that
+/// a program can ask for, so only trying shows it. nullptr: the clipboard is protected
+const char* CheckClipboard()
+{
+    // Another program can have the clipboard open for a moment
+    bool is_open = false;
+    for (int i = 0; i < 40 && !is_open; ++i) {
+        is_open = OpenClipboard(nullptr);
+        if (!is_open) {
+            Sleep(50);
+        }
+    }
+    if (!is_open) {
+        return "The protection of the clipboard could not be checked.";
+    }
+    struct Close {
+        ~Close() { CloseClipboard(); }
+    } close;
+
+    SetLastError(ERROR_SUCCESS);
+    if (GetClipboardData(CF_UNICODETEXT) != nullptr || GetLastError() != ERROR_ACCESS_DENIED) {
+        return "The clipboard is not protected: it can be read.";
+    }
+    // Reading is refused. A working lock also refuses these two, so the text of the user stays
+    bool can_write = EmptyClipboard();
+    if (HGLOBAL text = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, sizeof(wchar_t))) {
+        if (SetClipboardData(CF_UNICODETEXT, text) != nullptr) {
+            can_write = true; // Windows owns the memory now
+        } else {
+            GlobalFree(text);
+        }
+    }
+    return can_write ? "The clipboard is not protected: it can be changed." : nullptr;
+}
+
 int main(int argc, char** argv)
 {
     std::string mode = argc > 1 ? argv[1] : "";
@@ -47,6 +82,21 @@ int main(int argc, char** argv)
     }
     if (mode == "get") {
         wprintf(L"  clipboard now: '%ls'\n", Read().c_str());
+        return 0;
+    }
+    if (mode == "clear") {
+        OpenClipboard(nullptr);
+        EmptyClipboard();
+        CloseClipboard();
+        return 0;
+    }
+    if (mode == "nothing") {
+        printf("  inside did nothing\n");
+        return 0;
+    }
+    if (mode == "check") {
+        const char* why = CheckClipboard();
+        printf("  CHECK: %s\n", why ? why : "protected");
         return 0;
     }
     JOBOBJECT_BASIC_UI_RESTRICTIONS ui{};

@@ -1,7 +1,0 @@
-add_rules("mode.debug", "mode.release")
-add_requires("pkgconfig::gmp")
-target("t")
-    set_kind("binary")
-    set_languages("c++20")
-    add_files("main.cpp")
-    add_packages("pkgconfig::gmp")
