@@ -72,6 +72,7 @@ DebuggerPane::DebuggerPane(wxWindow* parent, const wxString& caption, wxAuiManag
     Hide();
     EventNotifier::Get()->Bind(wxEVT_EDITOR_CONFIG_CHANGED, &DebuggerPane::OnSettingsChanged, this);
     EventNotifier::Get()->Bind(wxEVT_DEBUGGER_CONSOLE_REPLY, &DebuggerPane::OnConsoleReply, this);
+    EventNotifier::Get()->Bind(wxEVT_DEBUG_STARTED, &DebuggerPane::OnDebugStarted, this);
     CreateGUIControls();
 }
 
@@ -79,6 +80,7 @@ DebuggerPane::~DebuggerPane()
 {
     EventNotifier::Get()->Unbind(wxEVT_EDITOR_CONFIG_CHANGED, &DebuggerPane::OnSettingsChanged, this);
     EventNotifier::Get()->Unbind(wxEVT_DEBUGGER_CONSOLE_REPLY, &DebuggerPane::OnConsoleReply, this);
+    EventNotifier::Get()->Unbind(wxEVT_DEBUG_STARTED, &DebuggerPane::OnDebugStarted, this);
 }
 
 void DebuggerPane::OnPageChanged(wxBookCtrlEvent& event)
@@ -265,6 +267,15 @@ void DebuggerPane::Clear()
     GetFrameListView()->Clear();
     GetThreadsView()->Clear();
     GetMemoryView()->Clear();
+}
+
+void DebuggerPane::OnDebugStarted(clDebugEvent& event)
+{
+    event.Skip();
+    // Each debug session starts with an empty Debug Console
+    if (m_console) {
+        m_console->Clear();
+    }
 }
 
 void DebuggerPane::OnConsoleExecute(clCommandEvent& event)

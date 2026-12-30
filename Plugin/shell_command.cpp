@@ -79,6 +79,7 @@ void ShellCommand::SendStartMsg(const wxString& toolchain)
 void ShellCommand::SendEndMsg()
 {
     clBuildEvent event(wxEVT_BUILD_PROCESS_ENDED);
+    event.SetFlag(clBuildEvent::kFailed, m_failed);
     EventNotifier::Get()->AddPendingEvent(event);
 }
 
@@ -130,6 +131,9 @@ void ShellCommand::OnProcessOutput(clProcessEvent& e) { DoPrintOutput(e.GetOutpu
 void ShellCommand::OnProcessTerminated(clProcessEvent& e)
 {
     wxUnusedVar(e);
+    // Without this, a command that could not run at all is shown as a successful build
+    const auto exit_code = m_proc ? m_proc->GetExitCode() : std::nullopt;
+    m_failed = exit_code && *exit_code != 0;
     CleanUp();
 }
 

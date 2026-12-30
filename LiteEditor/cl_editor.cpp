@@ -6317,7 +6317,7 @@ int clEditor::GetNumberFirstSpacesInLine(int line)
     return wxNOT_FOUND;
 }
 
-void clEditor::ToggleLineComment(const wxString& commentSymbol, int commentStyle)
+void clEditor::ToggleLineComment(const wxString& commentSymbol, int commentStyle, int mode)
 {
     int start = GetSelectionStart();
     int end = GetSelectionEnd();
@@ -6343,7 +6343,7 @@ void clEditor::ToggleLineComment(const wxString& commentSymbol, int commentStyle
     if (indentedComments) {
         // Check if there is a comment in the line 'lineStart'
         int startCommentPos = GetFirstSingleLineCommentPos(PositionFromLine(lineStart), commentStyle);
-        doingComment = (startCommentPos == wxNOT_FOUND);
+        doingComment = mode != 0 ? mode > 0 : startCommentPos == wxNOT_FOUND;
         if (doingComment) {
             // Find the minimum indent (in whitespace characters) among all the selected lines
             // The comments will be indented with the found number of characters
@@ -6362,7 +6362,7 @@ void clEditor::ToggleLineComment(const wxString& commentSymbol, int commentStyle
             }
         }
     } else {
-        doingComment = (GetStyleAt(start) != commentStyle);
+        doingComment = mode != 0 ? mode > 0 : GetStyleAt(start) != commentStyle;
     }
 
     BeginUndoAction();

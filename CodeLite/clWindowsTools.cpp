@@ -90,7 +90,24 @@ void AddToPath()
             parts.Add(folder);
         }
     }
+    // The Xmake of MSYS2 has only scripts in "bin". The program itself is here
+    if (const wxString xmake = mingw + "\\share\\xmake";
+        !mingw.empty() && wxFileName::FileExists(xmake + "\\xmake.exe") && parts.Index(xmake, false) == wxNOT_FOUND) {
+        parts.Add(xmake);
+    }
     ::wxSetEnv("PATH", ::wxJoin(parts, ';', 0));
+
+    // A login shell of MSYS2 (bash in the terminal) makes a new PATH. Ask it for the compiler and our PATH too, and to
+    // stay in the folder that it starts in
+    if (!mingw.empty()) {
+        for (const auto& [name, value] : {std::pair{"MSYSTEM", mingw.EndsWith("mingw64") ? "MINGW64" : "UCRT64"},
+                                          std::pair{"MSYS2_PATH_TYPE", "inherit"},
+                                          std::pair{"CHERE_INVOKING", "1"}}) {
+            if (wxString old; !::wxGetEnv(name, &old)) {
+                ::wxSetEnv(name, value);
+            }
+        }
+    }
 
     // Libraries are built in the folder of Xmake. When the user's own folder can not be used for tools, it can not be
     // used for this either. A folder that is there already stays

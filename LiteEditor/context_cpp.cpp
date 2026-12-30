@@ -144,6 +144,8 @@ EVT_UPDATE_UI(XRCID("move_impl"), ContextCpp::OnUpdateUI)
 EVT_MENU(XRCID("swap_files"), ContextCpp::OnSwapFiles)
 EVT_MENU(XRCID("comment_selection"), ContextCpp::OnCommentSelection)
 EVT_MENU(XRCID("comment_line"), ContextCpp::OnCommentLine)
+EVT_MENU(XRCID("comment_lines"), ContextCpp::OnCommentLine)
+EVT_MENU(XRCID("uncomment_lines"), ContextCpp::OnCommentLine)
 EVT_MENU(XRCID("find_decl"), ContextCpp::OnFindDecl)
 EVT_MENU(XRCID("find_impl"), ContextCpp::OnFindImpl)
 EVT_MENU(XRCID("insert_doxy_comment"), ContextCpp::OnInsertDoxyComment)
@@ -882,8 +884,7 @@ void ContextCpp::OnCommentSelection(wxCommandEvent& event)
 
 void ContextCpp::OnCommentLine(wxCommandEvent& event)
 {
-    wxUnusedVar(event);
-    GetCtrl().ToggleLineComment("//", wxSTC_C_COMMENTLINE);
+    GetCtrl().ToggleLineComment("//", wxSTC_C_COMMENTLINE, LineCommentMode(event.GetId()));
 }
 
 void ContextCpp::OnGenerateSettersGetters(wxCommandEvent& event)

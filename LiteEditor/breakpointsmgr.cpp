@@ -43,6 +43,13 @@
 #include <wx/textdlg.h>
 #include <wx/tokenzr.h>
 
+namespace
+{
+/// The debugger writes a path in its own way, for example "C:/dir/a.cpp" for "c:\dir\a.cpp". As different texts, the
+/// old breakpoint stays when its line moves, and there are two
+bool IsSameFile(const wxString& a, const wxString& b) { return a == b || wxFileName(a) == wxFileName(b); }
+} // namespace
+
 //---------------------------------------------------------
 BreakptMgr::BreakptMgr()
 {
@@ -192,7 +199,7 @@ clDebuggerBreakpoint::Vec_t BreakptMgr::GetBreakpoints()
 clDebuggerBreakpoint& BreakptMgr::GetBreakpoint(const wxString& fileName, const int lineno)
 {
     auto iter = std::find_if(m_bps.begin(), m_bps.end(), [&](const clDebuggerBreakpoint& a) {
-        return a.file == fileName && a.lineno == lineno;
+        return a.lineno == lineno && IsSameFile(a.file, fileName);
     });
     if (iter == m_bps.end()) {
         static clDebuggerBreakpoint empty;
@@ -204,7 +211,7 @@ clDebuggerBreakpoint& BreakptMgr::GetBreakpoint(const wxString& fileName, const 
 const clDebuggerBreakpoint& BreakptMgr::GetBreakpoint(const wxString& fileName, const int lineno) const
 {
     auto iter = std::find_if(m_bps.begin(), m_bps.end(), [&](const clDebuggerBreakpoint& a) {
-        return a.file == fileName && a.lineno == lineno;
+        return a.lineno == lineno && IsSameFile(a.file, fileName);
     });
     if (iter == m_bps.end()) {
         static clDebuggerBreakpoint empty;
@@ -1129,7 +1136,7 @@ void BreakptMgr::DeleteAllBreakpointsByFileName(const wxString& fileName)
 {
     std::vector<clDebuggerBreakpoint>::iterator iter = m_bps.begin();
     while (iter != m_bps.end()) {
-        if ((fileName == iter->file) && (iter->lineno != -1)) {
+        if ((iter->lineno != -1) && IsSameFile(iter->file, fileName)) {
             iter = m_bps.erase(iter);
         } else {
             ++iter;

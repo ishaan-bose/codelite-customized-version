@@ -721,7 +721,8 @@ bool RunDebugManager::HasBreakpoints(const wxString& filename) const
 {
     const wxString real_path = FileUtils::RealPath(filename);
     for (const auto& bp : ManagerST::Get()->GetBreakpointsMgr()->GetBreakpoints()) {
-        if (bp.is_enabled && !bp.IsLogpoint() && (bp.file == filename || bp.file == real_path)) {
+        if (bp.is_enabled && !bp.IsLogpoint() &&
+            (wxFileName(bp.file) == wxFileName(filename) || wxFileName(bp.file) == wxFileName(real_path))) {
             return true;
         }
     }

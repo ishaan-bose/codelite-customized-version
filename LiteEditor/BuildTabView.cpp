@@ -175,6 +175,11 @@ wxString BuildTabView::Add(const wxString& output, bool process_last_line)
             break;
         }
         line.Trim();
+        // A "\r" inside a line is a new line for the view: the line numbers of the errors below would not match the
+        // view any more, and a double click would open nothing. A terminal shows the text after it
+        if (line.Find('\r') != wxNOT_FOUND) {
+            line = line.AfterLast('\r');
+        }
 
         // Remove unwanted ANSI OSC escape sequences
         line = StringUtils::StripTerminalOSC(line);

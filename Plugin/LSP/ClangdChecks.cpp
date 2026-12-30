@@ -205,7 +205,8 @@ void AddConfigToCommand(wxArrayString& command)
     const wxString mingw = clWindowsTools::GetMingwRoot();
     if (!mingw.empty() && IsClangd(command)) {
         const wxString bin = clWindowsTools::ToShellPath(mingw) + "/bin/";
-        command.Insert("--query-driver=" + bin + "g*.exe," + bin + "c*.exe", 1);
+        // Also the names with the target in front, such as x86_64-w64-mingw32-g++.exe, that Xmake and CMake write
+        command.Insert("--query-driver=" + bin + "g*.exe," + bin + "c*.exe," + bin + "*-g*.exe," + bin + "*-c*.exe", 1);
     }
 #else
     wxUnusedVar(command);

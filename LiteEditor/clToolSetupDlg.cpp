@@ -593,6 +593,8 @@ void clToolSetupDlg::OnTerminated(clProcessEvent& event)
     }
     // Windows: the new tools are used at once
     clWindowsTools::AddToPath();
+    clCommandEvent path_changed{wxEVT_TOOLS_PATH_CHANGED};
+    EventNotifier::Get()->ProcessEvent(path_changed);
     CheckPrograms();
     if (!IsInstalled()) {
         SetState(m_is_stopped ? State::kReady : State::kFailed);

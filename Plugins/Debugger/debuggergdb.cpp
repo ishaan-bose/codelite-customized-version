@@ -699,6 +699,7 @@ bool DbgGdb::Interrupt()
                 HANDLE process = OpenProcess(PROCESS_ALL_ACCESS, FALSE, (DWORD)m_debuggeePid);
                 BOOL res = DebugBreakProcessFunc(process);
                 CloseHandle(process);
+                m_pausedByUser = res == TRUE;
                 return res == TRUE;
             }
 
@@ -771,6 +772,20 @@ bool DbgGdb::ExecuteCmd(const wxString& cmd)
         }
 #endif
         ++commandsCounter;
+#ifdef __WXMSW__
+        // A local gdb reads file names in the ANSI code page of the system, not in UTF-8: with UTF-8, breakpoints in a
+        // folder like "caf\u00e9" stay pending and never stop the program
+        if (!cmd.IsAscii() && !m_isSSHDebugging && !GetIsRemoteDebugging() && ::GetACP() != CP_UTF8) {
+            const std::wstring wide = cmd.ToStdWstring();
+            BOOL lost = FALSE;
+            int length = ::WideCharToMultiByte(CP_ACP, 0, wide.c_str(), (int)wide.length(), nullptr, 0, nullptr, &lost);
+            if (length > 0 && !lost) {
+                std::string ansi(length, 0);
+                ::WideCharToMultiByte(CP_ACP, 0, wide.c_str(), (int)wide.length(), &ansi[0], length, nullptr, nullptr);
+                return m_gdbProcess->Write(ansi);
+            }
+        }
+#endif
         return m_gdbProcess->Write(cmd);
     }
     return false;

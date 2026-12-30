@@ -58,6 +58,13 @@ void DebugConsolePanel::AddLine(const wxString& line)
     m_output->ScrollToEnd();
 }
 
+void DebugConsolePanel::Clear()
+{
+    m_output->SetEditable(true);
+    m_output->ClearAll();
+    m_output->SetEditable(false);
+}
+
 void DebugConsolePanel::AddResult(const wxString& text, bool is_error)
 {
     wxString line = text;

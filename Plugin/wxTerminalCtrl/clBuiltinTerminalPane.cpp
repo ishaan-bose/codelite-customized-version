@@ -266,6 +266,7 @@ clBuiltinTerminalPane::clBuiltinTerminalPane(wxWindow* parent, wxWindowID id)
     // The tab art uses the colours and the font of the editor: update it when they change
     EventNotifier::Get()->Bind(wxEVT_CMD_COLOURS_FONTS_UPDATED, &clBuiltinTerminalPane::OnEditorColoursUpdated, this);
     EventNotifier::Get()->Bind(wxEVT_INIT_DONE, &clBuiltinTerminalPane::OnInitDone, this);
+    EventNotifier::Get()->Bind(wxEVT_TOOLS_PATH_CHANGED, &clBuiltinTerminalPane::OnToolsPathChanged, this);
     EventNotifier::Get()->Bind(
         wxEVT_KEYBOARD_SHORTCUTS_UPDATED, &clBuiltinTerminalPane::OnKeyboardShortcutsUpdated, this);
 
@@ -281,6 +282,7 @@ clBuiltinTerminalPane::~clBuiltinTerminalPane()
     m_tabIcons.clear();
     m_book->Unbind(wxEVT_AUINOTEBOOK_PAGE_CHANGED, &clBuiltinTerminalPane::OnPageChanged, this);
     EventNotifier::Get()->Unbind(wxEVT_WORKSPACE_LOADED, &clBuiltinTerminalPane::OnWorkspaceLoaded, this);
+    EventNotifier::Get()->Unbind(wxEVT_TOOLS_PATH_CHANGED, &clBuiltinTerminalPane::OnToolsPathChanged, this);
     EventNotifier::Get()->Unbind(wxEVT_SYS_COLOURS_CHANGED, &clBuiltinTerminalPane::OnThemeChanged, this);
     EventNotifier::Get()->Unbind(wxEVT_CMD_COLOURS_FONTS_UPDATED, &clBuiltinTerminalPane::OnEditorColoursUpdated, this);
     EventNotifier::Get()->Unbind(
@@ -536,6 +538,7 @@ TerminalHost* clBuiltinTerminalPane::NewTerminalHost(wxWindow* parent,
     }
 
     terminalHost->m_folder = wd;
+    terminalHost->m_shell = sshAccount.has_value() ? wxString{} : shellCmd;
     BindTerminalEvents(terminalHost, shellCmd, persistTabTitle);
 
     // If working directory is provided, change to it
@@ -696,6 +699,33 @@ void clBuiltinTerminalPane::OnFocusTimer(wxTimerEvent& event)
         host->GetCtrl()->SetFocus();
     }
     m_focusTimer.StartOnce(50);
+}
+
+void clBuiltinTerminalPane::OnToolsPathChanged(clCommandEvent& event)
+{
+    event.Skip();
+    // A shell that runs keeps the PATH that it started with, so it does not find the new tools. Start the shells that
+    // the user did not use yet again: there is nothing in them to lose
+    const int selection = m_book->GetSelection();
+    for (size_t i = 0; i < m_book->GetPageCount(); ++i) {
+        auto* old_host = dynamic_cast<TerminalHost*>(m_book->GetPage(i));
+        if (!old_host || old_host->m_used || old_host->m_shell.empty()) {
+            continue;
+        }
+        const wxString title = m_book->GetPageText(i);
+        const wxString shell = old_host->m_shell;
+        auto* host = NewTerminalHost(m_book, shell, old_host->m_folder, std::nullopt, title != shell);
+        if (!host) {
+            continue;
+        }
+        m_book->DeletePage(i);
+        m_book->InsertPage(i, host, title, false);
+        SetTabTitle(i, title);
+    }
+    if (selection != wxNOT_FOUND && selection < static_cast<int>(m_book->GetPageCount())) {
+        m_book->ChangeSelection(selection);
+    }
+    BindTabWheel();
 }
 
 void clBuiltinTerminalPane::PromptForNewTerminal()
@@ -874,6 +904,16 @@ void clBuiltinTerminalPane::OnTerminalShortcutCharHook(wxKeyEvent& e)
     if (HandleTerminalShortcut(e)) {
         return;
     }
+
+#ifndef __WXMAC__
+    // Ctrl+Shift+C and Ctrl+Shift+V, as in other terminals. The control only knows Ctrl+V, and would type "V"
+    if (e.GetModifiers() == (wxMOD_CONTROL | wxMOD_SHIFT) && (e.GetKeyCode() == 'V' || e.GetKeyCode() == 'C')) {
+        if (auto* terminal = dynamic_cast<wxTerminalViewCtrl*>(e.GetEventObject())) {
+            e.GetKeyCode() == 'V' ? terminal->Paste() : terminal->Copy();
+            return;
+        }
+    }
+#endif
 
     // On macOS the shortcut is "RawCtrl-§" (0xA7). It has a non-ASCII key, so it is not in the table of the frame
     if (ctrlDown && e.GetKeyCode() == 0xA7) {

@@ -157,7 +157,7 @@ public:
     bool useRelativeFilePaths = false;
     int maxCallStackFrames = 500;
     bool catchThrow = false;
-    bool showTooltipsOnlyWithControlKeyIsDown = true;
+    bool showTooltipsOnlyWithControlKeyIsDown = false;
     bool debugAsserts = false;
     wxString initFileCommands;
     int maxDisplayStringSize = 200;
