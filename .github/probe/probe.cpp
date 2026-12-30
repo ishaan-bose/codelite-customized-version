@@ -90,6 +90,24 @@ int main(int argc, char** argv)
         CloseClipboard();
         return 0;
     }
+    if (mode == "add") {
+        // write without emptying, a format of its own
+        const UINT format = RegisterClipboardFormatW(L"CodeLiteLockCheck");
+        BOOL o = OpenClipboard(nullptr);
+        printf("  open %d, format %u\n", o, format);
+        HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, 2);
+        SetLastError(0);
+        HANDLE r = SetClipboardData(format, g);
+        printf("  SetClipboardData without empty: %p err %lu\n", r, GetLastError());
+        SetLastError(0);
+        HANDLE d = GetClipboardData(CF_UNICODETEXT);
+        printf("  GetClipboardData: %p err %lu\n", d, GetLastError());
+        SetLastError(0);
+        d = GetClipboardData(format);
+        printf("  GetClipboardData own format: %p err %lu\n", d, GetLastError());
+        CloseClipboard();
+        return 0;
+    }
     if (mode == "nothing") {
         printf("  inside did nothing\n");
         return 0;
