@@ -53,10 +53,10 @@ def main_window():
 def start(*args):
     p = subprocess.Popen([exe, *args])
     time.sleep(20)
-    for h, title in main_window():
-        if " - " in title or title == "CodeLite":
-            user32.ShowWindow(h, 3)
-            user32.SetForegroundWindow(h)
+    found = main_window()
+    if len(found) == 1:  # with a second window (a dialog), leave it in front
+        user32.ShowWindow(found[0][0], 3)
+        user32.SetForegroundWindow(found[0][0])
     time.sleep(3)
     return p
 
@@ -81,12 +81,40 @@ open(ws, "w").write('<?xml version="1.0" encoding="UTF-8"?>\n<CodeLite_Workspace
 
 step = os.environ.get("STEP", "all")
 
-# C18: an empty C++ workspace, no file open
+def tree(label):
+    r = wt.RECT()
+    def child(h, _):
+        if user32.IsWindowVisible(h):
+            user32.GetWindowRect(h, ctypes.byref(r))
+            c = ctypes.create_unicode_buffer(128)
+            user32.GetClassNameW(h, c, 128)
+            style = user32.GetWindowLongW(h, -16) & 0xffffffff
+            if r.left >= 360 and r.top < 690:
+                print(label, hex(h), "parent", hex(user32.GetParent(h)), c.value, (r.left, r.top, r.right, r.bottom),
+                      hex(style), flush=True)
+        return True
+    for h, _ in main_window():
+        user32.EnumChildWindows(h, PROC(child), 0)
+
+# C18: an empty C++ workspace, then a file opened and closed, so the editor area has no page
 start(ws)
 time.sleep(5)
-shot("c18-empty-workspace")
+key("ctrl+n", 3)
+type_text("x")
+key("ctrl+z", 1)
+key("ctrl+w", 3)
+shot("c18-after-close")
+# C10: the first terminal, then one more with "+"
 key("ctrl+`", 4)
-shot("c10-terminal")
+key("enter", 4)
+type_text("echo first")
+key("enter", 3)
+shot("c10-first")
+click(17, 481)
+key("enter", 4)
+type_text("echo second")
+key("enter", 3)
+shot("c10-plus")
 kill()
 
 # C14 peek, C8 sticky header
@@ -100,6 +128,10 @@ for _ in range(5):
     key("left", 0.1)
 key("alt+f12", 5)
 shot("c14-peek")
+tree("peek")
+user32.SetCursorPos(980, 337)
+time.sleep(2)
+shot("c14-peek-hover")
 key("esc", 1)
 key("ctrl+g", 1)
 type_text("45")
@@ -117,6 +149,15 @@ kill()
 start()
 time.sleep(5)
 shot("e6-dialog")
-key("enter", 5)
+for h, title in main_window():
+    def child(c, _):
+        b = ctypes.create_unicode_buffer(128)
+        user32.GetWindowTextW(c, b, 128)
+        if b.value == "Open With The Changes":
+            user32.SetForegroundWindow(h)
+            user32.PostMessageW(c, 0x00F5, 0, 0)
+        return True
+    user32.EnumChildWindows(h, PROC(child), 0)
+time.sleep(6)
 shot("e6-restored")
 kill()
