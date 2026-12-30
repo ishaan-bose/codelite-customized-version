@@ -145,6 +145,7 @@
 #include <wx/richmsgdlg.h>
 #include <wx/settings.h>
 #include <wx/stc/stc.h>
+#include <wx/weakref.h>
 
 #ifdef __WXGTK__
 #include <gtk/gtk.h>
@@ -1546,11 +1547,14 @@ void clMainFrame::CreateGUIControls()
     long container_style = wxBORDER_NONE | wxTAB_TRAVERSAL;
     wxPanel* container = new wxPanel(m_mainPanel, wxID_ANY, wxDefaultPosition, wxDefaultSize, container_style);
 
-    EventNotifier::Get()->Bind(wxEVT_SYS_COLOURS_CHANGED, [container](clCommandEvent& e) {
+    // A change of the colours between dark and light posts this event once more while CodeLite closes, when the
+    // panel is already gone. A plain pointer crashed there
+    EventNotifier::Get()->Bind(wxEVT_SYS_COLOURS_CHANGED, [panel = wxWeakRef<wxWindow>(container)](clCommandEvent& e) {
         e.Skip();
-        wxUnusedVar(container);
 #ifndef __WXMAC__
-        container->SetBackgroundColour(clSystemSettings::GetDefaultPanelColour());
+        if (panel) {
+            panel->SetBackgroundColour(clSystemSettings::GetDefaultPanelColour());
+        }
 #endif
     });
 
