@@ -74,6 +74,7 @@ private:
     bool IsReady() const { return IsInstalled() && m_missing_text.empty(); }
     void SetState(State state);
     void UpdateLayout();
+    void OnThemeChanged(clCommandEvent& event);
     void OnInstall(wxCommandEvent& event);
     void OnTerminal(wxCommandEvent& event);
     void OnCopyCommand(wxCommandEvent& event);
@@ -86,6 +87,7 @@ private:
     bool StartStep();
     void RememberWhatWasInstalled();
     bool StartNextStep();
+    void AppendToLog(const wxString& text);
 
     wxString m_tool;
     State m_state = State::kReady;

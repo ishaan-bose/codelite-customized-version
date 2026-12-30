@@ -264,11 +264,27 @@ void UpdateAllSizes()
     clDialogStyle::UpdateSizes();
 }
 
+#ifndef __WXMSW__
 class SizesTimer : public wxTimer
 {
 public:
     void Notify() override { UpdateAllSizes(); }
 };
+#endif
+#ifdef __WXMSW__
+/// Applies the zoom that the last key press asked for
+class ZoomTimer : public wxTimer
+{
+public:
+    int zoom = 100;
+    void Notify() override
+    {
+        clThemeSettings settings = clThemeManager::Get().GetSettings();
+        settings.zoom = zoom;
+        clThemeManager::Get().SetSettings(settings);
+    }
+};
+#endif
 } // namespace
 
 bool clThemeSettings::operator==(const clThemeSettings& other) const
@@ -531,10 +547,12 @@ void clThemeManager::NotifyChanged(bool editor_changed)
 
     // After all the events above
     CallAfter(&UpdateAllSizes);
+#ifndef __WXMSW__
     // GTK gives the new font to its controls a moment later, and until then they answer with their old size: a button
     // would be too small for its text
     static SizesTimer sizes_timer;
     sizes_timer.StartOnce(200);
+#endif
 }
 
 void clThemeManager::OnDesktopColoursChanged()
@@ -586,6 +604,14 @@ wxString clThemeManager::GetEditorScheme() const
 void clThemeManager::Zoom(int direction)
 {
     clThemeSettings settings = m_settings;
+#ifdef __WXMSW__
+    // A step takes a few seconds on Windows, so presses that wait in the queue are counted together and applied once.
+    // Windows delivers a timer only when no key press waits
+    static ZoomTimer* timer = new ZoomTimer; // never deleted: nothing of wxWidgets is destroyed after its end
+    if (timer->IsRunning()) {
+        settings.zoom = timer->zoom;
+    }
+#endif
     if (direction == 0) {
         settings.zoom = 100;
     } else if (direction > 0) {
@@ -595,7 +621,12 @@ void clThemeManager::Zoom(int direction)
         const auto next = std::ranges::lower_bound(ZOOM_STEPS, settings.zoom);
         settings.zoom = next == ZOOM_STEPS.begin() ? MIN_ZOOM : *std::prev(next);
     }
+#ifdef __WXMSW__
+    timer->zoom = settings.zoom;
+    timer->StartOnce(100);
+#else
     SetSettings(settings);
+#endif
 }
 
 void clThemeManager::SetEditorScheme(const wxString& name)

@@ -5,6 +5,7 @@
 #include "Platform/Platform.hpp"
 #include "Rust/clCargo.hpp"
 #include "Rust/clCargoProject.hpp"
+#include "StringUtils.h"
 #include "Theme/clTheme.hpp"
 #include "Xmake/clXmake.hpp"
 #include "Xmake/clXmakeProject.hpp"
@@ -329,6 +330,8 @@ clToolSetupDlg::clToolSetupDlg(wxWindow* parent, const wxString& tool, const wxS
     Bind(wxEVT_ASYNC_PROCESS_OUTPUT, &clToolSetupDlg::OnOutput, this);
     Bind(wxEVT_ASYNC_PROCESS_TERMINATED, &clToolSetupDlg::OnTerminated, this);
     Bind(wxEVT_TIMER, &clToolSetupDlg::OnTimer, this);
+    // A new zoom or font: wrap the texts again and take the size that fits them, which may be smaller
+    EventNotifier::Get()->Bind(wxEVT_SYS_COLOURS_CHANGED, &clToolSetupDlg::OnThemeChanged, this);
 }
 
 void clToolSetupDlg::Start()
@@ -339,8 +342,15 @@ void clToolSetupDlg::Start()
     CentreOnParent();
 }
 
+void clToolSetupDlg::OnThemeChanged(clCommandEvent& event)
+{
+    event.Skip();
+    CallAfter(&clToolSetupDlg::UpdateLayout);
+}
+
 clToolSetupDlg::~clToolSetupDlg()
 {
+    EventNotifier::Get()->Unbind(wxEVT_SYS_COLOURS_CHANGED, &clToolSetupDlg::OnThemeChanged, this);
     if (m_process) {
         m_process->Detach();
         m_process->Terminate();
@@ -350,6 +360,7 @@ clToolSetupDlg::~clToolSetupDlg()
 
 void clToolSetupDlg::Restart()
 {
+    m_is_stopped = false;
     CheckPrograms();
     SetState(IsReady() ? State::kDone : State::kReady);
 }
@@ -417,7 +428,7 @@ void clToolSetupDlg::SetState(State state)
 
     switch (state) {
     case State::kReady:
-        m_status->SetLabel(wxEmptyString);
+        m_status->SetLabel(m_is_stopped ? _("Stopped. To start again, press Download and Install.") : wxString());
         break;
     case State::kRunning:
         m_status->SetLabel(_("Starting..."));
@@ -432,6 +443,8 @@ void clToolSetupDlg::SetState(State state)
     }
     m_install->SetLabel(state == State::kFailed ? _("Try Again") : _("Download and Install"));
     m_cancel->SetLabel(state == State::kRunning ? _("Stop") : state == State::kDone ? _("Close") : _("Not Now"));
+    // The boxes that are greyed while it runs
+    OnChecked();
     UpdateLayout();
 }
 
@@ -444,7 +457,8 @@ void clToolSetupDlg::UpdateLayout()
     m_copy->Show(is_missing && !m_command.empty());
     m_status->Show(!m_status->GetLabel().empty());
     m_gauge->Show(m_state == State::kRunning);
-    m_log->Show(m_state == State::kRunning || m_state == State::kFailed);
+    // After "Stop" the log stays: it says how far it got
+    m_log->Show(m_state == State::kRunning || m_state == State::kFailed || (m_state == State::kReady && m_is_stopped));
     m_install->Show(m_state != State::kDone && !IsInstalled());
     m_install->Enable(m_can_install && m_state != State::kRunning);
 
@@ -465,6 +479,7 @@ void clToolSetupDlg::UpdateLayout()
     if (m_log->IsShown()) {
         rect.height = std::max(rect.height, std::min(rect.height + clTheme::Scale(84), screen.height - margin));
     }
+    rect.x = std::max(screen.x, std::min(rect.x, screen.GetRight() - rect.width));
     rect.y = std::max(screen.y, std::min(rect.y, screen.GetBottom() - margin - rect.height));
     if (rect != GetRect()) {
         SetSize(rect);
@@ -545,6 +560,14 @@ bool clToolSetupDlg::StartNextStep()
     return (m_is_cleaning || (!m_is_stopped && worked)) && StartStep();
 }
 
+/// The log shows plain text: without the colour codes of a terminal
+void clToolSetupDlg::AppendToLog(const wxString& text)
+{
+    wxString plain;
+    StringUtils::StripTerminalColouring(text, plain);
+    m_log->AppendText(plain);
+}
+
 void clToolSetupDlg::OnOutput(clProcessEvent& event)
 {
     // The lines with "@" are the steps
@@ -555,14 +578,14 @@ void clToolSetupDlg::OnOutput(clProcessEvent& event)
         }
     }
     m_step_output << event.GetOutput();
-    m_log->AppendText(wxJoin(lines, '\n', 0));
+    AppendToLog(wxJoin(lines, '\n', 0));
 }
 
 void clToolSetupDlg::OnTerminated(clProcessEvent& event)
 {
     if (!event.GetOutput().empty()) {
         m_step_output << event.GetOutput();
-        m_log->AppendText(event.GetOutput());
+        AppendToLog(event.GetOutput());
     }
     m_exit_code = m_process ? m_process->GetExitCode() : std::nullopt;
     wxDELETE(m_process);
