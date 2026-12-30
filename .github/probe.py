@@ -57,34 +57,23 @@ def session(tag, scheme):
     threading.Thread(target=lambda: [lines.append(l) for l in gdb.stdout], daemon=True).start()
     time.sleep(40)
     pid = clpid(); print("pid", pid, flush=True); dump(pid); shot(tag + "-start")
-    # Close the windows of the first start
-    for h in tops(pid):
-        t = text(h)
-        if cls(h) == "#32770" or "Set Up" in t or "Wizard" in t:
-            u.PostMessageW(h, 0x10, 0, 0); time.sleep(2)
-    time.sleep(3); dump(pid)
-    main = max(tops(pid), key=lambda h: len(children(h)))
-    u.SetForegroundWindow(main); time.sleep(1)
-    chord(0x12, ord('O'))  # Alt+O: Settings
-    time.sleep(6); dump(pid); shot(tag + "-settings")
-    dlg = [h for h in tops(pid) if "Settings" in text(h)]
-    if dlg:
-        dlg = dlg[0]
-        combos = [c for c in children(dlg) if cls(c) == "ComboBox" and u.IsWindowVisible(c)]
-        print("combos", len(combos), flush=True)
+    def close_others():
+        for _ in range(4):
+            main = max(tops(pid), key=lambda h: len(children(h)))
+            for h in tops(pid):
+                if h != main:
+                    print("closing", repr(text(h)), flush=True); u.PostMessageW(h, 0x10, 0, 0); time.sleep(3)
+        return max(tops(pid), key=lambda h: len(children(h)))
+    main = close_others()
+    u.SetForegroundWindow(main); time.sleep(1); shot(tag + "-ready")
+    combos = [c for c in children(main) if cls(c) == "ComboBox" and u.IsWindowVisible(c) and text(c).startswith("VS Code")]
+    print("combos", [text(c) for c in combos], flush=True)
+    if combos:
         c = combos[0]
-        r = u.SendMessageW(c, 0x14D, -1, ctypes.cast(ctypes.c_wchar_p(scheme), ctypes.c_void_p).value)  # CB_SELECTSTRING
+        r = u.SendMessageW(c, 0x14D, -1, ctypes.cast(ctypes.c_wchar_p(scheme), ctypes.c_void_p).value)
         print("select", r, flush=True)
-        u.PostMessageW(u.GetParent(c), 0x111, (1 << 16) | (u.GetDlgCtrlID(c) & 0xffff), c)  # CBN_SELCHANGE
-        time.sleep(3); shot(tag + "-chosen")
-        for label in ("&Apply", "Apply", "&OK", "OK"):
-            for b in children(dlg):
-                if cls(b) == "Button" and text(b) == label and u.IsWindowEnabled(b):
-                    print("click", label, flush=True); u.SetForegroundWindow(dlg); time.sleep(0.5)
-                    u.PostMessageW(b, 0xF5, 0, 0); time.sleep(5)
+        u.PostMessageW(u.GetParent(c), 0x111, (1 << 16) | (u.GetDlgCtrlID(c) & 0xffff), c)
     time.sleep(5); dump(pid); shot(tag + "-after")
-    for h in tops(pid):
-        if h != main: u.PostMessageW(h, 0x10, 0, 0); time.sleep(1)
     u.PostMessageW(main, 0x10, 0, 0)
     try:
         gdb.wait(timeout=60)
@@ -94,5 +83,5 @@ def session(tag, scheme):
     print("=== GDB " + tag, flush=True)
     print("".join(lines[-90:]), flush=True)
 
-session("dark", "VS Code Dark")
-session("light", "VS Code Light")
+session("to-light", "VS Code Light")
+session("to-dark", "VS Code Dark")
