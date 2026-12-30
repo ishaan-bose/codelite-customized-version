@@ -76,7 +76,7 @@ try {
         & go build -mod=mod -trimpath '-ldflags=-s -w' -o codelite-agent-gate.exe github.com/stripe/smokescreen
         if ($LASTEXITCODE -ne 0) { throw 'The gate could not be built.' }
         Copy-Item codelite-agent-gate.exe (Join-Path $BinDir 'codelite-agent-gate.exe') -Force
-        Copy-Item (Join-Path $build 'smokescreen\LICENSE') (Join-Path $BinDir 'codelite-agent-gate.LICENSE.txt') -Force
+        Copy-Item (Join-Path $build 'smokescreen\LICENSE.txt') (Join-Path $BinDir 'codelite-agent-gate.LICENSE.txt') -Force
     }
     finally { Pop-Location }
 }
