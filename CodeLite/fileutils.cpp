@@ -49,6 +49,10 @@
 #include <wx/string.h>
 #include <wx/tokenzr.h>
 #include <wx/utils.h>
+#ifdef __WXMSW__
+#include <shellapi.h>
+#include <windows.h>
+#endif
 
 #ifdef __WXGTK__
 #include <signal.h>
@@ -476,6 +480,20 @@ wxString FileUtils::NormaliseName(const wxString& name)
     }
     return normalisedName;
 }
+
+#ifdef __WXMSW__
+bool FileUtils::MoveToRecycleBin(const wxString& path)
+{
+    // The list ends with two null characters
+    std::wstring from = path.ToStdWstring();
+    from.push_back(L'\0');
+    SHFILEOPSTRUCTW operation = {};
+    operation.wFunc = FO_DELETE;
+    operation.pFrom = from.c_str();
+    operation.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING;
+    return ::SHFileOperationW(&operation) == 0 && !operation.fAnyOperationsAborted && !wxFileName::Exists(path);
+}
+#endif
 
 bool FileUtils::RemoveFile(const wxString& filename, const wxString& context)
 {

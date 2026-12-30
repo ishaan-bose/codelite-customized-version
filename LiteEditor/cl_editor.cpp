@@ -458,11 +458,12 @@ void SetCurrentLineMarginStyle(wxStyledTextCtrl* ctrl)
     ctrl->StyleSetForeground(STYLE_CURRENT_LINE, GetContrastColour(current_line_bg_colour));
     ctrl->StyleSetBackground(STYLE_CURRENT_LINE, current_line_bg_colour);
 
-    ctrl->StyleSetForeground(STYLE_CURRENT_LINE_MODIFIED, GetContrastColour(MODIFIED_COLOUR));
-    ctrl->StyleSetBackground(STYLE_CURRENT_LINE_MODIFIED, MODIFIED_COLOUR);
+    // Only the number gets the colour of the change: a whole block of it is too loud in a dark scheme
+    ctrl->StyleSetForeground(STYLE_CURRENT_LINE_MODIFIED, MODIFIED_COLOUR);
+    ctrl->StyleSetBackground(STYLE_CURRENT_LINE_MODIFIED, current_line_bg_colour);
 
-    ctrl->StyleSetForeground(STYLE_CURRENT_LINE_SAVED, GetContrastColour(GREEN));
-    ctrl->StyleSetBackground(STYLE_CURRENT_LINE_SAVED, GREEN);
+    ctrl->StyleSetForeground(STYLE_CURRENT_LINE_SAVED, GREEN);
+    ctrl->StyleSetBackground(STYLE_CURRENT_LINE_SAVED, current_line_bg_colour);
 
     ctrl->StyleSetForeground(STYLE_NORMAL_LINE, default_fg_colour);
     ctrl->StyleSetBackground(STYLE_NORMAL_LINE, default_bg_colour);
@@ -1912,9 +1913,13 @@ bool clEditor::SaveFileAs(const wxString& newname, const wxString& savePath)
 {
     // Prompt the user for a new file name
     const wxString ALL(wxT("All Files (*)|*"));
+    wxString folder = savePath.IsEmpty() ? m_fileName.GetPath() : savePath;
+    if (folder.empty()) {
+        folder = clMainFrame::GetUserFolder();
+    }
     wxFileDialog dlg(this,
                      _("Save As"),
-                     savePath.IsEmpty() ? m_fileName.GetPath() : savePath,
+                     folder,
                      newname.IsEmpty() ? m_fileName.GetFullName() : newname,
                      ALL,
                      wxFD_SAVE | wxFD_OVERWRITE_PROMPT,
@@ -1955,6 +1960,12 @@ bool clEditor::SaveFileAs(const wxString& newname, const wxString& savePath)
     SetSyntaxHighlight();
 
     clMainFrame::Get()->GetMainBook()->MarkEditorReadOnly(this);
+
+    // A file that got its name here is also a recent file, like one that was opened
+    if (!IsRemoteFile()) {
+        clMainFrame::Get()->GetMainBook()->GetRecentlyOpenedFilesClass().AddFileToHistory(name.GetFullPath());
+        clConfig::Get().AddRecentFile(name.GetFullPath());
+    }
 
     // Fire the "File renamed" event
     EventNotifier::Get()->AddPendingEvent(saveAsEvent);

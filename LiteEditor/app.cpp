@@ -25,9 +25,8 @@
 
 #include "app.h"
 
-#include "clWindowsTools.hpp"
-
 #include "StackWalker/StackWalker.hpp"
+#include "clWindowsTools.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -186,8 +185,8 @@ LONG WINAPI CodeLiteUnhandledExceptionFilter(EXCEPTION_POINTERS* exceptionInfo)
         mdei.ExceptionPointers = exceptionInfo;
         mdei.ClientPointers = FALSE;
 
-        // Write the minidump with full memory
-        MINIDUMP_TYPE dumpType = (MINIDUMP_TYPE)(MiniDumpWithFullMemory | MiniDumpWithHandleData |
+        // Enough to find where it crashed. With the full memory, each file was about half a gigabyte
+        MINIDUMP_TYPE dumpType = (MINIDUMP_TYPE)(MiniDumpWithIndirectlyReferencedMemory | MiniDumpWithHandleData |
                                                  MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules);
 
         BOOL success =
@@ -219,6 +218,13 @@ LONG WINAPI CodeLiteUnhandledExceptionFilter(EXCEPTION_POINTERS* exceptionInfo)
             clSYSTEM() << "To debug with GDB (copy & paste):";
             clSYSTEM() << "  " << gdbCommand;
             clSYSTEM() << "======================================";
+
+            // Never end without a word. A plain Windows box: the program itself cannot be trusted anymore
+            const wxString message = wxString::Format(
+                _("CodeLite crashed and will close.\n\nA report was saved here:\n%s\n\nText that you did not "
+                  "save is offered back at the next start."),
+                dumpFileName);
+            ::MessageBoxW(nullptr, message.wc_str(), L"CodeLite", MB_OK | MB_ICONERROR | MB_TASKMODAL);
         }
     }
 
@@ -664,8 +670,9 @@ bool CodeLiteApp::HandleReset()
         }
     };
     if (IsAnotherCodeLiteRunning()) {
-        tell(_("Nothing was reset, because CodeLite is still running. Close it first. If it does not react, end it with "
-               "this command in a terminal: pkill -x codelite"));
+        tell(
+            _("Nothing was reset, because CodeLite is still running. Close it first. If it does not react, end it with "
+              "this command in a terminal: pkill -x codelite"));
         return false;
     }
     if (!from_window) {
@@ -699,9 +706,10 @@ bool CodeLiteApp::HandleReset()
     } else if (result->backup.empty()) {
         m_resetMessage = _("There was nothing to reset.");
     } else {
-        m_resetMessage = wxString::Format(_("CodeLite was reset. The backup is in %s. To get the old state back: Help > "
-                                            "Reset CodeLite, or codelite --reset-undo in a terminal."),
-                                          wxString::FromUTF8(result->backup.string()));
+        m_resetMessage =
+            wxString::Format(_("CodeLite was reset. The backup is in %s. To get the old state back: Help > "
+                               "Reset CodeLite, or codelite --reset-undo in a terminal."),
+                             wxString::FromUTF8(result->backup.string()));
     }
     if (!result->errors.empty()) {
         m_resetMessage << "\n" << _("This could not be moved:");
@@ -1296,7 +1304,7 @@ void CodeLiteApp::OnFatalException()
 bool CodeLiteApp::IsSingleInstance(const wxCmdLineParser& m_parser)
 {
     // check for single instance
-    if (clConfig::Get().Read(kConfigSingleInstance, false)) {
+    if (clConfig::Get().Read(kConfigSingleInstance, clDefaultSingleInstance())) {
 #ifdef __WXMSW__
         // Do not send the files to a running original CodeLite
         wxString name = wxString::Format(wxT("%s-%s"), wxT(CL_WIN_PRODUCT_NAME), wxGetUserId().c_str());

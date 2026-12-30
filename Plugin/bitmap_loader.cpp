@@ -414,6 +414,8 @@ wxString clMimeBitmaps::GetBundleName(int type) const
 void clMimeBitmaps::Clear()
 {
     m_bitmaps.clear();
+    // Without this, each reload (zoom, colours) kept all the older ones: Windows ends a program with 10,000 of them
+    m_disabled_bitmaps.clear();
     m_bundleNames.clear();
     m_fileIndexMap.clear();
 }

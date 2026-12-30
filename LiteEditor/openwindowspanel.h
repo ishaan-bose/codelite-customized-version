@@ -24,6 +24,7 @@
 //////////////////////////////////////////////////////////////////////////////
 #pragma once
 
+#include "clFileSystemEvent.h"
 #include "cl_command_event.h"
 #include "imanager.h"
 #include "openwindowspanelbase.hpp"
@@ -74,6 +75,8 @@ protected:
     void OnIdle(wxIdleEvent& event);
     void OnEditorModified(clCommandEvent& event);
     void OnEditorSaved(clCommandEvent& event);
+    /// A file got another name (renamed, moved or "Save As")
+    void OnFileRenamed(clFileSystemEvent& event);
     void OnWorkspaceClosed(clWorkspaceEvent& event);
     void OnWorkspaceClosing(clWorkspaceEvent& event);
 
@@ -84,4 +87,3 @@ public:
     ~OpenWindowsPanel() override;
     const wxString& GetCaption() const { return m_caption; }
 };
-

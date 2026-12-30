@@ -101,6 +101,8 @@ struct StartPageData {
 /// The title of the main window, when the user did not choose another one
 inline const char* const kFrameTitleDefaultPattern = "$filename - $project - CodeLite";
 
+class clUnsavedTextBackup;
+
 class clMainFrame : public wxFrame
 {
 public:
@@ -727,6 +729,20 @@ private:
     wxTimer m_sizeCheckTimer; // looks at the window size a few times after the start
     int m_sizeChecks = 0;
     GeneralInfo m_frameGeneralInfo;
+    /// Where the window is when it is not maximised or full screen: this is what is saved, so that
+    /// "Restore" gives it back after the next start
+    wxRect m_normalRect;
+    /// What the settings say about the maximised window: written when it changes, so that it is right after a crash too
+    bool m_savedMaximized = false;
+    std::unique_ptr<clUnsavedTextBackup> m_unsavedBackup;
+    void RememberNormalRect();
+
+public:
+    /// Where a file dialog starts when no file gives a folder: the folder of the workspace, or the home folder.
+    /// Without it, Windows starts in the folder of the program
+    static wxString GetUserFolder();
+
+private:
     std::map<int, std::pair<wxString, std::function<void()>>> m_panes;
     bool m_highlightWord{false};
     DockablePaneMenuManager* m_DPmenuMgr;

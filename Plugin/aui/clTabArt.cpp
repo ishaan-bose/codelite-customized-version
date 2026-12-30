@@ -137,7 +137,8 @@ void clTabArt::PlaceParts(wxReadOnlyDC& dc,
         const wxSize size = dc.GetTextExtent(layout.count_text);
         x += std::max(size.x + clTheme::Get(clThemeSize::kPadding), size.y);
     }
-    if (HasButton(page)) {
+    // A pinned file keeps the place of the pin when the tabs have no X
+    if (HasButton(page) || page.kind == wxAuiTabKind::Pinned) {
         x += GetGap();
         layout.button = x;
         x += clTheme::Scale(kCloseSize) + GetGap() + clTheme::Scale(1);
@@ -284,6 +285,11 @@ int clTabArt::DrawPageTab(wxDC& dc, wxWindow* wnd, wxAuiNotebookPage& page, cons
         dc.DrawRoundedRectangle(badge, badge.height / 2.0);
         dc.SetTextForeground(clTheme::Get(clThemeColour::kAccentText));
         dc.DrawText(layout.count_text, badge.x + (width - count_size.x) / 2, badge.y);
+    }
+
+    if (page.kind == wxAuiTabKind::Pinned && !HasButton(page)) {
+        const int side = clTheme::Scale(kCloseSize);
+        DrawIcon(dc, "pin", wxRect(tab.x + layout.button, tab.y + (tab.height - side) / 2, side, side));
     }
 
     // The X. For a file with changes it is a dot, and for a pinned file a pin, until the mouse is over it

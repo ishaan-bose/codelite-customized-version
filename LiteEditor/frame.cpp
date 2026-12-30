@@ -85,6 +85,7 @@
 #include "clStrings.h"
 #include "clToolBarButtonBase.h"
 #include "clToolSetupDlg.hpp"
+#include "clUnsavedTextBackup.hpp"
 #include "clWorkspaceManager.h"
 #include "cl_aui_dock_art.h"
 #include "cl_command_event.h"
@@ -1651,7 +1652,8 @@ void clMainFrame::CreateGUIControls()
 void clMainFrame::DoShowToolbars(bool show, bool update)
 {
     wxUnusedVar(update);
-    m_pluginsToolbar->Show(show);
+    // The plugins add its buttons. Without any, it is only an empty strip
+    m_pluginsToolbar->Show(show && !m_pluginsToolbar->GetButtons().empty());
     Layout();
 }
 
@@ -1884,6 +1886,18 @@ bool clMainFrame::StartSetupWizard(bool firstTime)
 
 void clMainFrame::Bootstrap()
 {
+    // After the last session is loaded: give back the text that a crash did not let the user save
+    m_unsavedBackup = std::make_unique<clUnsavedTextBackup>(GetMainBook());
+    CallAfter([this]() {
+        const size_t count = m_unsavedBackup->Restore();
+        m_unsavedBackup->Start();
+        if (count > 0) {
+            GetMessageBar()->DisplayMessage(
+                _("CodeLite did not close normally. The text that you had not saved is back in its tabs."),
+                wxICON_INFORMATION);
+        }
+    });
+
     if (const wxString message = GetTheApp()->GetResetMessage(); !message.empty()) {
         CallAfter([this, message]() { GetMessageBar()->DisplayMessage(message, wxICON_INFORMATION); });
     }
@@ -2185,6 +2199,10 @@ void clMainFrame::OnClose(wxCloseEvent& event)
         event.Skip(false);
         return;
     }
+    // The user decided about every unsaved file
+    if (m_unsavedBackup) {
+        m_unsavedBackup->Discard();
+    }
 
 #if clENABLE_PERF
     if (m_uiHangDetector) {
@@ -2415,6 +2433,10 @@ void clMainFrame::OnFileOpen(wxCommandEvent& WXUNUSED(event))
         if (project) {
             open_path = project->GetFileName().GetPath();
         }
+    }
+    if (open_path.empty()) {
+        // For example, an "Untitled" file
+        open_path = GetUserFolder();
     }
 
     wxFileDialog* dlg = new wxFileDialog(this,
@@ -2704,7 +2726,7 @@ void clMainFrame::OnProjectAddProject(wxCommandEvent& event)
                        "All Files (*)|*");
     wxFileDialog* dlg = new wxFileDialog(this,
                                          _("Open Project"),
-                                         wxEmptyString,
+                                         GetUserFolder(),
                                          wxEmptyString,
                                          ALL,
                                          wxFD_OPEN | wxFD_FILE_MUST_EXIST,
@@ -3530,7 +3552,7 @@ void clMainFrame::OnImportMSVS(wxCommandEvent& e)
 
     wxFileDialog dlg(this,
                      _("Open IDE Solution/Workspace File"),
-                     wxEmptyString,
+                     GetUserFolder(),
                      wxEmptyString,
                      ALL,
                      wxFD_OPEN | wxFD_FILE_MUST_EXIST,
@@ -4148,8 +4170,39 @@ void clMainFrame::CompleteInitialization()
     m_mgr.Update();
 }
 
+wxString clMainFrame::GetUserFolder()
+{
+    auto workspace = clWorkspaceManager::Get().GetWorkspace();
+    return workspace && wxDirExists(workspace->GetDir()) ? workspace->GetDir() : wxGetHomeDir();
+}
+
+void clMainFrame::RememberNormalRect()
+{
+    if (!IsMaximized() && !IsFullScreen() && !IsIconized() && IsShown()) {
+        m_normalRect = wxRect(GetScreenPosition(), GetSize());
+    }
+    if (IsShown() && !IsIconized() && !IsFullScreen() && IsMaximized() != m_savedMaximized) {
+        m_savedMaximized = IsMaximized();
+        m_frameGeneralInfo.SetFrameSize(m_normalRect.GetSize());
+        m_frameGeneralInfo.SetFramePosition(m_normalRect.GetPosition());
+        SetFrameFlag(m_savedMaximized, CL_MAXIMIZE_FRAME);
+        EditorConfigST::Get()->WriteObject("GeneralInfo", &m_frameGeneralInfo);
+    }
+}
+
 void clMainFrame::RestoreFrameSizeAndPosition()
 {
+    m_normalRect = wxRect(m_frameGeneralInfo.GetFramePosition(), m_frameGeneralInfo.GetFrameSize());
+    m_savedMaximized = m_frameGeneralInfo.GetFlags() & CL_MAXIMIZE_FRAME;
+    Bind(wxEVT_SIZE, [this](wxSizeEvent& event) {
+        event.Skip();
+        // The window is not yet marked as maximised while some of these events are sent
+        CallAfter(&clMainFrame::RememberNormalRect);
+    });
+    Bind(wxEVT_MOVE, [this](wxMoveEvent& event) {
+        event.Skip();
+        CallAfter(&clMainFrame::RememberNormalRect);
+    });
     SetPosition(m_frameGeneralInfo.GetFramePosition());
     SetSize(m_frameGeneralInfo.GetFrameSize());
     Maximize(m_frameGeneralInfo.GetFlags() & CL_MAXIMIZE_FRAME);
@@ -5381,15 +5434,12 @@ bool clMainFrame::SaveLayoutAndSession()
     }
 
     // save general information
-    if (IsMaximized()) {
-        m_frameGeneralInfo.SetFrameSize(wxSize(800, 600));
-    } else {
-        m_frameGeneralInfo.SetFrameSize(this->GetSize());
-    }
+    RememberNormalRect();
+    m_frameGeneralInfo.SetFrameSize(m_normalRect.GetSize());
 #ifdef __WXMAC__
     m_frameGeneralInfo.SetFramePosition(wxPoint(50, 50));
 #else
-    m_frameGeneralInfo.SetFramePosition(this->GetScreenPosition());
+    m_frameGeneralInfo.SetFramePosition(m_normalRect.GetPosition());
 #endif
 
     EditorConfigST::Get()->Begin();
@@ -6013,7 +6063,7 @@ void clMainFrame::OnFileSaveUI(wxUpdateUIEvent& event)
 {
     const auto editor = GetMainBook()->GetActiveEditor();
     if (editor) {
-        event.Enable(editor->IsModified());
+        event.Enable(editor->GetModify());
         return;
     }
 
@@ -6281,7 +6331,11 @@ void clMainFrame::OnShowToolbar(wxCommandEvent& event)
     clConfig::Get().Write(kConfigShowToolBar, m_pluginsToolbar->IsShown());
 }
 
-void clMainFrame::OnShowToolbarUI(wxUpdateUIEvent& event) { event.Check(GetPluginsToolBar()->IsShown()); }
+void clMainFrame::OnShowToolbarUI(wxUpdateUIEvent& event)
+{
+    event.Enable(!GetPluginsToolBar()->GetButtons().empty());
+    event.Check(GetPluginsToolBar()->IsShown());
+}
 
 void clMainFrame::ShowOrHideCaptions()
 {

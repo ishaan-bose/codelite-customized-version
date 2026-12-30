@@ -48,7 +48,7 @@ EditorSettingsFiles::EditorSettingsFiles(clPropertiesPage* page, OptionsConfigPt
                 UPDATE_CLCONFIG_BOOL_CB(kConfigRestoreLastSession));
     Describe(_("Open the files and the workspace of the last time."), _("restore reopen"));
     AddProperty(_("Allow only single instance"),
-                clConfig::Get().Read(kConfigSingleInstance, false),
+                clConfig::Get().Read(kConfigSingleInstance, clDefaultSingleInstance()),
                 UPDATE_CLCONFIG_BOOL_CB(kConfigSingleInstance));
     Describe(_("Files that you open later are shown in the same window. Works after a restart."), _("one window"));
     MoveToAdditional();

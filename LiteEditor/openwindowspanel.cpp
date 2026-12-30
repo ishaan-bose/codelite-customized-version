@@ -105,6 +105,8 @@ OpenWindowsPanel::~OpenWindowsPanel()
         wxEVT_ALL_EDITORS_CLOSED, wxCommandEventHandler(OpenWindowsPanel::OnAllEditorsClosed), nullptr, this);
     EventNotifier::Get()->Unbind(wxEVT_EDITOR_MODIFIED, &OpenWindowsPanel::OnEditorModified, this);
     EventNotifier::Get()->Unbind(wxEVT_FILE_SAVED, &OpenWindowsPanel::OnEditorSaved, this);
+    EventNotifier::Get()->Unbind(wxEVT_PATH_MOVED, &OpenWindowsPanel::OnFileRenamed, this);
+    EventNotifier::Get()->Unbind(wxEVT_FILE_SAVEAS, &OpenWindowsPanel::OnFileRenamed, this);
     EventNotifier::Get()->Unbind(wxEVT_WORKSPACE_CLOSED, &OpenWindowsPanel::OnWorkspaceClosed, this);
     EventNotifier::Get()->Unbind(wxEVT_WORKSPACE_CLOSING, &OpenWindowsPanel::OnWorkspaceClosing, this);
     Unbind(wxEVT_IDLE, &OpenWindowsPanel::OnIdle, this);
@@ -404,6 +406,8 @@ void OpenWindowsPanel::OnInitDone(wxCommandEvent& event)
 
     EventNotifier::Get()->Bind(wxEVT_EDITOR_MODIFIED, &OpenWindowsPanel::OnEditorModified, this);
     EventNotifier::Get()->Bind(wxEVT_FILE_SAVED, &OpenWindowsPanel::OnEditorSaved, this);
+    EventNotifier::Get()->Bind(wxEVT_PATH_MOVED, &OpenWindowsPanel::OnFileRenamed, this);
+    EventNotifier::Get()->Bind(wxEVT_FILE_SAVEAS, &OpenWindowsPanel::OnFileRenamed, this);
     EventNotifier::Get()->Bind(wxEVT_WORKSPACE_CLOSED, &OpenWindowsPanel::OnWorkspaceClosed, this);
     EventNotifier::Get()->Bind(wxEVT_WORKSPACE_CLOSING, &OpenWindowsPanel::OnWorkspaceClosing, this);
 }
@@ -437,6 +441,19 @@ void OpenWindowsPanel::OnEditorSaved(clCommandEvent& event)
         return;
 
     DoMarkModify(clGetManager()->FindEditor(event.GetFileName()), event.GetFileName(), false);
+}
+
+void OpenWindowsPanel::OnFileRenamed(clFileSystemEvent& event)
+{
+    event.Skip();
+    CHECK_WORKSPACE_CLOSING();
+    // The editors get their new name from the same event: wait for them
+    CallAfter([this]() {
+        PopulateView();
+        if (m_mgr->GetActiveEditor()) {
+            DoSelectItem(m_mgr->GetActiveEditor()->GetCtrl());
+        }
+    });
 }
 
 void OpenWindowsPanel::DoMarkModify(IEditor* editor, const wxString& filename, bool b)

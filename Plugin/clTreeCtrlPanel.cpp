@@ -787,7 +787,11 @@ void clTreeCtrlPanel::OnDeleteSelections(wxCommandEvent& event)
     // At this point "v" contains a unique list of items to delete
     // the items in "v" have no common parent
     wxString message;
-    message << _("Are you sure you want to delete the selected items?");
+#ifdef __WXMSW__
+    message << _("Move the selected items to the Recycle Bin?");
+#else
+    message << _("Are you sure you want to delete the selected items? They are deleted for good.");
+#endif
 
     bool delete_items =
         ::clMessageBox(message, _("Confirm"), wxYES_NO | wxCANCEL | wxNO_DEFAULT | wxCENTER | wxICON_WARNING) == wxYES;
@@ -798,13 +802,19 @@ void clTreeCtrlPanel::OnDeleteSelections(wxCommandEvent& event)
     if (delete_items) {
         wxLogNull nl;
         for (const auto& entry : v) {
+#ifdef __WXMSW__
+            const bool removed = FileUtils::MoveToRecycleBin(entry.path);
+#else
+            const bool removed = entry.folder ? wxFileName::Rmdir(entry.path, wxPATH_RMDIR_RECURSIVE)
+                                              : FileUtils::RemoveFile(entry.path);
+#endif
             if (entry.folder) {
-                if (wxFileName::Rmdir(entry.path, wxPATH_RMDIR_RECURSIVE)) {
+                if (removed) {
                     deletedItems.push_back(entry.item);
                     deletedFolders.push_back(entry.path);
                 }
             } else {
-                if (FileUtils::RemoveFile(entry.path)) {
+                if (removed) {
                     deletedItems.push_back(entry.item);
                     deletedFiles.push_back(entry.path);
                 }
