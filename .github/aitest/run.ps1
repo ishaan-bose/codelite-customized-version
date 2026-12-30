@@ -15,9 +15,11 @@ $cred = New-Object System.Management.Automation.PSCredential('aitest', (ConvertT
 New-Item -ItemType Directory C:\out -Force | Out-Null
 icacls C:\out /grant 'aitest:(OI)(CI)F' | Out-Null
 $script = @"
+try { Invoke-RestMethod https://claude.ai/install.ps1 | Invoke-Expression *> C:\out\claude-install.txt } catch { "$_" > C:\out\claude-install.txt }
 & '$python' C:\clfork\drive.py *> C:\out\log.txt
 "@
 Set-Content C:\clfork\as-user.ps1 $script
 $p = Start-Process powershell -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File C:\clfork\as-user.ps1' -Credential $cred -WorkingDirectory C:\clfork -PassThru -LoadUserProfile
 if (-not $p.WaitForExit(600000)) { 'timeout' }
 Get-Content C:\out\log.txt
+Get-Content C:\out\claude-install.txt

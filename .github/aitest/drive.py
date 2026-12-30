@@ -51,8 +51,8 @@ subprocess.run("echo CLIPBOARD-OF-THE-USER| clip", shell=True)
 cmd = r"C:\Windows\System32\cmd.exe"
 run("files", [cmd, "/c", "echo in-the-lock & echo x> new.txt & dir /b & type %s\\secret.txt" % home], "none", ())
 run("internet", [cmd, "/c",
-    "curl.exe -sS -m 30 -o NUL -w allowed-%{http_code}\\n https://api.anthropic.com/ & "
-    "curl.exe -sS -m 30 -o NUL -w denied-%{http_code}\\n https://example.com/"])
+    "curl.exe -sS --ssl-no-revoke -m 30 -o NUL -w allowed-%{http_code}\\n https://api.anthropic.com/ & "
+    "curl.exe -sS --ssl-no-revoke -m 30 -o NUL -w denied-%{http_code}\\n https://example.com/"])
 claude = os.path.join(home, ".local", "bin", "claude.exe")
 if os.path.exists(claude):
     run("claude", [claude, "--version"], readonly=[os.path.join(home, ".local")])
