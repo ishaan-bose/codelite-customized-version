@@ -72,14 +72,12 @@ def session(tag, scheme):
     print("combos", [text(c) for c in combos], [(cls(c), text(c)) for c in children(main) if "Combo" in cls(c)], flush=True)
     if combos:
         c = combos[0]
-        wanted = ctypes.create_unicode_buffer(scheme)
-        r = u.SendMessageW(c, 0x14D, -1, ctypes.addressof(wanted))
-        items = []
-        for i in range(u.SendMessageW(c, 0x146, 0, 0)):
-            item = ctypes.create_unicode_buffer(200); u.SendMessageW(c, 0x148, i, ctypes.addressof(item)); items.append(item.value)
-        print("items", items, flush=True)
-        print("select", r, flush=True)
-        u.PostMessageW(u.GetParent(c), 0x111, (1 << 16) | (u.GetDlgCtrlID(c) & 0xffff), c)
+        r = W.RECT(); u.GetWindowRect(c, ctypes.byref(r))
+        u.SetCursorPos((r.left + r.right) // 2, (r.top + r.bottom) // 2); time.sleep(0.5)
+        u.mouse_event(2, 0, 0, 0, 0); u.mouse_event(4, 0, 0, 0, 0); time.sleep(1.5)
+        for vk in ([0x28] if "Light" in scheme else [0x26]) + [0x0D]:
+            key(vk); key(vk, True); time.sleep(1)
+        time.sleep(3); print("now", text(c), flush=True)
     time.sleep(5); dump(pid); shot(tag + "-after")
     u.PostMessageW(main, 0x10, 0, 0)
     try:
