@@ -72,7 +72,12 @@ def session(tag, scheme):
     print("combos", [text(c) for c in combos], [(cls(c), text(c)) for c in children(main) if "Combo" in cls(c)], flush=True)
     if combos:
         c = combos[0]
-        r = u.SendMessageW(c, 0x14D, -1, ctypes.cast(ctypes.c_wchar_p(scheme), ctypes.c_void_p).value)
+        wanted = ctypes.create_unicode_buffer(scheme)
+        r = u.SendMessageW(c, 0x14D, -1, ctypes.addressof(wanted))
+        items = []
+        for i in range(u.SendMessageW(c, 0x146, 0, 0)):
+            item = ctypes.create_unicode_buffer(200); u.SendMessageW(c, 0x148, i, ctypes.addressof(item)); items.append(item.value)
+        print("items", items, flush=True)
         print("select", r, flush=True)
         u.PostMessageW(u.GetParent(c), 0x111, (1 << 16) | (u.GetDlgCtrlID(c) & 0xffff), c)
     time.sleep(5); dump(pid); shot(tag + "-after")
