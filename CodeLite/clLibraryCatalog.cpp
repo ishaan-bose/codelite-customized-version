@@ -5,9 +5,34 @@
 #include <cctype>
 #include <fstream>
 #include <optional>
+#include <regex>
 
 namespace
 {
+/// The sentences of a note that do not speak about Ubuntu or its package manager
+std::string WithoutUbuntuAdvice(const std::string& note)
+{
+    static const std::regex advice{"sudo |\\bapt\\b|\\bApt\\b|Ubuntu|\\.deb\\b|lib[a-z0-9.+-]*-dev\\b"};
+    std::string result;
+    size_t start = 0;
+    while (start < note.size()) {
+        // A sentence ends with ". " before a capital letter or a number. "e.g. this" stays in one piece
+        size_t end = start;
+        while ((end = note.find(". ", end)) != std::string::npos && end + 2 < note.size() &&
+               !std::isupper(static_cast<unsigned char>(note[end + 2])) &&
+               !std::isdigit(static_cast<unsigned char>(note[end + 2]))) {
+            end += 2;
+        }
+        end = end == std::string::npos ? note.size() : end + 1;
+        const std::string sentence = note.substr(start, end - start);
+        if (!std::regex_search(sentence, advice)) {
+            result += (result.empty() ? "" : " ") + sentence;
+        }
+        start = end + 1;
+    }
+    return result;
+}
+
 std::string ToLower(std::string text)
 {
     std::ranges::transform(text, text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -376,6 +401,13 @@ void clLibraryCatalog::UseSystem(const std::filesystem::path& folder, const std:
         library.note = (is_known ? "It also needs what Ubuntu calls " : "Ubuntu calls it ") + unknown +
                        ". CodeLite does not know the name on your system: install it with your package manager." +
                        (library.note.empty() ? "" : " " + library.note);
+    }
+
+    // The notes were written for Ubuntu. On Windows, advice such as "sudo apt install" only confuses
+    if (system == "msys2") {
+        for (auto& library : m_libraries) {
+            library.note = WithoutUbuntuAdvice(library.note);
+        }
     }
 }
 

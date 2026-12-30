@@ -74,6 +74,11 @@ Name: "{userappdata}\Microsoft\Internet Explorer\Quick Launch\{#AppName}"; Worki
 [Run]
 Filename: "{app}\bin\codelite.exe"; Description: "{cm:LaunchCodeLite}"; Flags: postinstall nowait skipifsilent
 
+[UninstallDelete]
+; The safety tools of the AI that a script put here after the installation
+Type: files; Name: "{app}\bin\codelite-agent-gate.exe"
+Type: filesandordirs; Name: "{app}\bin\mxc"
+
 [Code]
 procedure InitializeWizard();
 begin
@@ -97,10 +102,28 @@ begin
     Result := '';
 end;
 
+// The AI agents that "Set Up This Computer" installed. Their logins and conversations stay
+procedure RemoveAgents(Agents: String);
+var
+  Home: String;
+begin
+  Home := GetEnv('USERPROFILE');
+  if Pos('claude', Agents) > 0 then begin
+    DeleteFile(Home + '\.local\bin\claude.exe');
+    DelTree(Home + '\.local\share\claude', True, True, True);
+    DelTree(Home + '\.claude\downloads', True, True, True);
+  end;
+  if Pos('codex', Agents) > 0 then
+    DelTree(ExpandConstant('{localappdata}\Programs\OpenAI\Codex'), True, True, True);
+  if Pos('opencode', Agents) > 0 then
+    DeleteFile(Home + '\.local\bin\opencode.exe');
+end;
+
 // Remove what CodeLite downloaded, after a question. Programs that the user installed are not touched
 procedure RemoveDownloadedTools();
 var
   Tools, Cargo, Data: String;
+  Agents: AnsiString;
   OwnRust: Boolean;
   Code: Integer;
 begin
@@ -110,16 +133,23 @@ begin
   if Cargo = '' then
     Cargo := GetEnv('USERPROFILE') + '\.cargo';
   OwnRust := FileExists(Cargo + '\.codelite-installed');
-  if (Tools = '') and (not OwnRust) and (not DirExists(Data + '\uv')) then
+  if not LoadStringFromFile(Data + '\agents-installed.txt', Agents) then
+    Agents := '';
+  if (Tools = '') and (not OwnRust) and (Agents = '') and (not DirExists(Data + '\uv')) then
     exit;
   if MsgBox('Also remove the tools CodeLite downloaded?' + #13#10#13#10 +
-            'This removes the compiler and libraries, and Rust and Python tools if CodeLite installed them. ' +
-            'Programs you installed yourself stay.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) <> IDYES then
+            'This removes the compiler and libraries, and the Rust tools, Python tools and AI agents if CodeLite ' +
+            'installed them. Programs you installed yourself stay.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) <> IDYES then
     exit;
   if Tools <> '' then
     DelTree(Tools, True, True, True);
-  if OwnRust then
+  if OwnRust then begin
     Exec(Cargo + '\bin\rustup.exe', 'self uninstall -y', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    // rustup removes its own folder a moment after it ended, and does not always manage it
+    Sleep(5000);
+    DelTree(Cargo, True, True, True);
+  end;
+  RemoveAgents(String(Agents));
   DelTree(Data + '\uv', True, True, True);
   DelTree(Data + '\python-tools', True, True, True);
   DelTree(Data + '\python-debugger', True, True, True);

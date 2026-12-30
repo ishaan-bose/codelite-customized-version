@@ -48,8 +48,8 @@ puts them into folders of your user.
 
 If a setup fails or you press `Stop`, what it had only partly installed is removed again. Programs that you had before are not touched.
 
-When you uninstall CodeLite, it asks `Also remove the tools CodeLite downloaded?`. `Yes` removes the folder of the tools, Python tools,
-and Rust if CodeLite installed it.
+When you uninstall CodeLite, it asks `Also remove the tools CodeLite downloaded?`. `Yes` removes the folder of the tools (with what
+Xmake and uv downloaded), the Python tools, and Rust or an AI agent if CodeLite installed it. Logins and conversations of an agent stay.
 
 `Add Library` uses the same tools. Some C and C++ libraries are taken ready from MSYS2. Others have no version for Windows, and the
 window says so. Packages of MSYS2 need no password: the command is written in a terminal, and you press ++enter++.

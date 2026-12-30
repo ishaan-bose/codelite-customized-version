@@ -55,6 +55,9 @@ if(UNIX AND NOT APPLE)
           DESTINATION "${CL_RESOURCES_DIR}/agent/gate")
 endif()
 if(WIN32)
+  # The lock and the internet gate, when they are there: GitHub puts them into this folder for the installer, with
+  # scripts/install-agent-tools.ps1 -ForInstaller
+  install(DIRECTORY "${CL_SRC_ROOT}/.ai-tools/" DESTINATION "${CL_INSTALL_BIN}" OPTIONAL)
   install(PROGRAMS "${CL_SRC_ROOT}/scripts/install-agent-tools.ps1" DESTINATION "${CL_RESOURCES_DIR}/agent")
   install(FILES "${CL_SRC_ROOT}/AgentGuard/gate/go.mod" "${CL_SRC_ROOT}/AgentGuard/gate/go.sum"
           DESTINATION "${CL_RESOURCES_DIR}/agent/gate")

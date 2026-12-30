@@ -37,6 +37,7 @@
 #include "workspace.h"
 #include "wxTerminalCtrl/clBuiltinTerminalPane.hpp"
 
+#include <filesystem>
 #include <functional>
 #include <wx/log.h>
 #include <wx/menu.h>
@@ -176,6 +177,39 @@ wxString GetPythonFolder(const wxString& filename)
 }
 
 bool HasPytest(const wxString& folder) { return clPython::ReadInstalled(folder).contains("pytest"); }
+
+/// Has a test file of the project a test as a plain function? unittest, which comes with Python, does not run these
+bool HasTestFunctions(const wxString& folder)
+{
+    namespace fs = std::filesystem;
+    constexpr int kMaxEntries = 2000; // of a very large project, look only at the start
+    std::error_code ec;
+    int count = 0;
+    fs::recursive_directory_iterator it{
+        fs::path(folder.ToStdWstring()), fs::directory_options::skip_permission_denied, ec};
+    for (; !ec && it != fs::recursive_directory_iterator() && count < kMaxEntries; it.increment(ec), ++count) {
+        const wxString name = it->path().filename().wstring();
+        if (it->is_directory(ec)) {
+            if (name.StartsWith(".") || name == "venv" || name == "__pycache__" || name == "node_modules") {
+                it.disable_recursion_pending();
+            }
+            continue;
+        }
+        wxString base;
+        if (!name.EndsWith(".py", &base) || (!base.StartsWith("test") && !base.EndsWith("_test"))) {
+            continue;
+        }
+        wxString text;
+        if (FileUtils::ReadFileContent(wxFileName(it->path().wstring()), text, wxConvUTF8)) {
+            for (const auto& test : SourceScan::FindPythonTests(text.ToStdString(wxConvUTF8))) {
+                if (test.name.find("::") == std::string::npos) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
 
 void OpenPythonSetup()
 {
@@ -932,8 +966,16 @@ bool RunDebugManager::RunAllTests()
     if (!terminals) {
         return true;
     }
-    const std::vector<std::string> program = {
-        python.ToStdString(wxConvUTF8), "-m", HasPytest(folder) ? "pytest" : "unittest"};
+    const bool has_pytest = HasPytest(folder);
+    if (!has_pytest && HasTestFunctions(folder)) {
+        // The other tests run in any case
+        clMainFrame::Get()->GetMessageBar()->DisplayMessage(
+            _("Some tests here are plain functions. They run only with the library pytest, and your project does not "
+              "have it."),
+            wxICON_INFORMATION,
+            {{XRCID("add_pytest"), _("Add pytest...")}, {wxID_CLOSE, _("Not Now")}});
+    }
+    const std::vector<std::string> program = {python.ToStdString(wxConvUTF8), "-m", has_pytest ? "pytest" : "unittest"};
     wxString command = BuildTypedCommand({}, program, "");
     if (wxString why; !clProcessLock::ApplyToShellCommand(command, folder, why)) {
         ShowError(why);

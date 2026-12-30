@@ -45,6 +45,7 @@ namespace
 {
 constexpr int kSearchDelay = 150;
 constexpr int kSystemCheckInterval = 2000;
+constexpr int kPulseInterval = 200;
 /// More rows make typing slow, and nobody reads them
 constexpr size_t kMaxRows = 400;
 /// The width of the texts on the right side
@@ -127,6 +128,7 @@ clAddLibraryDlg::clAddLibraryDlg(wxWindow* parent)
     , m_installer(this)
     , m_search_timer(this)
     , m_system_timer(this)
+    , m_install_timer(this)
 {
     SetName("AddLibraryDlg");
     const auto to_path = [](const wxString& path) { return std::filesystem::path(path.ToStdString(wxConvUTF8)); };
@@ -169,6 +171,7 @@ clAddLibraryDlg::clAddLibraryDlg(wxWindow* parent)
     Bind(wxEVT_ACTIVATE, &clAddLibraryDlg::OnActivate, this);
     Bind(wxEVT_TIMER, &clAddLibraryDlg::OnSearchTimer, this, m_search_timer.GetId());
     Bind(wxEVT_TIMER, &clAddLibraryDlg::OnSystemTimer, this, m_system_timer.GetId());
+    Bind(wxEVT_TIMER, &clAddLibraryDlg::OnInstallTimer, this, m_install_timer.GetId());
     Bind(wxEVT_LIBRARY_SYSTEM_CHECKED, &clAddLibraryDlg::OnSystemChecked, this);
     Bind(wxEVT_LIBRARY_INSTALL_STEP, &clAddLibraryDlg::OnStep, this);
     Bind(wxEVT_LIBRARY_INSTALL_OUTPUT, &clAddLibraryDlg::OnOutput, this);
@@ -1125,7 +1128,28 @@ void clAddLibraryDlg::AddAndInstall()
         wxFileName::DirName(clFileSystemWorkspace::Get().GetDir()).SameAs(wxFileName::DirName(m_project));
     job.write_compile_commands = !is_open_project;
     m_is_stopped = false;
+    // Xmake can be silent for minutes, above all on Windows: the bar moves and the time counts in any case
+    m_log->AppendText(_("Downloading and building. A large library can take many minutes without a new line here.") +
+                      "\n");
+    m_install_watch.Start();
+    m_install_timer.Start(kPulseInterval);
     m_installer.Install(job);
+}
+
+void clAddLibraryDlg::OnInstallTimer(wxTimerEvent& event)
+{
+    wxUnusedVar(event);
+    if (m_state != State::kInstalling) {
+        m_install_timer.Stop();
+        return;
+    }
+    m_progress->Pulse();
+    const long seconds = m_install_watch.Time() / 1000;
+    const wxString title = wxString::Format(_("Adding %s"), ToWx(m_job_library.name)) +
+                           wxString::Format("  (%ld:%02ld)", seconds / 60, seconds % 60);
+    if (m_install_title->GetLabel() != title) {
+        m_install_title->SetLabel(title);
+    }
 }
 
 void clAddLibraryDlg::OnStep(clCommandEvent& event)

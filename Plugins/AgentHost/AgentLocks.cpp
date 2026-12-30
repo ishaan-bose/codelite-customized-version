@@ -216,8 +216,9 @@ bool AgentLocks::IsReady(wxString& why)
         why = wxString::FromUTF8(answer.value("why", std::string()));
     }
     why << "\n\n"
-        << _("AI agents on Windows need Windows 11 24H2 or newer with all updates, Git for Windows, and the files that "
-             "the script install-agent-tools.ps1 puts beside CodeLite. Without them the AI stays off.");
+        << _("AI agents on Windows need Windows 11 24H2 or newer with all updates, and Git for Windows. CodeLite "
+             "brings "
+             "the rest. Without them the AI stays off.");
 #else
     why << "\n\n"
         << _("Open the menu Tools, Set Up This Computer, and tick \"AI agents\". The window shows the command that "

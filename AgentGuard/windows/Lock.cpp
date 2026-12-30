@@ -75,6 +75,45 @@ bool CanReach(DWORD process)
     return static_cast<bool>(h);
 }
 
+/// Try to write and to read the clipboard: Windows must refuse both. MXC does not do this with the limits of a job that
+/// a program can ask for, so only trying shows it. The text that the user has copied is not changed: it is not emptied,
+/// and a lock that does not work only gets one more format of its own. nullptr: the clipboard is protected
+const char* CheckClipboard()
+{
+    const UINT format = RegisterClipboardFormatW(L"CodeLiteLockCheck");
+    // Another program can have the clipboard open for a moment
+    bool is_open = false;
+    for (int i = 0; i < 40 && !is_open; ++i) {
+        is_open = OpenClipboard(nullptr);
+        if (!is_open) {
+            Sleep(50);
+        }
+    }
+    if (!is_open || format == 0) {
+        return "The protection of the clipboard could not be checked.";
+    }
+    struct Close {
+        ~Close() { CloseClipboard(); }
+    } close;
+
+    HGLOBAL data = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, sizeof(wchar_t));
+    if (data == nullptr) {
+        return "The protection of the clipboard could not be checked.";
+    }
+    SetLastError(ERROR_SUCCESS);
+    if (SetClipboardData(format, data) != nullptr) { // Windows owns the memory now
+        return "The clipboard is not protected: it can be changed.";
+    }
+    const DWORD write_error = GetLastError();
+    GlobalFree(data);
+    SetLastError(ERROR_SUCCESS);
+    const bool has_read = GetClipboardData(CF_UNICODETEXT) != nullptr;
+    if (write_error != ERROR_ACCESS_DENIED || has_read || GetLastError() != ERROR_ACCESS_DENIED) {
+        return "The clipboard is not protected.";
+    }
+    return nullptr;
+}
+
 /// npm installs a program as a .cmd file that starts "node <script>.js" or a .exe. Replace args[0] with these
 bool UnpackNpmScript(std::vector<std::string>& args)
 {
@@ -196,7 +235,8 @@ std::map<std::string, std::string> BaseEnvironment(const fs::path& home, const f
                                 L"LANG",
                                 L"TERM",
                                 L"COLORTERM",
-                                L"TZ"}) {
+                                L"TZ",
+                                L"PKG_CONFIG_SYSTEM_INCLUDE_PATH"}) {
         if (const std::wstring value = Env(name); !value.empty()) {
             env[Utf8(name)] = Utf8(value);
         }
@@ -267,11 +307,8 @@ int InsideCheck(const std::string& paramsFile)
     if (CanReach(p.value("codelite", 0u)) || CanReach(p.value("guard", 0u))) {
         return fail("CodeLite can be changed from the lock.");
     }
-    JOBOBJECT_BASIC_UI_RESTRICTIONS ui{};
-    constexpr DWORD kClipboard = JOB_OBJECT_UILIMIT_READCLIPBOARD | JOB_OBJECT_UILIMIT_WRITECLIPBOARD;
-    if (!QueryInformationJobObject(nullptr, JobObjectBasicUIRestrictions, &ui, sizeof(ui), nullptr) ||
-        (ui.UIRestrictionsClass & kClipboard) != kClipboard) {
-        return fail("The clipboard is not protected.");
+    if (const char* why = CheckClipboard()) {
+        return fail(why);
     }
     // The program needs these, else it can not work at all
     for (const auto& folder : p.value("writable", std::vector<std::string>())) {

@@ -69,6 +69,12 @@ jobs:
       run: |
         if (-not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
 
+    # The lock of the AI agents (MXC, from Microsoft) and the internet gate go into the installer, so a user needs no
+    # Go and no script
+    - name: Get the safety tools for AI agents
+      shell: pwsh
+      run: .\scripts\install-agent-tools.ps1 -BinDir "$PWD\.ai-tools" -Yes -ForInstaller
+
     # Building wxWidgets takes long, so it is kept between runs
     - name: Restore wxWidgets
       id: wx
@@ -111,6 +117,9 @@ jobs:
         $setup = Get-ChildItem .build-release\installer\codelite-fork-*.exe | Select-Object -First 1
         Start-Process -Wait -FilePath $setup.FullName -ArgumentList '/VERYSILENT /SP- /SUPPRESSMSGBOXES /CURRENTUSER /NORESTART /DIR="C:\codelite-fork-test"'
         if (-not (Test-Path C:\codelite-fork-test\bin\codelite.exe)) { throw "codelite.exe is not installed" }
+        foreach ($name in 'bin\mxc\wxc-exec.exe', 'bin\codelite-agent-gate.exe') {
+          if (-not (Test-Path "C:\codelite-fork-test\$name")) { throw "$name is not installed" }
+        }
 
     - name: Show content of installation
       shell: bash
