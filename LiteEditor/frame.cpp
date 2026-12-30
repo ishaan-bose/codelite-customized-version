@@ -1070,6 +1070,10 @@ void clMainFrame::Construct()
     EventNotifier::Get()->Bind(wxEVT_BITMAPS_UPDATED, &clMainFrame::OnBitmapsUpdated, this);
 
     // Zoom of the whole program
+    Bind(wxEVT_DPI_CHANGED, [](wxDPIChangedEvent& event) {
+        event.Skip();
+        clThemeManager::Get().OnScreenScaleChanged();
+    });
     Bind(wxEVT_MENU, [](wxCommandEvent&) { clThemeManager::Get().Zoom(1); }, XRCID("app_zoom_in"));
     Bind(wxEVT_MENU, [](wxCommandEvent&) { clThemeManager::Get().Zoom(-1); }, XRCID("app_zoom_out"));
     Bind(wxEVT_MENU, [](wxCommandEvent&) { clThemeManager::Get().Zoom(0); }, XRCID("app_zoom_reset"));

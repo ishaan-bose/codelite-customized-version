@@ -640,6 +640,12 @@ void clThemeManager::Zoom(int direction)
 #endif
 }
 
+void clThemeManager::OnScreenScaleChanged()
+{
+    // After the windows took their new sizes
+    wxTheApp->CallAfter([this]() { NotifyChanged(false); });
+}
+
 void clThemeManager::SetEditorScheme(const wxString& name)
 {
     clThemeSettings settings = m_settings;

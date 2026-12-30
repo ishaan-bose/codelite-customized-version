@@ -132,6 +132,8 @@ public:
     static void UpdateSizes(wxWindow* window);
     /// One step up or down. 0: back to 100%
     void Zoom(int direction);
+    /// The screen scaling changed (or the window moved to a screen with another one): make icons and sizes anew
+    void OnScreenScaleChanged();
 
     /// Change only the colours of the code editor. The same scheme as the program: they stay together from now on
     void SetEditorScheme(const wxString& name);
