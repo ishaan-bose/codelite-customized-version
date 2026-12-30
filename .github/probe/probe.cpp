@@ -38,10 +38,12 @@ static void Write(const wchar_t* text)
     CloseClipboard();
 }
 
-/// Try to read and to write the clipboard: Windows must refuse both. MXC does not do this with the limits of a job that
-/// a program can ask for, so only trying shows it. nullptr: the clipboard is protected
+/// Try to write and to read the clipboard: Windows must refuse both. MXC does not do this with the limits of a job that
+/// a program can ask for, so only trying shows it. The text that the user has copied is not changed: it is not emptied,
+/// and a lock that does not work only gets one more format of its own. nullptr: the clipboard is protected
 const char* CheckClipboard()
 {
+    const UINT format = RegisterClipboardFormatW(L"CodeLiteLockCheck");
     // Another program can have the clipboard open for a moment
     bool is_open = false;
     for (int i = 0; i < 40 && !is_open; ++i) {
@@ -50,27 +52,29 @@ const char* CheckClipboard()
             Sleep(50);
         }
     }
-    if (!is_open) {
+    if (!is_open || format == 0) {
         return "The protection of the clipboard could not be checked.";
     }
     struct Close {
         ~Close() { CloseClipboard(); }
     } close;
 
+    HGLOBAL data = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, sizeof(wchar_t));
+    if (data == nullptr) {
+        return "The protection of the clipboard could not be checked.";
+    }
     SetLastError(ERROR_SUCCESS);
-    if (GetClipboardData(CF_UNICODETEXT) != nullptr || GetLastError() != ERROR_ACCESS_DENIED) {
-        return "The clipboard is not protected: it can be read.";
+    if (SetClipboardData(format, data) != nullptr) { // Windows owns the memory now
+        return "The clipboard is not protected: it can be changed.";
     }
-    // Reading is refused. A working lock also refuses these two, so the text of the user stays
-    bool can_write = EmptyClipboard();
-    if (HGLOBAL text = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, sizeof(wchar_t))) {
-        if (SetClipboardData(CF_UNICODETEXT, text) != nullptr) {
-            can_write = true; // Windows owns the memory now
-        } else {
-            GlobalFree(text);
-        }
+    const DWORD write_error = GetLastError();
+    GlobalFree(data);
+    SetLastError(ERROR_SUCCESS);
+    const bool has_read = GetClipboardData(CF_UNICODETEXT) != nullptr;
+    if (write_error != ERROR_ACCESS_DENIED || has_read || GetLastError() != ERROR_ACCESS_DENIED) {
+        return "The clipboard is not protected.";
     }
-    return can_write ? "The clipboard is not protected: it can be changed." : nullptr;
+    return nullptr;
 }
 
 int main(int argc, char** argv)

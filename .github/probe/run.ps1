@@ -15,7 +15,7 @@ cmd /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" $vcarch && cl /nologo /MT /EHsc
 C:\probe\bin\probe.exe set
 C:\probe\bin\probe.exe
 foreach ($clip in 'none', 'all') {
-  foreach ($case in @(@('set','add'), @('clear','add'))) {
+  foreach ($case in @(@('set','check'), @('clear','check'))) {
     $cfg = @{ version = '1.0.0'; containerId = "p-$clip-$($case[0])-$($case[1])"; containment = 'processcontainer'
       process = @{ commandLine = "C:\probe\bin\probe.exe $($case[1])"; cwd = 'C:\probe\work'; env = @("SystemRoot=$env:SystemRoot", "PATH=$env:SystemRoot\System32", "LOCALAPPDATA=C:\probe\work", "APPDATA=C:\probe\work", "USERPROFILE=C:\probe\work", "TEMP=C:\probe\work", "TMP=C:\probe\work"); inheritDefaultEnv = $false; timeout = 0 }
       filesystem = @{ readwritePaths = @('C:\probe\work'); readonlyPaths = @('C:\probe\bin') }
