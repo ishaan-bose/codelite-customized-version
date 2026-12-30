@@ -218,6 +218,9 @@ void clStartPanel::WrapText()
     m_text->Wrap(-1);
     m_text->Wrap(width);
     m_text->InvalidateBestSize();
+    // Else the sizer can keep the height of fewer lines, and the last words are cut off
+    m_text->SetMinSize(wxDefaultSize);
+    m_text->SetMinSize(m_text->GetBestSize());
     Layout();
 }
 
