@@ -71,6 +71,15 @@ clFileViewerTreeCtrl::clFileViewerTreeCtrl(
     Bind(wxEVT_LEFT_UP, &clFileViewerTreeCtrl::OnLeftUp, this);
     Bind(wxEVT_LEFT_DCLICK, &clFileViewerTreeCtrl::OnLeftDClick, this);
     Bind(wxEVT_MOTION, &clFileViewerTreeCtrl::OnMotion, this);
+#ifdef __WXMSW__
+    // The rows are a window inside this one, and the events of the mouse do not come up from it. The events come here
+    // only while a drag holds the mouse
+    wxWindow* rows = GetMainWindow();
+    rows->Bind(wxEVT_LEFT_DOWN, &clFileViewerTreeCtrl::OnLeftDown, this);
+    rows->Bind(wxEVT_LEFT_UP, &clFileViewerTreeCtrl::OnLeftUp, this);
+    rows->Bind(wxEVT_LEFT_DCLICK, &clFileViewerTreeCtrl::OnLeftDClick, this);
+    rows->Bind(wxEVT_MOTION, &clFileViewerTreeCtrl::OnMotion, this);
+#endif
     Bind(wxEVT_DATAVIEW_ITEM_EDITING_DONE, &clFileViewerTreeCtrl::OnEditingDone, this);
 #ifdef __WXGTK__
     GtkWidget* list = GtkGetTreeView();
