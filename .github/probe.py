@@ -9,7 +9,9 @@ u.SendMessageW.restype = ctypes.c_ssize_t
 PROC = ctypes.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
 
 def text(h):
-    b = ctypes.create_unicode_buffer(300); u.GetWindowTextW(h, b, 300); return b.value
+    b = ctypes.create_unicode_buffer(300)
+    u.SendMessageW(h, 0x0D, 300, ctypes.addressof(b))  # WM_GETTEXT reads the text of another program's controls too
+    return b.value
 def cls(h):
     b = ctypes.create_unicode_buffer(100); u.GetClassNameW(h, b, 100); return b.value
 def children(h=None):
@@ -67,7 +69,7 @@ def session(tag, scheme):
     main = close_others()
     u.SetForegroundWindow(main); time.sleep(1); shot(tag + "-ready")
     combos = [c for c in children(main) if cls(c) == "ComboBox" and u.IsWindowVisible(c) and text(c).startswith("VS Code")]
-    print("combos", [text(c) for c in combos], flush=True)
+    print("combos", [text(c) for c in combos], [(cls(c), text(c)) for c in children(main) if "Combo" in cls(c)], flush=True)
     if combos:
         c = combos[0]
         r = u.SendMessageW(c, 0x14D, -1, ctypes.cast(ctypes.c_wchar_p(scheme), ctypes.c_void_p).value)
