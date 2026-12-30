@@ -169,7 +169,7 @@ clStartPanel::clStartPanel(wxWindow* parent)
 
     auto* sizer = new wxBoxSizer(wxVERTICAL);
     const int padding = clTheme::Get(clThemeSize::kPadding);
-    m_text = new wxStaticText(this, wxID_ANY, _("No folder or workspace is open. Drop a folder here, or:"));
+    m_text = new wxStaticText(this, wxID_ANY, _("No workspace or project is open. Drop a folder here, or:"));
     sizer->Add(m_text, wxSizerFlags().Expand().Border(wxALL, padding));
     AddLink(sizer, "folder-yellow-opened", _("Open Folder..."), "open_folder");
     AddLink(sizer, "workspace-button", _("Open Workspace..."), "switch_to_workspace");

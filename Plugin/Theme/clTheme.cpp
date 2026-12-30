@@ -10,6 +10,7 @@
 #include "codelite_events.h"
 #include "drawingutils.h"
 #include "event_notifier.h"
+#include "globals.h"
 
 #include <algorithm>
 #include <map>
@@ -17,6 +18,7 @@
 #include <typeinfo>
 #include <wx/app.h>
 #include <wx/aui/auibar.h>
+#include <wx/dataview.h>
 #include <wx/eventfilter.h>
 #include <wx/settings.h>
 #include <wx/timer.h>
@@ -189,7 +191,13 @@ void UpdateColours(wxWindow* window)
     for (wxWindow* child : GetInnerWindows(window)) {
         UpdateColours(child);
     }
+    // Lists with striped rows keep the colour of the stripes that they got when they were made
+    auto* list = dynamic_cast<wxDataViewCtrl*>(window);
+    const bool striped = list && list->HasFlag(wxDV_ROW_LINES);
     if (!window->UseBgCol() && !window->UseForegroundColour()) {
+        if (striped) {
+            ::AdjustDataViewAlternateColour(list);
+        }
         return;
     }
     if (colour_roles.count(window) == 0) {
@@ -212,6 +220,9 @@ void UpdateColours(wxWindow* window)
         if (colour.IsOk()) {
             window->SetForegroundColour(colour);
         }
+    }
+    if (striped) {
+        ::AdjustDataViewAlternateColour(list);
     }
 }
 
