@@ -1562,6 +1562,8 @@ bool DebugAdapterClient::StartSocketDap()
         if (m_session.IsDebugpy() && m_session.dap_server.GetConnectionString() != "stdio") {
             flags = IProcessNoRedirect | IProcessWrapInShell | IProcessCreateConsole | IProcessNoPty;
             folder = m_session.working_directory;
+            // The environment of the session: the folder of the debugger (PYTHONPATH) and the run configuration
+            env_list.insert(env_list.end(), m_session.environment.begin(), m_session.environment.end());
             // A path with a space must stay one word
             command = dap_server.GetCommand(false);
             command.Replace("\"$(CurrentFileFullPath)\"", "$(CurrentFileFullPath)");

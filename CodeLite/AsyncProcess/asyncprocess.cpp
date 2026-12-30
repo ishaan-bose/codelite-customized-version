@@ -274,6 +274,9 @@ IProcess* CreateAsyncProcess(wxEvtHandler* parent,
 
     if ((flags & IProcessBuildInLock) && !(flags & IProcessCreateSSH)) {
         wxString why;
+#ifdef __WXMSW__
+        const wxArrayString unlocked = c;
+#endif
         if (!clProcessLock::Apply(c, workingDir, clProcessLock::Purpose::kBuild, why)) {
             c.clear();
 #ifdef __WXMSW__
@@ -296,7 +299,7 @@ IProcess* CreateAsyncProcess(wxEvtHandler* parent,
 #endif
         }
 #ifdef __WXMSW__
-        else {
+        else if (c != unlocked) {
             // The command starts the guard now, not the shell. So quote arguments that have spaces, like the path of
             // the user folder
             flags &= ~IProcessWrapInShell;

@@ -616,6 +616,8 @@ void clToolSetupDlg::OnTerminated(clProcessEvent& event)
     }
     // Windows: the new tools are used at once
     clWindowsTools::AddToPath();
+    clCommandEvent path_changed{wxEVT_TOOLS_PATH_CHANGED};
+    EventNotifier::Get()->ProcessEvent(path_changed);
     CheckPrograms();
     if (!IsInstalled()) {
         SetState(m_is_stopped ? State::kReady : State::kFailed);
@@ -1197,7 +1199,14 @@ private:
             add(clPython::GetSetupSteps());
         }
         if (kWindows && NeedsAgent()) {
-            add(GetWindowsAgentSteps(GetAgent()));
+            const auto agent_steps = GetWindowsAgentSteps(GetAgent());
+            // For the uninstaller: it may remove only an agent that was not there before
+            const wxString& file = agent_steps.back().file;
+            if (!wxFileName::FileExists(file)) {
+                m_new_agent = GetAgent().program;
+                m_new_agent_file = file;
+            }
+            add(agent_steps);
         }
         return steps;
     }
@@ -1261,7 +1270,8 @@ private:
 
     wxString GetExtraCommand(wxString& name) const override
     {
-        if (!m_ai->GetValue() || HasLock()) {
+        // Windows: the installer of CodeLite brings the safety tools. The script is only for a build of your own
+        if (!m_ai->GetValue() || (kWindows && HasLockPrograms()) || HasLock()) {
             return {};
         }
         name = _("the safety tools for AI agents");
@@ -1287,9 +1297,12 @@ private:
                  : !clXmake::FindProgram().empty() && GetMissingForXmake(false).empty() && GetMissingForCpp().empty());
         show(m_rust_status, !NeedsRustDownload() && HasGnuTools() && GetMissingForRust(false).empty());
         show(m_python_status, clPython::IsSetUp());
+        RememberNewAgent();
         m_ai_status->SetLabel(!m_ai->GetValue()                   ? wxString()
                               : HasAgent(GetAgent()) && HasLock() ? _("Ready")
-                                                                  : _("Something is missing"));
+                              : kWindows && HasAgent(GetAgent()) && HasLockPrograms()
+                                  ? _("Needs Git for Windows and Windows 11 with all updates")
+                                  : _("Something is missing"));
         m_agent->Show(m_ai->GetValue());
         for (wxWindow* control : std::initializer_list<wxWindow*>{m_cpp, m_rust, m_python, m_ai, m_agent}) {
             control->Enable(!IsRunning());
@@ -1302,6 +1315,32 @@ private:
         Restart();
     }
 
+    /// Are the programs of the lock beside CodeLite? Windows
+    static bool HasLockPrograms()
+    {
+        const wxString bin = clStandardPaths::Get().GetBinFolder();
+        return wxFileName::FileExists(bin + "/mxc/wxc-exec.exe") &&
+               wxFileName::FileExists(bin + "/codelite-agent-gate.exe");
+    }
+
+    void RememberNewAgent()
+    {
+        if (m_new_agent.empty() || !wxFileName::FileExists(m_new_agent_file)) {
+            return;
+        }
+        const wxFileName list(clStandardPaths::Get().GetUserDataDir(), "agents-installed.txt");
+        wxString text;
+        if (list.FileExists()) {
+            FileUtils::ReadFileContent(list, text, wxConvUTF8);
+        }
+        if (!text.Contains(m_new_agent + "\n")) {
+            FileUtils::WriteFileContent(list, text + m_new_agent + "\n", wxConvUTF8);
+        }
+        m_new_agent.clear();
+    }
+
+    mutable wxString m_new_agent;      ///< Windows: the setup installs this agent now
+    mutable wxString m_new_agent_file; ///< its program
     wxCheckBox* m_cpp = nullptr;
     wxCheckBox* m_rust = nullptr;
     wxCheckBox* m_python = nullptr;

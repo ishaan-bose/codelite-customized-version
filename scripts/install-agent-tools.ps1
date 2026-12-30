@@ -1,4 +1,5 @@
-# Puts what AI agents need on Windows beside codelite-agent-guard.exe. Only needed when you want to use AI agents.
+# Puts what AI agents need on Windows beside codelite-agent-guard.exe. The installer of CodeLite brings these files
+# already (GitHub runs this script with -ForInstaller to make it): run it only for a build of your own.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\install-agent-tools.ps1 -BinDir <folder of codelite.exe>
 #
@@ -12,7 +13,9 @@
 # Git for Windows must be installed too (CodeLite uses it for the safe points).
 param(
     [Parameter(Mandatory = $true)][string]$BinDir,
-    [switch]$Yes
+    [switch]$Yes,
+    # BinDir is a folder for the installer: there is no CodeLite in it
+    [switch]$ForInstaller
 )
 $ErrorActionPreference = 'Stop'
 
@@ -20,7 +23,7 @@ $mxcUrl = 'https://registry.npmjs.org/@microsoft/mxc-sdk/-/mxc-sdk-1.3.0.tgz'
 $mxcHash = 'sha512-E8JQKWf3D5E82lvrNF6UiCyR5NDjK7jXOokg7zZWWGmDhLTHZJ1K67Xr7XKgpfWimKEn82UJDPPHqca2WWzQ2Q=='
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }
 
-if (-not (Test-Path (Join-Path $BinDir 'codelite-agent-guard.exe'))) {
+if (-not $ForInstaller -and -not (Test-Path (Join-Path $BinDir 'codelite-agent-guard.exe'))) {
     throw "codelite-agent-guard.exe is not in $BinDir"
 }
 if (-not (Get-Command go -ErrorAction SilentlyContinue)) {
@@ -41,10 +44,11 @@ try {
     $stream = [IO.File]::OpenRead($archive)
     try { $got = 'sha512-' + [Convert]::ToBase64String($sha.ComputeHash($stream)) } finally { $stream.Close() }
     if ($got -cne $mxcHash) { throw 'The download of MXC does not have the expected fingerprint. Nothing was installed.' }
-    & "$env:SystemRoot\System32\tar.exe" -xzf $archive -C $work "package/bin/$arch/wxc-exec.exe"
+    & "$env:SystemRoot\System32\tar.exe" -xzf $archive -C $work "package/bin/$arch/wxc-exec.exe" 'package/LICENSE.md'
     if ($LASTEXITCODE -ne 0) { throw 'MXC could not be unpacked.' }
     New-Item -ItemType Directory (Join-Path $BinDir 'mxc') -Force | Out-Null
     Copy-Item (Join-Path $work "package\bin\$arch\wxc-exec.exe") (Join-Path $BinDir 'mxc\wxc-exec.exe') -Force
+    Copy-Item (Join-Path $work 'package\LICENSE.md') (Join-Path $BinDir 'mxc\LICENSE.md') -Force
 
     Write-Host '== 2/2 Internet gate'
     $gate = Join-Path $PSScriptRoot 'gate' # installed together with CodeLite
@@ -72,6 +76,7 @@ try {
         & go build -mod=mod -trimpath '-ldflags=-s -w' -o codelite-agent-gate.exe github.com/stripe/smokescreen
         if ($LASTEXITCODE -ne 0) { throw 'The gate could not be built.' }
         Copy-Item codelite-agent-gate.exe (Join-Path $BinDir 'codelite-agent-gate.exe') -Force
+        Copy-Item (Join-Path $build 'smokescreen\LICENSE.txt') (Join-Path $BinDir 'codelite-agent-gate.LICENSE.txt') -Force
     }
     finally { Pop-Location }
 }

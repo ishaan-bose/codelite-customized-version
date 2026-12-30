@@ -135,7 +135,8 @@ void BuildTab::OnBuildEnded(clBuildEvent& e)
     m_buildInProgress = false;
     ProcessBuffer(true);
 
-    m_buildFailed = clXmakeProject::Get().IsBuildFailed() || clCargoProject::Get().IsBuildFailed();
+    m_buildFailed = e.HasFlag(clBuildEvent::kFailed) || clXmakeProject::Get().IsBuildFailed() ||
+                    clCargoProject::Get().IsBuildFailed();
     wxString text = CreateSummaryLine();
     m_buffer.swap(text);
     ProcessBuffer(true);

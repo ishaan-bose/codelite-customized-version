@@ -728,19 +728,16 @@ wxString FileUtils::FilePathFromURI(const wxString& uri)
 {
     wxString rest;
     if (uri.StartsWith("file://", &rest)) {
+        rest = StringUtils::DecodeURI(rest);
 #ifdef __WXMSW__
-        // check if the file path starts with /C: (Windows drive)
-        wxRegEx re_windows_drive("/[a-z]{1}:", wxRE_DEFAULT | wxRE_ICASE);
-        wxRegEx re_windows_drive_encoded("/[a-z]%3A", wxRE_DEFAULT | wxRE_ICASE);
-        if ((re_windows_drive.IsValid() && re_windows_drive.Matches(rest)) ||
-            (re_windows_drive_encoded.IsValid() && re_windows_drive_encoded.Matches(rest))) {
-            rest.Remove(0, 1); // remove the leading slash
-            // since we know that his is a Windows style path
-            // make sure we are using backslashes
+        // "/c:/..." is a path with a drive. clangd writes the letter in the case that each tool used, and then one file
+        // looks like two
+        if (rest.length() > 2 && rest[0] == '/' && wxIsalpha(rest[1]) && rest[2] == ':') {
+            rest.Remove(0, 1);
+            rest[0] = wxToupper(rest[0]);
             rest.Replace("/", "\\");
         }
 #endif
-        rest = StringUtils::DecodeURI(rest);
         return rest;
     } else {
         return uri;

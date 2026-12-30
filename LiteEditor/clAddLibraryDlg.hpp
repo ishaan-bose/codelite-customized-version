@@ -8,6 +8,7 @@
 #include <optional>
 #include <vector>
 #include <wx/dialog.h>
+#include <wx/stopwatch.h>
 #include <wx/timer.h>
 
 class clThemedListCtrl;
@@ -103,6 +104,7 @@ private:
     void OnActivate(wxActivateEvent& event);
     void OnSystemChecked(clCommandEvent& event);
     void OnSystemTimer(wxTimerEvent& event);
+    void OnInstallTimer(wxTimerEvent& event);
     void OnStep(clCommandEvent& event);
     void OnOutput(clCommandEvent& event);
     void OnDone(clCommandEvent& event);
@@ -137,6 +139,8 @@ private:
 
     wxTimer m_search_timer;
     wxTimer m_system_timer;
+    wxTimer m_install_timer; ///< moves the progress bar and counts the time
+    wxStopWatch m_install_watch;
 
     wxSimplebook* m_book = nullptr;
     wxSearchCtrl* m_search = nullptr;

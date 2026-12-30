@@ -146,6 +146,17 @@ static const char* GetExceptionCodeString(DWORD code)
     }
 }
 
+/// Keep the `keep` newest crash files. Their names have the date, so the order of the names is the order of the age
+void RemoveOldDumps(const wxString& folder, size_t keep)
+{
+    wxArrayString dumps;
+    wxDir::GetAllFiles(folder, &dumps, "codelite_crash_*.dmp", wxDIR_FILES);
+    dumps.Sort();
+    for (size_t i = 0; i + keep < dumps.size(); ++i) {
+        wxRemoveFile(dumps[i]);
+    }
+}
+
 LONG WINAPI CodeLiteUnhandledExceptionFilter(EXCEPTION_POINTERS* exceptionInfo)
 {
     // Generate crash dump file with timestamp
@@ -185,9 +196,10 @@ LONG WINAPI CodeLiteUnhandledExceptionFilter(EXCEPTION_POINTERS* exceptionInfo)
         mdei.ExceptionPointers = exceptionInfo;
         mdei.ClientPointers = FALSE;
 
-        // Enough to find where it crashed. With the full memory, each file was about half a gigabyte
+        // Not the full memory: such a file has hundreds of MB, and the stacks are what is looked at
         MINIDUMP_TYPE dumpType = (MINIDUMP_TYPE)(MiniDumpWithIndirectlyReferencedMemory | MiniDumpWithHandleData |
                                                  MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules);
+        RemoveOldDumps(crashDumpPath, 1); // with this one, the last two stay
 
         BOOL success =
             MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), hFile, dumpType, &mdei, nullptr, nullptr);
@@ -793,6 +805,7 @@ bool CodeLiteApp::OnInit()
 
     // Install Windows crash handler (Last Exception Block)
     SetUnhandledExceptionFilter(CodeLiteUnhandledExceptionFilter);
+    RemoveOldDumps(wxStandardPaths::Get().GetUserDataDir(), 2);
     EnableDebugPriv();
 #endif
 

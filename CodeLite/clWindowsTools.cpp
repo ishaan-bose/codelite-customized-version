@@ -1,6 +1,7 @@
 #include "clWindowsTools.hpp"
 
 #include <algorithm>
+#include <utility>
 #include <wx/filename.h>
 #include <wx/tokenzr.h>
 #include <wx/utils.h>
@@ -90,15 +91,56 @@ void AddToPath()
             parts.Add(folder);
         }
     }
+    // The Xmake of MSYS2 has only scripts in "bin". The program itself is here
+    if (const wxString xmake = mingw + "\\share\\xmake";
+        !mingw.empty() && wxFileName::FileExists(xmake + "\\xmake.exe") && parts.Index(xmake, false) == wxNOT_FOUND) {
+        parts.Add(xmake);
+    }
     ::wxSetEnv("PATH", ::wxJoin(parts, ';', 0));
 
-    // Libraries are built in the folder of Xmake. When the user's own folder can not be used for tools, it can not be
-    // used for this either. A folder that is there already stays
+    // pkg-config names the folder of the compiler's own headers, as "ucrt64/bin/../include". Xmake passes that on with
+    // -isystem, and then g++ does not find the headers of C anymore (GMP and others). This tells pkg-config to leave
+    // that folder out
+    wxString includes;
+    if (!mingw.empty() && !::wxGetEnv("PKG_CONFIG_SYSTEM_INCLUDE_PATH", &includes)) {
+        const wxString root = ToShellPath(mingw);
+        ::wxSetEnv("PKG_CONFIG_SYSTEM_INCLUDE_PATH", root + "/include;" + root + "/bin/../include");
+    }
+
+    // A login shell of MSYS2 (bash in the terminal) makes a new PATH. Ask it for the compiler and our PATH too, and to
+    // stay in the folder that it starts in
+    if (!mingw.empty()) {
+        for (const auto& [name, value] : {std::pair{"MSYSTEM", mingw.EndsWith("mingw64") ? "MINGW64" : "UCRT64"},
+                                          std::pair{"MSYS2_PATH_TYPE", "inherit"},
+                                          std::pair{"CHERE_INVOKING", "1"}}) {
+            if (wxString old; !::wxGetEnv(name, &old)) {
+                ::wxSetEnv(name, value);
+            }
+        }
+    }
+
     const wxString tools = GetToolsFolder();
-    wxString global;
-    if (!local.empty() && !tools.StartsWith(local) && !::wxGetEnv("XMAKE_GLOBALDIR", &global) &&
-        !wxFileName::DirExists(local + "\\.xmake")) {
-        ::wxSetEnv("XMAKE_GLOBALDIR", tools);
+    // What Xmake and uv download goes into the folder of the tools, so the uninstaller can remove it. A folder that is
+    // there already stays in use. It also keeps Xmake away from a user folder that can not be used for tools
+    wxString roaming;
+    ::wxGetEnv("APPDATA", &roaming);
+    const auto use_tools_folder = [&tools = std::as_const(tools)](
+                                      const wxString& variable, const wxString& name, const wxArrayString& usual) {
+        wxString value;
+        if (::wxGetEnv(variable, &value)) {
+            return;
+        }
+        for (const wxString& folder : usual) {
+            if (wxFileName::DirExists(folder)) {
+                return;
+            }
+        }
+        ::wxSetEnv(variable, tools + name);
+    };
+    if (!local.empty()) {
+        use_tools_folder("XMAKE_GLOBALDIR", "", {local + "\\.xmake", roaming + "\\.xmake"});
+        use_tools_folder("UV_CACHE_DIR", "\\uv-cache", {local + "\\uv"});
+        use_tools_folder("UV_PYTHON_INSTALL_DIR", "\\python", {roaming + "\\uv"});
     }
 }
 

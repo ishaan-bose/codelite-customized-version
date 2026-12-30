@@ -37,6 +37,7 @@
 #include "clNewProjectDlg.hpp"
 #include "clStatusBar.h"
 #include "clToolBar.h"
+#include "clUnsavedBackup.hpp"
 #include "cl_aui_tool_stickness.h"
 #include "cl_command_event.h"
 #include "cl_editor.h"
@@ -101,7 +102,6 @@ struct StartPageData {
 /// The title of the main window, when the user did not choose another one
 inline const char* const kFrameTitleDefaultPattern = "$filename - $project - CodeLite";
 
-class clUnsavedTextBackup;
 
 class clMainFrame : public wxFrame
 {
@@ -725,6 +725,7 @@ private:
     TagsOptionsData m_tagsOptionsData;
     DebuggerPane* m_debuggerPane;
     ePostBuildEndAction m_postBuildEndAction{ePostBuildEndAction::kNone};
+    clUnsavedBackup m_unsavedBackup; // copies of the text that is not saved
     wxString m_droppedProjectFolder;
     wxTimer m_sizeCheckTimer; // looks at the window size a few times after the start
     int m_sizeChecks = 0;
@@ -734,7 +735,6 @@ private:
     wxRect m_normalRect;
     /// What the settings say about the maximised window: written when it changes, so that it is right after a crash too
     bool m_savedMaximized = false;
-    std::unique_ptr<clUnsavedTextBackup> m_unsavedBackup;
     void RememberNormalRect();
 
 public:

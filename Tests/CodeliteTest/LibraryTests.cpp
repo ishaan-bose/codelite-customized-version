@@ -207,6 +207,12 @@ TEST_CASE("The list of the libraries on Windows")
     CHECK(opencv.package == "pkgconfig::opencv5");
     CHECK(opencv.GetSource() == clCppLibrary::Source::kSystem);
     CHECK(opencv.system_packages == std::vector<std::string>{"mingw-w64-ucrt-x86_64-opencv"});
+    // No advice for Ubuntu in the notes
+    for (const auto& library : libraries) {
+        CAPTURE(library.name);
+        CHECK(library.note.find("sudo ") == std::string::npos);
+    }
+    CHECK(find("GMP").note.find("cpp_api") != std::string::npos);
     // Made for Linux
     const auto alsa = find("ALSA");
     CHECK(alsa.install == clCppLibrary::Install::kByHand);

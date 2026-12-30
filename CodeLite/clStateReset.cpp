@@ -171,8 +171,8 @@ const std::vector<std::string>& clStateReset::GetProjectData()
         "Remoty",                         // the workspaces on other computers
         "subversion",                     // the Subversion accounts, and what it knows about each project
         "templates",                      // the project templates that the user made
+        "unsaved",                        // the text that was not saved when CodeLite was killed
         "cpp-libraries.json",             // the libraries that the user added to the Add Library window
-        "recovery",                       // the text that was not saved when CodeLite crashed
         "config/run-configurations.json", // how to run single files
         "config/sftp-settings.conf",      // the accounts for projects on other computers
     };

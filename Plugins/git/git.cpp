@@ -2802,9 +2802,22 @@ void GitPlugin::DoRefreshView(bool ensureVisible)
     ProcessGitActionQueue();
 }
 
+/// A repository can be made while the folder is open, for example with "git init" in the terminal
+void GitPlugin::LookForNewRepository()
+{
+    if (IsGitEnabled() || m_workspace_file.empty() || IsRemoteWorkspace() ||
+        FindRepositoryRoot(GetDirFromPath(m_workspace_file)).empty()) {
+        return;
+    }
+    DoSetRepoPath();
+    InitDefaults();
+    RefreshFileListView();
+}
+
 void GitPlugin::OnAppActivated(wxCommandEvent& event)
 {
     event.Skip();
+    LookForNewRepository();
     CHECK_ENABLED_RETURN();
     CHECK_VIEW_SHOWN();
     if (m_commitDialog) {
@@ -3082,6 +3095,7 @@ void GitPlugin::OnSideBarPageChanged(clCommandEvent& event)
 {
     event.Skip();
     if (event.GetString() == "Git") {
+        LookForNewRepository();
         DoRefreshView(false);
     }
 }

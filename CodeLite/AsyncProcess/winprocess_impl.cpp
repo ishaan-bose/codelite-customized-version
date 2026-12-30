@@ -610,6 +610,36 @@ void WinProcessImpl::StartReaderThread()
     m_thr->Start();
 }
 
+namespace
+{
+// Programs do not agree on an encoding: GCC writes UTF-8 while make writes the ANSI code page. One output block can
+// hold lines of both, so when the block is not valid UTF-8, decide line by line
+wxString DecodeOutput(const char* data, size_t length)
+{
+    wxString text(data, wxConvUTF8, length);
+    if (!text.empty() || length == 0) {
+        return text;
+    }
+
+    wxCSConv ansi(wxFONTENCODING_SYSTEM);
+    size_t start = 0;
+    while (start < length) {
+        const char* newline = static_cast<const char*>(memchr(data + start, '\n', length - start));
+        const size_t count = newline ? static_cast<size_t>(newline - (data + start)) + 1 : length - start;
+        wxString line(data + start, wxConvUTF8, count);
+        if (line.empty()) {
+            line = wxString(data + start, ansi, count);
+        }
+        if (line.empty()) {
+            line = wxString::From8BitData(data + start, count);
+        }
+        text << line;
+        start += count;
+    }
+    return text;
+}
+} // namespace
+
 bool WinProcessImpl::DoReadFromPipe(HANDLE pipe, wxString& buff, std::string& raw_buff)
 {
     DWORD dwRead = 0;
@@ -635,11 +665,7 @@ bool WinProcessImpl::DoReadFromPipe(HANDLE pipe, wxString& buff, std::string& ra
             raw_buff.append(m_buffer, dwRead);
 
             // Success read
-            tmpBuff = wxString(m_buffer, wxConvUTF8, dwRead);
-            if (tmpBuff.IsEmpty() && dwRead > 0) {
-                // conversion failed
-                tmpBuff = wxString::From8BitData(m_buffer, dwRead);
-            }
+            tmpBuff = DecodeOutput(m_buffer, dwRead);
             buff.reserve(buff.size() + tmpBuff.size() + 1);
             buff.Append(tmpBuff);
             read_something = true;

@@ -521,6 +521,7 @@ void CheckFromInside(const Spec& s, int port)
     closesocket(other);
     if (!good) {
         DeleteFileW(canary.c_str()); // Refuse() ends the program at once
+        std::erase(text, '\r'); // else it shows as "\x0d"
         Refuse("The check of the lock failed. " + AgentRules::MakeVisible(text.substr(0, 2000), true));
     }
 }
