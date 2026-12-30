@@ -119,3 +119,20 @@ shot("c10-plus")
 print("typed", os.path.exists(r"c:\clt\typed1.txt"), os.path.exists(r"c:\clt\typed2.txt"), flush=True)
 kill()
 
+# C14 peek, C8 sticky header
+start(cpp)
+time.sleep(10)
+key("ctrl+g", 1)
+type_text("12")
+key("enter", 1)
+key("end")
+for _ in range(5):
+    key("left", 0.1)
+key("alt+f12", 5)
+shot("c14-peek")
+key("esc", 1)
+key("ctrl+g", 1)
+type_text("45")
+key("enter", 2)
+shot("c8-sticky")
+
