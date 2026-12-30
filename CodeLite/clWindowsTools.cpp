@@ -91,6 +91,11 @@ void AddToPath()
             parts.Add(folder);
         }
     }
+    // The Xmake of MSYS2 has only scripts in "bin". The program itself is here
+    if (const wxString xmake = mingw + "\\share\\xmake";
+        !mingw.empty() && wxFileName::FileExists(xmake + "\\xmake.exe") && parts.Index(xmake, false) == wxNOT_FOUND) {
+        parts.Add(xmake);
+    }
     ::wxSetEnv("PATH", ::wxJoin(parts, ';', 0));
 
     // pkg-config names the folder of the compiler's own headers, as "ucrt64/bin/../include". Xmake passes that on with
@@ -100,6 +105,18 @@ void AddToPath()
     if (!mingw.empty() && !::wxGetEnv("PKG_CONFIG_SYSTEM_INCLUDE_PATH", &includes)) {
         const wxString root = ToShellPath(mingw);
         ::wxSetEnv("PKG_CONFIG_SYSTEM_INCLUDE_PATH", root + "/include;" + root + "/bin/../include");
+    }
+
+    // A login shell of MSYS2 (bash in the terminal) makes a new PATH. Ask it for the compiler and our PATH too, and to
+    // stay in the folder that it starts in
+    if (!mingw.empty()) {
+        for (const auto& [name, value] : {std::pair{"MSYSTEM", mingw.EndsWith("mingw64") ? "MINGW64" : "UCRT64"},
+                                          std::pair{"MSYS2_PATH_TYPE", "inherit"},
+                                          std::pair{"CHERE_INVOKING", "1"}}) {
+            if (wxString old; !::wxGetEnv(name, &old)) {
+                ::wxSetEnv(name, value);
+            }
+        }
     }
 
     const wxString tools = GetToolsFolder();

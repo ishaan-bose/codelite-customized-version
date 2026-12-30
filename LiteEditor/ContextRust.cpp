@@ -40,6 +40,8 @@ ContextRust::ContextRust(clEditor* editor)
     m_completionTriggerStrings.insert("::");
     Bind(wxEVT_MENU, &ContextRust::OnCommentSelection, this, XRCID("comment_selection"));
     Bind(wxEVT_MENU, &ContextRust::OnCommentLine, this, XRCID("comment_line"));
+    Bind(wxEVT_MENU, &ContextRust::OnCommentLine, this, XRCID("comment_lines"));
+    Bind(wxEVT_MENU, &ContextRust::OnCommentLine, this, XRCID("uncomment_lines"));
     Bind(wxEVT_MENU, &ContextRust::OnInsertDocComment, this, XRCID("insert_doxy_comment"));
     m_eventsBound = true;
     SetName("rust");
@@ -55,6 +57,8 @@ ContextRust::~ContextRust()
     if (m_eventsBound) {
         Unbind(wxEVT_MENU, &ContextRust::OnCommentSelection, this, XRCID("comment_selection"));
         Unbind(wxEVT_MENU, &ContextRust::OnCommentLine, this, XRCID("comment_line"));
+        Unbind(wxEVT_MENU, &ContextRust::OnCommentLine, this, XRCID("comment_lines"));
+        Unbind(wxEVT_MENU, &ContextRust::OnCommentLine, this, XRCID("uncomment_lines"));
         Unbind(wxEVT_MENU, &ContextRust::OnInsertDocComment, this, XRCID("insert_doxy_comment"));
     }
 }
@@ -259,6 +263,5 @@ void ContextRust::OnInsertDocComment(wxCommandEvent& event)
 
 void ContextRust::OnCommentLine(wxCommandEvent& event)
 {
-    wxUnusedVar(event);
-    GetCtrl().ToggleLineComment("//", wxSTC_RUST_COMMENTLINE);
+    GetCtrl().ToggleLineComment("//", wxSTC_RUST_COMMENTLINE, LineCommentMode(event.GetId()));
 }

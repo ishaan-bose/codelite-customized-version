@@ -37,6 +37,8 @@ class WXDLLIMPEXP_SDK clFileSystemWorkspace : public LocalWorkspaceCommon
     std::unordered_map<int, wxString> m_buildTargetMenuIdToName;
     clDebuggerTerminalPOSIX m_debuggerTerminal;
     int m_execPID = wxNOT_FOUND;
+    int m_execCounter = 0;
+    wxString m_execUid;
     wxWeakRef<TerminalHost> m_runTerminal; // the terminal of the last program
     clBacktickCache::ptr_t m_backtickCache;
     clShellHelper m_shell_helper;

@@ -102,7 +102,7 @@ wxString wxGdbFixValue(const wxString& value)
     GDB_LEX();
     wxString display_line;
     while (type != 0) {
-        display_line << wxString(currentToken.c_str(), wxConvUTF8);
+        display_line << gdbmi::decode_bytes(currentToken);
         GDB_LEX();
     }
     gdb_result_lex_clean();
@@ -292,7 +292,7 @@ bool DbgCmdHandlerAsyncCmd::ProcessOutput(const wxString& line)
 
                     if (filePos != wxNOT_FOUND) {
                         filename = line.Mid(filePos + length);
-                        filename = filename.BeforeFirst(wxT('"'));
+                        filename = gdbmi::decode_octal_escapes(filename.BeforeFirst(wxT('"')));
                         filename.Replace(wxT("\\"), wxT("/"));
                         filename.Replace(wxT("//"), wxT("/"));
                         curfile = filename;
@@ -358,6 +358,12 @@ bool DbgCmdHandlerAsyncCmd::ProcessOutput(const wxString& line)
             UpdateGotControl(DBG_RECV_SIGNAL_SIGABRT, func);
 
         } else if (signal_name == "SIGTRAP") {
+            if (m_gdb->m_pausedByUser) {
+                // On Windows, Pause stops in a thread that the system adds to make the break. Show the program's own
+                // first thread instead, whose call stack has the user's code
+                m_gdb->m_pausedByUser = false;
+                m_gdb->WriteCommand("-thread-select 1", nullptr);
+            }
             UpdateGotControl(DBG_RECV_SIGNAL_SIGTRAP, func);
         } else if (signal_name == "SIGPIPE") {
             UpdateGotControl(DBG_RECV_SIGNAL_SIGPIPE, func);

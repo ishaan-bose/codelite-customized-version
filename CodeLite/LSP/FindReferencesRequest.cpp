@@ -4,6 +4,8 @@
 #include "LSP/LSPEvent.h"
 #include "event_notifier.h"
 
+#include <algorithm>
+
 LSP::FindReferencesRequest::FindReferencesRequest(const wxString& filename,
                                                   size_t line,
                                                   size_t column,
@@ -35,7 +37,16 @@ std::optional<LSPEvent> LSP::FindReferencesRequest::OnResponse(const LSP::Respon
         auto d = result[i];
         LSP::Location loc;
         loc.FromJSON(d);
-        locations.emplace_back(loc);
+        // The same place can come twice: from the open file and from the index, which wrote its path in another way
+        const bool is_known = std::ranges::any_of(locations, [&loc](const LSP::Location& other) {
+            const auto& a = loc.GetRange().GetStart();
+            const auto& b = other.GetRange().GetStart();
+            return other.GetPath() == loc.GetPath() && a.GetLine() == b.GetLine() &&
+                   a.GetCharacter() == b.GetCharacter();
+        });
+        if (!is_known) {
+            locations.emplace_back(loc);
+        }
     }
 
     // fire an event

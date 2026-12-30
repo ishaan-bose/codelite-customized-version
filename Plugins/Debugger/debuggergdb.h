@@ -70,6 +70,8 @@ class DbgGdb : public wxEvtHandler, public IDebugger
 
 public:
     int m_internalBpId;
+    /// Set by Interrupt() on Windows, until the program stops
+    bool m_pausedByUser = false;
 
 protected:
     void RegisterHandler(const wxString& id, DbgCmdHandler* cmd);

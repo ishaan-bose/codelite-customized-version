@@ -350,6 +350,7 @@ public:
         kClean = (1 << 0),
         kBuild = (1 << 1),
         kCustomProject = (1 << 2),
+        kFailed = (1 << 3), // the build program ended with an exit code that is not 0
     };
 
 protected:

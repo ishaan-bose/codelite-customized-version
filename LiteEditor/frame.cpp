@@ -743,6 +743,8 @@ EVT_MENU(XRCID("add_multi_impl"), clMainFrame::OnCppContextMenu)
 EVT_MENU(XRCID("find_references"), clMainFrame::OnCppContextMenu)
 EVT_MENU(XRCID("comment_selection"), clMainFrame::OnCppContextMenu)
 EVT_MENU(XRCID("comment_line"), clMainFrame::OnCppContextMenu)
+EVT_MENU(XRCID("comment_lines"), clMainFrame::OnCppContextMenu)
+EVT_MENU(XRCID("uncomment_lines"), clMainFrame::OnCppContextMenu)
 EVT_MENU(XRCID("retag_file"), clMainFrame::OnCppContextMenu)
 
 //-----------------------------------------------------------------
@@ -1204,6 +1206,8 @@ void clMainFrame::AddKeyboardAccelerators()
          {"to_upper", _("Make Uppercase"), "Ctrl-Shift-U"},
          {"insert_doxy_comment", _("Insert Comment Block"), "Ctrl-Shift-D"},
          {"comment_line", _("Toggle Line Comment"), "Ctrl-/"},
+         {"comment_lines", _("Add Line Comment")},
+         {"uncomment_lines", _("Remove Line Comment")},
          {"comment_selection", _("Toggle Block Comment"), "Ctrl-Shift-/"},
          {"transpose_lines", _("Transpose Lines"), "Ctrl-T"},
          {"move_line_up", _("Move Line Up"), "Ctrl-Shift-UP"},
@@ -2185,6 +2189,8 @@ void clMainFrame::OnClose(wxCloseEvent& event)
         event.Skip(false);
         return;
     }
+    // The user answered for every file that was not saved
+    m_unsavedBackup.Discard();
 
 #if clENABLE_PERF
     if (m_uiHangDetector) {
@@ -3890,6 +3896,12 @@ void clMainFrame::CompleteInitialization()
 
     // Initialise the scripting engine.
     CodeLiteLUA::Initialise();
+
+    // After the tabs of the last time: offer the text that was not saved when CodeLite was killed
+    EventNotifier::Get()->Bind(wxEVT_INIT_DONE, [this](wxCommandEvent& event) {
+        event.Skip();
+        CallAfter([this]() { m_unsavedBackup.Start(); });
+    });
 
     // Register the file system workspace type
     clWorkspaceManager::Get().RegisterWorkspace(new clFileSystemWorkspace(true));

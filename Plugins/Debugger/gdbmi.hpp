@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -154,4 +155,9 @@ public:
     void parse(const wxString& buffer, ParsedResult* result);
     void print(Node::ptr_t node, int depth = 0);
 };
+/// Convert bytes printed by gdb: UTF-8, else the code page of the system
+wxString decode_bytes(const std::string& bytes);
+
+/// Replace the \ooo escapes of non ASCII bytes with the characters
+wxString decode_octal_escapes(const wxString& str);
 } // namespace gdbmi

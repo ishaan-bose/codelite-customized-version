@@ -241,57 +241,25 @@ void StringUtils::DisableMarkdownStyling(wxString& buffer)
 
 wxString StringUtils::DecodeURI(const wxString& uri)
 {
-    static const wxStringMap_t sEncodeMap = {{"%20", " "},
-                                             {"%21", "!"},
-                                             {"%23", "#"},
-                                             {"%24", "$"},
-                                             {"%26", "&"},
-                                             {"%27", "'"},
-                                             {"%28", "("},
-                                             {"%29", ")"},
-                                             {"%2A", "*"},
-                                             {"%2B", "+"},
-                                             {"%2C", ","},
-                                             {"%3B", ";"},
-                                             {"%3A", ":"},
-                                             {"%3D", "="},
-                                             {"%3F", "?"},
-                                             {"%40", "@"},
-                                             {"%5B", "["},
-                                             {"%5D", "]"}};
-    wxString decodedString;
-    wxString escapeSeq;
-    int state = 0;
-    for (wxChar ch : uri) {
-        switch (state) {
-        case 0: // Normal
-            switch (ch) {
-            case '%':
-                state = 1;
-                escapeSeq << ch;
-                break;
-            default:
-                decodedString << ch;
-                break;
-            }
-            break;
-        case 1: // Escaping mode
-            escapeSeq << ch;
-            if (escapeSeq.size() == 3) {
-                // Try to decode it
-                const auto iter = sEncodeMap.find(escapeSeq);
-                if (iter != sEncodeMap.end()) {
-                    decodedString << iter->second;
-                } else {
-                    decodedString << escapeSeq;
-                }
-                state = 0;
-                escapeSeq.Clear();
-            }
-            break;
+    // "%XX" is a byte of UTF-8: a letter like é is two of them
+    const std::string source = uri.ToStdString(wxConvUTF8);
+    const auto value = [](char ch) {
+        return ch >= '0' && ch <= '9'                     ? ch - '0'
+               : (ch | 0x20) >= 'a' && (ch | 0x20) <= 'f' ? (ch | 0x20) - 'a' + 10
+                                                          : -1;
+    };
+    std::string bytes;
+    bytes.reserve(source.size());
+    for (size_t i = 0; i < source.size(); ++i) {
+        if (source[i] == '%' && i + 2 < source.size() && value(source[i + 1]) >= 0 && value(source[i + 2]) >= 0) {
+            bytes += static_cast<char>(value(source[i + 1]) * 16 + value(source[i + 2]));
+            i += 2;
+        } else {
+            bytes += source[i];
         }
     }
-    return decodedString;
+    const wxString decoded = wxString::FromUTF8(bytes.data(), bytes.size());
+    return decoded.empty() ? wxString::From8BitData(bytes.data(), bytes.size()) : decoded;
 }
 
 wxString StringUtils::EncodeURI(const wxString& uri)

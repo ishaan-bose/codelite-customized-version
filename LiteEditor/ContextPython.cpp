@@ -23,6 +23,8 @@ ContextPython::ContextPython(clEditor* container)
     SetName("python");
     Bind(wxEVT_MENU, &ContextPython::OnCommentSelection, this, XRCID("comment_selection"));
     Bind(wxEVT_MENU, &ContextPython::OnCommentLine, this, XRCID("comment_line"));
+    Bind(wxEVT_MENU, &ContextPython::OnCommentLine, this, XRCID("comment_lines"));
+    Bind(wxEVT_MENU, &ContextPython::OnCommentLine, this, XRCID("uncomment_lines"));
     m_eventsBound = true;
 }
 
@@ -31,6 +33,8 @@ ContextPython::~ContextPython()
     if (m_eventsBound) {
         Unbind(wxEVT_MENU, &ContextPython::OnCommentSelection, this, XRCID("comment_selection"));
         Unbind(wxEVT_MENU, &ContextPython::OnCommentLine, this, XRCID("comment_line"));
+        Unbind(wxEVT_MENU, &ContextPython::OnCommentLine, this, XRCID("comment_lines"));
+        Unbind(wxEVT_MENU, &ContextPython::OnCommentLine, this, XRCID("uncomment_lines"));
     }
 }
 
@@ -66,8 +70,7 @@ void ContextPython::OnCommentSelection(wxCommandEvent& event)
 
 void ContextPython::OnCommentLine(wxCommandEvent& event)
 {
-    wxUnusedVar(event);
-    GetCtrl().ToggleLineComment("#", wxSTC_P_COMMENTLINE);
+    GetCtrl().ToggleLineComment("#", wxSTC_P_COMMENTLINE, LineCommentMode(event.GetId()));
 }
 
 void ContextPython::AutoIndent(const wxChar& ch)

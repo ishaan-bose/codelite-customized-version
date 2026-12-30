@@ -73,4 +73,7 @@ public:
     void AppendLine(const wxString& line);
     void SendStartMsg(const wxString& toolchain);
     void SendEndMsg();
+
+private:
+    bool m_failed = false;
 };

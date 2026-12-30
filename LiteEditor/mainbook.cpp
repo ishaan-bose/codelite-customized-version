@@ -34,6 +34,7 @@
 #include "clIdleEventThrottler.hpp"
 #include "clImageViewer.h"
 #include "clSFTPManager.hpp"
+#include "clSystemSettings.h"
 #include "clWorkspaceManager.h"
 #include "cl_defs.h"
 #include "editor_config.h"
@@ -55,6 +56,7 @@
 #include <set>
 #include <unordered_map>
 #include <wx/bitmap.h>
+#include <wx/dcclient.h>
 #include <wx/wupdlock.h>
 
 #if wxHAS_MINIMAP
@@ -197,6 +199,38 @@ private:
 };
 } // namespace
 
+#ifdef __WXMSW__
+namespace
+{
+/// Without pages, nothing paints the area of the notebook on Windows: it keeps showing whatever was there before, such
+/// as a copy of the bottom panel. Pushed on top of the handlers of the notebook, since its wxAuiManager swallows the
+/// event
+class EmptyNotebookPainter : public wxEvtHandler
+{
+public:
+    explicit EmptyNotebookPainter(wxBookCtrlBase* book)
+        : m_book(book)
+    {
+        Bind(wxEVT_PAINT, &EmptyNotebookPainter::OnPaint, this);
+    }
+
+private:
+    void OnPaint(wxPaintEvent& event)
+    {
+        if (m_book->GetPageCount() != 0) {
+            event.Skip();
+            return;
+        }
+        wxPaintDC dc(m_book);
+        dc.SetBackground(clSystemSettings::GetDefaultPanelColour());
+        dc.Clear();
+    }
+
+    wxBookCtrlBase* m_book = nullptr;
+};
+} // namespace
+#endif
+
 MainBook::MainBook(wxWindow* parent)
 {
     wxPanel::Create(
@@ -240,6 +274,10 @@ void MainBook::CreateGuiControls()
 #if MAINBOOK_AUIBOOK
     m_book->SetCanHaveCloseButton(true);
 #endif
+#ifdef __WXMSW__
+    m_emptyPainter = std::make_unique<EmptyNotebookPainter>(m_book);
+    m_book->PushEventHandler(m_emptyPainter.get());
+#endif
     sz->Layout();
 }
 
@@ -281,6 +319,9 @@ void MainBook::ConnectEvents()
 
 MainBook::~MainBook()
 {
+    if (m_emptyPainter) {
+        m_book->RemoveEventHandler(m_emptyPainter.get());
+    }
     clFileSystemWatcher::Get().Clear();
     clDEBUG() << "File System Watcher Stopped" << endl;
 

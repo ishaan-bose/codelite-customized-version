@@ -37,6 +37,7 @@
 #include "clNewProjectDlg.hpp"
 #include "clStatusBar.h"
 #include "clToolBar.h"
+#include "clUnsavedBackup.hpp"
 #include "cl_aui_tool_stickness.h"
 #include "cl_command_event.h"
 #include "cl_editor.h"
@@ -723,6 +724,7 @@ private:
     TagsOptionsData m_tagsOptionsData;
     DebuggerPane* m_debuggerPane;
     ePostBuildEndAction m_postBuildEndAction{ePostBuildEndAction::kNone};
+    clUnsavedBackup m_unsavedBackup; // copies of the text that is not saved
     wxString m_droppedProjectFolder;
     wxTimer m_sizeCheckTimer; // looks at the window size a few times after the start
     int m_sizeChecks = 0;
