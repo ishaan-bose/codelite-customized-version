@@ -1,0 +1,28 @@
+# Temporary: checks of the installer on a real Windows. Removed afterwards
+name: e2e-probe
+on:
+  push:
+    branches: [claude/project-thread-tw4nbw]
+    paths: ['.github/workflows/e2e-probe.yml', '.github/e2e.py', '.github/common.py']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  shot:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/download-artifact@v4
+      with:
+        name: codelite-fork-installer
+        path: inst
+        run-id: 53142998430
+        github-token: ${{ github.token }}
+    - shell: pwsh
+      run: |
+        $setup = Get-ChildItem inst -Recurse -Filter codelite-fork-*.exe | Select-Object -First 1
+        Start-Process -Wait -FilePath $setup.FullName -ArgumentList '/VERYSILENT /SP- /SUPPRESSMSGBOXES /CURRENTUSER /NORESTART /DIR="C:\codelite-fork-test"'
+        C:\msys64\usr\bin\pacman.exe -Sy --noconfirm --needed mingw-w64-clang-x86_64-gdb | Out-Null
+        pip install --quiet pillow
+        python .github/e2e.py
