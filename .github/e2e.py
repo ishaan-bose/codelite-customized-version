@@ -1,6 +1,7 @@
 from common import *
 VK.update({"f9": 0x78, "0": 0x30})
-import glob
+import glob, sys
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 def text_of(hwnd):
     b = ctypes.create_unicode_buffer(512)
@@ -104,6 +105,21 @@ def cpp_file(folder):
     open(path, "w", newline="\n").write('#include <iostream>\n\nint main()\n{\n    std::cout << "hello" << std::endl;\n    return 0;\n}\n')
     return path
 
+def diagnose_clangd(source):
+    ps = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-CimInstance Win32_Process -Filter \"Name='clangd.exe'\" | ForEach-Object { $_.CommandLine }"
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True).stdout.decode("utf-8", "replace")
+    print("CLANGD command:", out.strip(), flush=True)
+    import shlex
+    for line in out.splitlines()[:1]:
+        args = [a.strip('"') for a in shlex.split(line, posix=False)]
+        args = [a for a in args if not a.startswith("--log")]
+        r = subprocess.run(args + [f"--check={source}"], capture_output=True, timeout=120)
+        lines = r.stderr.decode("utf-8", "replace").splitlines()
+        for x in [x for x in lines if x.startswith("E[") or "command" in x.lower() or "driver" in x.lower()][:30]:
+            print("CHECK", x[:600], flush=True)
+    for gpp in ("g++", "clang++", "clangd"):
+        print("WHERE", gpp, subprocess.run(["where", gpp], capture_output=True, text=True).stdout.split(), flush=True)
+
 def own_compiler():
     # C1 with the user's own MinGW on PATH, and the log with an accented folder
     clean = os.environ["PATH"]
@@ -112,6 +128,7 @@ def own_compiler():
     start(cpp_file(os.path.join(work, "café app")))
     time.sleep(30)
     shot("c1-own-compiler")
+    diagnose_clangd(os.path.join(work, "café app", "main.cpp"))
     kill()
     os.environ["PATH"] = clean
     raw = open(os.path.join(data, "logs", "codelite.log"), "rb").read()
@@ -126,8 +143,8 @@ def zoom_and_menus():
         key("ctrl+=", 0.1)
         settle(p.pid, f"zoom in {n + 1}")
     shot("zoomed")
-    key("alt", 1)
-    key("f", 2)
+    click(15, 32)
+    time.sleep(2)
     shot("menu-file-zoomed")
     key("esc")
     key("esc")
@@ -137,8 +154,8 @@ def zoom_and_menus():
     key("esc", 1)
     key("ctrl+0", 0.1)
     settle(p.pid, "reset")
-    key("alt", 1)
-    key("f", 2)
+    click(15, 32)
+    time.sleep(2)
     shot("menu-file-reset")
     key("esc")
     key("esc")
