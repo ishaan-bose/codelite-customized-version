@@ -9,6 +9,13 @@
 
 #include <algorithm>
 #include <chrono>
+#include <wx/app.h>
+#include <wx/dir.h>
+#include <wx/filename.h>
+#include <wx/process.h>
+#include <wx/regex.h>
+#include <wx/utils.h>
+// After the wx headers: they want winsock2.h before windows.h
 #ifdef __WXMSW__
 #include "../../AgentGuard/windows/WinUtil.hpp"
 #else
@@ -19,12 +26,6 @@
 #include <sys/un.h>
 #include <unistd.h>
 #endif
-#include <wx/app.h>
-#include <wx/dir.h>
-#include <wx/filename.h>
-#include <wx/process.h>
-#include <wx/regex.h>
-#include <wx/utils.h>
 
 wxDEFINE_EVENT(wxEVT_AGENT_LOCK_STARTED, clCommandEvent);
 wxDEFINE_EVENT(wxEVT_AGENT_LOCK_ENDED, clCommandEvent);

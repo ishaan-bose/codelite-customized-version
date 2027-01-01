@@ -1027,6 +1027,10 @@ endif()
 add_subdirectory(submodules/lexilla)
 
 add_subdirectory(submodules)
+# Lua makes temporary file names with mkstemp() and not with tmpnam(), which the linker warns about
+if(UNIX AND TARGET lualib)
+  target_compile_definitions(lualib PRIVATE LUA_USE_POSIX)
+endif()
 
 add_subdirectory(sdk/wxsqlite3)
 add_subdirectory(sdk/databaselayer)

@@ -106,7 +106,10 @@ cd .build-release && sudo make install
 | No completion in C or C++ | Check that `clangd --version` works, then restart CodeLite |
 | You want to remove it | `cd .build-release && sudo xargs rm -vf < install_manifest.txt` |
 
-**Windows and macOS:** the fork was not tested there. You can try the steps in [BUILDING.md](BUILDING.md), with the address
+**Windows:** the GitHub action `msys2` builds an installer (the file `codelite-fork-installer` of a run). It is still being
+tested and has known problems.
+
+**macOS:** the fork was not tested there. You can try the steps in [BUILDING.md](BUILDING.md), with the address
 of this repository in the `git clone` line.
 
 ## Official build guides

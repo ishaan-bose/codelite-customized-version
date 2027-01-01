@@ -2609,10 +2609,13 @@ void clMainFrame::CreatePythonEnvironment()
         ::CreateAsyncProcess(nullptr, command, IProcessCreateDefault | IProcessCreateSync, folder));
     wxString output;
     if (process) {
-        process->WaitForTerminate([&](const wxString& out, const wxString& err) {
+        const clStatus status = process->WaitForTerminate([&](const wxString& out, const wxString& err) {
             output << out << err;
             return dialog.Pulse();
         });
+        if (!status.ok()) {
+            clWARNING() << "Python environment:" << status.message() << endl;
+        }
     }
     dialog.Hide();
     if (!wxFileName::FileExists(clPython::GetEnvironmentPython(folder))) {

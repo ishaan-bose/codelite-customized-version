@@ -210,13 +210,20 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
   you have seen.
 - With several cursors, `Enter`, comment toggling, the line commands and accepting a completion worked only at one
   cursor, and typing `)` could delete text at the other cursors.
+- The editor split was gone after a restart.
+- A double-click or ++f8++ on a build error of an Xmake project did nothing when the line started with `error:`.
+- Windows: a zoom step took about 7 seconds. Now it takes about 1 second or less.
+- Windows: menus did not grow with the zoom, also right-click menus and submenus.
+- Windows: after a change between dark and light, buttons and scroll bars kept the old colours until a restart.
+- Windows: files in folders with accented letters in the name were not read correctly.
 
 ## Known problems that are still open
 
 - AI agents do not work for projects on another computer (SSH). The limits of the lock are in [AI agents](../AI/agent_host.md).
 
-- The window title can keep the name of the previous file after a click on a file that is already open.
-- Saving a UTF-16 file can damage it (base).
+- Windows: the names in the menu bar (`File`, `Edit`...) do not zoom.
+- Windows: with zoom and the dark theme, right-click menus have a white border.
+- ++f8++ does nothing when you are already on the only build error.
 - lldb ignores logpoints and hit counts.
 - A new `pip` package can keep its error mark until a restart.
 - Once, after mixed zoom changes and a forced stop, the side bar started too narrow. This could not be repeated.

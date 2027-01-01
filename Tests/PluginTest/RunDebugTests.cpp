@@ -88,8 +88,8 @@ TEST_CASE("Inline values: the innermost variable wins, long values are cut")
     const std::string code = "void f() {\n  int a;\n  g(a);\n}\n";
     CHECK(InlineValues(code, Language::C, 2, {{"a", "1"}, {"a", "2"}}) == "1:a = 1|2:a = 1");
     CHECK(InlineValues(code, Language::C, 2, {{"a", "x\n   y"}}) == "1:a = x y|2:a = x y");
-    CHECK(InlineValues(code, Language::C, 2, {{"a", std::string(100, 'z')}}) ==
-          "1:a = " + std::string(60, 'z') + "...|2:a = " + std::string(60, 'z') + "...");
+    const std::string cut = "a = " + std::string(60, 'z') + "...";
+    CHECK(InlineValues(code, Language::C, 2, {{"a", std::string(100, 'z')}}) == "1:" + cut + "|2:" + cut);
 }
 
 TEST_CASE("Inline values: Python")

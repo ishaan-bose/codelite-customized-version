@@ -431,7 +431,7 @@ void OutputPane::ShowTabsMenu()
         menu.AppendCheckItem(id, name)->Check(page == m_book->GetCurrentPage());
         menu.Bind(
             wxEVT_MENU,
-            [this, name](wxCommandEvent&) {
+            [name](wxCommandEvent&) {
                 ManagerST::Get()->GetPerspectiveManager().ShowOutputPane(name, true, true);
             },
             id);

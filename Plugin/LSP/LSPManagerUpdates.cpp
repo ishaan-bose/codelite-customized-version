@@ -108,11 +108,11 @@ void Manager::AddInclude(IEditor* editor, const wxString& header)
     const int line = HeaderIncludes::GetIncludeLine(ctrl->GetText());
     const wxString eol = ctrl->GetEOLMode() == wxSTC_EOL_CRLF ? "\r\n" : "\n";
     wxString text = "#include \"" + header + "\"";
-    if (line < ctrl->GetLineCount()) {
-        ctrl->InsertText(ctrl->PositionFromLine(line), text + eol);
-    } else {
-        ctrl->InsertText(ctrl->GetLength(), eol + text);
-    }
+    const bool at_end = line >= ctrl->GetLineCount();
+    const int pos = at_end ? ctrl->GetLength() : ctrl->PositionFromLine(line);
+    // Not InsertText(): after it only one of several carets is left
+    ctrl->SetTargetRange(pos, pos);
+    ctrl->ReplaceTarget(at_end ? eol + text : text + eol);
     clGetManager()->SetStatusMessage(wxString::Format(_("Added %s"), text), 3);
 }
 

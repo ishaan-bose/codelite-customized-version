@@ -28,8 +28,8 @@ public:
     bool IsNull() const;
     bool IsBroken() const;
 
-    virtual void FromJSON(const JSONItem& json);
-    virtual JSONItem ToJSON() const;
+    void FromJSON(const JSONItem& json);
+    JSONItem ToJSON() const;
 
     LanguageServerEntry();
     ~LanguageServerEntry() = default;
