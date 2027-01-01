@@ -250,10 +250,17 @@ wxString BuildTabView::Add(const wxString& output, bool process_last_line)
                 clWARNING() << "(Build Tab View) No active compiler" << endl;
             }
 
+            // Xmake puts "error: " in front of the compiler's first line. It must not become part of the file name
+            wxString compiler_line = modified_line;
+            if (wxString rest;
+                modified_line.StartsWith("error: ", &rest) || modified_line.StartsWith("warning: ", &rest)) {
+                compiler_line = rest;
+            }
+
             // Pass the "clean" line to the regex processor
             if (m_rust) {
                 line_data = ParseRustLine(modified_line, cur_line_number);
-            } else if (!m_activeCompiler || !m_activeCompiler->Matches(modified_line, &line_data->match_pattern)) {
+            } else if (!m_activeCompiler || !m_activeCompiler->Matches(compiler_line, &line_data->match_pattern)) {
                 line_data.reset();
             }
             if (line_data) {
