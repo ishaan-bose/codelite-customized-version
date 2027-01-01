@@ -35,54 +35,99 @@ def press(label, wait=30):
 def texts():
     return [t for t in (text_of(h) for h in all_windows()) if len(t) > 15][-40:]
 
-# 1. The C and C++ tools, like a new user
-configure({"setup/show-computer-window": True})
-p = subprocess.Popen([exe])
-time.sleep(25)
-press("Download and Install")
-for _ in range(90):
-    time.sleep(10)
-    if any(t.startswith("Everything that you ticked") or "was not installed" in t for t in texts()):
-        break
-shot("setup-done")
-kill()
-configure()
-os.makedirs(work, exist_ok=True)
+def real_press(label, wait=30):
+    for _ in range(wait):
+        for h in all_windows():
+            if text_of(h).replace("&", "") == label and user32.IsWindowEnabled(h):
+                r = wt.RECT()
+                user32.GetWindowRect(h, ctypes.byref(r))
+                click((r.left + r.right) // 2, (r.top + r.bottom) // 2)
+                print("clicked", label, flush=True)
+                return True
+        time.sleep(1)
+    print("no button", label, flush=True)
+    return False
+
+# Like a computer without a compiler
+os.environ["PATH"] = ";".join(p for p in os.environ["PATH"].split(";") if not any(
+    n in p.lower() for n in ("mingw", "strawberry", "llvm", "msys", "python")))
+tools = os.path.join(os.environ["LOCALAPPDATA"], "CodeLite", "tools")
+
+def step(name, fn):
+    print("STEP", name, flush=True)
+    try:
+        fn()
+    except Exception as e:
+        print("FAILED", name, repr(e), flush=True)
+
+def setup():
+    configure({"setup/show-computer-window": True})
+    subprocess.Popen([exe])
+    time.sleep(30)
+    real_press("Python")
+    shot("setup-before")
+    real_press("Download and Install")
+    for n in range(200):
+        time.sleep(10)
+        if any(t.startswith("Everything that you ticked") or "was not installed" in t for t in texts()):
+            break
+        if n % 30 == 5:
+            shot(f"setup-{n}")
+    shot("setup-done")
+    print("\n".join(texts()), flush=True)
+    kill()
+
+def cpp_project():
+    configure()
+    start()
+    click(132, 207)
+    time.sleep(5)
+    shot("new-cpp-dialog")
+    real_press("Create", 10)
+    time.sleep(40)
+    shot("c1-new-project")
+    key("f7", 40)
+    shot("build")
+    key("ctrl+`", 5)
+    key("enter", 3)
+    type_text("g++ --version > c:\\clt\\gpp.txt & where g++ gdb xmake make git > c:\\clt\\where.txt\n")
+    time.sleep(6)
+    shot("c12-terminal")
+    for f in ("gpp", "where"):
+        path = rf"c:\clt\{f}.txt"
+        print("C12", f, open(path, errors="replace").read()[:500] if os.path.exists(path) else "NO FILE", flush=True)
+    click(700, 250)
+    key("ctrl+g", 1)
+    type_text("1\n")
+    time.sleep(1)
+    key("home")
+    type_text("this is wrong;\n")
+    key("ctrl+s", 3)
+    key("f7", 40)
+    shot("build-error")
+    click(200, 447, 2)
+    time.sleep(2)
+    shot("c9-doubleclick")
+    out = subprocess.run(["powershell", "-NoProfile", "-Command",
+                          "Get-CimInstance Win32_Process -Filter \"name='clangd.exe'\" | % CommandLine"],
+                         capture_output=True).stdout
+    print("CLANGD", out[:900], flush=True)
+    kill()
+
+def python_project():
+    configure()
+    start()
+    click(151, 319)
+    time.sleep(5)
+    shot("new-python-dialog")
+    real_press("Create", 10)
+    time.sleep(40)
+    shot("python-project")
+    key("f5", 40)
+    shot("d5-python-debug")
+    kill()
+
 os.makedirs(r"C:\clt", exist_ok=True)
-
-# C1: a plain C++ file must not have false errors. C12: the terminal finds the tools
-app = os.path.join(work, "café app")
-os.makedirs(app, exist_ok=True)
-cpp = os.path.join(app, "main.cpp")
-open(cpp, "w", newline="\n").write('#include <iostream>\n\nint main()\n{\n    int total = 40;\n    total += 2;\n'
-                                   '    std::cout << "total " << total << std::endl;\n    return 0;\n}\n')
-p = start(cpp)
-time.sleep(25)
-shot("c1-file")
-key("ctrl+`", 5)
-key("enter", 4)
-type_text("g++ --version > c:\\clt\\gpp.txt & gdb --version > c:\\clt\\gdb.txt & where xmake make git > c:\\clt\\where.txt\n")
-time.sleep(8)
-shot("c12-terminal")
-for f in ("gpp", "gdb", "where"):
-    path = rf"c:\clt\{f}.txt"
-    print("C12", f, open(path, errors="replace").read()[:300] if os.path.exists(path) else "NO FILE", flush=True)
-
-# C5: a breakpoint in a folder with an accent
-key("ctrl+`", 2)
-click(600, 300)
-key("ctrl+g", 1)
-type_text("6\n")
-time.sleep(1)
-key("f9", 2)
-shot("c5-breakpoint")
-key("f5", 45)
-shot("c5-debug")
-key("shift+f5", 5)
-for log in glob.glob(os.path.join(data, "*.log")) + glob.glob(os.path.join(data, "logs", "*.log")):
-    raw = open(log, "rb").read()
-    print("LOG", log, len(raw), flush=True)
-    for line in [l for l in raw.split(b"\n") if b"caf" in l][:12]:
-        print("C2", line[:400], flush=True)
-print("files in data", os.listdir(data), flush=True)
-kill()
+step("setup", setup)
+step("cpp", cpp_project)
+step("python", python_project)
