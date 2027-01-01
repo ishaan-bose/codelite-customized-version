@@ -54,6 +54,7 @@ protected:
     std::vector<TabInfo> m_vTabInfoArr;
     BreakpointInfoArray m_breakpoints;
     wxString m_findInFilesMask;
+    wxString m_tabLayout;
 
 public:
     // Setters
@@ -65,6 +66,10 @@ public:
     {
         m_breakpoints.SetBreakpoints(breakpoints);
     }
+
+    /// How the editor is split into groups of tabs. Empty: one group. The pages are counted as in GetTabInfoArr()
+    void SetTabLayout(const wxString& layout) { m_tabLayout = layout; }
+    const wxString& GetTabLayout() const { return m_tabLayout; }
 
     // Getters
     int GetSelectedTab() const { return m_selectedTab; }

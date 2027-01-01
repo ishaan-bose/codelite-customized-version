@@ -160,9 +160,19 @@ void clSystemSettings::OnSystemColourChanged(wxSysColourChangedEvent& event)
 
 void clSystemSettings::DoColourChangedEvent()
 {
-    // Notify about colours changes
-    clCommandEvent evtColoursChanged(wxEVT_SYS_COLOURS_CHANGED);
-    EventNotifier::Get()->AddPendingEvent(evtColoursChanged);
+    // Notify about colours changes. wxWidgets tells every window about the new colours, and each window that does not
+    // handle it passes it to the application: that is hundreds of calls. One notification is enough for all of them,
+    // and each one makes many windows rebuild their toolbars and styles (a zoom step took seconds on Windows)
+    static bool pending = false;
+    if (pending) {
+        return;
+    }
+    pending = true;
+    EventNotifier::Get()->CallAfter([]() {
+        pending = false;
+        clCommandEvent evtColoursChanged(wxEVT_SYS_COLOURS_CHANGED);
+        EventNotifier::Get()->ProcessEvent(evtColoursChanged);
+    });
 }
 
 wxColour clSystemSettings::GetDefaultPanelColour()

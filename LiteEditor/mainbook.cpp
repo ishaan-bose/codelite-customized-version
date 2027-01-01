@@ -29,6 +29,7 @@
 #include "LSP/LSPManager.hpp"
 #include "MarkdownEditor.hpp"
 #include "WelcomePage.h"
+#include "aui/clAuiBookSerialiser.hpp"
 #include "clEditorFromPage.hpp"
 #include "clFileSystemWatcher.h"
 #include "clIdleEventThrottler.hpp"
@@ -58,6 +59,108 @@
 #include <wx/bitmap.h>
 #include <wx/dcclient.h>
 #include <wx/wupdlock.h>
+
+// The split of the editor is kept in the session (wxWidgets can save it since 3.3)
+#define CL_SAVE_EDITOR_SPLIT (MAINBOOK_AUIBOOK && wxCHECK_VERSION(3, 3, 0))
+
+#if CL_SAVE_EDITOR_SPLIT
+namespace
+{
+/// Translate the page numbers of one group of tabs. Pages without a new number are left out
+void RenumberPages(wxAuiTabLayoutInfo& tab, const std::vector<int>& numbers)
+{
+    const auto renumber = [&numbers](int page) {
+        return page >= 0 && page < static_cast<int>(numbers.size()) ? numbers[page] : wxNOT_FOUND;
+    };
+    for (std::vector<int>* pages : {&tab.pages, &tab.pinned}) {
+        std::vector<int> result;
+        for (int page : *pages) {
+            if (renumber(page) != wxNOT_FOUND) {
+                result.push_back(renumber(page));
+            }
+        }
+        pages->swap(result);
+    }
+}
+
+/// Saves the split with the page numbers of the session instead of those of the notebook. wxWidgets versions do not
+/// agree on what `active` counts, so it is written here: the session number of the page that the group shows
+class SessionSplitSaver : public clAuiSerializer
+{
+public:
+    SessionSplitSaver(const std::vector<int>& numbers, const std::set<int>& shown)
+        : m_numbers(numbers)
+        , m_shown(shown)
+    {
+    }
+
+    void SaveNotebookTabControl(const wxAuiTabLayoutInfo& tab) override
+    {
+        wxAuiTabLayoutInfo copy = tab;
+        RenumberPages(copy, m_numbers);
+        copy.active = 0;
+        for (int page : copy.pages) {
+            if (m_shown.count(page)) {
+                copy.active = page;
+            }
+        }
+        // A group can be left without pages, for example when it only has the Welcome page
+        if (!copy.pages.empty()) {
+            clAuiSerializer::SaveNotebookTabControl(copy);
+        }
+    }
+
+private:
+    const std::vector<int>& m_numbers;
+    const std::set<int>& m_shown;
+};
+
+/// The reverse: from the page numbers of the session to those of the notebook after the files were opened again
+class SessionSplitLoader : public clAuiDeserializer
+{
+public:
+    SessionSplitLoader(const wxString& xml, const std::vector<int>& numbers)
+        : clAuiDeserializer(xml)
+        , m_numbers(numbers)
+    {
+    }
+
+    std::vector<wxAuiTabLayoutInfo> LoadNotebookTabs(const wxString& name) override
+    {
+        std::vector<wxAuiTabLayoutInfo> result;
+        bool has_main_group = false;
+        for (wxAuiTabLayoutInfo& tab : clAuiDeserializer::LoadNotebookTabs(name)) {
+            RenumberPages(tab, m_numbers);
+            if (tab.pages.empty()) {
+                // All its files are gone
+                continue;
+            }
+            const int active = tab.active >= 0 && tab.active < static_cast<int>(m_numbers.size())
+                                   ? m_numbers[tab.active]
+                                   : wxNOT_FOUND;
+            if (active != wxNOT_FOUND) {
+                shown.push_back(active);
+            }
+            // For wxWidgets: the caller shows the right page afterwards
+            tab.active = 0;
+            has_main_group = has_main_group || tab.dock_direction == wxAUI_DOCK_CENTER;
+            result.push_back(tab);
+        }
+        // Without the group in the middle, or with it alone, there is no split to make
+        if (!has_main_group || result.size() < 2) {
+            result.clear();
+        }
+        return result;
+    }
+
+    /// After LoadNotebookTabs(): the page of the notebook that each group shows
+    std::vector<int> shown;
+
+private:
+    const std::vector<int>& m_numbers;
+};
+} // namespace
+#endif
 
 #if wxHAS_MINIMAP
 
@@ -620,6 +723,7 @@ void MainBook::DoRestoreSession(const SessionEntry& session)
 
     // Moving the focus to an editor makes its tab the selected one. Don't do that for every file we open, or the user
     // sees the selection jumping between the tabs until the load is done
+    std::vector<wxWindow*> restored_pages;
     {
         RestoringSessionLocker restoring_locker{m_restoringSession};
         for (size_t i = 0; i < vTabInfoArr.size(); i++) {
@@ -649,6 +753,7 @@ void MainBook::DoRestoreSession(const SessionEntry& session)
                 }
             };
             auto editor = OpenFileAsync(ti.GetFileName(), std::move(cb));
+            restored_pages.push_back(editor ? PageOf(editor) : nullptr);
             if (editor && ti.IsReadOnly()) {
                 // The file is already loaded: lock it now, so that the tab shows the lock icon also before the user
                 // visits it
@@ -662,6 +767,24 @@ void MainBook::DoRestoreSession(const SessionEntry& session)
             }
         }
     }
+
+#if CL_SAVE_EDITOR_SPLIT
+    if (!session.GetTabLayout().empty()) {
+        std::vector<int> numbers;
+        for (wxWindow* page : restored_pages) {
+            numbers.push_back(page ? m_book->GetPageIndex(page) : wxNOT_FOUND);
+        }
+        try {
+            SessionSplitLoader loader{session.GetTabLayout(), numbers};
+            m_book->LoadLayout("editors", loader);
+            for (int page : loader.shown) {
+                m_book->SetSelection(page);
+            }
+        } catch (const std::exception& e) {
+            clWARNING() << "Could not restore the split of the editor:" << e.what() << endl;
+        }
+    }
+#endif
     SelectPage(active_editor);
 
 #if MAINBOOK_AUIBOOK
@@ -1884,6 +2007,31 @@ void MainBook::CreateSession(SessionEntry& session)
         vTabInfoArr.push_back(oTabInfo);
     }
     session.SetTabInfoArr(vTabInfoArr);
+
+#if CL_SAVE_EDITOR_SPLIT
+    session.SetTabLayout(wxEmptyString);
+    if (m_book->GetAllTabCtrls().size() > 1) {
+        // For each page of the notebook: its number in the session
+        std::vector<int> numbers(m_book->GetPageCount(), wxNOT_FOUND);
+        for (size_t i = 0; i < editors.size(); i++) {
+            const int page = PageIndexOf(editors[i]);
+            if (page != wxNOT_FOUND) {
+                numbers[page] = static_cast<int>(i);
+            }
+        }
+        std::set<int> shown;
+        for (wxAuiTabCtrl* tabs : m_book->GetAllTabCtrls()) {
+            const int active = tabs->GetActivePage();
+            const int page = active == wxNOT_FOUND ? wxNOT_FOUND : PageIndexOf(tabs->GetWindowFromIdx(active));
+            if (page != wxNOT_FOUND && numbers[page] != wxNOT_FOUND) {
+                shown.insert(numbers[page]);
+            }
+        }
+        SessionSplitSaver saver{numbers, shown};
+        m_book->SaveLayout("editors", saver);
+        session.SetTabLayout(saver.GetXML());
+    }
+#endif
 
     // Set the "Find In Files" file mask for this workspace
     FindReplaceData frd;
