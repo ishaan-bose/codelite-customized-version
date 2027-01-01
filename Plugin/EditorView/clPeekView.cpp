@@ -473,6 +473,7 @@ void clPeekView::DoUpdate()
     m_panel->SetSize(0, y - top, editor_size.x, height);
     m_panel->Layout();
     if (!IsShown()) {
+        DrawingUtils::DrawOver(GetParent(), m_ctrl);
         Show();
         Raise();
     }

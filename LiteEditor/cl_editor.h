@@ -366,7 +366,7 @@ public:
      * @param commentSymbol the comment symbol to insert (e.g. "//")
      * @param commentStyle the wxSTC line comment style
      */
-    void ToggleLineComment(const wxString& commentSymbol, int commentStyle) override;
+    void ToggleLineComment(const wxString& commentSymbol, int commentStyle, int mode = 0) override;
 
     /**
      * @brief block comment the selection

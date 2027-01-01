@@ -117,7 +117,7 @@ void SideBar::CreateGUIControls()
 
     // Calculate the widest tab (the one with the 'Workspace' label)
     int xx, yy;
-    wxFont fnt = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
+    wxFont fnt = clTheme::UIFont();
     wxWindow::GetTextExtent(WorkspaceLabel(), &xx, &yy, nullptr, nullptr, &fnt);
 
     mainSizer->Add(m_book, 1, wxEXPAND | wxALL, 0);
@@ -176,6 +176,13 @@ void SideBar::CreateGUIControls()
     if (m_book->GetPageCount() > 0) {
         m_book->SetSelection((size_t)0);
     }
+    // A click on the Search icon: the user wants to type what to look for
+    m_book->Bind(wxEVT_SIDEBAR_SELECTION_CHANGED, [this](clCommandEvent& event) {
+        event.Skip();
+        if (event.GetString() == SearchView::GetViewName()) {
+            m_searchView->FocusFindBox();
+        }
+    });
     m_mgr->Update();
 }
 

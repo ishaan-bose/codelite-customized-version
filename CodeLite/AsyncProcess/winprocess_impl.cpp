@@ -196,7 +196,8 @@ wxString ArrayJoin(const wxArrayString& args, size_t flags)
         arr.reserve(args.size());
         arr = args;
         for (auto& arg : arr) {
-            if (arg.Contains(" ")) {
+            // The programs of MSYS2 also read ' as a quote, unless it is between double quotes
+            if (arg.Contains(" ") || arg.Contains("'")) {
                 // escape any " before we start escaping
                 arg.Replace("\"", "\\\"");
                 // now wrap with double quotes
@@ -390,6 +391,11 @@ IProcess* WinProcessImpl::Execute(
         }
     }
 
+    if (flags & IProcessKillTree) {
+        // It must be in the job before it starts another program
+        creationFlags |= CREATE_SUSPENDED;
+    }
+
     LOG_IF_TRACE { clDEBUG1() << "Running process:" << cmd << endl; }
     BOOL ret = FALSE;
     {
@@ -407,6 +413,14 @@ IProcess* WinProcessImpl::Execute(
 
     if (ret) {
         prc->dwProcessId = prc->piProcInfo.dwProcessId;
+        if (flags & IProcessKillTree) {
+            prc->m_job = ::CreateJobObject(nullptr, nullptr);
+            if (prc->m_job && !::AssignProcessToJobObject(prc->m_job, prc->piProcInfo.hProcess)) {
+                ::CloseHandle(prc->m_job);
+                prc->m_job = nullptr;
+            }
+            ::ResumeThread(prc->piProcInfo.hThread);
+        }
     } else {
         int err = GetLastError();
         wxUnusedVar(err);
@@ -541,6 +555,9 @@ void WinProcessImpl::Cleanup()
     m_thr = nullptr;
 
     // terminate the process
+    if (m_job && IsAlive()) {
+        ::TerminateJobObject(m_job, 1);
+    }
     if (IsAlive()) {
         const auto tree = ProcUtils::GetProcTree(GetPid());
 
@@ -565,6 +582,12 @@ void WinProcessImpl::Cleanup()
         CLOSE_HANDLE(hChildStderrRdDup);
     }
 
+    if (m_job) {
+        // This does not end the programs of the job
+        ::CloseHandle(m_job);
+        m_job = nullptr;
+    }
+
     CLOSE_HANDLE(piProcInfo.hProcess);
     CLOSE_HANDLE(piProcInfo.hThread);
 
@@ -586,6 +609,36 @@ void WinProcessImpl::StartReaderThread()
     m_thr->SetNotifyWindow(m_parent);
     m_thr->Start();
 }
+
+namespace
+{
+// Programs do not agree on an encoding: GCC writes UTF-8 while make writes the ANSI code page. One output block can
+// hold lines of both, so when the block is not valid UTF-8, decide line by line
+wxString DecodeOutput(const char* data, size_t length)
+{
+    wxString text(data, wxConvUTF8, length);
+    if (!text.empty() || length == 0) {
+        return text;
+    }
+
+    wxCSConv ansi(wxFONTENCODING_SYSTEM);
+    size_t start = 0;
+    while (start < length) {
+        const char* newline = static_cast<const char*>(memchr(data + start, '\n', length - start));
+        const size_t count = newline ? static_cast<size_t>(newline - (data + start)) + 1 : length - start;
+        wxString line(data + start, wxConvUTF8, count);
+        if (line.empty()) {
+            line = wxString(data + start, ansi, count);
+        }
+        if (line.empty()) {
+            line = wxString::From8BitData(data + start, count);
+        }
+        text << line;
+        start += count;
+    }
+    return text;
+}
+} // namespace
 
 bool WinProcessImpl::DoReadFromPipe(HANDLE pipe, wxString& buff, std::string& raw_buff)
 {
@@ -612,11 +665,7 @@ bool WinProcessImpl::DoReadFromPipe(HANDLE pipe, wxString& buff, std::string& ra
             raw_buff.append(m_buffer, dwRead);
 
             // Success read
-            tmpBuff = wxString(m_buffer, wxConvUTF8, dwRead);
-            if (tmpBuff.IsEmpty() && dwRead > 0) {
-                // conversion failed
-                tmpBuff = wxString::From8BitData(m_buffer, dwRead);
-            }
+            tmpBuff = DecodeOutput(m_buffer, dwRead);
             buff.reserve(buff.size() + tmpBuff.size() + 1);
             buff.Append(tmpBuff);
             read_something = true;
@@ -630,6 +679,9 @@ bool WinProcessImpl::DoReadFromPipe(HANDLE pipe, wxString& buff, std::string& ra
 void WinProcessImpl::Terminate()
 {
     // terminate the process
+    if (m_job) {
+        ::TerminateJobObject(m_job, 1);
+    }
     if (IsAlive()) {
         const std::set<unsigned long> tree = ProcUtils::GetProcTree(GetPid());
 
@@ -658,5 +710,16 @@ void WinProcessImpl::Detach()
 }
 
 void WinProcessImpl::Signal(wxSignal sig) { wxKill(GetPid(), sig, nullptr, wxKILL_CHILDREN); }
+
+std::optional<int> WinProcessImpl::GetExitCode() const
+{
+    DWORD code = 0;
+    // The end of the output can come a moment before the end of the program
+    if (!piProcInfo.hProcess || ::WaitForSingleObject(piProcInfo.hProcess, 2000) != WAIT_OBJECT_0 ||
+        !::GetExitCodeProcess(piProcInfo.hProcess, &code)) {
+        return std::nullopt;
+    }
+    return static_cast<int>(code);
+}
 
 #endif //__WXMSW__

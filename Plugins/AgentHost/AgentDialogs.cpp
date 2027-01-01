@@ -228,7 +228,11 @@ bool AskAgentRisk()
           _("The files of your project, including any passwords in them, go to the AI company."),
           _("A download that you allow could send your files to somebody else."),
           _("The AI can delete or break files in the project. Keep a copy of what is important."),
+#ifdef __WXMSW__
+          _("A flaw in the lock or in Windows could let the AI out.")}) {
+#else
           _("A flaw in the lock or in Linux could let the AI out.")}) {
+#endif
         sizer->Add(NewText(&dialog, wxString::FromUTF8("\xE2\x80\xA2  ") + example), Row());
     }
     auto* end = NewText(&dialog, _("By continuing, you accept all risk."));

@@ -1,5 +1,6 @@
 #include "clScrolledPanel.h"
 
+#include "Theme/clTheme.hpp"
 #include "clIdleEventThrottler.hpp"
 #include "clScrollBar.h"
 #include "clSystemSettings.h"
@@ -475,7 +476,7 @@ void clScrolledPanel::DoCancelDrag()
 
 wxFont clScrolledPanel::GetDefaultFont()
 {
-    wxFont f = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
+    wxFont f = clTheme::UIFont();
     return f;
 }
 

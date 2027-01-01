@@ -1,5 +1,6 @@
 #include "MarkdownEditor.hpp"
 
+#include "Theme/clTheme.hpp"
 #include "aui/clAuiToolBarArt.h"
 #include "bitmap_loader.h"
 #include "cl_config.h"
@@ -169,7 +170,7 @@ clRichTextMarkdownRenderer::Theme MarkdownEditor::MakeViewTheme() const
     // of the font of the style
     wxFont editor_font = m_editor->StyleGetFont(wxSTC_STYLE_DEFAULT);
     editor_font.SetFractionalPointSize(std::max(1.0, editor_font.GetFractionalPointSize() + m_editor->GetZoom()));
-    wxFont text_font = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
+    wxFont text_font = clTheme::UIFont();
     text_font.SetFractionalPointSize(editor_font.GetFractionalPointSize());
     return clRichTextMarkdownRenderer::MakeTheme(text_font,
                                                  editor_font,

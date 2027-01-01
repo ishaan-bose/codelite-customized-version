@@ -147,19 +147,12 @@ bool CompilersDetectorManager::FoundMinGWCompiler() const
 void CompilersDetectorManager::MSWSuggestToDownloadMinGW(bool prompt)
 {
 #ifdef __WXMSW__
-    if (!prompt || ::wxMessageBox(_("Could not locate any MinGW compiler installed on your machine, would you like to "
-                                    "install one now?"),
-                                  "CodeLite",
-                                  wxYES_NO | wxCANCEL | wxYES_DEFAULT | wxCENTER | wxICON_QUESTION) == wxYES) {
-
-        // open the install compiler page
-        ::wxLaunchDefaultBrowser("https://docs.codelite.org/build/mingw_builds/#prepare-a-working-environment");
-
-        // Prompt the user on how to proceed
-        ::wxMessageBox(_("After the installation process is done\nClick the 'Scan' button"),
-                       "CodeLite",
-                       wxOK | wxCENTER | wxICON_INFORMATION);
-    }
+    wxUnusedVar(prompt);
+    // "Set Up This Computer" downloads the tools. CodeLite opens it by itself on the first start
+    ::wxMessageBox(_("There is no C++ compiler on this computer yet. You do not need to install one by hand: "
+                     "CodeLite downloads it for you in the menu Tools, Set Up This Computer."),
+                   "CodeLite",
+                   wxOK | wxCENTER | wxICON_INFORMATION);
 #endif // __WXMSW__
 }
 

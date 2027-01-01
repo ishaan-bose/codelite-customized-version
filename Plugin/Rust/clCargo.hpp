@@ -49,6 +49,10 @@ WXDLLIMPEXP_SDK wxString GetRustupHome();
 /// The folder of the default toolchain of rustup, for example ~/.rustup/toolchains/stable-x86_64-unknown-linux-gnu.
 /// Empty: there is none
 WXDLLIMPEXP_SDK wxString GetToolchain();
+
+/// Windows only: the name of the GNU toolchain that CodeLite uses when the usual one of the user is for Microsoft's
+/// compiler, which gdb can not debug. Empty otherwise
+WXDLLIMPEXP_SDK wxString GetForcedToolchain();
 /// The name of the default toolchain in the text of ~/.rustup/settings.toml
 WXDLLIMPEXP_SDK wxString ParseDefaultToolchain(const wxString& settings);
 
@@ -75,6 +79,9 @@ WXDLLIMPEXP_SDK wxString GetCrateName(const wxString& name);
 // ---------------------------------------------------------------------------
 
 /// Is there a Cargo.toml at the top of this folder?
+/// Is `path` inside `folder`? On Windows, both kinds of slashes and any letter case count
+WXDLLIMPEXP_SDK bool IsInFolder(const wxString& path, const wxString& folder);
+
 WXDLLIMPEXP_SDK bool IsProject(const wxString& folder);
 
 /// The nearest folder with a Cargo.toml: the folder of `path` or one above it, but never above `top`. Can be empty

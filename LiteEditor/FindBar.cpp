@@ -27,6 +27,9 @@
 #include <wx/stopwatch.h>
 #include <wx/textctrl.h>
 #include <wx/xrc/xmlres.h>
+#ifdef __WXMSW__
+#include <wx/msw/wrapwin.h>
+#endif
 
 namespace
 {
@@ -133,6 +136,11 @@ void FindBar::CreateControls()
         auto field = new wxTextCtrl(
             this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxTE_PROCESS_ENTER | wxTE_RICH2);
         field->SetHint(hint);
+#ifdef __WXMSW__
+        // A rich text field does not take the colours of the dark mode by itself
+        field->SetBackgroundColour(clTheme::Get(clThemeColour::kInputBg));
+        field->SetForegroundColour(clTheme::Get(clThemeColour::kText));
+#endif
         field->SetMinSize(wxSize(clTheme::Scale(80), -1));
         field->Bind(wxEVT_KEY_DOWN, &FindBar::OnKeyDown, this);
         return field;
@@ -330,6 +338,17 @@ void FindBar::Place()
     const int height = GetSizer()->CalcMin().y;
     const wxRect rect{
         area.GetRight() - gap - width + 1, m_atBottom ? area.GetBottom() - gap - height + 1 : area.y, width, height};
+
+#ifdef __WXMSW__
+    // Windows lets a window that is below paint over one that is above, unless the one below has this style. Without it
+    // the editor painted over the bar, and the text fields could not be seen. wxCLIP_SIBLINGS does nothing here
+    for (wxWindow* sibling : parent->GetChildren()) {
+        if (sibling != this && !sibling->IsTopLevel()) {
+            const HWND handle = static_cast<HWND>(sibling->GetHandle());
+            ::SetWindowLongPtr(handle, GWL_STYLE, ::GetWindowLongPtr(handle, GWL_STYLE) | WS_CLIPSIBLINGS);
+        }
+    }
+#endif
 
     const bool is_new = !IsShown();
     if (rect != GetRect()) {

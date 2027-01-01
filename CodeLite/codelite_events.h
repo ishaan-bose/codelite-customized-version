@@ -38,6 +38,8 @@
 
 // clientData is nullptr
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_INIT_DONE, wxCommandEvent);
+// New tools were added to the PATH of CodeLite
+wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_TOOLS_PATH_CHANGED, clCommandEvent);
 
 // wxCommandEvent::GetString() will return the node name modified
 wxDECLARE_EXPORTED_EVENT(WXDLLIMPEXP_CL, wxEVT_EDITOR_CONFIG_CHANGED, wxCommandEvent);

@@ -5,9 +5,34 @@
 #include <cctype>
 #include <fstream>
 #include <optional>
+#include <regex>
 
 namespace
 {
+/// The sentences of a note that do not speak about Ubuntu or its package manager
+std::string WithoutUbuntuAdvice(const std::string& note)
+{
+    static const std::regex advice{"sudo |\\bapt\\b|\\bApt\\b|Ubuntu|\\.deb\\b|lib[a-z0-9.+-]*-dev\\b"};
+    std::string result;
+    size_t start = 0;
+    while (start < note.size()) {
+        // A sentence ends with ". " before a capital letter or a number. "e.g. this" stays in one piece
+        size_t end = start;
+        while ((end = note.find(". ", end)) != std::string::npos && end + 2 < note.size() &&
+               !std::isupper(static_cast<unsigned char>(note[end + 2])) &&
+               !std::isdigit(static_cast<unsigned char>(note[end + 2]))) {
+            end += 2;
+        }
+        end = end == std::string::npos ? note.size() : end + 1;
+        const std::string sentence = note.substr(start, end - start);
+        if (!std::regex_search(sentence, advice)) {
+            result += (result.empty() ? "" : " ") + sentence;
+        }
+        start = end + 1;
+    }
+    return result;
+}
+
 std::string ToLower(std::string text)
 {
     std::ranges::transform(text, text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -180,6 +205,9 @@ std::vector<std::string> clCppLibrary::GetSystemPackages() const
         // A new Ubuntu has no curl, and vcpkg stops without these
         std::vector<std::string> tools{"git", "curl", "zip", "unzip", "tar"};
         tools.push_back(system == "rpm" ? "/usr/bin/pkg-config" : system == "pacman" ? "pkgconf" : "pkg-config");
+        if (system == "msys2") {
+            tools = {"mingw-w64-ucrt-x86_64-git", "curl", "zip", "unzip", "tar", "mingw-w64-ucrt-x86_64-pkgconf"};
+        }
         for (const auto& tool : tools) {
             if (std::ranges::find(packages, tool) == packages.end()) {
                 packages.push_back(tool);
@@ -273,7 +301,7 @@ std::string clLibraryCatalog::Load(const std::filesystem::path& folder, const st
 
 void clLibraryCatalog::UseSystem(const std::filesystem::path& folder, const std::string& system)
 {
-    if (system != "rpm" && system != "pacman") {
+    if (system != "rpm" && system != "pacman" && system != "msys2") {
         return;
     }
     std::ifstream file{folder / "system-packages.json"};
@@ -304,8 +332,41 @@ void clLibraryCatalog::UseSystem(const std::filesystem::path& folder, const std:
         list = std::move(packages);
     };
 
+    // Windows: some libraries are taken ready from MSYS2, and others do not work
+    nlohmann::json windows;
+    if (system == "msys2") {
+        std::ifstream windows_file{folder / "windows-libraries.json"};
+        windows = nlohmann::json::parse(windows_file, nullptr, false);
+    }
+    const auto find_windows = [&windows](const char* list, const std::string& name) -> const nlohmann::json* {
+        if (!windows.is_object() || !windows.contains(list) || !windows[list].is_object()) {
+            return nullptr;
+        }
+        const auto item = windows[list].find(name);
+        return item == windows[list].end() ? nullptr : &*item;
+    };
+
     for (auto& library : m_libraries) {
         library.system = system;
+        if (const auto* ready = find_windows("ready", library.name); ready && ready->is_object()) {
+            library.package = GetString(*ready, "package");
+            library.system_packages = GetStrings(*ready, "install");
+            library.links = GetStrings(*ready, "links");
+            library.target_lines = GetStrings(*ready, "target_lines");
+            library.root_lines.clear();
+            library.configs.clear();
+            library.parts.clear();
+            library.needs.clear();
+            library.copy.clear();
+            library.system_copy = !library.package.empty();
+            continue;
+        }
+        if (const auto* reason = find_windows("unavailable", library.name); reason && reason->is_string()) {
+            library.install = clCppLibrary::Install::kByHand;
+            library.note = "CodeLite can not install it on Windows. " + reason->get<std::string>() +
+                           (library.note.empty() ? "" : " " + library.note);
+            continue;
+        }
         for (auto& part : library.parts) {
             std::string unknown;
             translate(part.system_packages, unknown);
@@ -340,6 +401,13 @@ void clLibraryCatalog::UseSystem(const std::filesystem::path& folder, const std:
         library.note = (is_known ? "It also needs what Ubuntu calls " : "Ubuntu calls it ") + unknown +
                        ". CodeLite does not know the name on your system: install it with your package manager." +
                        (library.note.empty() ? "" : " " + library.note);
+    }
+
+    // The notes were written for Ubuntu. On Windows, advice such as "sudo apt install" only confuses
+    if (system == "msys2") {
+        for (auto& library : m_libraries) {
+            library.note = WithoutUbuntuAdvice(library.note);
+        }
     }
 }
 

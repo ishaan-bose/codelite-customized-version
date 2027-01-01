@@ -145,6 +145,7 @@
 #include <wx/richmsgdlg.h>
 #include <wx/settings.h>
 #include <wx/stc/stc.h>
+#include <wx/weakref.h>
 
 #ifdef __WXGTK__
 #include <gtk/gtk.h>
@@ -743,6 +744,8 @@ EVT_MENU(XRCID("add_multi_impl"), clMainFrame::OnCppContextMenu)
 EVT_MENU(XRCID("find_references"), clMainFrame::OnCppContextMenu)
 EVT_MENU(XRCID("comment_selection"), clMainFrame::OnCppContextMenu)
 EVT_MENU(XRCID("comment_line"), clMainFrame::OnCppContextMenu)
+EVT_MENU(XRCID("comment_lines"), clMainFrame::OnCppContextMenu)
+EVT_MENU(XRCID("uncomment_lines"), clMainFrame::OnCppContextMenu)
 EVT_MENU(XRCID("retag_file"), clMainFrame::OnCppContextMenu)
 
 //-----------------------------------------------------------------
@@ -1068,6 +1071,10 @@ void clMainFrame::Construct()
     EventNotifier::Get()->Bind(wxEVT_BITMAPS_UPDATED, &clMainFrame::OnBitmapsUpdated, this);
 
     // Zoom of the whole program
+    Bind(wxEVT_DPI_CHANGED, [](wxDPIChangedEvent& event) {
+        event.Skip();
+        clThemeManager::Get().OnScreenScaleChanged();
+    });
     Bind(wxEVT_MENU, [](wxCommandEvent&) { clThemeManager::Get().Zoom(1); }, XRCID("app_zoom_in"));
     Bind(wxEVT_MENU, [](wxCommandEvent&) { clThemeManager::Get().Zoom(-1); }, XRCID("app_zoom_out"));
     Bind(wxEVT_MENU, [](wxCommandEvent&) { clThemeManager::Get().Zoom(0); }, XRCID("app_zoom_reset"));
@@ -1204,6 +1211,8 @@ void clMainFrame::AddKeyboardAccelerators()
          {"to_upper", _("Make Uppercase"), "Ctrl-Shift-U"},
          {"insert_doxy_comment", _("Insert Comment Block"), "Ctrl-Shift-D"},
          {"comment_line", _("Toggle Line Comment"), "Ctrl-/"},
+         {"comment_lines", _("Add Line Comment")},
+         {"uncomment_lines", _("Remove Line Comment")},
          {"comment_selection", _("Toggle Block Comment"), "Ctrl-Shift-/"},
          {"transpose_lines", _("Transpose Lines"), "Ctrl-T"},
          {"move_line_up", _("Move Line Up"), "Ctrl-Shift-UP"},
@@ -1425,7 +1434,7 @@ void clMainFrame::CreateGUIControls()
     int captionSize = (int)(height * 1.5);
 #endif
 
-    m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_CAPTION_SIZE, captionSize);
+    m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_CAPTION_SIZE, ToDIP(captionSize));
     m_mgr.GetArtProvider()->SetColor(wxAUI_DOCKART_SASH_COLOUR, DrawingUtils::GetPanelBgColour());
 
 #ifdef __WXMSW__
@@ -1444,7 +1453,7 @@ void clMainFrame::CreateGUIControls()
     clCxxWorkspaceST::Get()->SetStartupDir(ManagerST::Get()->GetStartupDirectory());
 
     m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_PANE_BORDER_SIZE, 0);
-    m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_PANE_BUTTON_SIZE, GetBestXButtonSize(this));
+    m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_PANE_BUTTON_SIZE, ToDIP(GetBestXButtonSize(this)));
     m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_SASH_SIZE, 4);
 
     CloseMenusWithTheirProgram();
@@ -1538,11 +1547,14 @@ void clMainFrame::CreateGUIControls()
     long container_style = wxBORDER_NONE | wxTAB_TRAVERSAL;
     wxPanel* container = new wxPanel(m_mainPanel, wxID_ANY, wxDefaultPosition, wxDefaultSize, container_style);
 
-    EventNotifier::Get()->Bind(wxEVT_SYS_COLOURS_CHANGED, [container](clCommandEvent& e) {
+    // A change of the colours between dark and light posts this event once more while CodeLite closes, when the
+    // panel is already gone. A plain pointer crashed there
+    EventNotifier::Get()->Bind(wxEVT_SYS_COLOURS_CHANGED, [panel = wxWeakRef<wxWindow>(container)](clCommandEvent& e) {
         e.Skip();
-        wxUnusedVar(container);
 #ifndef __WXMAC__
-        container->SetBackgroundColour(clSystemSettings::GetDefaultPanelColour());
+        if (panel) {
+            panel->SetBackgroundColour(clSystemSettings::GetDefaultPanelColour());
+        }
 #endif
     });
 
@@ -1560,6 +1572,8 @@ void clMainFrame::CreateGUIControls()
 
     // The debugger toolbar floats above the editor, so it is not part of the sizer
     m_debuggerToolbar = new DebuggerToolBar(container);
+    // it and the message bar stay over the editor
+    DrawingUtils::DrawOver(container, m_mainBook);
 
     m_mainBook->SetFindBar(new FindBar(m_mainPanel));
     m_mainBook->SetEditorBar(navbar);
@@ -1651,7 +1665,8 @@ void clMainFrame::CreateGUIControls()
 void clMainFrame::DoShowToolbars(bool show, bool update)
 {
     wxUnusedVar(update);
-    m_pluginsToolbar->Show(show);
+    // The plugins add its buttons. Without any, it is only an empty strip
+    m_pluginsToolbar->Show(show && !m_pluginsToolbar->GetButtons().empty());
     Layout();
 }
 
@@ -1712,7 +1727,7 @@ namespace
 {
 wxBitmap load_bitmap_from_bundle(const wxString& name, int toolsize, wxWindow* win)
 {
-    const wxSize size{clTheme::Scale(toolsize), clTheme::Scale(toolsize)};
+    const wxSize size{clTheme::ScaleDIP(toolsize), clTheme::ScaleDIP(toolsize)};
     return ::clLoadIcon(name, size, clSystemSettings::IsDark()).GetBitmapFor(win);
 }
 
@@ -1889,7 +1904,7 @@ void clMainFrame::Bootstrap()
     }
     if (!clConfig::Get().Read(kConfigBootstrapCompleted, false)) {
         clConfig::Get().Write(kConfigBootstrapCompleted, true);
-#ifdef __WXGTK__
+#if defined(__WXGTK__) || defined(__WXMSW__)
         // After the wizard, which can start CodeLite again
         clConfig::Get().Write("setup/show-computer-window", true);
 #endif
@@ -2185,6 +2200,8 @@ void clMainFrame::OnClose(wxCloseEvent& event)
         event.Skip(false);
         return;
     }
+    // The user answered for every file that was not saved
+    m_unsavedBackup.Discard();
 
 #if clENABLE_PERF
     if (m_uiHangDetector) {
@@ -2415,6 +2432,10 @@ void clMainFrame::OnFileOpen(wxCommandEvent& WXUNUSED(event))
         if (project) {
             open_path = project->GetFileName().GetPath();
         }
+    }
+    if (open_path.empty()) {
+        // For example, an "Untitled" file
+        open_path = GetUserFolder();
     }
 
     wxFileDialog* dlg = new wxFileDialog(this,
@@ -2704,7 +2725,7 @@ void clMainFrame::OnProjectAddProject(wxCommandEvent& event)
                        "All Files (*)|*");
     wxFileDialog* dlg = new wxFileDialog(this,
                                          _("Open Project"),
-                                         wxEmptyString,
+                                         GetUserFolder(),
                                          wxEmptyString,
                                          ALL,
                                          wxFD_OPEN | wxFD_FILE_MUST_EXIST,
@@ -3530,7 +3551,7 @@ void clMainFrame::OnImportMSVS(wxCommandEvent& e)
 
     wxFileDialog dlg(this,
                      _("Open IDE Solution/Workspace File"),
-                     wxEmptyString,
+                     GetUserFolder(),
                      wxEmptyString,
                      ALL,
                      wxFD_OPEN | wxFD_FILE_MUST_EXIST,
@@ -3891,6 +3912,12 @@ void clMainFrame::CompleteInitialization()
     // Initialise the scripting engine.
     CodeLiteLUA::Initialise();
 
+    // After the tabs of the last time: offer the text that was not saved when CodeLite was killed
+    EventNotifier::Get()->Bind(wxEVT_INIT_DONE, [this](wxCommandEvent& event) {
+        event.Skip();
+        CallAfter([this]() { m_unsavedBackup.Start(); });
+    });
+
     // Register the file system workspace type
     clWorkspaceManager::Get().RegisterWorkspace(new clFileSystemWorkspace(true));
 
@@ -4015,7 +4042,7 @@ void clMainFrame::CompleteInitialization()
     UpdateAUI();
     m_mgr.UseBestSizes();
     m_defaultLayout = m_mgr.SavePerspective();
-    m_defaultLayoutZoom = clTheme::Scale(100);
+    m_defaultLayoutZoom = clTheme::ScaleDIP(100);
     Layout();
     SelectBestEnvSet();
 
@@ -4148,8 +4175,39 @@ void clMainFrame::CompleteInitialization()
     m_mgr.Update();
 }
 
+wxString clMainFrame::GetUserFolder()
+{
+    auto workspace = clWorkspaceManager::Get().GetWorkspace();
+    return workspace && wxDirExists(workspace->GetDir()) ? workspace->GetDir() : wxGetHomeDir();
+}
+
+void clMainFrame::RememberNormalRect()
+{
+    if (!IsMaximized() && !IsFullScreen() && !IsIconized() && IsShown()) {
+        m_normalRect = wxRect(GetScreenPosition(), GetSize());
+    }
+    if (IsShown() && !IsIconized() && !IsFullScreen() && IsMaximized() != m_savedMaximized) {
+        m_savedMaximized = IsMaximized();
+        m_frameGeneralInfo.SetFrameSize(m_normalRect.GetSize());
+        m_frameGeneralInfo.SetFramePosition(m_normalRect.GetPosition());
+        SetFrameFlag(m_savedMaximized, CL_MAXIMIZE_FRAME);
+        EditorConfigST::Get()->WriteObject("GeneralInfo", &m_frameGeneralInfo);
+    }
+}
+
 void clMainFrame::RestoreFrameSizeAndPosition()
 {
+    m_normalRect = wxRect(m_frameGeneralInfo.GetFramePosition(), m_frameGeneralInfo.GetFrameSize());
+    m_savedMaximized = m_frameGeneralInfo.GetFlags() & CL_MAXIMIZE_FRAME;
+    Bind(wxEVT_SIZE, [this](wxSizeEvent& event) {
+        event.Skip();
+        // The window is not yet marked as maximised while some of these events are sent
+        CallAfter(&clMainFrame::RememberNormalRect);
+    });
+    Bind(wxEVT_MOVE, [this](wxMoveEvent& event) {
+        event.Skip();
+        CallAfter(&clMainFrame::RememberNormalRect);
+    });
     SetPosition(m_frameGeneralInfo.GetFramePosition());
     SetSize(m_frameGeneralInfo.GetFrameSize());
     Maximize(m_frameGeneralInfo.GetFlags() & CL_MAXIMIZE_FRAME);
@@ -5381,15 +5439,12 @@ bool clMainFrame::SaveLayoutAndSession()
     }
 
     // save general information
-    if (IsMaximized()) {
-        m_frameGeneralInfo.SetFrameSize(wxSize(800, 600));
-    } else {
-        m_frameGeneralInfo.SetFrameSize(this->GetSize());
-    }
+    RememberNormalRect();
+    m_frameGeneralInfo.SetFrameSize(m_normalRect.GetSize());
 #ifdef __WXMAC__
     m_frameGeneralInfo.SetFramePosition(wxPoint(50, 50));
 #else
-    m_frameGeneralInfo.SetFramePosition(this->GetScreenPosition());
+    m_frameGeneralInfo.SetFramePosition(m_normalRect.GetPosition());
 #endif
 
     EditorConfigST::Get()->Begin();
@@ -6013,7 +6068,7 @@ void clMainFrame::OnFileSaveUI(wxUpdateUIEvent& event)
 {
     const auto editor = GetMainBook()->GetActiveEditor();
     if (editor) {
-        event.Enable(editor->IsModified());
+        event.Enable(editor->GetModify());
         return;
     }
 
@@ -6281,7 +6336,11 @@ void clMainFrame::OnShowToolbar(wxCommandEvent& event)
     clConfig::Get().Write(kConfigShowToolBar, m_pluginsToolbar->IsShown());
 }
 
-void clMainFrame::OnShowToolbarUI(wxUpdateUIEvent& event) { event.Check(GetPluginsToolBar()->IsShown()); }
+void clMainFrame::OnShowToolbarUI(wxUpdateUIEvent& event)
+{
+    event.Enable(!GetPluginsToolBar()->GetButtons().empty());
+    event.Check(GetPluginsToolBar()->IsShown());
+}
 
 void clMainFrame::ShowOrHideCaptions()
 {
@@ -6897,8 +6956,8 @@ void clMainFrame::OnBitmapsUpdated(clCommandEvent& event)
 #ifndef __WXMAC__
     // The title bars of the panels follow the zoom too
     const int button_size = GetBestXButtonSize(this);
-    m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_CAPTION_SIZE, button_size + clTheme::Get(clThemeSize::kGap));
-    m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_PANE_BUTTON_SIZE, button_size);
+    m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_CAPTION_SIZE, ToDIP(button_size) + clTheme::ScaleDIP(4));
+    m_mgr.GetArtProvider()->SetMetric(wxAUI_DOCKART_PANE_BUTTON_SIZE, ToDIP(button_size));
     m_mgr.Update();
 #endif
 }

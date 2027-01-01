@@ -65,6 +65,18 @@ wxFileName GetIconsFolder(const wxString& folder)
     return path;
 }
 
+/// The size of an icon bundle of `pixels` x `pixels`
+wxSize GetIconSize(int pixels, const wxWindow* win)
+{
+#ifdef __WXGTK__
+    return clGetSize(wxSize(pixels, pixels), win);
+#else
+    // wxWidgets scales a bundle for the screen by itself
+    wxUnusedVar(win);
+    return wxSize(clTheme::ScaleDIP(pixels), clTheme::ScaleDIP(pixels));
+#endif
+}
+
 wxBitmapBundle LoadSvg(const wxFileName& file, const wxSize& size)
 {
     if (file.GetDirs().Last() != LINE_ICONS) {
@@ -156,7 +168,7 @@ void BitmapLoader::LoadSVGFiles(bool darkTheme)
         return;
     }
 
-    const wxSize size = clGetSize(wxSize(16, 16), nullptr);
+    const wxSize size = GetIconSize(16, nullptr);
     for (const wxString& folder : {wxString(LINE_ICONS), wxString(darkTheme ? "dark-theme" : "light-theme")}) {
         const wxString path = GetIconsFolder(folder).GetPath();
         if (!wxFileName::DirExists(path)) {
@@ -402,6 +414,8 @@ wxString clMimeBitmaps::GetBundleName(int type) const
 void clMimeBitmaps::Clear()
 {
     m_bitmaps.clear();
+    // Without this, each reload (zoom, colours) kept all the older ones: Windows ends a program with 10,000 of them
+    m_disabled_bitmaps.clear();
     m_bundleNames.clear();
     m_fileIndexMap.clear();
 }
@@ -709,7 +723,7 @@ static wxBitmap LoadSidebarBitmapInternal(const wxString& name, wxWindow* win, b
     }
 
     const wxSize button_size{24, 24};
-    auto bmpbundle = ::clLoadIcon(name, clGetSize(button_size, win), dark_theme);
+    auto bmpbundle = ::clLoadIcon(name, GetIconSize(button_size.x, win), dark_theme);
     if (!bmpbundle.IsOk()) {
         return wxNullBitmap;
     }

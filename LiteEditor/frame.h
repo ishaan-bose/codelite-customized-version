@@ -37,6 +37,7 @@
 #include "clNewProjectDlg.hpp"
 #include "clStatusBar.h"
 #include "clToolBar.h"
+#include "clUnsavedBackup.hpp"
 #include "cl_aui_tool_stickness.h"
 #include "cl_command_event.h"
 #include "cl_editor.h"
@@ -100,6 +101,7 @@ struct StartPageData {
 
 /// The title of the main window, when the user did not choose another one
 inline const char* const kFrameTitleDefaultPattern = "$filename - $project - CodeLite";
+
 
 class clMainFrame : public wxFrame
 {
@@ -723,10 +725,24 @@ private:
     TagsOptionsData m_tagsOptionsData;
     DebuggerPane* m_debuggerPane;
     ePostBuildEndAction m_postBuildEndAction{ePostBuildEndAction::kNone};
+    clUnsavedBackup m_unsavedBackup; // copies of the text that is not saved
     wxString m_droppedProjectFolder;
     wxTimer m_sizeCheckTimer; // looks at the window size a few times after the start
     int m_sizeChecks = 0;
     GeneralInfo m_frameGeneralInfo;
+    /// Where the window is when it is not maximised or full screen: this is what is saved, so that
+    /// "Restore" gives it back after the next start
+    wxRect m_normalRect;
+    /// What the settings say about the maximised window: written when it changes, so that it is right after a crash too
+    bool m_savedMaximized = false;
+    void RememberNormalRect();
+
+public:
+    /// Where a file dialog starts when no file gives a folder: the folder of the workspace, or the home folder.
+    /// Without it, Windows starts in the folder of the program
+    static wxString GetUserFolder();
+
+private:
     std::map<int, std::pair<wxString, std::function<void()>>> m_panes;
     bool m_highlightWord{false};
     DockablePaneMenuManager* m_DPmenuMgr;

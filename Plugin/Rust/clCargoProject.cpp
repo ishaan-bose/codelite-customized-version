@@ -7,6 +7,7 @@
 #include "clInfoBar.h"
 #include "clProcessLock.hpp"
 #include "clProjectLibraries.hpp" // wxEVT_LIBRARIES_CHANGED
+#include "clWindowsTools.hpp"
 #include "cl_config.h"
 #include "codelite_events.h"
 #include "event_notifier.h"
@@ -42,12 +43,19 @@ const char* const kShellScript = R"sh(#!/bin/sh
 action="$1"
 cargo="$2"
 data=.codelite
+# Windows: the Unix tools, and g++ and the other tools of CodeLite
+[ -n "$WINDIR" ] && PATH="/ucrt64/bin:/usr/bin:$PATH"
 # In the lock of the AI the home folder is another one, so say where Rust is
 export RUSTUP_HOME="$3"
 export CARGO_HOME="$4"
-PATH="$(dirname "$cargo"):$PATH"
+# "cd" and "pwd": on Windows a path like C:/x can not be a part of PATH
+PATH="$(cd "$(dirname "$cargo")" && pwd):$PATH"
 export PATH
 shift 4
+# Windows: the toolchain that gdb can debug, when the usual one of this user is another one
+if [ -n "$CODELITE_RUST_TOOLCHAIN" ] && [ ! -e rust-toolchain ] && [ ! -e rust-toolchain.toml ]; then
+    export RUSTUP_TOOLCHAIN="$CODELITE_RUST_TOOLCHAIN"
+fi
 
 if [ "$action" = read ]; then
     # Reading never uses the internet, also not for another version of Rust
@@ -57,7 +65,7 @@ if [ "$action" = read ]; then
     "$cargo" metadata --no-deps --offline --format-version 1 </dev/null >"$data/cargo-info.new" &&
         mv "$data/cargo-info.new" "$data/cargo-info.json"
     # This works only when no library is missing. Some are only for other systems, so ask for this one
-    host=$("$cargo" -vV | sed -n 's/^host: //p')
+    host=$("$cargo" -vV | sed -n 's/^host: //p' | tr -d '\r')
     "$cargo" metadata --offline --format-version 1 --filter-platform "$host" </dev/null >/dev/null 2>&1 &&
         : >"$data/cargo-complete"
     exit
@@ -217,7 +225,7 @@ bool clCargoProject::HasSource(const wxString& filename) const
     const wxString path = GetRealPath(filename);
     // It is not read before the user trusts it
     return m_info ? clCargo::HasSource(*m_info, path)
-                  : path.EndsWith(".rs") && path.StartsWith(GetRealPath(GetFolder()) + "/");
+                  : path.EndsWith(".rs") && path.StartsWith(GetRealPath(GetFolder()) + wxFileName::GetPathSeparator());
 }
 
 // ---------------------------------------------------------------------------
@@ -228,7 +236,7 @@ bool clCargoProject::IsTrusted(const wxString& folder)
 {
     const wxString path = WithoutSlash(folder) + "/";
     const wxArrayString folders = clConfig::Get().Read(kTrustedFolders, wxArrayString());
-    return std::ranges::any_of(folders, [&](const wxString& trusted) { return path.StartsWith(trusted + "/"); });
+    return std::ranges::any_of(folders, [&](const wxString& trusted) { return clCargo::IsInFolder(path, trusted); });
 }
 
 bool clCargoProject::MayStartTools(const wxString& folder)
@@ -299,6 +307,10 @@ bool clCargoProject::ConfirmTrust()
 
 bool clCargoProject::WriteScript() const
 {
+#ifdef __WXMSW__
+    // For the script, see there
+    ::wxSetEnv("CODELITE_RUST_TOOLCHAIN", clCargo::GetForcedToolchain());
+#endif
     const wxFileName folder(GetDataFolder(), wxEmptyString);
     return (folder.DirExists() || folder.Mkdir(wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL)) &&
            FileUtils::WriteFileContent(wxFileName(folder.GetPath(), kShellFile), kShellScript);
@@ -306,12 +318,12 @@ bool clCargoProject::WriteScript() const
 
 std::vector<wxString> clCargoProject::GetCommand(const wxString& action) const
 {
-    return {"/bin/sh",
+    return {clWindowsTools::GetSh(),
             ".codelite/" + kShellFile,
             action,
-            clCargo::FindProgram(),
-            clCargo::GetRustupHome(),
-            clCargo::GetCargoHome()};
+            clWindowsTools::ToShellPath(clCargo::FindProgram()),
+            clWindowsTools::ToShellPath(clCargo::GetRustupHome()),
+            clWindowsTools::ToShellPath(clCargo::GetCargoHome())};
 }
 
 bool clCargoProject::IsStale() const

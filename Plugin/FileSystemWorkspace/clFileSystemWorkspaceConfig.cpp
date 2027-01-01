@@ -13,9 +13,11 @@
 
 #include <wx/tokenzr.h>
 
-#define DEFAULT_FILE_EXTENSIONS                                                                                        \
+#define OLD_DEFAULT_FILE_EXTENSIONS                                                                                    \
     "*.cpp;*.c;*.txt;*.json;*.hpp;*.cc;*.cxx;*.xml;*.h;*.wxcp;*.py;*.php;*.rb;*.html;*.js;*.ts;*.rs;*.iss;*.md;*.bat;" \
     "*.sh;*.cmake"
+// with the build files of Xmake and Cargo projects, so that "Go to File" finds them
+#define DEFAULT_FILE_EXTENSIONS OLD_DEFAULT_FILE_EXTENSIONS ";*.lua;*.toml"
 #define WORKSPACE_TYPE "File System Workspace"
 #define DEFAULT_EXCLUDE_FILE_PATTERN "*.o;*.pyc;*.obj;*.workspace;*.o.d;*.exe;*.dll;*.project"
 
@@ -98,6 +100,10 @@ void clFileSystemWorkspaceConfig::FromSharedJSON(const JSONItem& json)
         m_buildTargets.insert({target[0].toString(), target[1].toString()});
     }
     m_fileExtensions = json.namedObject("file_extensions").toString(m_fileExtensions);
+    if (m_fileExtensions == OLD_DEFAULT_FILE_EXTENSIONS) {
+        // saved with the old default, not changed by the user
+        m_fileExtensions = DEFAULT_FILE_EXTENSIONS;
+    }
     m_excludeFilesPattern = json.namedObject("excludeFilesPattern").toString(m_excludeFilesPattern);
     m_excludePaths = json.namedObject("excludePaths").toString(m_excludePaths);
     m_debugger = json.namedObject("debugger").toString(m_debugger);

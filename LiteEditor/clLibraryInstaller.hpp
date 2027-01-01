@@ -84,6 +84,7 @@ private:
     IProcess* m_install = nullptr;
     wxString m_install_output; ///< the last line, as long as it is not complete
     bool m_is_ok = false;
+    bool m_is_stopped = false;
     std::vector<Step> m_steps; ///< the ones that did not start yet, the next one first
     SystemPackages m_system;
 };

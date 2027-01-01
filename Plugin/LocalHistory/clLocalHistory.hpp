@@ -15,6 +15,9 @@ public:
     clLocalHistory();
     ~clLocalHistory() override;
 
+    /// Keep what was typed and not saved, before the editor takes the text of the disk. False: it was not kept
+    bool KeepUnsaved(const wxString& path, const wxString& text);
+
 private:
     void OnInitDone(wxCommandEvent& event);
     void OnBeforeSave(clCommandEvent& event);

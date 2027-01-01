@@ -20,6 +20,8 @@ public:
     ~DebugConsolePanel() override;
 
     void AddResult(const wxString& text, bool is_error);
+    /// Remove the output. The history of entered lines is kept
+    void Clear();
 
 private:
     void OnEnter(wxCommandEvent& event);

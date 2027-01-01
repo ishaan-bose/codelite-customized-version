@@ -22,6 +22,10 @@ WXDLLIMPEXP_SDK Environment_t ParseEnvironment(const std::string& text);
 WXDLLIMPEXP_SDK std::string
 BuildRunCommand(const Environment_t& env, const std::vector<std::string>& program, const std::string& args);
 
+/// The same for cmd.exe: `set "NAME=value" && "program" "word" args`. Windows file names can not contain "
+WXDLLIMPEXP_SDK std::string
+BuildCmdCommand(const Environment_t& env, const std::vector<std::string>& program, const std::string& args);
+
 /// A shell script that starts `command` (used as is) in `working_dir`. When `tty` is not empty, this terminal is used
 /// for the input and for the output
 WXDLLIMPEXP_SDK std::string BuildScript(const Environment_t& env,

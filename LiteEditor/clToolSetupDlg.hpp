@@ -2,6 +2,7 @@
 
 #include "AsyncProcess/asyncprocess.h"
 #include "Python/clPython.hpp"
+#include "clWindowsSetup.hpp"
 #include "cl_command_event.h"
 #include "terminal_view.h"
 
@@ -73,6 +74,7 @@ private:
     bool IsReady() const { return IsInstalled() && m_missing_text.empty(); }
     void SetState(State state);
     void UpdateLayout();
+    void OnThemeChanged(clCommandEvent& event);
     void OnInstall(wxCommandEvent& event);
     void OnTerminal(wxCommandEvent& event);
     void OnCopyCommand(wxCommandEvent& event);
@@ -83,15 +85,20 @@ private:
     void OnTimer(wxTimerEvent& event);
     void TypeCommand();
     bool StartStep();
+    void RememberWhatWasInstalled();
     bool StartNextStep();
+    void AppendToLog(const wxString& text);
 
     wxString m_tool;
     State m_state = State::kReady;
     wxString m_command; // installs the missing programs of the system
     wxString m_missing_text;
     bool m_can_install = false;
+    std::optional<int> m_exit_code; ///< of the step that ended last
     bool m_is_stopped = false;
-    wxBoxSizer* m_top = nullptr; // for the controls of a subclass
+    bool m_is_cleaning = false;                ///< Windows: the partly installed files are removed now
+    std::vector<clWindowsSetup::Part> m_parts; ///< Windows: what this setup installs
+    wxBoxSizer* m_top = nullptr;               // for the controls of a subclass
     wxStaticText* m_text = nullptr;
     wxStaticText* m_missing = nullptr;
     wxTextCtrl* m_commandText = nullptr;

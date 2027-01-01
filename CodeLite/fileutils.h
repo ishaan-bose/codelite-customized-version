@@ -218,6 +218,11 @@ public:
      * @brief same as above
      */
     static bool RemoveFile(const wxString& filename, const wxString& context = "");
+#ifdef __WXMSW__
+    /// Move a file or a folder to the Recycle Bin. Windows asks by itself when that is not possible (a network drive)
+    /// before it deletes for good
+    static bool MoveToRecycleBin(const wxString& path);
+#endif
 
     /**
      * @brief convert filename to the real path if filename is a symbolic link

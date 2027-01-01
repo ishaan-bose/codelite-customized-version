@@ -379,7 +379,7 @@ void ProblemsTab::UpdateList()
     // Two files with the same name are shown with their folder
     std::map<wxString, std::set<wxString>> paths_by_name;
     for (const Problem& problem : rows) {
-        paths_by_name[problem.path.AfterLast('/')].insert(problem.path);
+        paths_by_name[wxFileName(problem.path).GetFullName()].insert(problem.path);
     }
 
     wxWindowUpdateLocker locker{m_list};
@@ -392,9 +392,10 @@ void ProblemsTab::UpdateList()
     m_list->DeleteAllItems();
     for (const Problem& problem : m_rows) {
         const KindInfo kind = GetKindInfo(problem.kind);
-        wxString name = problem.path.AfterLast('/');
+        wxString name = wxFileName(problem.path).GetFullName();
         if (paths_by_name[name].size() > 1) {
-            name = problem.path.BeforeLast('/').AfterLast('/') + "/" + name;
+            const wxArrayString folders = wxFileName(problem.path).GetDirs();
+            name = (folders.empty() ? wxString() : folders.Last()) + "/" + name;
         }
         wxVector<wxVariant> cols;
         cols.push_back(::MakeBitmapIndexText(kind.label, kind.bitmap));

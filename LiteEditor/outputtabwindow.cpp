@@ -25,6 +25,7 @@
 #include "outputtabwindow.h"
 
 #include "StringUtils.h"
+#include "Theme/clTheme.hpp"
 #include "aui/clAuiToolBarArt.h"
 #include "clSTCHelper.hpp"
 #include "clToolBar.h"
@@ -111,7 +112,7 @@ void OutputTabWindow::InitStyle(wxStyledTextCtrl* sci, int lexer, bool folding)
         sci->StyleSetForeground(i, DrawingUtils::GetOutputPaneFgColour());
     }
 
-    wxFont defFont = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
+    wxFont defFont = clTheme::UIFont();
     wxFont font = EditorConfigST::Get()->GetLexer("text")->GetFontForStyle(0, sci);
     sci->StyleSetFont(0, font);
 

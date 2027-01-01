@@ -77,6 +77,7 @@ private:
 
     wxTerminalViewCtrl* m_terminal{nullptr};
     wxString m_folder;   // the folder that the shell started in
+    wxString m_shell;    // the command of the shell. Empty: it is on another computer
     bool m_used = false; // the user pressed a key in this terminal
     bool m_ended = false;
 };
@@ -211,6 +212,7 @@ protected:
     /// Show the state of the program of the terminal in `host` on its tab
     void UpdateTabIcon(TerminalHost* host, wxTerminalProgramState state);
     void OnNew(wxCommandEvent& event);
+    void OnToolsPathChanged(clCommandEvent& event);
     void DetectTerminals(std::vector<std::pair<wxString, wxString>>& terminals);
     bool ReadTerminalOptionsFromDisk(std::vector<std::pair<wxString, wxString>>& terminals);
     void WriteTerminalOptionsToDisk(const std::vector<std::pair<wxString, wxString>>& terminals);

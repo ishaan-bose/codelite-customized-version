@@ -37,7 +37,9 @@
 #include "workspace.h"
 #include "wxTerminalCtrl/clBuiltinTerminalPane.hpp"
 
+#include <filesystem>
 #include <functional>
+#include <wx/log.h>
 #include <wx/menu.h>
 #include <wx/msgdlg.h>
 #include <wx/xrc/xmlres.h>
@@ -48,6 +50,12 @@ wxDEFINE_EVENT(wxEVT_EDITOR_RUN_ICON_CLICKED, clEditorEvent);
 
 namespace
 {
+#ifdef __WXMSW__
+const wxString EXE = ".exe";
+#else
+const wxString EXE = "";
+#endif
+
 const wxString GDB_NAME = "GNU gdb debugger";
 const wxString DEBUGPY_NAME = "debugpy";
 
@@ -102,13 +110,18 @@ wxString GetCompilerCommand(Lang lang, wxString* toolchain)
     return ThePlatform->AnyWhich(names).value_or(wxString());
 }
 
-wxString GetPython()
+/// The command that is typed in the terminal of "Run"
+wxString
+BuildTypedCommand(const ShellText::Environment_t& env, const std::vector<std::string>& program, const std::string& args)
 {
-    wxArrayString names;
-    names.Add("python"); // the same order as the search for debugpy
-    names.Add("python3");
-    return ThePlatform->AnyWhich(names).value_or(wxString());
+#ifdef __WXMSW__
+    return wxString::FromUTF8(ShellText::BuildCmdCommand(env, program, args));
+#else
+    return wxString::FromUTF8(ShellText::BuildRunCommand(env, program, args));
+#endif
 }
+
+wxString GetPython() { return PythonTools::FindSystemPython(); }
 
 /// The debugger runs with the Python that has debugpy, and this is often not the one of the virtual environment. Return
 /// the packages folder of the virtual environment of `filename`, so the debugged program finds them too. Return an
@@ -121,7 +134,12 @@ wxString GetPythonPackages(const wxString& filename, const wxString& version)
     }
     fn.RemoveLastDir();
     const wxString root = fn.GetPath();
+#ifdef __WXMSW__
+    wxUnusedVar(version);
+    const wxString packages = root + "/Lib/site-packages";
+#else
     const wxString packages = root + "/lib/python" + version + "/site-packages";
+#endif
     return wxFileName::FileExists(root + "/pyvenv.cfg") && wxFileName::DirExists(packages) ? packages : wxString();
 }
 
@@ -129,7 +147,7 @@ wxString GetPythonPackages(const wxString& filename, const wxString& version)
 wxFileName GetExecutable(const wxString& filename)
 {
     const std::string path = filename.ToStdString(wxConvUTF8);
-    wxFileName fn(clStandardPaths::Get().GetUserDataDir(), wxFileName(filename).GetName());
+    wxFileName fn(clStandardPaths::Get().GetUserDataDir(), wxFileName(filename).GetName() + EXE);
     fn.AppendDir("run");
     fn.AppendDir(wxString::Format("%zx", std::hash<std::string>{}(path)));
     return fn;
@@ -159,6 +177,39 @@ wxString GetPythonFolder(const wxString& filename)
 }
 
 bool HasPytest(const wxString& folder) { return clPython::ReadInstalled(folder).contains("pytest"); }
+
+/// Has a test file of the project a test as a plain function? unittest, which comes with Python, does not run these
+bool HasTestFunctions(const wxString& folder)
+{
+    namespace fs = std::filesystem;
+    constexpr int kMaxEntries = 2000; // of a very large project, look only at the start
+    std::error_code ec;
+    int count = 0;
+    fs::recursive_directory_iterator it{
+        fs::path(folder.ToStdWstring()), fs::directory_options::skip_permission_denied, ec};
+    for (; !ec && it != fs::recursive_directory_iterator() && count < kMaxEntries; it.increment(ec), ++count) {
+        const wxString name = it->path().filename().wstring();
+        if (it->is_directory(ec)) {
+            if (name.StartsWith(".") || name == "venv" || name == "__pycache__" || name == "node_modules") {
+                it.disable_recursion_pending();
+            }
+            continue;
+        }
+        wxString base;
+        if (!name.EndsWith(".py", &base) || (!base.StartsWith("test") && !base.EndsWith("_test"))) {
+            continue;
+        }
+        wxString text;
+        if (FileUtils::ReadFileContent(wxFileName(it->path().wstring()), text, wxConvUTF8)) {
+            for (const auto& test : SourceScan::FindPythonTests(text.ToStdString(wxConvUTF8))) {
+                if (test.name.find("::") == std::string::npos) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
 
 void OpenPythonSetup()
 {
@@ -391,7 +442,12 @@ wxArrayString RunDebugManager::GetCompileCommand(const Session& session, wxStrin
             command.Add("--test");
         }
     } else {
-        command = StringUtils::BuildArgv(GetCompilerCommand(session.language, toolchain));
+        const wxString compiler = GetCompilerCommand(session.language, toolchain);
+        if (wxFileName::FileExists(compiler)) {
+            command.Add(compiler); // a path with a space is one word
+        } else {
+            command = StringUtils::BuildArgv(compiler);
+        }
         if (command.empty()) {
             return command;
         }
@@ -407,6 +463,10 @@ wxArrayString RunDebugManager::GetCompileCommand(const Session& session, wxStrin
     if (IsC(session.language)) {
         command.Add("-lm");
         command.Add("-pthread");
+#ifdef __WXMSW__
+        // The program then runs without the DLL files of the compiler, also for a friend
+        command.Add("-static");
+#endif
     }
     return command;
 }
@@ -420,7 +480,7 @@ bool RunDebugManager::OfferProject(const wxString& filename)
     m_offered_project = project;
     clMainFrame::Get()->GetMessageBar()->DisplayMessage(
         wxString::Format(_("This file is a part of the Rust project \"%s\". To build and start it, open the project."),
-                         project.AfterLast('/')),
+                         wxFileName(project).GetFullName()),
         wxICON_INFORMATION,
         {{XRCID("open_rust_project_of_file"), _("Open Project")}, {wxID_CLOSE, _("Not Now")}});
     return true;
@@ -513,7 +573,22 @@ bool RunDebugManager::DoStart(clEditor* editor, Action action, const wxString& t
     }
 
     executable.Mkdir(wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL);
+#ifdef __WXMSW__
+    // Windows can not delete a program that runs: close its terminal first, and give the program a moment to end
+    if (auto terminals = clGetManager()->GetTerminalManager()) {
+        terminals->CloseTerminal(m_run_terminals[session.filename].get());
+    }
+    for (int i = 0; i < 40 && executable.FileExists(); ++i) {
+        wxLogNull no_log;
+        if (::wxRemoveFile(session.executable)) {
+            break;
+        }
+        ::wxMilliSleep(50);
+    }
+    if (executable.FileExists()) {
+#else
     if (executable.FileExists() && !::wxRemoveFile(session.executable)) {
+#endif
         ShowError(_("Could not replace the program:\n") + session.executable);
         return false;
     }
@@ -615,8 +690,7 @@ void RunDebugManager::DoRun()
         program = {m_session.executable.ToStdString(wxConvUTF8)};
     }
     const auto env = ShellText::ParseEnvironment(m_session.config.environment.ToStdString(wxConvUTF8));
-    wxString command =
-        wxString::FromUTF8(ShellText::BuildRunCommand(env, program, m_session.config.args.ToStdString(wxConvUTF8)));
+    wxString command = BuildTypedCommand(env, program, m_session.config.args.ToStdString(wxConvUTF8));
     if (wxString why; !clProcessLock::ApplyToShellCommand(command, GetWorkingDirectory(), why)) {
         ShowError(why);
         return;
@@ -681,7 +755,8 @@ bool RunDebugManager::HasBreakpoints(const wxString& filename) const
 {
     const wxString real_path = FileUtils::RealPath(filename);
     for (const auto& bp : ManagerST::Get()->GetBreakpointsMgr()->GetBreakpoints()) {
-        if (bp.is_enabled && !bp.IsLogpoint() && (bp.file == filename || bp.file == real_path)) {
+        if (bp.is_enabled && !bp.IsLogpoint() &&
+            (wxFileName(bp.file) == wxFileName(filename) || wxFileName(bp.file) == wxFileName(real_path))) {
             return true;
         }
     }
@@ -738,7 +813,7 @@ void RunDebugManager::DoDebug()
     for (const auto& [name, value] :
          ShellText::ParseEnvironment(m_session.config.environment.ToStdString(wxConvUTF8))) {
         if (name == "PYTHONPATH" && !python_packages.empty()) {
-            python_packages.Prepend(wxString::FromUTF8(value) + ":");
+            python_packages.Prepend(wxString::FromUTF8(value) + wxPATH_SEP);
         } else {
             environment.Add(wxString::FromUTF8(name + "=" + value));
         }
@@ -892,9 +967,17 @@ bool RunDebugManager::RunAllTests()
     if (!terminals) {
         return true;
     }
-    const std::vector<std::string> program = {
-        python.ToStdString(wxConvUTF8), "-m", HasPytest(folder) ? "pytest" : "unittest"};
-    wxString command = wxString::FromUTF8(ShellText::BuildRunCommand({}, program, ""));
+    const bool has_pytest = HasPytest(folder);
+    if (!has_pytest && HasTestFunctions(folder)) {
+        // The other tests run in any case
+        clMainFrame::Get()->GetMessageBar()->DisplayMessage(
+            _("Some tests here are plain functions. They run only with the library pytest, and your project does not "
+              "have it."),
+            wxICON_INFORMATION,
+            {{XRCID("add_pytest"), _("Add pytest...")}, {wxID_CLOSE, _("Not Now")}});
+    }
+    const std::vector<std::string> program = {python.ToStdString(wxConvUTF8), "-m", has_pytest ? "pytest" : "unittest"};
+    wxString command = BuildTypedCommand({}, program, "");
     if (wxString why; !clProcessLock::ApplyToShellCommand(command, folder, why)) {
         ShowError(why);
         return true;

@@ -34,6 +34,7 @@
 #include "clIdleEventThrottler.hpp"
 #include "clImageViewer.h"
 #include "clSFTPManager.hpp"
+#include "clSystemSettings.h"
 #include "clWorkspaceManager.h"
 #include "cl_defs.h"
 #include "editor_config.h"
@@ -55,6 +56,7 @@
 #include <set>
 #include <unordered_map>
 #include <wx/bitmap.h>
+#include <wx/dcclient.h>
 #include <wx/wupdlock.h>
 
 #if wxHAS_MINIMAP
@@ -197,6 +199,54 @@ private:
 };
 } // namespace
 
+#ifdef __WXMSW__
+namespace
+{
+/// Without pages, nothing paints the area of the notebook on Windows: it keeps showing whatever was there before, such
+/// as a copy of the bottom panel. Pushed on top of the handlers of the notebook, since its wxAuiManager swallows the
+/// event
+class EmptyNotebookPainter : public wxEvtHandler
+{
+public:
+    explicit EmptyNotebookPainter(wxBookCtrlBase* book)
+        : m_book(book)
+    {
+        Bind(wxEVT_PAINT, &EmptyNotebookPainter::OnPaint, this);
+    }
+
+private:
+    void OnPaint(wxPaintEvent& event)
+    {
+        if (m_book->GetPageCount() != 0) {
+            event.Skip();
+            return;
+        }
+        wxPaintDC dc(m_book);
+        dc.SetBackground(clSystemSettings::GetDefaultPanelColour());
+        dc.Clear();
+    }
+
+    wxBookCtrlBase* m_book = nullptr;
+};
+
+#if wxCHECK_VERSION(3, 3, 0)
+/// wxAuiTabCtrl paints nothing when it has no tab, and Windows then shows a black row
+void PaintWhenEmpty(wxAuiTabCtrl* tabs)
+{
+    tabs->Bind(wxEVT_PAINT, [tabs](wxPaintEvent& event) {
+        if (tabs->GetPageCount() != 0) {
+            event.Skip();
+            return;
+        }
+        wxPaintDC dc(tabs);
+        dc.SetBackground(clSystemSettings::GetDefaultPanelColour());
+        dc.Clear();
+    });
+}
+#endif
+} // namespace
+#endif
+
 MainBook::MainBook(wxWindow* parent)
 {
     wxPanel::Create(
@@ -240,6 +290,26 @@ void MainBook::CreateGuiControls()
 #if MAINBOOK_AUIBOOK
     m_book->SetCanHaveCloseButton(true);
 #endif
+#ifdef __WXMSW__
+    m_emptyPainter = std::make_unique<EmptyNotebookPainter>(m_book);
+    m_book->PushEventHandler(m_emptyPainter.get());
+#if MAINBOOK_AUIBOOK && wxCHECK_VERSION(3, 3, 0)
+    // The notebook destroys its tab row with the last page and creates a new one later
+    m_book->Bind(wxEVT_CREATE, [this](wxWindowCreateEvent& event) {
+        event.Skip();
+        // The event is sent from inside the constructor: look at the class of the window after it
+        CallAfter([window = wxWeakRef<wxWindow>(event.GetWindow())]() {
+            if (auto* tabs = dynamic_cast<wxAuiTabCtrl*>(window.get())) {
+                PaintWhenEmpty(tabs);
+                tabs->Refresh();
+            }
+        });
+    });
+    for (wxAuiTabCtrl* tabs : m_book->GetAllTabCtrls()) {
+        PaintWhenEmpty(tabs);
+    }
+#endif
+#endif
     sz->Layout();
 }
 
@@ -281,6 +351,9 @@ void MainBook::ConnectEvents()
 
 MainBook::~MainBook()
 {
+    if (m_emptyPainter) {
+        m_book->RemoveEventHandler(m_emptyPainter.get());
+    }
     clFileSystemWatcher::Get().Clear();
     clDEBUG() << "File System Watcher Stopped" << endl;
 
@@ -1157,13 +1230,20 @@ void MainBook::DoReloadExternallyModified()
         }
 
         const bool hadUnsavedChanges = editor->GetModify();
-        // The undo history is kept, so the user can get the old text back
+        // The undo history is kept, so the user can get the old text back. It is gone when the tab is closed, and the
+        // editor counts as saved now, so keep a copy too
+        const bool isKept =
+            hadUnsavedChanges && m_localHistory &&
+            m_localHistory->KeepUnsaved(editor->GetFileName().GetFullPath(), editor->GetCtrl()->GetText());
         editor->ReloadFromDisk(true);
         if (hadUnsavedChanges) {
-            clGetManager()->SetStatusMessage(
+            wxString message =
                 wxString::Format(_("Another program changed '%s'. Ctrl+Z brings your unsaved changes back"),
-                                 editor->GetFileName().GetFullName()),
-                10);
+                                 editor->GetFileName().GetFullName());
+            if (isKept) {
+                message << _(", and Local History has them too");
+            }
+            clGetManager()->SetStatusMessage(message, 10);
         }
     }
 }

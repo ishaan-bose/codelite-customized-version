@@ -27,6 +27,7 @@
 #include "ColoursAndFontsManager.h"
 #include "SearchDataBuilder.hpp"
 #include "StringUtils.h"
+#include "Theme/clTheme.hpp"
 #include "clFilesCollector.h"
 #include "clStrings.h"
 #include "clWorkspaceManager.h"
@@ -79,8 +80,7 @@ FindInFilesDialog::FindInFilesDialog(wxWindow* parent, wxWindow* handler)
 
 #ifdef __WXMSW__
     auto font = ColoursAndFontsManager::Get().GetLexer("text")->GetFontForStyle(0, nullptr);
-    font.SetFractionalPointSize(wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT).GetFractionalPointSize() +
-                                wxTheApp->GetTopWindow()->FromDIP(2));
+    font.SetFractionalPointSize(clTheme::UIFont().GetFractionalPointSize() + wxTheApp->GetTopWindow()->FromDIP(2));
 
     m_findString->SetFont(font);
     m_replaceString->SetFont(font);

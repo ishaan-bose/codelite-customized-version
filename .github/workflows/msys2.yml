@@ -15,37 +15,27 @@ on:
       - '.github/workflows/msys2.yml'
       - '!**.md'
 
+# A newer push to the same branch stops the older run
+concurrency:
+  group: msys2-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  # CodeLite for 64-bit Intel/AMD Windows, built with MSYS2 CLANG64. The version of wxWidgets is the one that build.sh
+  # pins. wxCrafter is not built here: its installer is not part of this fork
   msys2:
-    runs-on: ${{matrix.arch.runs-on}}
+    runs-on: windows-latest
 
     env:
-      MSYS_ARCH: ${{matrix.arch.msys-arch}}
+      MSYS_ARCH: clang-x86_64
       CMAKE_POLICY_VERSION_MINIMUM: '3.5'
-      CL_WX_VERSION: ${{matrix.wx-version}}
-
-    strategy:
-      fail-fast: false
-      matrix:
-        # TODO: add '3.2' back (it fails to build now)
-        wx-version: ['master']
-        arch:
-          - msystem: clang64
-            runs-on: windows-latest
-            msys-arch: clang-x86_64
-          - msystem: clangarm64
-            runs-on: windows-11-arm
-            msys-arch: clang-aarch64
-            package-suffix: '-arm64'
 
     steps:
     - uses: msys2/setup-msys2@v2
       id: msys2
       with:
-        msystem: ${{matrix.arch.msystem}}
+        msystem: clang64
         update: true
-        location: ${{ matrix.arch.runs-on == 'windows-11-arm' && 'C:\' || '' }}
-        cache: ${{ matrix.arch.runs-on != 'windows-11-arm' }}
         release: false
         install: >-
           bison
@@ -74,48 +64,72 @@ jobs:
       with:
         submodules: recursive
 
-    # build.sh builds wxWidgets inside the build folder and uses it for both wxCrafter and CodeLite
+    - name: Install Inno Setup if it is missing
+      shell: pwsh
+      run: |
+        if (-not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
 
-    # wxCrafter
-    - name: build and create wxCrafter installer
+    # The lock of the AI agents (MXC, from Microsoft) and the internet gate go into the installer, so a user needs no
+    # Go and no script
+    - name: Get the safety tools for AI agents
+      shell: pwsh
+      run: .\scripts\install-agent-tools.ps1 -BinDir "$PWD\.ai-tools" -Yes -ForInstaller
+
+    # Building wxWidgets takes long, so it is kept between runs
+    - name: Restore wxWidgets
+      id: wx
+      uses: actions/cache/restore@v4
+      with:
+        path: .build-release/wxWidgets-install
+        key: wx-clang64-${{ hashFiles('build.sh', 'submodules/wxTerminalEmulator/patches/*') }}
+
+    # MAKEFLAGS=k: do not stop at the first file that fails, so that one run shows all the errors
+    - name: Build CodeLite and create the installer
       shell: msys2 {0}
       run: |
         export MSYS2_BASE=$(cygpath -u "${{steps.msys2.outputs.msys2-location}}")
-        ./build.sh package_wxcrafter
+        export MAKEFLAGS=k
+        set -o pipefail
+        ./build.sh --tests package 2>&1 | tee build.log
 
-    # Upload installer
-    - name: artifact
+    - name: Save wxWidgets
+      if: always() && steps.wx.outputs.cache-hit != 'true' && hashFiles('.build-release/wxWidgets-install/.wx_version') != ''
+      uses: actions/cache/save@v4
+      with:
+        path: .build-release/wxWidgets-install
+        key: ${{ steps.wx.outputs.cache-primary-key }}
+
+    - name: Show the errors
+      if: failure()
+      shell: bash
+      run: grep -n -E 'error:|error :|Error [0-9]+|CMake Error|undefined symbol|ld\.lld' build.log | head -300 || true
+
+    - name: Upload the installer
       uses: actions/upload-artifact@v7
       with:
-        name: wxcrafter-installer-wx-${{matrix.wx-version}}${{matrix.arch.package-suffix}}
+        name: codelite-fork-installer
         path: |
-          .build-release-wxcrafter/installer/**.*
+          .build-release/installer/**.*
 
-    # CodeLite
-    - name: Build and create CodeLite installer
-      shell: msys2 {0}
+    - name: Run the installer
+      shell: pwsh
       run: |
-        export MSYS2_BASE=$(cygpath -u "${{steps.msys2.outputs.msys2-location}}")
-        ./build.sh --tests package
+        $setup = Get-ChildItem .build-release\installer\codelite-fork-*.exe | Select-Object -First 1
+        Start-Process -Wait -FilePath $setup.FullName -ArgumentList '/VERYSILENT /SP- /SUPPRESSMSGBOXES /CURRENTUSER /NORESTART /DIR="C:\codelite-fork-test"'
+        if (-not (Test-Path C:\codelite-fork-test\bin\codelite.exe)) { throw "codelite.exe is not installed" }
+        foreach ($name in 'bin\mxc\wxc-exec.exe', 'bin\codelite-agent-gate.exe') {
+          if (-not (Test-Path "C:\codelite-fork-test\$name")) { throw "$name is not installed" }
+        }
 
+    - name: Show content of installation
+      shell: bash
+      run: ls -lR /c/codelite-fork-test
+
+    # Last, so that a failing test does not keep the installer from being made and tried. A test that waits for a window
+    # nobody can see would otherwise run for hours
     - name: Test
+      timeout-minutes: 20
       shell: msys2 {0}
       run: |
         cd .build-release
-        ctest --output-on-failure
-
-    # Upload and test installer
-    - name: artifact
-      uses: actions/upload-artifact@v7
-      with:
-        name: codelite-installer-wx-${{matrix.wx-version}}${{matrix.arch.package-suffix}}
-        path: |
-          .build-release/installer/**.*
-    
-    - name: Run installer
-      shell: pwsh
-      run: Start-Process -wait -FilePath .\.build-release\installer\codelite-*-*.exe -ArgumentList "/SILENT /SP- /SUPPRESSMSGBOXES /NOICONS /NORESTART"
-    
-    - name: Show content of installation
-      shell: bash
-      run: ls -lR "/C/Program Files/Codelite"
+        ctest --output-on-failure --timeout 120

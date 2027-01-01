@@ -80,8 +80,15 @@ class WXDLLIMPEXP_SDK clTheme
 public:
     static wxColour Get(clThemeColour colour);
     static int Get(clThemeSize size);
-    /// `pixels` with the zoom of the program
+    /// `pixels` with the zoom of the program, and on Windows also with the scaling of the screen. For sizes that are
+    /// used as they are: drawing, borders, window sizes
     static int Scale(int pixels);
+    /// `pixels` with the zoom only. For sizes that wxWidgets scales for the screen by itself: the size of a bitmap
+    /// bundle, the sizes of the dock art and of a toolbar art, and anything given to FromDIP(). Also the zoom in
+    /// percent
+    static int ScaleDIP(int pixels);
+    /// The font of menus, lists and buttons. Use it instead of wxSYS_DEFAULT_GUI_FONT
+    static wxFont UIFont();
     static bool IsDark();
     /// False when the user chose the colours of the desktop (or on a platform without colour schemes)
     static bool IsSchemeActive();
@@ -125,6 +132,8 @@ public:
     static void UpdateSizes(wxWindow* window);
     /// One step up or down. 0: back to 100%
     void Zoom(int direction);
+    /// The screen scaling changed (or the window moved to a screen with another one): make icons and sizes anew
+    void OnScreenScaleChanged();
 
     /// Change only the colours of the code editor. The same scheme as the program: they stay together from now on
     void SetEditorScheme(const wxString& name);

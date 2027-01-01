@@ -3,6 +3,8 @@
 # Usage: ask-crates-io.sh ADDRESS
 # crates.io wants a name for the program that asks. The request has nothing about the user or the project.
 # Ubuntu has at least one of these programs, but not always the same one.
+# Windows: CodeLite starts this with the bash of MSYS2, see clWindowsTools
+[ -n "$WINDIR" ] && PATH="/ucrt64/bin:/usr/bin:$PATH"
 agent="CodeLite editor"
 if command -v curl >/dev/null; then
   exec curl --silent --show-error --fail --location --compressed --max-time 20 --user-agent "$agent" "$1"

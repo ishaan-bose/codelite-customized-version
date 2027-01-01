@@ -625,8 +625,15 @@ void clFileSystemWorkspace::OnExecute(clExecuteEvent& event)
     CHECK_EVENT(event);
     CHECK_ACTIVE_CONFIG();
 
-    if (m_execPID != wxNOT_FOUND || !clProcessLock::CanStart(clProcessLock::Purpose::kRun)) {
+    if (!clProcessLock::CanStart(clProcessLock::Purpose::kRun)) {
         return;
+    }
+
+    // Run again: close the window of the program started before (it may only wait for "Press any key"), like a new
+    // "Run" terminal tab replaces the old one on Linux
+    if (m_execPID != wxNOT_FOUND) {
+        ::clKill(m_execPID, wxSIGTERM, true);
+        m_execPID = wxNOT_FOUND;
     }
 
     wxString exe, args, wd;
@@ -687,7 +694,9 @@ void clFileSystemWorkspace::OnExecute(clExecuteEvent& event)
     console->SetCommand(exe, args);
     console->SetWorkingDirectory(wd);
     console->SetWaitWhenDone(true);
-    console->SetSink(this);
+    // The end of an older program must not clear m_execPID of this one
+    m_execUid = wxString::Format("%d", ++m_execCounter);
+    console->SetSink(this, m_execUid);
     console->SetEnvironment(envList);
     console->SetTerminalNeeded(true);
 
@@ -756,6 +765,13 @@ void clFileSystemWorkspace::OnIsProgramRunning(clExecuteEvent& event)
 {
     CHECK_EVENT(event);
     CHECK_ACTIVE_CONFIG();
+#ifdef __WXMSW__
+    // Only Stop needs to know: "Run" stays enabled, since it replaces the old program window
+    if (event.GetString() != "stop") {
+        event.Skip();
+        return;
+    }
+#endif
     event.SetAnswer(m_execPID != wxNOT_FOUND);
 }
 
@@ -928,6 +944,13 @@ bool clFileSystemWorkspace::StartBuild(const std::vector<wxString>& command,
         return false;
     }
     m_nextBuildCommand.clear();
+#ifdef __WXMSW__
+    // Windows can not replace a program that runs: stop it, and its window, before the build
+    if (m_execPID != wxNOT_FOUND) {
+        ::clKill(m_execPID, wxSIGKILL, true);
+        m_execPID = wxNOT_FOUND;
+    }
+#endif
     if (prepare.empty()) {
         m_buildProcess = CreateBuildProcess(command);
     } else {
@@ -1382,6 +1405,9 @@ CompilerPtr clFileSystemWorkspace::GetCompiler()
 void clFileSystemWorkspace::OnExecProcessTerminated(clProcessEvent& event)
 {
     event.Skip();
+    if (event.GetString() != m_execUid) {
+        return;
+    }
     m_execPID = wxNOT_FOUND;
 
     // Notify about program stopped execution

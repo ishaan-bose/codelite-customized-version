@@ -6,15 +6,18 @@
 #include "Theme/clTheme.hpp"
 #include "Xmake/clXmakeProject.hpp"
 #include "clProjectLibraries.hpp"
+#include "clSelectableText.hpp"
 #include "clSizeTag.hpp"
 #include "clSystemPackages.hpp"
 #include "clThemedListCtrl.h"
 #include "drawingutils.h"
 #include "event_notifier.h"
 #include "fileutils.h"
+#include "frame.h"
 #include "globals.h"
 #include "ieditor.h"
 #include "imanager.h"
+#include "mainbook.h"
 #include "terminal_view.h"
 #include "wxTerminalCtrl/clBuiltinTerminalPane.hpp"
 
@@ -189,6 +192,7 @@ clAddCrateDlg::clAddCrateDlg(wxWindow* parent)
     wxSize size{Scale(1040), Scale(660)};
     size.DecTo(wxDisplay{parent}.GetClientArea().GetSize() * 0.95);
     SetSize(size);
+    clMakeTextSelectable(this);
     CentreOnParent();
 }
 
@@ -642,7 +646,11 @@ void clAddCrateDlg::AddLinks(wxBoxSizer* sizer, const clCrates::Crate& crate)
         link->SetForegroundColour(clTheme::Get(clThemeColour::kLink));
         link->SetCursor(wxCURSOR_HAND);
         link->SetToolTip(ToWx(address));
-        link->Bind(wxEVT_LEFT_UP, [address = ToWx(address)](wxMouseEvent&) { ::wxLaunchDefaultBrowser(address); });
+        link->Bind(wxEVT_LEFT_UP, [link, address = ToWx(address)](wxMouseEvent&) {
+            if (!clHasSelectedText(link)) {
+                ::wxLaunchDefaultBrowser(address);
+            }
+        });
         row->Add(link, wxSizerFlags().Border(wxRIGHT, Scale(16)));
     };
     add(_("Documentation"), crate.documentation);
@@ -750,6 +758,7 @@ void clAddCrateDlg::FillFeatures()
     }
     m_feature_list->Show(!m_feature_list->IsEmpty());
     ReadFeatures();
+    clMakeTextSelectable(m_details);
     m_details->FitInside();
 }
 
@@ -808,6 +817,7 @@ void clAddCrateDlg::UpdateNewLine()
         }
         UpdateSize();
     }
+    clMakeTextSelectable(m_details);
     m_details->FitInside();
     m_details->Layout();
 }
@@ -855,6 +865,7 @@ void clAddCrateDlg::UpdateSize()
     m_size_text->SetLabelText(text);
     m_size_text->Wrap(-1);
     m_size_text->Wrap(Scale(kDetailsWidth));
+    clMakeTextSelectable(m_details);
     m_details->FitInside();
     m_details->Layout();
 }
@@ -934,6 +945,7 @@ void clAddCrateDlg::UpdateDetails()
             UpdateNewLine();
         }
     }
+    clMakeTextSelectable(m_details);
     m_details->FitInside();
     m_details->Layout();
     UpdateButtons();
@@ -1015,9 +1027,9 @@ void clAddCrateDlg::OnDone(clCommandEvent& event)
                 << " " << _("Your project was not changed.");
     }
     SetState(is_ok ? State::kDone : State::kFailed, message);
-    // The editor asks the user when it finds the change by itself
-    if (IEditor* editor = clGetManager()->FindEditor(m_job_manifest); is_ok && editor) {
-        editor->ReloadFromDisk(true);
+    // Take the new text now. It also keeps what the user typed in the meantime and did not save
+    if (is_ok) {
+        clMainFrame::Get()->GetMainBook()->ReloadExternallyModified();
     }
     if (is_ok) {
         clCargoProject::Get().Update();
@@ -1069,9 +1081,13 @@ void clAddCrateDlg::OnSystemChecked(clCommandEvent& event)
     m_terminal->SetMinSize(ScaleSize(300, 100)); // or else it takes the room of the text
     m_install_page->GetSizer()->Add(m_terminal, wxSizerFlags(1).Expand());
     m_log->Hide();
-    SetState(State::kSystemPackages,
-             _("It also needs some packages of your system. The command is ready in the terminal below: press Enter "
-               "there, type your password, and press Enter once more if it asks. CodeLite goes on by itself."));
+    SetState(
+        State::kSystemPackages,
+        clSystemPackages::GetManager() == clSystemPackages::Manager::kMsys2
+            ? _("It also needs some packages from MSYS2. The command is ready in the terminal below: press Enter "
+                "there. CodeLite goes on by itself.")
+            : _("It also needs some packages of your system. The command is ready in the terminal below: press Enter "
+                "there, type your password, and press Enter once more if it asks. CodeLite goes on by itself."));
     m_system_timer.Start(kSystemCheckInterval);
     m_terminal->CallAfter(&TerminalHost::SetFocus);
 }

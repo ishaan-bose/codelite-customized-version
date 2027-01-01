@@ -97,7 +97,7 @@ int GetFieldPadding() { return clTheme::Get(clThemeSize::kPadding); }
 
 int GetTextWidth(const wxWindow* parent, const wxString& text)
 {
-    const wxFont font = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
+    const wxFont font = clTheme::UIFont();
     int width = 0;
     int height = 0;
     parent->GetTextExtent(text, &width, &height, nullptr, nullptr, &font);
@@ -297,7 +297,7 @@ void wxCustomStatusBar::OnPaint(wxPaintEvent& event)
     wxRect rect = GetClientRect();
     rect.Inflate(1);
 
-    dc.SetFont(wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT));
+    dc.SetFont(clTheme::UIFont());
 
     // Remember which art name used for painting
     SetLastArtNameUsedForPaint(m_art->GetName());

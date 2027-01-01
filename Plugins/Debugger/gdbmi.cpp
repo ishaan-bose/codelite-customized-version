@@ -8,6 +8,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+#include <wx/strconv.h>
 
 thread_local gdbmi::Node emptyNode;
 
@@ -56,10 +57,60 @@ void strip_double_backslashes(wxString& str)
 
 } // namespace
 
+wxString gdbmi::decode_bytes(const std::string& bytes)
+{
+    // UTF-8 first (Linux), then the code page of the system (gdb on Windows prints its file names with it)
+    wxString text = wxString::FromUTF8(bytes.data(), bytes.length());
+    if (text.empty()) {
+        text = wxString(bytes.data(), wxCSConv(wxFONTENCODING_SYSTEM), bytes.length());
+    }
+    if (text.empty()) {
+        text = wxString::From8BitData(bytes.data(), bytes.length());
+    }
+    return text;
+}
+
+wxString gdbmi::decode_octal_escapes(const wxString& str)
+{
+    if (str.find('\\') == wxString::npos) {
+        return str;
+    }
+
+    wxString decoded;
+    std::string bytes;
+    auto flush = [&]() {
+        if (!bytes.empty()) {
+            decoded << decode_bytes(bytes);
+            bytes.clear();
+        }
+    };
+    auto is_octal = [](wxUniChar ch) { return ch >= '0' && ch <= '7'; };
+
+    for (size_t i = 0; i < str.length(); ++i) {
+        // MI writes one byte of a non ASCII character as \ooo. A doubled backslash is a real backslash
+        if (str[i] == '\\' && i + 1 < str.length() && str[i + 1] == '\\') {
+            flush();
+            decoded << "\\\\";
+            ++i;
+        } else if (str[i] == '\\' && i + 3 < str.length() && (str[i + 1] == '2' || str[i + 1] == '3') &&
+                   is_octal(str[i + 2]) && is_octal(str[i + 3])) {
+            int value =
+                (str[i + 1].GetValue() - '0') * 64 + (str[i + 2].GetValue() - '0') * 8 + (str[i + 3].GetValue() - '0');
+            bytes += static_cast<char>(value);
+            i += 3;
+        } else {
+            flush();
+            decoded << str[i];
+        }
+    }
+    flush();
+    return decoded;
+}
+
 gdbmi::Node::ptr_t gdbmi::Node::add_child(const wxString& name, const wxString& value)
 {
     auto c = do_add_child(name);
-    c->value = std::move(value);
+    c->value = decode_octal_escapes(value);
     strip_double_backslashes(c->value);
     return c;
 }

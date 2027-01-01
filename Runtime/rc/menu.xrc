@@ -248,6 +248,12 @@
         <object class="wxMenuItem" name="comment_line">
           <label>Toggle Line C&amp;omment</label>
         </object>
+        <object class="wxMenuItem" name="comment_lines">
+          <label>Add Line Co&amp;mment</label>
+        </object>
+        <object class="wxMenuItem" name="uncomment_lines">
+          <label>&amp;Remove Line Comment</label>
+        </object>
         <object class="wxMenuItem" name="comment_selection">
           <label>Toggle &amp;Block Comment</label>
         </object>

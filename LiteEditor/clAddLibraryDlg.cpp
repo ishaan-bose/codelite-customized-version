@@ -7,6 +7,7 @@
 #include "Xmake/clXmake.hpp"
 #include "Xmake/clXmakeProject.hpp"
 #include "clProjectLibraries.hpp"
+#include "clSelectableText.hpp"
 #include "clSizeTag.hpp"
 #include "clSystemPackages.hpp"
 #include "clThemedListCtrl.h"
@@ -44,6 +45,7 @@ namespace
 {
 constexpr int kSearchDelay = 150;
 constexpr int kSystemCheckInterval = 2000;
+constexpr int kPulseInterval = 200;
 /// More rows make typing slow, and nobody reads them
 constexpr size_t kMaxRows = 400;
 /// The width of the texts on the right side
@@ -89,7 +91,11 @@ wxStaticText* NewLink(wxWindow* parent, const wxString& address)
     link->SetForegroundColour(clTheme::Get(clThemeColour::kLink));
     link->SetCursor(wxCURSOR_HAND);
     link->SetToolTip(_("Open in the browser"));
-    link->Bind(wxEVT_LEFT_UP, [address](wxMouseEvent&) { ::wxLaunchDefaultBrowser(address); });
+    link->Bind(wxEVT_LEFT_UP, [link, address](wxMouseEvent&) {
+        if (!clHasSelectedText(link)) {
+            ::wxLaunchDefaultBrowser(address);
+        }
+    });
     return link;
 }
 } // namespace
@@ -122,6 +128,7 @@ clAddLibraryDlg::clAddLibraryDlg(wxWindow* parent)
     , m_installer(this)
     , m_search_timer(this)
     , m_system_timer(this)
+    , m_install_timer(this)
 {
     SetName("AddLibraryDlg");
     const auto to_path = [](const wxString& path) { return std::filesystem::path(path.ToStdString(wxConvUTF8)); };
@@ -164,6 +171,7 @@ clAddLibraryDlg::clAddLibraryDlg(wxWindow* parent)
     Bind(wxEVT_ACTIVATE, &clAddLibraryDlg::OnActivate, this);
     Bind(wxEVT_TIMER, &clAddLibraryDlg::OnSearchTimer, this, m_search_timer.GetId());
     Bind(wxEVT_TIMER, &clAddLibraryDlg::OnSystemTimer, this, m_system_timer.GetId());
+    Bind(wxEVT_TIMER, &clAddLibraryDlg::OnInstallTimer, this, m_install_timer.GetId());
     Bind(wxEVT_LIBRARY_SYSTEM_CHECKED, &clAddLibraryDlg::OnSystemChecked, this);
     Bind(wxEVT_LIBRARY_INSTALL_STEP, &clAddLibraryDlg::OnStep, this);
     Bind(wxEVT_LIBRARY_INSTALL_OUTPUT, &clAddLibraryDlg::OnOutput, this);
@@ -174,6 +182,7 @@ clAddLibraryDlg::clAddLibraryDlg(wxWindow* parent)
     wxSize size{Scale(960), Scale(620)};
     size.DecTo(wxDisplay{parent}.GetClientArea().GetSize() * 0.95);
     SetSize(size);
+    clMakeTextSelectable(this);
     CentreOnParent();
 }
 
@@ -587,7 +596,7 @@ wxString clAddLibraryDlg::GetProblem() const
 
 clXmakeFile::Options clAddLibraryDlg::GetOptions() const
 {
-    const wxString name = m_is_own_copy ? m_project.AfterLast('/') : wxString();
+    const wxString name = m_is_own_copy ? wxFileName(m_project).GetFullName() : wxString();
     return {m_version.ToStdString(wxConvUTF8), m_linking, name.ToStdString(wxConvUTF8)};
 }
 
@@ -691,10 +700,11 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
     }
     const bool is_copy = source == clCppLibrary::Source::kCopy;
     if (source != clCppLibrary::Source::kSystem && !is_copy) {
-        if (!wxDirExists(wxGetHomeDir() + "/.xmake/repositories/xmake-repo")) {
+        if (!wxDirExists(clXmake::GetGlobalFolder() + "/repositories/xmake-repo")) {
             add_download(_("The package list of Xmake (only once)"), "github.com", 45);
         }
-        if (source == clCppLibrary::Source::kVcpkg && !wxFileName::IsFileExecutable(vcpkg + "/vcpkg")) {
+        if (source == clCppLibrary::Source::kVcpkg &&
+            !(wxFileName::IsFileExecutable(vcpkg + "/vcpkg") || wxFileName::FileExists(vcpkg + "/vcpkg.exe"))) {
             // The program with its recipes, and the CMake that it downloads for itself
             add_download(_("vcpkg, the second package manager (only once)"), "github.com", 90);
         }
@@ -739,7 +749,9 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
 
     if (is_download) {
         wxString text;
-        if (total > 0) {
+        if (total > 0 && total < 0.1) {
+            text << _("Download: under 0.1 MB. Parts that are already on this computer are left out.");
+        } else if (total > 0) {
             text << wxString::Format(
                 _("Download: up to about %s. Parts that are already on this computer are left out."),
                 FormatSize(total));
@@ -751,8 +763,9 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
                         unknown);
         }
         AddText(sizer, text);
+        const bool is_windows = clSystemPackages::GetManager() == clSystemPackages::Manager::kMsys2;
         const bool needs_password =
-            m_is_checked && NeedsSystemCheck() && !m_installer.GetSystemPackages().missing.empty();
+            !is_windows && m_is_checked && NeedsSystemCheck() && !m_installer.GetSystemPackages().missing.empty();
         if (is_copy) {
             AddText(
                 sizer,
@@ -760,6 +773,11 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
                                    "so you can read and change them."),
                                  ToWx(chosen.GetCopyFolder())),
                 true);
+        } else if (source != clCppLibrary::Source::kSystem && is_windows) {
+            AddText(sizer,
+                    _("Most libraries are built on your computer, which can take some minutes. They go into hidden "
+                      "folders of your user folder and of the CodeLite tools."),
+                    true);
         } else if (source != clCppLibrary::Source::kSystem) {
             AddText(
                 sizer,
@@ -769,6 +787,11 @@ void clAddLibraryDlg::AddPlan(wxBoxSizer* sizer)
                     : _("Most libraries are built on your computer, which can take some minutes. They go into the "
                         "hidden folder ~/.xmake in your home folder."),
                 true);
+        }
+        if (is_windows && m_is_checked && NeedsSystemCheck() && !m_installer.GetSystemPackages().missing.empty()) {
+            AddText(sizer,
+                    _("The part from MSYS2 is downloaded in a terminal, where you press Enter. It needs no password."),
+                    true);
         }
         if (needs_password) {
             AddText(sizer,
@@ -922,13 +945,19 @@ void clAddLibraryDlg::UpdateDetails()
 
         if (m_library->install == clCppLibrary::Install::kNone) {
             AddTitle(sizer, _("Nothing to install"));
-            AddText(sizer, _("It is a part of your compiler or of Linux. Include the header and use it."));
+            AddText(sizer,
+                    clSystemPackages::GetManager() == clSystemPackages::Manager::kMsys2
+                        ? _("It is a part of your compiler or of Windows. Include the header and use it.")
+                        : _("It is a part of your compiler or of Linux. Include the header and use it."));
         } else if (m_library->install == clCppLibrary::Install::kByHand) {
-            const bool is_windows = m_library->only_for == "windows";
+            const bool on_windows = clSystemPackages::GetManager() == clSystemPackages::Manager::kMsys2;
+            const bool is_windows = m_library->only_for == "windows" && !on_windows;
             AddTitle(sizer, is_windows ? _("Only for Windows") : _("Not automatic yet"));
             AddText(sizer,
                     is_windows ? _("This library does not work on Linux.")
-                               : _("This library needs steps that CodeLite cannot do yet. You can add it by hand."));
+                    : on_windows && m_library->only_for == "linux"
+                        ? _("This library does not work on Windows.")
+                        : _("This library needs steps that CodeLite cannot do yet. You can add it by hand."));
         } else {
             AddParts(sizer);
             AddPlan(sizer);
@@ -951,6 +980,7 @@ void clAddLibraryDlg::UpdateDetails()
             AddAdvanced(sizer);
         }
     }
+    clMakeTextSelectable(m_details);
     m_details->FitInside();
     m_details->Layout();
     UpdateButtons();
@@ -990,6 +1020,10 @@ void clAddLibraryDlg::OnMainButton(wxCommandEvent& event)
 
 void clAddLibraryDlg::Start()
 {
+    // Installing reads xmake.lua, and this runs its code
+    if (!clXmakeProject::ConfirmTrust(this, m_project)) {
+        return;
+    }
     m_job_library = GetChosen();
     m_is_stopped = false;
     m_log->Clear();
@@ -1018,11 +1052,15 @@ void clAddLibraryDlg::InstallSystemPackages()
     m_terminal->SetMinSize(ScaleSize(300, 100)); // or else it takes the room of the text
     m_install_page->GetSizer()->Add(m_terminal, wxSizerFlags(1).Expand());
     m_log->Hide();
-    SetState(State::kSystemPackages,
-             wxString::Format(_("First some packages from %s. The command is ready in the terminal below: press Enter "
-                                "there, type your password, and press Enter once more if it asks. CodeLite goes on by "
-                                "itself."),
-                              clSystemPackages::GetSystemName()));
+    SetState(
+        State::kSystemPackages,
+        clSystemPackages::GetManager() == clSystemPackages::Manager::kMsys2
+            ? wxString(_("First some packages from MSYS2. The command is ready in the terminal below: press Enter "
+                         "there. CodeLite goes on by itself."))
+            : wxString::Format(_("First some packages from %s. The command is ready in the terminal below: press Enter "
+                                 "there, type your password, and press Enter once more if it asks. CodeLite goes on by "
+                                 "itself."),
+                               clSystemPackages::GetSystemName()));
     m_system_timer.Start(kSystemCheckInterval);
     m_terminal->CallAfter(&TerminalHost::SetFocus);
 }
@@ -1067,8 +1105,6 @@ void clAddLibraryDlg::AddAndInstall()
         return;
     }
 
-    // The user agreed to run this project: installing reads its xmake.lua
-    clXmakeProject::Trust(m_project);
     SetState(State::kInstalling,
              _("What is missing is downloaded and built now. You can go on with your work in the meantime."));
     clLibraryInstaller::Job job;
@@ -1092,7 +1128,28 @@ void clAddLibraryDlg::AddAndInstall()
         wxFileName::DirName(clFileSystemWorkspace::Get().GetDir()).SameAs(wxFileName::DirName(m_project));
     job.write_compile_commands = !is_open_project;
     m_is_stopped = false;
+    // Xmake can be silent for minutes, above all on Windows: the bar moves and the time counts in any case
+    m_log->AppendText(_("Downloading and building. A large library can take many minutes without a new line here.") +
+                      "\n");
+    m_install_watch.Start();
+    m_install_timer.Start(kPulseInterval);
     m_installer.Install(job);
+}
+
+void clAddLibraryDlg::OnInstallTimer(wxTimerEvent& event)
+{
+    wxUnusedVar(event);
+    if (m_state != State::kInstalling) {
+        m_install_timer.Stop();
+        return;
+    }
+    m_progress->Pulse();
+    const long seconds = m_install_watch.Time() / 1000;
+    const wxString title = wxString::Format(_("Adding %s"), ToWx(m_job_library.name)) +
+                           wxString::Format("  (%ld:%02ld)", seconds / 60, seconds % 60);
+    if (m_install_title->GetLabel() != title) {
+        m_install_title->SetLabel(title);
+    }
 }
 
 void clAddLibraryDlg::OnStep(clCommandEvent& event)

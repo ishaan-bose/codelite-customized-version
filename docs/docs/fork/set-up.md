@@ -34,3 +34,22 @@ The commands fit to the system that you have:
 | openSUSE | `zypper` | No, only the texts of the commands |
 
 On other systems the window names the programs, and you install them with your software manager.
+
+## Windows
+
+**Not tried on a real PC yet** (the C and C++ setup runs on GitHub's Windows machines). The window works without a terminal and without a password. It downloads fixed versions, checks them, and
+puts them into folders of your user.
+
+| Entry | What is downloaded | Where it goes |
+|---|---|---|
+| C and C++ | MSYS2 from repo.msys2.org (43 MB), and with it `g++`, `gdb`, `make`, `clangd`, Xmake and Git (about 400 MB) | `%LOCALAPPDATA%\CodeLite\tools` (about 2.5 GB). `C:\CodeLiteTools-` and a number when your user name has spaces or special letters (only you can change it) |
+| Rust | Rust for MinGW with `rustup` (about 175 MB) | `.cargo` and `.rustup` in your user folder |
+| Python | uv (17 MB), Python if needed, and the Python tools | CodeLite's settings folder |
+
+If a setup fails or you press `Stop`, what it had only partly installed is removed again. Programs that you had before are not touched.
+
+When you uninstall CodeLite, it asks `Also remove the tools CodeLite downloaded?`. `Yes` removes the folder of the tools (with what
+Xmake and uv downloaded), the Python tools, and Rust or an AI agent if CodeLite installed it. Logins and conversations of an agent stay.
+
+`Add Library` uses the same tools. Some C and C++ libraries are taken ready from MSYS2. Others have no version for Windows, and the
+window says so. Packages of MSYS2 need no password: the command is written in a terminal, and you press ++enter++.

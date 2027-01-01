@@ -10,6 +10,7 @@
 #include "codelite_events.h"
 #include "drawingutils.h"
 #include "event_notifier.h"
+#include "globals.h"
 
 #include <algorithm>
 #include <map>
@@ -17,6 +18,7 @@
 #include <typeinfo>
 #include <wx/app.h>
 #include <wx/aui/auibar.h>
+#include <wx/dataview.h>
 #include <wx/eventfilter.h>
 #include <wx/settings.h>
 #include <wx/timer.h>
@@ -189,7 +191,13 @@ void UpdateColours(wxWindow* window)
     for (wxWindow* child : GetInnerWindows(window)) {
         UpdateColours(child);
     }
+    // Lists with striped rows keep the colour of the stripes that they got when they were made
+    auto* list = dynamic_cast<wxDataViewCtrl*>(window);
+    const bool striped = list && list->HasFlag(wxDV_ROW_LINES);
     if (!window->UseBgCol() && !window->UseForegroundColour()) {
+        if (striped) {
+            ::AdjustDataViewAlternateColour(list);
+        }
         return;
     }
     if (colour_roles.count(window) == 0) {
@@ -212,6 +220,9 @@ void UpdateColours(wxWindow* window)
         if (colour.IsOk()) {
             window->SetForegroundColour(colour);
         }
+    }
+    if (striped) {
+        ::AdjustDataViewAlternateColour(list);
     }
 }
 
@@ -264,11 +275,27 @@ void UpdateAllSizes()
     clDialogStyle::UpdateSizes();
 }
 
+#ifndef __WXMSW__
 class SizesTimer : public wxTimer
 {
 public:
     void Notify() override { UpdateAllSizes(); }
 };
+#endif
+#ifdef __WXMSW__
+/// Applies the zoom that the last key press asked for
+class ZoomTimer : public wxTimer
+{
+public:
+    int zoom = 100;
+    void Notify() override
+    {
+        clThemeSettings settings = clThemeManager::Get().GetSettings();
+        settings.zoom = zoom;
+        clThemeManager::Get().SetSettings(settings);
+    }
+};
+#endif
 } // namespace
 
 bool clThemeSettings::operator==(const clThemeSettings& other) const
@@ -296,6 +323,18 @@ wxColour clTheme::Get(clThemeColour colour)
 }
 
 int clTheme::Scale(int pixels)
+{
+#ifdef __WXMSW__
+    // Linux and macOS scale the whole program by themselves, Windows does not
+    return wxWindow::FromDIP(ScaleDIP(pixels), wxTheApp ? wxTheApp->GetTopWindow() : nullptr);
+#else
+    return ScaleDIP(pixels);
+#endif
+}
+
+wxFont clTheme::UIFont() { return clThemeNative::GetUIFont(); }
+
+int clTheme::ScaleDIP(int pixels)
 {
     if (active_zoom == 100 || pixels == 0) {
         return pixels;
@@ -451,7 +490,8 @@ void clThemeManager::ApplyColours()
         SaveUserScheme(*scheme);
     }
 
-#if wxCHECK_VERSION(3, 3, 0)
+// Windows: clThemeNative::Apply() does this, together with the colours of the dark mode
+#if wxCHECK_VERSION(3, 3, 0) && !defined(__WXMSW__)
     if (scheme.has_value()) {
         wxTheApp->SetAppearance(scheme->IsDark() ? wxApp::Appearance::Dark : wxApp::Appearance::Light);
     } else {
@@ -518,10 +558,12 @@ void clThemeManager::NotifyChanged(bool editor_changed)
 
     // After all the events above
     CallAfter(&UpdateAllSizes);
+#ifndef __WXMSW__
     // GTK gives the new font to its controls a moment later, and until then they answer with their old size: a button
     // would be too small for its text
     static SizesTimer sizes_timer;
     sizes_timer.StartOnce(200);
+#endif
 }
 
 void clThemeManager::OnDesktopColoursChanged()
@@ -573,6 +615,14 @@ wxString clThemeManager::GetEditorScheme() const
 void clThemeManager::Zoom(int direction)
 {
     clThemeSettings settings = m_settings;
+#ifdef __WXMSW__
+    // A step takes a few seconds on Windows, so presses that wait in the queue are counted together and applied once.
+    // Windows delivers a timer only when no key press waits
+    static ZoomTimer* timer = new ZoomTimer; // never deleted: nothing of wxWidgets is destroyed after its end
+    if (timer->IsRunning()) {
+        settings.zoom = timer->zoom;
+    }
+#endif
     if (direction == 0) {
         settings.zoom = 100;
     } else if (direction > 0) {
@@ -582,7 +632,18 @@ void clThemeManager::Zoom(int direction)
         const auto next = std::ranges::lower_bound(ZOOM_STEPS, settings.zoom);
         settings.zoom = next == ZOOM_STEPS.begin() ? MIN_ZOOM : *std::prev(next);
     }
+#ifdef __WXMSW__
+    timer->zoom = settings.zoom;
+    timer->StartOnce(100);
+#else
     SetSettings(settings);
+#endif
+}
+
+void clThemeManager::OnScreenScaleChanged()
+{
+    // After the windows took their new sizes
+    wxTheApp->CallAfter([this]() { NotifyChanged(false); });
 }
 
 void clThemeManager::SetEditorScheme(const wxString& name)

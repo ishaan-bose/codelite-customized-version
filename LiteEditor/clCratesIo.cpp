@@ -3,6 +3,7 @@
 #include "AsyncProcess/processreaderthread.h"
 #include "Rust/clCrateInstaller.hpp"
 #include "Rust/clCrates.hpp"
+#include "clWindowsTools.hpp"
 
 #include <algorithm>
 #include <wx/intl.h>
@@ -62,7 +63,9 @@ void clCratesIo::Next()
     m_output.clear();
     m_error.clear();
     const std::vector<wxString> command{
-        "/bin/bash", clCrateInstaller::GetFolder() + "/ask-crates-io.sh", m_running->address};
+        clWindowsTools::GetBash(),
+        clWindowsTools::ToShellPath(clCrateInstaller::GetFolder() + "/ask-crates-io.sh"),
+        m_running->address};
     m_process = ::CreateAsyncProcess(this, command, IProcessCreateDefault | IProcessNoPty | IProcessStderrEvent);
     if (!m_process) {
         clCommandEvent event{m_running->type};

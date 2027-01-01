@@ -259,7 +259,7 @@ wxArrayString GetBuildTypes(wxString& selected)
 /// "app" alone would be searched in the PATH. Variables such as $(WorkspacePath) stay as they are
 wxString ToProjectPath(const wxString& path)
 {
-    if (path.empty() || path.StartsWith("$") || path.StartsWith("/")) {
+    if (path.empty() || path.StartsWith("$") || wxFileName(path).IsAbsolute()) {
         return path;
     }
     wxFileName file(path);
@@ -850,14 +850,19 @@ std::optional<AgentTools::Reply> AgentTools::DoEditor(const Request& request)
 bool AgentTools::IsPython(const wxString& program)
 {
     static const wxRegEx kPython("^python[0-9.]*$");
-    const wxString name = wxString(program).Trim().AfterLast('/');
+    const wxString name = wxFileName(wxString(program).Trim()).GetFullName();
     return kPython.Matches(name) || name.EndsWith(".py");
 }
 
 wxString AgentTools::GetPythonHelp()
 {
+#ifdef __WXMSW__
+    return "Start a Python file with: codelite-tools run 'python <file>' (or .venv\\Scripts\\python.exe). Debug one "
+           "with: codelite-tools debug <file.py>, after a breakpoint is set.";
+#else
     return "Start a Python file with: codelite-tools run 'python3 <file>' (or .venv/bin/python). Debug one with: "
            "codelite-tools debug <file.py>, after a breakpoint is set.";
+#endif
 }
 
 std::optional<AgentTools::Reply> AgentTools::DoSetupProject(const Request& request)
@@ -1247,7 +1252,11 @@ std::optional<AgentTools::Reply> AgentTools::DoRun(const Request& request)
     }
     if (command.empty()) {
         return Refuse("The project has no program yet. Set it: codelite-tools setup-project program=<path>. For "
+#ifdef __WXMSW__
+                      "Python: codelite-tools run 'python <file>'");
+#else
                       "Python: codelite-tools run 'python3 <file>'");
+#endif
     }
     return StartProgram(
         request, command, folder, project.run_internet, project.run_secrets, _("Program of the AI"), 10);
@@ -1278,6 +1287,9 @@ std::optional<AgentTools::Reply> AgentTools::DoDisassembly(const Request& reques
         return Refuse("The project has no program yet. Build it first: codelite-tools build. Or set it: "
                       "codelite-tools setup-project program=<path>");
     }
+#ifdef __WXMSW__
+    return Refuse("Disassembly is not possible on Windows yet.");
+#endif
     // In the lock, without internet and secrets. The program itself is only read, so "run" is not needed
     wxString command = "bash " + clProcessLock::Quote(GetAgentResources() + "/disassembly.sh") + " " +
                        clProcessLock::Quote(request.args[1]) + " " + wxString::Format("%ld", first) + " " +

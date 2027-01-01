@@ -59,7 +59,7 @@ struct WXDLLIMPEXP_CL clCppLibrary {
     /// clLibraryCatalog::GetCopy()
     std::string copy;
     std::vector<std::string> system_packages; ///< packages that must be there first, see UseSystem()
-    std::string system;                       ///< "rpm" or "pacman". Empty: the names are the ones of Ubuntu
+    std::string system;                       ///< "rpm", "pacman" or "msys2". Empty: the names are the ones of Ubuntu
     bool system_copy = false;                 ///< use the copy of the system, and do not build another one
     std::vector<std::string> links;           ///< for add_syslinks()
     std::string note;
@@ -111,8 +111,9 @@ public:
     std::string Load(const std::filesystem::path& folder, const std::filesystem::path& user_file = {});
 
     /// The list has the package names of Ubuntu. Change them with `folder`/system-packages.json into the ones of
-    /// another system: "rpm" (Fedora, openSUSE) or "pacman" (Arch). A library of which the name is not known is then
-    /// installed by hand. Call it once, after Load()
+    /// another system: "rpm" (Fedora, openSUSE), "pacman" (Arch) or "msys2" (Windows, which also reads
+    /// `folder`/windows-libraries.json). A library of which the name is not known is then installed by hand. Call it
+    /// once, after Load()
     void UseSystem(const std::filesystem::path& folder, const std::string& system);
 
     const std::vector<clCppLibrary>& GetLibraries() const { return m_libraries; }

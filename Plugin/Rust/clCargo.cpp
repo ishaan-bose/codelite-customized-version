@@ -1,7 +1,10 @@
 #include "clCargo.hpp"
 
 #include "Platform/Platform.hpp"
+#include "clDirChanger.hpp"
 #include "clProcessLock.hpp"
+#include "clWindowsSetup.hpp"
+#include "clWindowsTools.hpp"
 #include "fileutils.h"
 #include "procutils.h"
 
@@ -9,6 +12,7 @@
 #include <assistant/common/json.hpp>
 #include <filesystem>
 #include <set>
+#include <utility>
 #include <wx/dir.h>
 #include <wx/filename.h>
 #include <wx/intl.h>
@@ -20,6 +24,25 @@
 namespace
 {
 constexpr const char* kNewestEdition = "2024";
+
+#ifdef __WXMSW__
+constexpr const char* kExe = ".exe";
+#else
+constexpr const char* kExe = "";
+#endif
+
+/// A path with "/" everywhere, to compare it and to add to it. Windows takes it too
+wxString Unix(const wxString& path) { return clWindowsTools::ToShellPath(path); }
+
+/// Windows file names are the same with upper and lower case letters
+bool IsSamePath(const wxString& a, const wxString& b)
+{
+#ifdef __WXMSW__
+    return Unix(a).CmpNoCase(Unix(b)) == 0;
+#else
+    return a == b;
+#endif
+}
 
 const char* const kMainRs = R"(fn main() {
     println!("Hello, world!");
@@ -53,6 +76,12 @@ wxString GetHome(const char* variable, const char* folder)
     if (::wxGetEnv(variable, &path) && !path.empty()) {
         return wxFileName(path, wxEmptyString).GetPath();
     }
+#ifdef __WXMSW__
+    // Rust uses this one, also when HOME is set (for example in a terminal of MSYS2)
+    if (::wxGetEnv("USERPROFILE", &path) && !path.empty()) {
+        return path + "/" + folder;
+    }
+#endif
     return wxGetHomeDir() + "/" + folder;
 }
 
@@ -62,7 +91,7 @@ bool IsProgramFile(const wxString& path) { return !path.empty() && wxFileName::I
 /// is not installed
 bool IsRustupLink(const wxString& path)
 {
-    const wxString rustup = clCargo::GetCargoHome() + "/bin/rustup";
+    const wxString rustup = clCargo::GetCargoHome() + "/bin/rustup" + kExe;
     std::error_code error;
     const bool is_same =
         std::filesystem::equivalent(path.ToStdString(wxConvUTF8), rustup.ToStdString(wxConvUTF8), error);
@@ -108,17 +137,12 @@ wxString GetKind(const nlohmann::json& target)
     return others.contains(kinds[0]) ? kinds[0] : wxString("lib");
 }
 
-bool IsInFolder(const wxString& path, const wxString& folder)
-{
-    return !folder.empty() && path.StartsWith(folder.EndsWith("/") ? folder : folder + "/");
-}
-
 /// The package that a file belongs to: the one with the longest path
 wxString FindMember(const clCargo::Info& info, const wxString& source)
 {
     wxString result;
     for (const wxString& folder : info.members) {
-        if (IsInFolder(source, folder) && folder.length() > result.length()) {
+        if (clCargo::IsInFolder(source, folder) && folder.length() > result.length()) {
             result = folder;
         }
     }
@@ -131,7 +155,7 @@ wxString GetOwnFolder(const clCargo::Target& target)
 {
     const wxFileName source(target.source);
     const wxString folder = source.GetPath();
-    return source.GetFullName() == "main.rs" && folder != target.folder + "/src" ? folder : wxString();
+    return source.GetFullName() == "main.rs" && !IsSamePath(folder, target.folder + "/src") ? folder : wxString();
 }
 } // namespace
 
@@ -140,6 +164,22 @@ namespace clCargo
 // ---------------------------------------------------------------------------
 // The tools
 // ---------------------------------------------------------------------------
+
+bool IsInFolder(const wxString& path, const wxString& folder)
+{
+    if (folder.empty()) {
+        return false;
+    }
+    wxString prefix = Unix(folder);
+    if (!prefix.EndsWith("/")) {
+        prefix << "/";
+    }
+#ifdef __WXMSW__
+    return Unix(path).Lower().StartsWith(prefix.Lower());
+#else
+    return path.StartsWith(prefix);
+#endif
+}
 
 wxString GetCargoHome() { return GetHome("CARGO_HOME", ".cargo"); }
 
@@ -167,6 +207,16 @@ wxString GetToolchain()
         return {};
     }
     const wxString toolchains = GetRustupHome() + "/toolchains/";
+#ifdef __WXMSW__
+    // gdb can only debug programs of the GNU toolchain, so it wins over the one for Microsoft's compiler
+    wxString gnu = name;
+    if (!gnu.Replace("-msvc", "-gnu") && !gnu.EndsWith("-gnu")) {
+        gnu << "-x86_64-pc-windows-gnu";
+    }
+    if (wxFileName::DirExists(toolchains + gnu)) {
+        return toolchains + gnu;
+    }
+#endif
     if (wxFileName::DirExists(toolchains + name)) {
         return toolchains + name;
     }
@@ -175,20 +225,37 @@ wxString GetToolchain()
     return found;
 }
 
+wxString GetForcedToolchain()
+{
+#ifdef __WXMSW__
+    const wxString chosen = ParseDefaultToolchain(ReadText(GetRustupHome() + "/settings.toml"));
+    const wxString used = wxFileName(GetToolchain()).GetFullName();
+    return chosen.EndsWith("-msvc") && used.EndsWith("-gnu") ? used : wxString();
+#else
+    return {};
+#endif
+}
+
 wxString FindTool(const wxString& name)
 {
     if (const wxString toolchain = GetToolchain(); !toolchain.empty()) {
-        if (const wxString path = toolchain + "/bin/" + name; IsProgramFile(path)) {
+        if (const wxString path = toolchain + "/bin/" + name + kExe; IsProgramFile(path)) {
             return path;
         }
     }
-    if (const wxString path = GetCargoHome() + "/bin/" + name; IsProgramFile(path) && !IsRustupLink(path)) {
+    if (const wxString path = GetCargoHome() + "/bin/" + name + kExe; IsProgramFile(path) && !IsRustupLink(path)) {
         return path; // "cargo install" puts programs there
     }
     wxString path_variable;
     ::wxGetEnv("PATH", &path_variable);
-    for (const wxString& folder : ::wxStringTokenize(path_variable + ":/usr/local/bin:/usr/bin", ":", wxTOKEN_STRTOK)) {
-        if (const wxString path = folder + "/" + name; IsProgramFile(path) && !IsRustupLink(path)) {
+#ifdef __WXMSW__
+    const wxString separator = ";";
+#else
+    const wxString separator = ":";
+    path_variable << ":/usr/local/bin:/usr/bin";
+#endif
+    for (const wxString& folder : ::wxStringTokenize(path_variable, separator, wxTOKEN_STRTOK)) {
+        if (const wxString path = folder + "/" + name + kExe; IsProgramFile(path) && !IsRustupLink(path)) {
             return path;
         }
     }
@@ -197,7 +264,7 @@ wxString FindTool(const wxString& name)
 
 wxString FindProgram()
 {
-    const wxString rustup_cargo = GetCargoHome() + "/bin/cargo";
+    const wxString rustup_cargo = GetCargoHome() + "/bin/cargo" + kExe;
     if (IsProgramFile(rustup_cargo) && (!IsRustupLink(rustup_cargo) || !GetToolchain().empty())) {
         return rustup_cargo;
     }
@@ -215,6 +282,11 @@ wxArrayString GetMissingTools()
             missing.Add(name);
         }
     }
+#ifdef __WXMSW__
+    if (wxFileName(GetToolchain()).GetFullName().EndsWith("-msvc") && !clWindowsSetup::HasMsvcTools()) {
+        missing.Add("Rust for MinGW");
+    }
+#endif
     return missing;
 }
 
@@ -424,12 +496,22 @@ wxString CreateProject(const wxString& folder, const wxString& name, Kind kind, 
     if (const wxString cargo = FindProgram(); !cargo.empty()) {
         // In the home folder: Cargo reads settings in the folder where it starts
         wxString command;
+        wxArrayString lines;
+#ifdef __WXMSW__
+        command << "\"" << cargo << "\" new --vcs none --name " << package
+                << (kind == Kind::kLibrary ? " --lib " : " --bin ") << "\"" << folder << "\"";
+        {
+            // The project folder is given in full, so settings of the current folder do not matter
+            clDirChanger home{wxGetHomeDir()};
+            ProcUtils::SafeExecuteCommand(command, lines);
+        }
+#else
         command << "cd " << clProcessLock::Quote(wxGetHomeDir()) << " && " << clProcessLock::Quote(cargo)
                 << " new --vcs none --name " << clProcessLock::Quote(package)
                 << (kind == Kind::kLibrary ? " --lib " : " --bin ") << clProcessLock::Quote(folder)
                 << " </dev/null 2>&1";
-        wxArrayString lines;
         ProcUtils::SafeExecuteCommand(command, lines, nullptr, true);
+#endif
         const wxString output = wxJoin(lines, '\n', 0);
         if (!wxFileName::FileExists(source)) {
             error = wxString::Format(_("Cargo could not create the project:\n%s"), output);
@@ -458,15 +540,15 @@ std::optional<Info> ParseInfo(const wxString& json)
         return std::nullopt;
     }
     Info info;
-    info.workspace_root = GetText(root, "workspace_root");
-    info.target_dir = GetText(root, "target_directory");
+    info.workspace_root = Unix(GetText(root, "workspace_root"));
+    info.target_dir = Unix(GetText(root, "target_directory"));
     const wxArrayString default_ids = GetTexts(root, "workspace_default_members");
     for (const auto& package : root["packages"]) {
         if (!package.is_object()) {
             continue;
         }
         const wxString name = GetText(package, "name");
-        const wxString folder = wxFileName(GetText(package, "manifest_path")).GetPath();
+        const wxString folder = Unix(wxFileName(GetText(package, "manifest_path")).GetPath());
         // Older versions of Cargo do not write the default members: then all of them are
         const bool is_default = default_ids.empty() || default_ids.Index(GetText(package, "id")) != wxNOT_FOUND;
         info.members.Add(folder);
@@ -486,7 +568,7 @@ std::optional<Info> ParseInfo(const wxString& json)
                                         GetKind(item),
                                         name,
                                         folder,
-                                        GetText(item, "src_path"),
+                                        Unix(GetText(item, "src_path")),
                                         GetTexts(item, "required-features")});
             }
         }
@@ -499,7 +581,7 @@ const Target* FindTargetToRun(const Info& info, const wxString& source)
     // The program that this file is a part of
     for (const auto& target : info.targets) {
         if (target.IsProgram() && !source.empty() &&
-            (target.source == source || IsInFolder(source, GetOwnFolder(target)))) {
+            (IsSamePath(target.source, source) || IsInFolder(source, GetOwnFolder(target)))) {
             return &target;
         }
     }
@@ -513,7 +595,7 @@ const Target* FindTargetToRun(const Info& info, const wxString& source)
             continue;
         }
         int score = 1;
-        if (!member.empty() && target.folder == member) {
+        if (!member.empty() && IsSamePath(target.folder, member)) {
             score += 8;
         }
         if (info.default_packages.Index(target.package) != wxNOT_FOUND) {
@@ -542,15 +624,15 @@ const Target* FindTestTarget(const Info& info, const wxString& source)
     const Target* library = nullptr;
     const Target* program = nullptr;
     for (const auto& target : info.targets) {
-        if (target.folder != member || target.kind == "custom-build") {
+        if (!IsSamePath(target.folder, member) || target.kind == "custom-build") {
             continue;
         }
-        if (target.source == source || IsInFolder(source, GetOwnFolder(target))) {
+        if (IsSamePath(target.source, source) || IsInFolder(source, GetOwnFolder(target))) {
             return &target;
         }
         if (target.kind == "lib") {
             library = &target;
-        } else if (target.kind == "bin" && target.source == member + "/src/main.rs") {
+        } else if (target.kind == "bin" && IsSamePath(target.source, member + "/src/main.rs")) {
             program = &target;
         }
     }
@@ -593,9 +675,9 @@ wxString ParseProgram(const wxString& messages, const Target& target, bool is_te
         const auto& artifact = json["target"];
         const auto profile = json.find("profile");
         const bool runs_tests = profile != json.end() && profile->is_object() && profile->value("test", false);
-        const wxString program = GetText(json, "executable");
+        const wxString program = Unix(GetText(json, "executable"));
         if (!program.empty() && runs_tests == is_test && GetText(artifact, "name") == target.name &&
-            GetText(artifact, "src_path") == target.source) {
+            IsSamePath(GetText(artifact, "src_path"), target.source)) {
             result = program;
         }
     }
@@ -605,6 +687,6 @@ wxString ParseProgram(const wxString& messages, const Target& target, bool is_te
 wxString GetUsualProgram(const Info& info, const Target& target, bool is_release)
 {
     return info.target_dir + (is_release ? "/release/" : "/debug/") + (target.kind == "example" ? "examples/" : "") +
-           target.name;
+           target.name + kExe;
 }
 } // namespace clCargo

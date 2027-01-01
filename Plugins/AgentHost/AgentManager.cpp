@@ -5,11 +5,13 @@
 #include "AgentFiles.hpp"
 #include "AgentTools.hpp"
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
+#include "LSP/PythonTools.hpp"
 #include "Platform/Platform.hpp"
 #include "Python/clPython.hpp"
 #include "Rust/clCargo.hpp"
 #include "StringUtils.h"
 #include "Xmake/clXmake.hpp"
+#include "clWindowsTools.hpp"
 #include "clWorkspaceManager.h"
 #include "cl_config.h"
 #include "cl_standard_paths.h"
@@ -24,7 +26,13 @@
 #include <algorithm>
 #include <array>
 #include <cstdlib>
+#ifdef __WXMSW__
+#include "../../AgentGuard/windows/WinUtil.hpp"
+
+#include <tlhelp32.h>
+#else
 #include <dirent.h>
+#endif
 #include <fstream>
 #include <sstream>
 #include <wx/filename.h>
@@ -247,7 +255,12 @@ bool AgentManager::ResolveInside(const wxString& path, const wxString& folder, w
             folders.push_back(*checked);
         }
     }
-    const wxString full = path.StartsWith("/") || folder.empty() ? path : folder + "/" + path;
+#ifdef __WXMSW__
+    const bool is_full = wxFileName(path).IsAbsolute();
+#else
+    const bool is_full = path.StartsWith("/");
+#endif
+    const wxString full = is_full || folder.empty() ? path : folder + "/" + path;
     const auto result = folders.empty() ? std::nullopt : AgentRules::ResolveInside(ToPath(full), folders);
     if (!result) {
         return false;
@@ -271,6 +284,48 @@ wxString AgentManager::HideSecrets(wxString text) const
 // Starting
 // ---------------------------------------------------------------------------
 
+#ifdef __WXMSW__
+wxArrayString AgentManager::GetProgramFolders(const wxString& program)
+{
+    wxArrayString folders;
+    const auto real = WinUtil::RealPath(program.ToStdWstring());
+    const auto home = WinUtil::RealPath(wxGetHomeDir().ToStdWstring());
+    if (!real || !home) {
+        return folders;
+    }
+    // A compiler needs more than its "bin" folder. Not the whole MSYS2: it has a home folder of the user
+    const wxString msys = clWindowsTools::GetMsysRoot();
+    if (const auto root = WinUtil::RealPath(msys.ToStdWstring());
+        !msys.empty() && root && AgentRules::IsInside(*real, *root)) {
+        for (const wchar_t* part : {L"ucrt64", L"mingw64", L"clang64", L"usr", L"etc"}) {
+            std::error_code ec;
+            if (std::filesystem::is_directory(*root / part, ec)) {
+                folders.Add(wxString((*root / part).wstring()));
+            }
+        }
+        return folders;
+    }
+    if (AgentRules::IsInside(*real, *home)) {
+        folders.Add(wxString(real->parent_path().wstring()));
+        return folders;
+    }
+    // Windows and "Program Files" are always visible in a lock. A tool elsewhere (for example C:\msys64) is not
+    for (const char* name : {"SystemRoot", "ProgramFiles", "ProgramFiles(x86)"}) {
+        wxString system;
+        if (::wxGetEnv(name, &system) && AgentRules::IsInside(*real, system.ToStdWstring())) {
+            return folders;
+        }
+    }
+    std::filesystem::path root = real->parent_path();
+    for (const wchar_t* part : {L"bin", L"usr", L"clang64", L"ucrt64", L"mingw64"}) {
+        if (_wcsicmp(root.filename().c_str(), part) == 0 && root.parent_path() != root.root_path()) {
+            root = root.parent_path();
+        }
+    }
+    folders.Add(wxString(root.wstring()));
+    return folders;
+}
+#else
 wxArrayString AgentManager::GetProgramFolders(const wxString& program)
 {
     wxArrayString folders;
@@ -297,6 +352,44 @@ wxArrayString AgentManager::GetProgramFolders(const wxString& program)
     }
     return folders;
 }
+#endif
+
+#ifdef __WXMSW__
+wxArrayString AgentManager::GetToolPrograms() const
+{
+    wxArrayString programs;
+    // The compiler of CodeLite, or the one of the user
+    const wxString mingw = clWindowsTools::GetMingwRoot();
+    if (!mingw.empty()) {
+        programs.Add(mingw + "\\bin\\g++.exe");
+    }
+    wxString python = clPython::IsProject(m_project.folder) ? PythonTools::FindInterpreter(m_project.folder)
+                                                            : PythonTools::FindSystemPython();
+    if (!python.empty()) {
+        programs.Add(python);
+    }
+    // "node" starts the agents that were installed with npm
+    for (const char* name : {"g++", "cmake", "node"}) {
+        if (const auto found = ThePlatform->Which(name)) {
+            AddOnce(programs, *found);
+        }
+    }
+    return programs;
+}
+
+void AgentManager::ShareToolFolders(wxArrayString& shared) const
+{
+    for (const wxString& program : GetToolPrograms()) {
+        for (const wxString& folder : GetProgramFolders(program)) {
+            // A folder that the rules refuse would stop the whole lock, so leave it out
+            std::string why;
+            if (AgentRules::CheckFolder(ToPath(folder), ToPath(wxGetHomeDir()), AgentRules::Share::kReadOnly, why)) {
+                AddOnce(shared, folder);
+            }
+        }
+    }
+}
+#endif
 
 std::map<wxString, wxString> AgentManager::GetRunEnvironment() const
 {
@@ -310,7 +403,16 @@ std::map<wxString, wxString> AgentManager::GetRunEnvironment() const
     for (const auto& [name, value] : environment) {
         const auto before = m_startEnvironment.find(name);
         const bool is_new = before == m_startEnvironment.end() || before->second != value;
-        if (is_new || std::ranges::any_of(kNames, [&name = name](const char* known) { return name == known; })) {
+        const auto known = std::ranges::find_if(kNames, [&name = name](const char* known_name) {
+#ifdef __WXMSW__
+            return name.CmpNoCase(known_name) == 0; // Windows writes "Path"
+#else
+            return name == known_name;
+#endif
+        });
+        if (known != kNames.end()) {
+            result[*known] = value;
+        } else if (is_new) {
             result[name] = value;
         }
     }
@@ -346,7 +448,11 @@ wxArrayString AgentManager::GetRustFolders()
 wxArrayString AgentManager::GetPythonFolders()
 {
     // The Pythons that uv downloaded. The .venv of a project can point to one of them
+#ifdef __WXMSW__
+    const wxString pythons = wxGetHomeDir() + "\\AppData\\Roaming\\uv\\python";
+#else
     const wxString pythons = wxGetHomeDir() + "/.local/share/uv/python";
+#endif
     wxArrayString folders;
     std::string why;
     if (wxDirExists(pythons) &&
@@ -429,6 +535,9 @@ AgentLocks::Spec AgentManager::MakeRunSpec(const wxString& label, const wxString
     // A home folder that is kept, or each build would fill its caches again
     spec.home = GetRunHome();
     spec.env = GetRunEnvironment();
+#ifdef __WXMSW__
+    ShareToolFolders(spec.shared);
+#endif
     if (const wxString vcpkg = clXmake::FindVcpkg(); spec.own_folders.Index(vcpkg) != wxNOT_FOUND) {
         spec.env["VCPKG_ROOT"] = vcpkg;
     }
@@ -446,8 +555,17 @@ std::optional<wxArrayString> AgentManager::PrepareRun(const wxString& command,
 {
     AgentLocks::Spec spec = MakeRunSpec(label, folder);
     spec.frozen = frozen;
+#ifdef __WXMSW__
+    wxString shell;
+    ::wxGetEnv("ComSpec", &shell);
+    spec.command.Add(shell);
+    spec.command.Add("/d");
+    spec.command.Add("/s");
+    spec.command.Add("/c");
+#else
     spec.command.Add("/bin/bash");
     spec.command.Add("-c");
+#endif
     spec.command.Add(command);
     spec.network = internet ? AgentLocks::Spec::Network::kPublic : AgentLocks::Spec::Network::kNone;
     for (const wxString& name : secrets) {
@@ -523,11 +641,34 @@ std::optional<wxArrayString> AgentManager::PrepareAgent(const AgentDescription& 
     }
     spec.env["COLORTERM"] = "truecolor"; // our terminal can show all colours
     // There is no browser in the lock. This one asks CodeLite, and CodeLite asks the user
+#ifdef __WXMSW__
+    // The guard puts its own folders around these, and MXC sets the variables of the gate
+    spec.env["BROWSER"] = "xdg-open";
+    spec.env["CLAUDE_CODE_USE_POWERSHELL_TOOL"] = "1"; // Git Bash starts in a lock only from Git 2.98 on
+    ShareToolFolders(spec.shared);
+    wxArrayString path;
+    path.Add(wxFileName(program).GetPath());
+    for (const wxString& tool : GetToolPrograms()) {
+        AddOnce(path, wxFileName(tool).GetPath());
+    }
+    if (const wxString msys = clWindowsTools::GetMsysRoot(); !msys.empty()) {
+        // After the folders of Windows: the Unix tools have programs with the same names, like "find"
+        wxString windows;
+        ::wxGetEnv("SystemRoot", &windows);
+        AddOnce(path, windows + "\\System32");
+        AddOnce(path, windows);
+        AddOnce(path, msys + "\\usr\\bin");
+    }
+    spec.env["PATH"] = wxJoin(path, ';', 0);
+    const wxString path_separator = ";";
+#else
     spec.env["BROWSER"] = "/run/codelite-bin/xdg-open";
     spec.env["PATH"] = "/run/codelite-bin:" + wxFileName(program).GetPath() +
                        ":/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin";
+    const wxString path_separator = ":";
+#endif
     if (const wxString cargo = clCargo::FindProgram(); clCargo::IsProject(m_project.folder) && !cargo.empty()) {
-        spec.env["PATH"] << ":" << wxFileName(cargo).GetPath();
+        spec.env["PATH"] << path_separator << wxFileName(cargo).GetPath();
     }
 
     AgentFiles::WriteInside(spec.home, wxFileName(GetReferencePath()).GetFullName(), ToPath(reference));
@@ -564,10 +705,12 @@ std::optional<wxArrayString> AgentManager::PrepareAgent(const AgentDescription& 
         }
     }
 
+#ifndef __WXMSW__
     // $1 is the number of words of the login command (0: no login), then these words, the number of words of the first
     // try, the first try, and the second one. The first try continues the conversation. It fails when there is none
     const wxString script = "n=$1; shift; if [ $n -gt 0 ]; then \"${@:1:$n}\" || exit; shift $n; clear; fi; "
                             "n=$1; shift; if [ $n -gt 0 ]; then \"${@:1:$n}\" && exit; shift $n; fi; exec \"$@\"";
+#endif
     wxArrayString normal;
     normal.Add(program);
     AddArguments(normal, agent.args, key, model);
@@ -602,6 +745,11 @@ std::optional<wxArrayString> AgentManager::PrepareAgent(const AgentDescription& 
         }
         normal.Add(prompt);
     }
+#ifdef __WXMSW__
+    spec.login = login;
+    spec.first = first;
+    spec.command = normal;
+#else
     spec.command.Add("/bin/bash");
     spec.command.Add("-c");
     spec.command.Add(script);
@@ -611,12 +759,18 @@ std::optional<wxArrayString> AgentManager::PrepareAgent(const AgentDescription& 
     spec.command.Add(wxString() << first.size());
     spec.command.insert(spec.command.end(), first.begin(), first.end());
     spec.command.insert(spec.command.end(), normal.begin(), normal.end());
+#endif
 
     auto command = AgentLocks::Get().Prepare(spec, lock_id, why);
     if (!command) {
         return std::nullopt;
     }
-    auto door = std::make_unique<AgentDoor>(this, AgentLocks::Get().Find(lock_id)->runtime + "/in", lock_id);
+#ifdef __WXMSW__
+    const wxString door_folder = "/door";
+#else
+    const wxString door_folder = "/in";
+#endif
+    auto door = std::make_unique<AgentDoor>(this, AgentLocks::Get().Find(lock_id)->runtime + door_folder, lock_id);
     if (!door->IsOk()) {
         why = _("The connection for the agent could not be made.");
         return std::nullopt;
@@ -855,7 +1009,7 @@ bool AgentManager::Wrap(wxArrayString& args, const wxString& working_directory, 
     }
     }
     for (const wxString& arg : args) {
-        if (arg.StartsWith("/")) {
+        if (wxFileName(arg).IsAbsolute() && !arg.StartsWith("~")) {
             for (const wxString& path : GetProgramFolders(arg)) {
                 wxString inside;
                 // The lock of the program sees these already. Sharing a file of ~/.codelite would be refused
@@ -1021,6 +1175,33 @@ void AgentManager::ReadPrograms(const AgentLocks::Lock& lock)
     if (lock.label == _("Language server")) {
         return;
     }
+#ifdef __WXMSW__
+    // All programs below the one that the guard started. Windows tells only their names, not their arguments
+    std::map<int, std::vector<std::pair<int, wxString>>> children;
+    const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) {
+        return;
+    }
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) {
+        children[entry.th32ParentProcessID].emplace_back(entry.th32ProcessID, wxString(entry.szExeFile));
+    }
+    CloseHandle(snapshot);
+
+    std::map<int, wxString> now;
+    std::vector<int> todo{lock.pid};
+    while (!todo.empty() && now.size() < 2000) {
+        const int pid = todo.back();
+        todo.pop_back();
+        for (const auto& [child, name] : children[pid]) {
+            if (!now.count(child)) {
+                todo.push_back(child);
+                now[child] = wxString::FromUTF8(AgentRules::MakeVisible(name.ToStdString(wxConvUTF8), false));
+            }
+        }
+    }
+#else
     // All programs below process 1 of the lock. /proc is read once for all of them
     std::map<int, std::vector<int>> children;
     DIR* proc = opendir("/proc");
@@ -1057,6 +1238,7 @@ void AgentManager::ReadPrograms(const AgentLocks::Lock& lock)
             now[child] = wxString::FromUTF8(AgentRules::MakeVisible(command, false)).Trim();
         }
     }
+#endif
     auto& known = m_programs[lock.id];
     for (const auto& [pid, command] : now) {
         const auto before = known.find(pid);

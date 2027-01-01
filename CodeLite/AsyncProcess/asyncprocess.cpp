@@ -28,9 +28,8 @@ class IProcess;
 
 #include "asyncprocess.h"
 
-#include "clProcessLock.hpp"
-
 #include "StringUtils.h"
+#include "clProcessLock.hpp"
 #include "clTempFile.hpp"
 #include "cl_command_event.h"
 #include "file_logger.h"
@@ -275,14 +274,37 @@ IProcess* CreateAsyncProcess(wxEvtHandler* parent,
 
     if ((flags & IProcessBuildInLock) && !(flags & IProcessCreateSSH)) {
         wxString why;
+#ifdef __WXMSW__
+        const wxArrayString unlocked = c;
+#endif
         if (!clProcessLock::Apply(c, workingDir, clProcessLock::Purpose::kBuild, why)) {
             c.clear();
+#ifdef __WXMSW__
+            wxString shell;
+            ::wxGetEnv("ComSpec", &shell);
+            c.Add(shell);
+            c.Add("/c");
+            why.Replace("&", "and"); // cmd would read these as a second command
+            why.Replace("|", " ");
+            why.Replace("<", " ");
+            why.Replace(">", " ");
+            why.Replace("\n", " ");
+            c.Add("echo " + why + " && exit 1");
+#else
             c.Add("/bin/sh");
             c.Add("-c");
             c.Add("printf '%s\\n' \"$1\"; exit 1");
             c.Add("sh");
             c.Add(why);
+#endif
         }
+#ifdef __WXMSW__
+        else if (c != unlocked) {
+            // The command starts the guard now, not the shell. So quote arguments that have spaces, like the path of
+            // the user folder
+            flags &= ~IProcessWrapInShell;
+        }
+#endif
     }
 
 #ifdef __WXMSW__

@@ -3,6 +3,7 @@
 #include "AsyncProcess/processreaderthread.h"
 #include "Rust/clCargo.hpp"
 #include "clProcessLock.hpp"
+#include "clWindowsTools.hpp"
 #include "cl_standard_paths.h"
 #include "fileutils.h"
 
@@ -20,7 +21,7 @@ wxDEFINE_EVENT(wxEVT_CRATES_MEASURED, clCommandEvent);
 
 namespace
 {
-constexpr size_t kProcessFlags = IProcessCreateDefault | IProcessNoPty;
+constexpr size_t kProcessFlags = IProcessCreateDefault | IProcessNoPty | IProcessKillTree;
 
 std::vector<clCrates::Locked> ReadLock(const wxString& folder)
 {
@@ -62,7 +63,12 @@ wxString clCrateInstaller::GetFolder() { return clStandardPaths::Get().GetDataDi
 
 std::vector<wxString> clCrateInstaller::GetCommand(const wxString& what, const wxString& place)
 {
-    return {"/bin/bash", GetFolder() + "/crates.sh", clCargo::FindProgram(), what, place};
+    using clWindowsTools::ToShellPath;
+    return {clWindowsTools::GetBash(),
+            ToShellPath(GetFolder() + "/crates.sh"),
+            ToShellPath(clCargo::FindProgram()),
+            what,
+            ToShellPath(place)};
 }
 
 void clCrateInstaller::Check(const wxString& folder)
@@ -151,7 +157,12 @@ void clCrateInstaller::StopMeasuring()
 {
     if (m_measure) {
         // Its end is ignored, see OnTerminated()
+#ifdef __WXMSW__
+        // wxKill() with wxSIGTERM only closes windows, and these programs have none
+        m_measure->Terminate();
+#else
         wxKill(m_measure->GetPid(), wxSIGTERM, nullptr, wxKILL_CHILDREN);
+#endif
         m_measure = nullptr;
     }
 }
@@ -291,7 +302,12 @@ void clCrateInstaller::Stop()
 {
     if (m_work) {
         // Cargo too: the script is the leader of a process group
+#ifdef __WXMSW__
+        // wxKill() with wxSIGTERM only closes windows, and these programs have none
+        m_work->Terminate();
+#else
         wxKill(m_work->GetPid(), wxSIGTERM, nullptr, wxKILL_CHILDREN);
+#endif
     }
 }
 

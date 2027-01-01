@@ -7,20 +7,36 @@
 #include <cstdio>
 #include <string_view>
 
+#ifdef _WIN32
+#include "windows/WinUtil.hpp"
+
+#include <cwctype>
+#endif
+
 namespace AgentRules
 {
 namespace
 {
 // Folders in the home folder that hold logins, or programs and settings that run by themselves. They, the folders
 // inside them, and the folders that contain them can not be shared for writing.
-constexpr std::array<std::string_view, 21> kPrivateFolders = {
-    ".ssh", ".gnupg",          ".aws",     ".azure",  ".kube",     ".docker", ".codelite",
-    ".pki", ".password-store", ".mozilla", ".config", ".local",    ".cache",  "snap",
-    ".var", ".thunderbird",    ".claude",  ".codex",  ".opencode", ".gnome",  "bin",
+constexpr std::array<std::string_view, 22> kPrivateFolders = {
+    "AppData", // Windows: the settings and programs of all tools
+    ".ssh",    ".gnupg",          ".aws",     ".azure",  ".kube",     ".docker", ".codelite",
+    ".pki",    ".password-store", ".mozilla", ".config", ".local",    ".cache",  "snap",
+    ".var",    ".thunderbird",    ".claude",  ".codex",  ".opencode", ".gnome",  "bin",
 };
 
 // These can not be shared at all, also not read-only
-constexpr std::array<std::string_view, 14> kSecretFolders = {
+constexpr std::array<std::string_view, 22> kSecretFolders = {
+    // Windows: saved logins of CodeLite, of Windows and of browsers
+    "AppData/Roaming/codelite",
+    "AppData/Roaming/CodeLiteFork-PLACEHOLDER", // CL_WIN_PRODUCT_NAME in CMakeLists.txt
+    "AppData/Roaming/Microsoft",
+    "AppData/Roaming/Mozilla",
+    "AppData/Roaming/GitHub CLI",
+    "AppData/Roaming/gcloud",
+    "AppData/Local/Microsoft",
+    "AppData/Local/Google",
     ".ssh",
     ".gnupg",
     ".aws",
@@ -67,6 +83,47 @@ constexpr std::array<std::string_view, 12> kSystemFolders = {
 };
 
 bool IsRoot(const fs::path& path) { return path == path.root_path(); }
+
+/// The real path, with all links resolved. Empty: it does not exist
+fs::path Canonical(const fs::path& path, std::error_code& ec)
+{
+#ifdef _WIN32
+    if (const auto real = WinUtil::RealPath(path)) {
+        ec.clear();
+        return *real;
+    }
+    ec = std::make_error_code(std::errc::no_such_file_or_directory);
+    return {};
+#else
+    return fs::canonical(path, ec);
+#endif
+}
+
+bool SamePart(const fs::path& a, const fs::path& b)
+{
+#ifdef _WIN32
+    // Windows does not tell "Users" and "users" apart
+    return std::ranges::equal(a.native(), b.native(), [](wchar_t x, wchar_t y) { return towlower(x) == towlower(y); });
+#else
+    return a == b;
+#endif
+}
+
+#ifdef _WIN32
+/// Is `real` a folder of Windows, of the installed programs or a network share?
+bool IsSystemPath(const fs::path& real)
+{
+    if (real.native().rfind(L"\\\\", 0) == 0) {
+        return true; // a network share: other people can change it
+    }
+    for (const wchar_t* name : {L"SystemRoot", L"ProgramFiles", L"ProgramFiles(x86)", L"ProgramData"}) {
+        if (const wchar_t* value = _wgetenv(name); value != nullptr && IsInside(real, fs::path(value))) {
+            return true;
+        }
+    }
+    return false;
+}
+#endif
 } // namespace
 
 bool IsInside(const fs::path& path, const fs::path& folder)
@@ -76,7 +133,7 @@ bool IsInside(const fs::path& path, const fs::path& folder)
         if (part.empty()) { // a slash at the end
             continue;
         }
-        if (p == path.end() || *p != part) {
+        if (p == path.end() || !SamePart(*p, part)) {
             return false;
         }
         ++p;
@@ -87,11 +144,18 @@ bool IsInside(const fs::path& path, const fs::path& folder)
 std::optional<fs::path> CheckFolder(const std::string& path, const fs::path& home, Share share, std::string& why)
 {
     std::error_code ec;
-    if (path.empty() || path[0] != '/' || path.find('\0') != std::string::npos) {
+#ifdef _WIN32
+    const fs::path given(WinUtil::Wide(path));
+    const bool isFull = given.is_absolute();
+#else
+    const fs::path given(path);
+    const bool isFull = !path.empty() && path[0] == '/';
+#endif
+    if (!isFull || path.find('\0') != std::string::npos) {
         why = "The folder needs a full path";
         return std::nullopt;
     }
-    const fs::path real = fs::canonical(path, ec);
+    const fs::path real = Canonical(given, ec);
     if (ec) {
         why = "The folder does not exist";
         return std::nullopt;
@@ -101,7 +165,7 @@ std::optional<fs::path> CheckFolder(const std::string& path, const fs::path& hom
         why = "This is not a folder";
         return std::nullopt;
     }
-    const fs::path realHome = fs::canonical(home, ec);
+    const fs::path realHome = Canonical(home, ec);
     if (ec || realHome.empty() || IsRoot(realHome)) {
         why = "The home folder was not found";
         return std::nullopt;
@@ -116,12 +180,25 @@ std::optional<fs::path> CheckFolder(const std::string& path, const fs::path& hom
         return IsInside(real, folder) || IsInside(folder, real) || IsInside(real, realHome / name);
     };
     if (share == Share::kReadOnly) {
+#ifdef _WIN32
+        // winget puts the programs that it installs here. These are programs, not logins
+        const fs::path winget = realHome / "AppData/Local/Microsoft/WinGet/Packages";
+        const bool is_program = IsInside(real, winget) && !IsInside(winget, real);
+#else
+        const bool is_program = false;
+#endif
         for (const auto name : kSecretFolders) {
-            if (inOrAround(name)) {
+            if (!is_program && inOrAround(name)) {
                 why = "This folder can hold passwords or keys";
                 return std::nullopt;
             }
         }
+#ifdef _WIN32
+        if (real.native().rfind(L"\\\\", 0) == 0) {
+            why = "This is a folder on the network";
+            return std::nullopt;
+        }
+#endif
         for (const auto name : {"/proc", "/sys", "/dev", "/run", "/boot"}) {
             if (IsInside(real, name)) {
                 why = "This is a folder of the system";
@@ -143,8 +220,22 @@ std::optional<fs::path> CheckFolder(const std::string& path, const fs::path& hom
             return std::nullopt;
         }
     }
+#ifdef _WIN32
+    if (IsSystemPath(real)) {
+        why = "This is a folder of the system or on the network";
+        return std::nullopt;
+    }
+    // Other people's home folders
+    if (IsInside(real, realHome.parent_path()) && !IsInside(real, realHome)) {
+        why = "This folder belongs to other users";
+        return std::nullopt;
+    }
+    // A project can be directly on the drive, for example C:\myproject. A drive as a whole was refused above
+    if (IsInside(realHome.parent_path(), real)) {
+#else
     // /home, /tmp, /mnt ... and other people's home folders
     if (real.parent_path() == real.root_path()) {
+#endif
         why = "This folder is too wide. Choose the folder of the project";
         return std::nullopt;
     }
@@ -165,7 +256,8 @@ std::vector<fs::path> FindSecretFiles(const fs::path& folder, const fs::path& ho
         if (it.depth() >= 1) {
             it.disable_recursion_pending();
         }
-        const std::string name = it->path().filename().string();
+        const auto u8name = it->path().filename().u8string();
+        const std::string name(u8name.begin(), u8name.end());
         if (std::find(kSecretFiles.begin(), kSecretFiles.end(), name) != kSecretFiles.end() &&
             it->is_regular_file(ec)) {
             result.push_back(it->path());
@@ -205,8 +297,15 @@ std::optional<fs::path> ResolveInside(const std::string& path, const std::vector
         return std::nullopt;
     }
     std::error_code ec;
-    const fs::path full = path[0] == '/' ? fs::path(path) : folders.front() / path;
-    const fs::path real = fs::canonical(full, ec);
+#ifdef _WIN32
+    const fs::path given(WinUtil::Wide(path));
+    const bool isFull = given.is_absolute();
+#else
+    const fs::path given(path);
+    const bool isFull = path[0] == '/';
+#endif
+    const fs::path full = isFull ? given : folders.front() / given;
+    const fs::path real = Canonical(full, ec);
     if (ec) {
         return std::nullopt;
     }

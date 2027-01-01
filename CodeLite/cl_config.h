@@ -70,6 +70,16 @@ public:
 #define kConfigEditorZoom "EditorZoom"
 #define kConfigRedirectLogOutput "RedirectLogOutput"
 #define kConfigSingleInstance "SingleInstance"
+/// The value of kConfigSingleInstance that the user did not change. On Windows a second start opens the file in the
+/// running program: two copies would write over each other's session and settings
+inline bool clDefaultSingleInstance()
+{
+#ifdef __WXMSW__
+    return true;
+#else
+    return false;
+#endif
+}
 #define kConfigCheckForNewVersion "CheckForNewVersion"
 #define kConfigMaxItemsInFindReplaceDialog "MaxItemsInFindReplaceDialog"
 #define kConfigMaxOpenedTabs "MaxOpenedTabs"

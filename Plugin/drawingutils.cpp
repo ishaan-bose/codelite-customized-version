@@ -569,6 +569,23 @@ void DrawingUtils::DrawButton(wxDC& dc,
 
 wxFont DrawingUtils::GetDefaultGuiFont() { return clScrolledPanel::GetDefaultFont(); }
 
+void DrawingUtils::DrawOver(wxWindow* overlayParent, wxWindow* covered)
+{
+#ifdef __WXMSW__
+    // wxWidgets ignores wxCLIP_SIBLINGS on Windows: set the style on the window that holds `covered`
+    for (wxWindow* holder = covered; holder != nullptr; holder = holder->GetParent()) {
+        if (holder->GetParent() == overlayParent) {
+            const HWND hwnd = static_cast<HWND>(holder->GetHWND());
+            ::SetWindowLongPtr(hwnd, GWL_STYLE, ::GetWindowLongPtr(hwnd, GWL_STYLE) | WS_CLIPSIBLINGS);
+            return;
+        }
+    }
+#else
+    wxUnusedVar(overlayParent);
+    wxUnusedVar(covered);
+#endif
+}
+
 wxSize DrawingUtils::GetBestSize(const wxString& label, int xspacer, int yspacer)
 {
     wxBitmap bmp(1, 1);

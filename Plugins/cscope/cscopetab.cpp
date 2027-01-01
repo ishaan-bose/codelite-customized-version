@@ -26,6 +26,7 @@
 #include "cscopetab.h"
 
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
+#include "Theme/clTheme.hpp"
 #include "bitmap_loader.h"
 #include "cscopedbbuilderthread.h"
 #include "csscopeconfdata.h"
@@ -58,7 +59,7 @@ CscopeTab::CscopeTab(wxWindow* parent, IManager* mgr)
     m_stringManager.AddStrings(
         sizeof(SearchScope) / sizeof(wxString), SearchScope, data.GetScanScope(), m_choiceSearchScope);
 
-    wxFont defFont = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
+    wxFont defFont = clTheme::UIFont();
     m_font = wxFont(defFont.GetPointSize(), wxFONTFAMILY_TELETYPE, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_NORMAL);
 
     m_checkBoxUpdateDb->SetValue(data.GetRebuildOption());
@@ -66,7 +67,8 @@ CscopeTab::CscopeTab(wxWindow* parent, IManager* mgr)
     SetMessage(_("Ready"), 0);
 
     Clear(); // To make the Clear button UpdateUI work initially
-    EventNotifier::Get()->Connect(wxEVT_CL_THEME_CHANGED, wxCommandEventHandler(CscopeTab::OnThemeChanged), nullptr, this);
+    EventNotifier::Get()->Connect(
+        wxEVT_CL_THEME_CHANGED, wxCommandEventHandler(CscopeTab::OnThemeChanged), nullptr, this);
 }
 
 CscopeTab::~CscopeTab()

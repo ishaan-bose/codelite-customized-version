@@ -205,3 +205,31 @@ TEST_CASE("ClangdChecks::BuildConfig")
     command.Add("/usr/bin/pylsp");
     CHECK_FALSE(ClangdChecks::IsClangd(command));
 }
+
+TEST_CASE("Run errors with Windows paths")
+{
+    const auto errors = RunErrors::Parse("Assertion failed: x > 0, file C:\\Users\\bo\\main.cpp, line 5\n"
+                                         "C:\\Users\\bo\\main.cpp:7:3: runtime error: division by zero\n"
+                                         "thread 'main' panicked at src\\main.rs:2:5:\n"
+                                         "boom\n");
+    REQUIRE(errors.size() == 3);
+    CHECK(errors[0].file == "C:\\Users\\bo\\main.cpp");
+    CHECK(errors[0].line == 5);
+    CHECK(errors[1].line == 7);
+    CHECK(errors[2].file == "src\\main.rs");
+}
+
+TEST_CASE("clangd: the marked part in the file of the user on Windows")
+{
+    const wxString user = "CompileFlags:\n  Add: [-DMINE]\n";
+    const wxString ours = "# a comment\nDiagnostics:\n  MissingIncludes: Strict\n";
+    const wxString merged = ClangdChecks::MergeIntoUserConfig(user, ours);
+    CHECK(merged.Contains("MissingIncludes"));
+    CHECK(!merged.Contains("# a comment"));
+    CHECK(merged.EndsWith("---\n# <<< CodeLite\n" + user));
+    // Writing it again changes nothing, and without checks the file is as before
+    CHECK(ClangdChecks::MergeIntoUserConfig(merged, ours) == merged);
+    CHECK(ClangdChecks::MergeIntoUserConfig(merged, "# only comments\n") == user);
+    // Without lines of the user there is no empty part
+    CHECK(!ClangdChecks::MergeIntoUserConfig("", ours).Contains("---"));
+}

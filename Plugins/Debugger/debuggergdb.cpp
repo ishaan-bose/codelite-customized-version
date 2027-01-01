@@ -29,6 +29,7 @@
 #include "RunDebug/InlineValuesView.hpp"
 #include "RunDebug/Logpoint.hpp"
 #include "clFileName.hpp"
+#include "clWindowsTools.hpp"
 #include "cl_command_event.h"
 #include "codelite_events.h"
 #include "dbgcmd.h"
@@ -698,6 +699,7 @@ bool DbgGdb::Interrupt()
                 HANDLE process = OpenProcess(PROCESS_ALL_ACCESS, FALSE, (DWORD)m_debuggeePid);
                 BOOL res = DebugBreakProcessFunc(process);
                 CloseHandle(process);
+                m_pausedByUser = res == TRUE;
                 return res == TRUE;
             }
 
@@ -770,6 +772,20 @@ bool DbgGdb::ExecuteCmd(const wxString& cmd)
         }
 #endif
         ++commandsCounter;
+#ifdef __WXMSW__
+        // A local gdb reads file names in the ANSI code page of the system, not in UTF-8: with UTF-8, breakpoints in a
+        // folder like "caf\u00e9" stay pending and never stop the program
+        if (!cmd.IsAscii() && !m_isSSHDebugging && !GetIsRemoteDebugging() && ::GetACP() != CP_UTF8) {
+            const std::wstring wide = cmd.ToStdWstring();
+            BOOL lost = FALSE;
+            int length = ::WideCharToMultiByte(CP_ACP, 0, wide.c_str(), (int)wide.length(), nullptr, 0, nullptr, &lost);
+            if (length > 0 && !lost) {
+                std::string ansi(length, 0);
+                ::WideCharToMultiByte(CP_ACP, 0, wide.c_str(), (int)wide.length(), &ansi[0], length, nullptr, nullptr);
+                return m_gdbProcess->Write(ansi);
+            }
+        }
+#endif
         return m_gdbProcess->Write(cmd);
     }
     return false;
@@ -1542,6 +1558,12 @@ void DbgGdb::GetDebugeePID(const wxString& line)
                     long iPid(0);
                     if (debuggeePidStr.ToLong(&iPid)) {
                         m_debuggeePid = iPid;
+#ifdef __WXMSW__
+                        // gdb gave the program a window of its own ("new-console"): keep its output readable
+                        if (!GetIsRemoteDebugging() && !m_isSSHDebugging && !m_attachedMode) {
+                            clWindowsTools::HoldConsole(iPid);
+                        }
+#endif
                         wxString msg;
                         msg << ">> Debuggee process ID: " << m_debuggeePid;
                         m_observer->UpdateAddLine(msg);
@@ -1602,8 +1624,8 @@ void DbgGdb::DisassembleFromPc()
 {
     if (WriteCommand("-data-disassemble -s \"$pc\" -e \"$pc + 200\" -- 0",
                      new DbgCmdHandlerDisassemble(m_observer, this, true))) {
-        WriteCommand("-data-disassemble -s \"$pc\" -e \"$pc + 1\" -- 0",
-                     new DbgCmdHandlerDisassembleCurLine(m_observer, this));
+        WriteCommand(
+            "-data-disassemble -s \"$pc\" -e \"$pc + 1\" -- 0", new DbgCmdHandlerDisassembleCurLine(m_observer, this));
     }
 }
 

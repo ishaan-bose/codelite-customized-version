@@ -6,17 +6,19 @@
 #include <wx/string.h>
 
 /// The package manager of this Linux: Ubuntu and Debian (apt), Fedora (dnf), Arch (pacman), openSUSE (zypper), and the
-/// systems that are made from them. CodeLite never runs these commands: it shows them, and the user starts them
+/// systems that are made from them. On Windows it is the pacman of MSYS2, which needs no password. CodeLite never runs
+/// these commands: it shows them, and the user starts them
 namespace clSystemPackages
 {
-enum class Manager { kNone, kApt, kDnf, kZypper, kPacman };
+enum class Manager { kNone, kApt, kDnf, kZypper, kPacman, kMsys2 };
 
 WXDLLIMPEXP_SDK Manager GetManager();
 
 /// Which one is it? `os_release` is the text of /etc/os-release, and `programs` are the package managers that are there
 WXDLLIMPEXP_SDK Manager FindManager(const wxString& os_release, const std::vector<wxString>& programs);
 
-/// How the lists in Runtime/cpp-libraries and Runtime/rust-libraries call it: "apt", "rpm", "pacman", or "" for others
+/// How the lists in Runtime/cpp-libraries and Runtime/rust-libraries call it: "apt", "rpm", "pacman", "msys2", or ""
+/// for others
 WXDLLIMPEXP_SDK wxString GetFamily(Manager manager = GetManager());
 
 /// The name of the system for the user, for example "Ubuntu" or "Fedora Linux"

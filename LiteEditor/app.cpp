@@ -26,6 +26,7 @@
 #include "app.h"
 
 #include "StackWalker/StackWalker.hpp"
+#include "clWindowsTools.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -145,6 +146,17 @@ static const char* GetExceptionCodeString(DWORD code)
     }
 }
 
+/// Keep the `keep` newest crash files. Their names have the date, so the order of the names is the order of the age
+void RemoveOldDumps(const wxString& folder, size_t keep)
+{
+    wxArrayString dumps;
+    wxDir::GetAllFiles(folder, &dumps, "codelite_crash_*.dmp", wxDIR_FILES);
+    dumps.Sort();
+    for (size_t i = 0; i + keep < dumps.size(); ++i) {
+        wxRemoveFile(dumps[i]);
+    }
+}
+
 LONG WINAPI CodeLiteUnhandledExceptionFilter(EXCEPTION_POINTERS* exceptionInfo)
 {
     // Generate crash dump file with timestamp
@@ -184,9 +196,10 @@ LONG WINAPI CodeLiteUnhandledExceptionFilter(EXCEPTION_POINTERS* exceptionInfo)
         mdei.ExceptionPointers = exceptionInfo;
         mdei.ClientPointers = FALSE;
 
-        // Write the minidump with full memory
-        MINIDUMP_TYPE dumpType = (MINIDUMP_TYPE)(MiniDumpWithFullMemory | MiniDumpWithHandleData |
+        // Not the full memory: such a file has hundreds of MB, and the stacks are what is looked at
+        MINIDUMP_TYPE dumpType = (MINIDUMP_TYPE)(MiniDumpWithIndirectlyReferencedMemory | MiniDumpWithHandleData |
                                                  MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules);
+        RemoveOldDumps(crashDumpPath, 1); // with this one, the last two stay
 
         BOOL success =
             MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), hFile, dumpType, &mdei, nullptr, nullptr);
@@ -217,6 +230,13 @@ LONG WINAPI CodeLiteUnhandledExceptionFilter(EXCEPTION_POINTERS* exceptionInfo)
             clSYSTEM() << "To debug with GDB (copy & paste):";
             clSYSTEM() << "  " << gdbCommand;
             clSYSTEM() << "======================================";
+
+            // Never end without a word. A plain Windows box: the program itself cannot be trusted anymore
+            const wxString message = wxString::Format(
+                _("CodeLite crashed and will close.\n\nA report was saved here:\n%s\n\nText that you did not "
+                  "save is offered back at the next start."),
+                dumpFileName);
+            ::MessageBoxW(nullptr, message.wc_str(), L"CodeLite", MB_OK | MB_ICONERROR | MB_TASKMODAL);
         }
     }
 
@@ -662,8 +682,9 @@ bool CodeLiteApp::HandleReset()
         }
     };
     if (IsAnotherCodeLiteRunning()) {
-        tell(_("Nothing was reset, because CodeLite is still running. Close it first. If it does not react, end it with "
-               "this command in a terminal: pkill -x codelite"));
+        tell(
+            _("Nothing was reset, because CodeLite is still running. Close it first. If it does not react, end it with "
+              "this command in a terminal: pkill -x codelite"));
         return false;
     }
     if (!from_window) {
@@ -697,9 +718,10 @@ bool CodeLiteApp::HandleReset()
     } else if (result->backup.empty()) {
         m_resetMessage = _("There was nothing to reset.");
     } else {
-        m_resetMessage = wxString::Format(_("CodeLite was reset. The backup is in %s. To get the old state back: Help > "
-                                            "Reset CodeLite, or codelite --reset-undo in a terminal."),
-                                          wxString::FromUTF8(result->backup.string()));
+        m_resetMessage =
+            wxString::Format(_("CodeLite was reset. The backup is in %s. To get the old state back: Help > "
+                               "Reset CodeLite, or codelite --reset-undo in a terminal."),
+                             wxString::FromUTF8(result->backup.string()));
     }
     if (!result->errors.empty()) {
         m_resetMessage << "\n" << _("This could not be moved:");
@@ -718,6 +740,9 @@ bool CodeLiteApp::OnInit()
 {
 #if defined(__WXOSX__)
     SetAppName(wxT("CodeLite"));
+#elif defined(__WXMSW__)
+    // Not "codelite": the settings folder of an installed original CodeLite must not be used
+    SetAppName(wxT(CL_WIN_PRODUCT_NAME));
 #else
     SetAppName(wxT("codelite"));
 #endif
@@ -780,6 +805,7 @@ bool CodeLiteApp::OnInit()
 
     // Install Windows crash handler (Last Exception Block)
     SetUnhandledExceptionFilter(CodeLiteUnhandledExceptionFilter);
+    RemoveOldDumps(wxStandardPaths::Get().GetUserDataDir(), 2);
     EnableDebugPriv();
 #endif
 
@@ -1209,6 +1235,9 @@ bool CodeLiteApp::OnInit()
     // If running under Cygwin terminal, adjust the environment variables
     AdjustPathForMSYSIfNeeded();
 
+    // Windows: the compiler, gdb, clangd and the other tools
+    clWindowsTools::AddToPath();
+
     // Ensure that FileUtils::RealPath handling is setup according to config
     FileUtils::RealPathSetModeResolveSymlinks(clConfig::Get().Read(kRealPathResolveSymlinks, true));
 
@@ -1288,8 +1317,13 @@ void CodeLiteApp::OnFatalException()
 bool CodeLiteApp::IsSingleInstance(const wxCmdLineParser& m_parser)
 {
     // check for single instance
-    if (clConfig::Get().Read(kConfigSingleInstance, false)) {
+    if (clConfig::Get().Read(kConfigSingleInstance, clDefaultSingleInstance())) {
+#ifdef __WXMSW__
+        // Do not send the files to a running original CodeLite
+        wxString name = wxString::Format(wxT("%s-%s"), wxT(CL_WIN_PRODUCT_NAME), wxGetUserId().c_str());
+#else
         wxString name = wxString::Format(wxT("CodeLite-%s"), wxGetUserId().c_str());
+#endif
 
         wxString path;
 #ifndef __WXMSW__

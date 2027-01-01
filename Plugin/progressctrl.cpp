@@ -88,7 +88,7 @@ void ProgressCtrl::OnPaint(wxPaintEvent& e)
 
     // calculate the location to place the string
     wxCoord xx, yy;
-    wxFont f = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
+    wxFont f = clTheme::UIFont();
     dc.GetTextExtent(m_msg, &xx, &yy, nullptr, nullptr, &f);
 
     wxCoord txtYCoord = (rect.GetHeight() - yy) / 2;
@@ -96,7 +96,7 @@ void ProgressCtrl::OnPaint(wxPaintEvent& e)
 
     // make sure the colour used here is the system default
     dc.SetTextForeground(clTheme::Get(clThemeColour::kText));
-    dc.SetFont(wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT));
+    dc.SetFont(clTheme::UIFont());
     dc.DrawText(m_msg, txtXCoord, txtYCoord);
 }
 

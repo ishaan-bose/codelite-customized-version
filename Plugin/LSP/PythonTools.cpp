@@ -5,6 +5,7 @@
 #include "Platform/Platform.hpp"
 #include "StringUtils.h"
 #include "clSystemPackages.hpp"
+#include "clWindowsTools.hpp"
 #include "cl_config.h"
 #include "cl_standard_paths.h"
 #include "event_notifier.h"
@@ -284,6 +285,32 @@ wxString FindVirtualEnvironment(const wxString& folder)
     }
 }
 
+wxString FindSystemPython()
+{
+    // the same order as the search for debugpy
+    for (const char* name : {"python", "python3"}) {
+#ifdef __WXMSW__
+        // CodeLite's PATH starts with MSYS2, whose Python only serves gdb: it is not the user's one. And Windows has a
+        // "python.exe" of its own that only opens the Microsoft Store
+        const wxString msys = clWindowsTools::GetMsysRoot().Lower();
+        wxString path;
+        ::wxGetEnv("PATH", &path);
+        for (const wxString& folder : ::wxStringTokenize(path, ";", wxTOKEN_STRTOK)) {
+            const wxString program = folder + "\\" + name + ".exe";
+            const bool is_of_tools = !msys.empty() && folder.Lower().StartsWith(msys);
+            if (!is_of_tools && !folder.Contains("\\WindowsApps") && wxFileName::FileExists(program)) {
+                return program;
+            }
+        }
+#else
+        if (const auto found = ThePlatform->Which(name)) {
+            return *found;
+        }
+#endif
+    }
+    return {};
+}
+
 wxString FindInterpreter(const wxString& folder)
 {
     const wxString from_settings = Settings::Load().interpreter;
@@ -293,7 +320,18 @@ wxString FindInterpreter(const wxString& folder)
 
     const wxString path = FindVirtualEnvironment(folder);
     // the same order as "Run"
-    return path.empty() ? ThePlatform->AnyWhich({"python", "python3"}).value_or(wxString()) : path;
+    if (!path.empty()) {
+        return path;
+    }
+    const wxString found = FindSystemPython();
+#ifdef __WXMSW__
+    // Without a Python of the user: the one that the set-up of CodeLite downloaded
+    const wxString own = GetPrivateTool("python");
+    if (found.empty() && wxFileName::FileExists(own)) {
+        return own;
+    }
+#endif
+    return found;
 }
 
 wxString GetProjectFolder(const wxString& folder, const wxString& interpreter)

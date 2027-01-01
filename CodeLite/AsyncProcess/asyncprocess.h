@@ -31,6 +31,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 #include <wx/event.h>
 #include <wx/string.h>
@@ -51,6 +52,7 @@ enum IProcessCreateFlags {
     IProcessCreateSSH = (1 << 7),   // Create a remote process, over SSH
     IProcessWrapInShell = (1 << 8), // wrap the command in the OS shell (CMD, BASH)
     IProcessNoPty = (1 << 9),       // Unix only: do not use forkpty, use normal fork()
+    IProcessKillTree = (1 << 10),   // Windows only: Terminate() also ends all the programs that this one started
 };
 
 class WXDLLIMPEXP_CL IProcess;
@@ -154,6 +156,9 @@ public:
     // so it will invoke the 'Cleanup' procedure and the process
     // termination event will be sent out
     virtual void Terminate() = 0;
+
+    /// The exit code of a process that has ended. Only known on Windows
+    virtual std::optional<int> GetExitCode() const { return std::nullopt; }
 
     void SetPid(int pid) { this->m_pid = pid; }
 

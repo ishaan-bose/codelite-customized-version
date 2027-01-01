@@ -14,6 +14,25 @@ clProcessLock* g_lock = nullptr;
 
 wxString clProcessLock::Quote(const wxString& arg)
 {
+#ifdef __WXMSW__
+    // As Windows programs split their command line. Backslashes are special only before a quote
+    if (!arg.empty() && arg.find_first_of(" \t\"&|<>^()") == wxString::npos) {
+        return arg;
+    }
+    wxString quoted = "\"";
+    size_t slashes = 0;
+    for (const wxUniChar c : arg) {
+        if (c == '\\') {
+            ++slashes;
+            continue;
+        }
+        quoted.append(c == '"' ? slashes * 2 + 1 : slashes, '\\');
+        slashes = 0;
+        quoted << c;
+    }
+    quoted.append(slashes * 2, '\\');
+    return quoted + "\"";
+#else
     const auto is_plain = [](wxUniChar c) { return c.IsAscii() && (wxIsalnum(c) || wxStrchr("/._-+=:", c)); };
     if (!arg.empty() && std::all_of(arg.begin(), arg.end(), is_plain)) {
         return arg;
@@ -21,6 +40,7 @@ wxString clProcessLock::Quote(const wxString& arg)
     wxString text = arg;
     text.Replace("'", R"('\'')");
     return "'" + text + "'";
+#endif
 }
 
 clProcessLock* clProcessLock::Get() { return g_lock; }
@@ -38,12 +58,22 @@ wxString clProcessLock::GetRealPath(const wxString& path)
 {
     const wxString home = g_lock ? g_lock->GetHomeOfBuilds() : wxString();
     wxString rest;
-    if (home.empty() || !path.StartsWith(::wxGetHomeDir() + "/", &rest)) {
+    wxString unix_path = path;
+    wxString user_home = ::wxGetHomeDir();
+#ifdef __WXMSW__
+    unix_path.Replace("\\", "/");
+    user_home.Replace("\\", "/");
+#endif
+    if (home.empty() || !unix_path.StartsWith(user_home + "/", &rest)) {
         return path;
     }
     const wxArrayString shared = g_lock->GetLibraryFolders();
     const bool is_shared = std::any_of(shared.begin(), shared.end(), [&](const wxString& folder) {
-        return path == folder || path.StartsWith(folder + "/");
+        wxString unix_folder = folder;
+#ifdef __WXMSW__
+        unix_folder.Replace("\\", "/");
+#endif
+        return unix_path == unix_folder || unix_path.StartsWith(unix_folder + "/");
     });
     return is_shared ? path : home + "/" + rest;
 }
@@ -77,8 +107,17 @@ bool clProcessLock::ApplyToShellCommand(wxString& command, const wxString& worki
         return true;
     }
     wxArrayString args;
+#ifdef __WXMSW__
+    wxString shell;
+    ::wxGetEnv("ComSpec", &shell);
+    args.Add(shell);
+    args.Add("/d");
+    args.Add("/s");
+    args.Add("/c");
+#else
     args.Add("/bin/bash");
     args.Add("-c");
+#endif
     args.Add(command);
     const wxArrayString before = args;
     if (!g_lock->Wrap(args, working_directory, Purpose::kRun, why)) {

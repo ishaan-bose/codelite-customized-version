@@ -1,6 +1,7 @@
 #include "clMarkdownRenderer.hpp"
 
 #include "ColoursAndFontsManager.h"
+#include "Theme/clTheme.hpp"
 #include "clSystemSettings.h"
 #include "drawingutils.h"
 #include "file_logger.h"
@@ -193,7 +194,7 @@ wxSize clMarkdownRenderer::DoRender(wxWindow* win, wxDC& dc, const wxString& tex
     int yy = rect.GetTopLeft().y + Y_MARGIN;
 
     // prose and code use the same font: the system GUI font
-    const wxFont font = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
+    const wxFont font = clTheme::UIFont();
     dc.SetFont(font);
     const int base_line_height = dc.GetTextExtent("Tp").GetHeight();
 

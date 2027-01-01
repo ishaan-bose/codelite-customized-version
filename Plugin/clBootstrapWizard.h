@@ -43,8 +43,8 @@ class WXDLLIMPEXP_SDK clBootstrapWizard : public clBoostrapWizardBase
 {
     ICompilerLocator::CompilerVec_t m_compilers;
     bool m_firstTime = false;
-    bool m_globalThemeChanged = false;
     wxString m_selectedTheme;
+    wxString m_initialTheme;
 
 public:
     int m_developmentProfile = 0;

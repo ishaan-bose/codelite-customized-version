@@ -2,6 +2,7 @@
 
 #include "cl_command_event.h"
 
+#include <cstdint>
 #include <map>
 #include <optional>
 #include <vector>
@@ -26,6 +27,9 @@ public:
         bool is_agent = false;
         wxString label; ///< for the activity list
         wxArrayString command;
+        /// Only Windows agents: the login and the try to continue, started before `command` (there is no shell script)
+        wxArrayString login;
+        wxArrayString first;
         wxString folder;
         wxArrayString writable;
         wxArrayString shared;
@@ -47,7 +51,7 @@ public:
         wxString label;
         bool is_agent = false;
         wxString runtime; ///< its private folder. The files in "in" are visible in the lock
-        int fd = -1;      ///< the connection to its guard
+        intptr_t fd = -1; ///< the connection to its guard
         int pid = 0;      ///< process 1 of the lock
         bool cancelled = false;
         long long prepared = 0; ///< when, in milliseconds
@@ -90,8 +94,9 @@ private:
     wxTimer m_timer;
     int m_ticks = 0;
     wxString m_root;
-    int m_listener = -1;
+    intptr_t m_listener = -1;
+    wxString m_control; ///< the address of the socket or pipe on which the guards connect
     int m_count = 0;
     std::map<wxString, Lock> m_locks;
-    std::vector<std::pair<int, std::string>> m_new; // connections that did not tell their id yet
+    std::vector<std::pair<intptr_t, std::string>> m_new; // connections that did not tell their id yet
 };

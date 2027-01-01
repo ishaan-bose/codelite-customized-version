@@ -51,6 +51,7 @@ clEditorBar::clEditorBar(wxWindow* parent)
     EventNotifier::Get()->Bind(wxEVT_SYS_COLOURS_CHANGED, &clEditorBar::OnThemeChanged, this);
     EventNotifier::Get()->Bind(wxEVT_CC_UPDATE_NAVBAR, &clEditorBar::OnUpdate, this);
     EventNotifier::Get()->Bind(wxEVT_PATH_MOVED, &clEditorBar::OnPathMoved, this);
+    EventNotifier::Get()->Bind(wxEVT_FILE_SAVEAS, &clEditorBar::OnPathMoved, this);
 
     // One line with the folders, the file and the function takes the place of the buttons of the base class
     m_buttonScope->Hide();
@@ -70,6 +71,7 @@ clEditorBar::~clEditorBar()
     EventNotifier::Get()->Unbind(wxEVT_SYS_COLOURS_CHANGED, &clEditorBar::OnThemeChanged, this);
     EventNotifier::Get()->Unbind(wxEVT_CC_UPDATE_NAVBAR, &clEditorBar::OnUpdate, this);
     EventNotifier::Get()->Unbind(wxEVT_PATH_MOVED, &clEditorBar::OnPathMoved, this);
+    EventNotifier::Get()->Unbind(wxEVT_FILE_SAVEAS, &clEditorBar::OnPathMoved, this);
 }
 
 void clEditorBar::OnEditorChanged(wxCommandEvent& e)

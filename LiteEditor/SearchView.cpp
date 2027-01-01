@@ -119,6 +119,15 @@ void SelectResult(wxStyledTextCtrl* ctrl, const SearchResult& result, const wxSt
 }
 } // namespace
 
+void SearchView::FocusFindBox()
+{
+    // The side bar gives the focus back to the editor when it changes its page: take it after that
+    m_findWhat->CallAfter([this]() {
+        m_findWhat->SetFocus();
+        m_findWhat->SelectAll();
+    });
+}
+
 wxString SearchView::GetViewName() { return _("Search"); }
 
 SearchView::SearchView(wxWindow* parent)

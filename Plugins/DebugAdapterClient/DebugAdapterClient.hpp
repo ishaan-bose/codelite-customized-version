@@ -66,6 +66,7 @@ struct DapProcess {
     }
 
     bool IsOk() const { return m_process != nullptr; }
+    long GetPid() const { return m_process ? m_process->GetPid() : 0; }
     bool IsProcess(const IProcess* process) const { return m_process.get() == process; }
 
     void Terminate()

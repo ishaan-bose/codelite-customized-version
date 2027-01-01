@@ -3,6 +3,7 @@
 #include "AgentProject.hpp"
 #include "cl_config.h"
 
+#include <wx/button.h>
 #include <wx/choice.h>
 #include <wx/msgdlg.h>
 #include <wx/stattext.h>
@@ -41,6 +42,11 @@ AgentHostLaunchPage::AgentHostLaunchPage(wxWindow* parent, const AgentDescriptio
         _("The login of the agent itself, or a key of another company. The agent can reach only this company"));
     m_textCtrlKey = new wxTextCtrl(this, wxID_ANY, {}, wxDefaultPosition, wxDefaultSize, wxTE_PASSWORD);
     add(_("Key:"), m_textCtrlKey, _("It is kept in the password store of your desktop"));
+    m_buttonRemoveKey = new wxButton(this, wxID_ANY, _("Remove Saved Key"));
+    m_buttonRemoveKey->SetToolTip(_("Deletes the key that is saved for this account. It is removed at once"));
+    rows->AddSpacer(0);
+    rows->Add(m_buttonRemoveKey, wxSizerFlags().Border(wxLEFT | wxRIGHT | wxBOTTOM, 5));
+    m_buttonRemoveKey->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { RemoveKey(); });
     m_textCtrlModel = new wxTextCtrl(this, wxID_ANY, read("model"));
     add(_("Model:"), m_textCtrlModel, _("Empty: the agent chooses. Otherwise the exact name of the model"));
     m_choiceProvider->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { ShowProvider(); });
@@ -59,9 +65,24 @@ void AgentHostLaunchPage::ShowProvider()
     m_textCtrlKey->Enable(needs_key);
     // The key itself is never shown again
     const bool has_key = needs_key && !AgentSecrets::Load("agents", m_agent.id + "-" + GetProvider().id).empty();
+    m_buttonRemoveKey->Enable(has_key);
     m_textCtrlKey->SetHint(!needs_key ? _("Not needed: the agent asks you to log in")
                            : has_key  ? _("Saved. Type a new one to replace it")
                                       : _("Paste your key here"));
+}
+
+void AgentHostLaunchPage::RemoveKey()
+{
+    const wxString question = wxString::Format(_("Remove the saved key for %s?"), GetProvider().name);
+    if (wxMessageBox(question, "CodeLite", wxICON_QUESTION | wxYES_NO | wxNO_DEFAULT, this) != wxYES) {
+        return;
+    }
+    AgentSecrets::Forget("agents", m_agent.id + "-" + GetProvider().id);
+    ShowProvider();
+    if (!AgentSecrets::Load("agents", m_agent.id + "-" + GetProvider().id).empty()) {
+        wxMessageBox(
+            _("The key could not be removed from the password store."), "CodeLite", wxICON_WARNING | wxOK, this);
+    }
 }
 
 void AgentHostLaunchPage::Save()

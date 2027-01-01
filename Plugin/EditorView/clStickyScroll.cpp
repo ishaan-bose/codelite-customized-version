@@ -275,6 +275,7 @@ void clStickyScroll::DoUpdate()
     const int height = static_cast<int>(m_lines.size()) * m_ctrl->TextHeight(0) + 1;
     SetSize(m_editorRect.x, m_editorRect.y, m_editorRect.width, height);
     if (!IsShown()) {
+        DrawingUtils::DrawOver(GetParent(), m_ctrl);
         Show();
         Raise();
     }
@@ -301,6 +302,15 @@ void clStickyScroll::DrawLine(wxDC& dc, int line, int y, int height)
         wxFont font = m_ctrl->StyleGetFont(style);
         font.SetPointSize(std::max(2, m_ctrl->StyleGetSize(style) + m_ctrl->GetZoom()));
         dc.SetFont(font);
+        // The editor can draw this font narrower (on Windows with a scaled screen): the words would be drawn over each
+        // other. Make the font as wide as the one of the editor
+        const wxString sample('0', 40);
+        const int wanted = m_ctrl->TextWidth(style, sample);
+        const int width = dc.GetTextExtent(sample).x;
+        if (wanted > 0 && width > 0 && wanted != width) {
+            font.SetFractionalPointSize(font.GetFractionalPointSize() * wanted / width);
+            dc.SetFont(font);
+        }
         dc.SetTextForeground(m_ctrl->StyleGetForeground(style));
     };
 
@@ -326,7 +336,21 @@ void clStickyScroll::DrawLine(wxDC& dc, int line, int y, int height)
             text.Replace("\t", " ");
             if (!text.empty()) {
                 select_style(style);
-                dc.DrawText(text, pt.x, y + (height - dc.GetCharHeight()) / 2);
+                const int text_y = y + (height - dc.GetCharHeight()) / 2;
+                const wxPoint after = m_ctrl->PointFromPosition(run_end);
+                if (after.y == row_y && dc.GetTextExtent(text).x > after.x - pt.x + 1) {
+                    // The editor draws this text narrower than we can (Windows): the words would be drawn over each
+                    // other. Put each letter where the editor has it
+                    for (int pos = run_start + static_cast<int>(blanks); pos < run_end;
+                         pos = m_ctrl->PositionAfter(pos)) {
+                        const wxString letter = m_ctrl->GetTextRange(pos, m_ctrl->PositionAfter(pos));
+                        if (letter != " " && letter != "\t") {
+                            dc.DrawText(letter, m_ctrl->PointFromPosition(pos).x, text_y);
+                        }
+                    }
+                } else {
+                    dc.DrawText(text, pt.x, text_y);
+                }
             }
             run_start = run_end;
         }

@@ -25,6 +25,7 @@
 #pragma once
 
 #include "Notebook.h"
+#include "cl_command_event.h"
 #include "cl_config.h"
 
 #include <wx/imaglist.h>
@@ -124,6 +125,7 @@ private:
     void CreateGUIControls();
     void OnSettingsChanged(wxCommandEvent& event);
     void OnConsoleExecute(clCommandEvent& event);
+    void OnDebugStarted(clDebugEvent& event);
     void OnConsoleReply(clCommandEvent& event);
 
 public:

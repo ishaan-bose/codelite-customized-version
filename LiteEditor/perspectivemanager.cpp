@@ -158,7 +158,7 @@ void PerspectiveManager::SavePerspective(const wxString& name, bool notify)
     wxString currentLayout = docking.SavePerspective();
     clConfig::Get().Write(LayoutSizeKey(pname) + "/width", docking.GetLayoutSize().GetWidth());
     clConfig::Get().Write(LayoutSizeKey(pname) + "/height", docking.GetLayoutSize().GetHeight());
-    clConfig::Get().Write(LayoutSizeKey(pname) + "/zoom", clTheme::Scale(100));
+    clConfig::Get().Write(LayoutSizeKey(pname) + "/zoom", clTheme::ScaleDIP(100));
     SetPerspectiveToCache(pname, currentLayout);
     // Not only when CodeLite is closed: it may crash
     FileUtils::WriteFileContent(DoGetPathFromName(pname), currentLayout);

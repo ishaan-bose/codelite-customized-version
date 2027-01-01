@@ -108,11 +108,16 @@ bool clLibraryState::IsPackageInstalled(const std::string& package, const clCppL
     if (package.starts_with("vcpkg::")) {
         const std::string name = package.substr(7, package.find('[') - 7);
         const wxString vcpkg = clXmake::FindVcpkg();
-        return !vcpkg.empty() && wxDirExists(vcpkg + "/installed/x64-linux/share/" + ToWx(name));
+#ifdef __WXMSW__
+        const wxString triplet = "x64-mingw-static"; // see install-library.sh
+#else
+        const wxString triplet = "x64-linux";
+#endif
+        return !vcpkg.empty() && wxDirExists(vcpkg + "/installed/" + triplet + "/share/" + ToWx(name));
     }
     // Xmake keeps a package in ~/.xmake/packages/f/fmt/VERSION/HASH/manifest.txt
     const wxString folder =
-        wxGetHomeDir() + "/.xmake/packages/" + wxString(wxTolower(wxUniChar(package[0]))) + "/" + ToWx(package);
+        clXmake::GetGlobalFolder() + "/packages/" + wxString(wxTolower(wxUniChar(package[0]))) + "/" + ToWx(package);
     if (!wxDirExists(folder)) {
         return false;
     }
@@ -157,10 +162,10 @@ clLibraryState::Download clLibraryState::GetDownload(const clCppLibrary& library
     if (source != clCppLibrary::Source::kSystem && source != clCppLibrary::Source::kCopy &&
         !IsInstalled(library, project)) {
         // The same sizes as in the "Add Library" window: these two are downloaded only once
-        if (!wxDirExists(wxGetHomeDir() + "/.xmake/repositories/xmake-repo")) {
+        if (!wxDirExists(clXmake::GetGlobalFolder() + "/repositories/xmake-repo")) {
             add(45);
         }
-        if (source == clCppLibrary::Source::kVcpkg && !wxFileName::IsFileExecutable(clXmake::FindVcpkg() + "/vcpkg")) {
+        if (source == clCppLibrary::Source::kVcpkg && clXmake::FindVcpkg().empty()) {
             add(90);
         }
     }

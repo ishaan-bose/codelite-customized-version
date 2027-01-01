@@ -33,6 +33,9 @@ public:
 
     static wxString GetViewName();
 
+    /// Put the cursor into the box for the text to find
+    void FocusFindBox();
+
     /// Get ready for a new search: called when the user chooses "Find in Files".
     /// @param find_what the text to find. Empty: the selected text of the editor
     /// @param paths search only in these folders, this time. Empty: in the places that the user chose

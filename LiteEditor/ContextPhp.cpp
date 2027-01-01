@@ -40,6 +40,8 @@ ContextPhp::ContextPhp(clEditor* editor)
     m_completionTriggerStrings.insert("::");
     Bind(wxEVT_MENU, &ContextPhp::OnCommentSelection, this, XRCID("comment_selection"));
     Bind(wxEVT_MENU, &ContextPhp::OnCommentLine, this, XRCID("comment_line"));
+    Bind(wxEVT_MENU, &ContextPhp::OnCommentLine, this, XRCID("comment_lines"));
+    Bind(wxEVT_MENU, &ContextPhp::OnCommentLine, this, XRCID("uncomment_lines"));
     m_eventsBound = true;
     SetName("php");
 }
@@ -54,6 +56,8 @@ ContextPhp::~ContextPhp()
     if (m_eventsBound) {
         Unbind(wxEVT_MENU, &ContextPhp::OnCommentSelection, this, XRCID("comment_selection"));
         Unbind(wxEVT_MENU, &ContextPhp::OnCommentLine, this, XRCID("comment_line"));
+        Unbind(wxEVT_MENU, &ContextPhp::OnCommentLine, this, XRCID("comment_lines"));
+        Unbind(wxEVT_MENU, &ContextPhp::OnCommentLine, this, XRCID("uncomment_lines"));
     }
 }
 
@@ -73,7 +77,7 @@ void ContextPhp::OnCommentLine(wxCommandEvent& event)
         event.Skip();
         return;
     }
-    GetCtrl().ToggleLineComment("//", wxSTC_HPHP_COMMENTLINE);
+    GetCtrl().ToggleLineComment("//", wxSTC_HPHP_COMMENTLINE, LineCommentMode(event.GetId()));
 }
 
 void ContextPhp::AddMenuDynamicContent(wxMenu* menu) { wxUnusedVar(menu); }

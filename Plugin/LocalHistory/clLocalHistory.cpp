@@ -140,6 +140,18 @@ void clLocalHistory::Add(const wxString& path, clLocalHistoryStore::Kind kind)
     m_store.Add(path.ToStdString(wxConvUTF8), kind, Now());
 }
 
+bool clLocalHistory::KeepUnsaved(const wxString& path, const wxString& text)
+{
+    if (path.empty() || !clConfig::Get().Read(kConfigLocalHistory, true)) {
+        return false;
+    }
+    const auto utf8 = text.utf8_str();
+    return m_store.AddText(path.ToStdString(wxConvUTF8),
+                           std::string(utf8.data(), utf8.length()),
+                           clLocalHistoryStore::Kind::kUnsaved,
+                           Now());
+}
+
 void clLocalHistory::OnEditorContextMenu(clContextMenuEvent& event)
 {
     event.Skip();

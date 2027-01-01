@@ -137,7 +137,8 @@ void clTabArt::PlaceParts(wxReadOnlyDC& dc,
         const wxSize size = dc.GetTextExtent(layout.count_text);
         x += std::max(size.x + clTheme::Get(clThemeSize::kPadding), size.y);
     }
-    if (HasButton(page)) {
+    // A pinned file keeps the place of the pin when the tabs have no X
+    if (HasButton(page) || page.kind == wxAuiTabKind::Pinned) {
         x += GetGap();
         layout.button = x;
         x += clTheme::Scale(kCloseSize) + GetGap() + clTheme::Scale(1);
@@ -286,6 +287,11 @@ int clTabArt::DrawPageTab(wxDC& dc, wxWindow* wnd, wxAuiNotebookPage& page, cons
         dc.DrawText(layout.count_text, badge.x + (width - count_size.x) / 2, badge.y);
     }
 
+    if (page.kind == wxAuiTabKind::Pinned && !HasButton(page)) {
+        const int side = clTheme::Scale(kCloseSize);
+        DrawIcon(dc, "pin", wxRect(tab.x + layout.button, tab.y + (tab.height - side) / 2, side, side));
+    }
+
     // The X. For a file with changes it is a dot, and for a pinned file a pin, until the mouse is over it
     for (auto& button : page.buttons) {
         if (button.id != wxAUI_BUTTON_CLOSE || (button.curState & wxAUI_BUTTON_STATE_HIDDEN)) {
@@ -331,8 +337,11 @@ int clTabArt::GetButtonRect(
         return 0;
     }
     const int width = clTheme::Get(clThemeSize::kButton) + clTheme::Scale(2);
-    *out_rect =
-        wxRect(orientation == wxLEFT ? in_rect.x : in_rect.GetRight() + 1 - width, in_rect.y, width, in_rect.height);
+    // wxWidgets 3.3.4 asks for the width only, without a rectangle
+    if (out_rect) {
+        *out_rect = wxRect(
+            orientation == wxLEFT ? in_rect.x : in_rect.GetRight() + 1 - width, in_rect.y, width, in_rect.height);
+    }
     return width;
 }
 

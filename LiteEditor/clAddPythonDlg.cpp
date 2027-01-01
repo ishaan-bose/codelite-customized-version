@@ -7,6 +7,7 @@
 #include "Rust/clCargoProject.hpp"
 #include "Theme/clTheme.hpp"
 #include "clProjectLibraries.hpp"
+#include "clSelectableText.hpp"
 #include "clSizeTag.hpp"
 #include "clThemedListCtrl.h"
 #include "cl_standard_paths.h"
@@ -83,6 +84,19 @@ std::vector<long> Parts(const std::string& version)
         parts.push_back(number);
     }
     return parts;
+}
+
+/// "2024.02" of pypi.org is "2024.2" in the environment, and "1.0" can be "1.0.0"
+bool IsSameVersion(const std::string& a, const std::string& b)
+{
+    const auto trim = [](const std::string& version) {
+        auto parts = Parts(version.substr(0, version.find_first_not_of("0123456789.")));
+        while (!parts.empty() && parts.back() == 0) {
+            parts.pop_back();
+        }
+        return parts;
+    };
+    return trim(a) == trim(b);
 }
 } // namespace
 
@@ -194,6 +208,7 @@ clAddPythonDlg::clAddPythonDlg(wxWindow* parent)
     bottom->Add(new wxButton(this, wxID_CANCEL, _("Close")), wxSizerFlags().CenterVertical().Border(wxLEFT, 6));
     sizer->Add(bottom, wxSizerFlags().Expand().Border(wxALL, 10));
     SetSizerAndFit(sizer);
+    clMakeTextSelectable(this);
     CentreOnParent();
 
     m_search->Bind(wxEVT_TEXT, &clAddPythonDlg::OnSearch, this);
@@ -345,6 +360,8 @@ void clAddPythonDlg::Select(const wxString& name)
 void clAddPythonDlg::AskPyPI(const wxString& name)
 {
     const std::string wanted = name.ToStdString(wxConvUTF8);
+    // This is the newest choice: an older one that still waits must not replace it
+    m_waiting.clear();
     if (!clPython::IsValidName(wanted) || m_info_of == wanted) {
         UpdateDetails();
         return;
@@ -362,7 +379,6 @@ void clAddPythonDlg::AskPyPI(const wxString& name)
             return;
         }
     }
-    m_waiting.clear();
     m_job = Job::kInfo;
     m_output.clear();
     m_info_of = wanted;
@@ -389,6 +405,11 @@ void clAddPythonDlg::OnSearch(wxCommandEvent& event)
 void clAddPythonDlg::OnTimer(wxTimerEvent& event)
 {
     wxUnusedVar(event);
+    if (m_job == Job::kAdd) {
+        // The selection is the library that is added: the search waits until that is done
+        m_search_timer.StartOnce(kSearchDelay);
+        return;
+    }
     UpdateList();
     if (!m_rows.empty()) {
         Select(ToWx(m_rows[0]));
@@ -460,7 +481,11 @@ void clAddPythonDlg::UpdateDetails()
                     m_details, wxID_ANY, url, wxDefaultPosition, wxSize(width, -1), wxST_ELLIPSIZE_END);
                 link->SetForegroundColour(clTheme::Get(clThemeColour::kLink));
                 link->SetCursor(wxCURSOR_HAND);
-                link->Bind(wxEVT_LEFT_UP, [url](wxMouseEvent&) { ::wxLaunchDefaultBrowser(url); });
+                link->Bind(wxEVT_LEFT_UP, [link, url](wxMouseEvent&) {
+                    if (!clHasSelectedText(link)) {
+                        ::wxLaunchDefaultBrowser(url);
+                    }
+                });
                 sizer->Add(link, wxSizerFlags().Border(wxBOTTOM, 6));
             }
         }
@@ -471,6 +496,7 @@ void clAddPythonDlg::UpdateDetails()
             false,
             true);
     }
+    clMakeTextSelectable(m_details);
     m_details->FitInside();
     m_details->Layout();
 
@@ -534,9 +560,19 @@ void clAddPythonDlg::Add()
     const wxString name = ToWx(m_selected);
     const bool is_newest = m_version->GetSelection() == 0;
     m_steps.clear();
+    m_wanted = version.ToStdString(wxConvUTF8);
     if (wxFileName::FileExists(m_project + "/" + clPython::kProjectFile)) {
-        // uv writes it into pyproject.toml, makes the environment and installs it
-        m_steps.push_back({uv, "add", "--no-progress", name + (is_newest ? wxString() : "==" + version)});
+        // uv writes it into pyproject.toml, makes the environment and installs it. For a library that is there
+        // already, uv keeps the old version unless the new one is named
+        wxString wanted = name;
+        if (!is_newest) {
+            wanted << "==" << version;
+        } else if (IsListed()) {
+            wanted << ">=" << version;
+        } else {
+            m_wanted.clear(); // uv takes the newest one that fits the Python of the project
+        }
+        m_steps.push_back({uv, "add", "--no-progress", wanted});
     } else {
         const wxString python = clPython::GetEnvironmentPython(m_project);
         if (!wxFileName::FileExists(python)) {
@@ -653,9 +689,13 @@ void clAddPythonDlg::OnTerminated(clProcessEvent& event)
             if (!m_versions.empty() && json.contains("releases") && json["releases"].contains(m_versions[0])) {
                 for (const auto& file : json["releases"][m_versions[0]]) {
                     const std::string filename = file.value("filename", "");
-                    if (filename.ends_with("none-any.whl") ||
-                        (filename.ends_with(".whl") && filename.find("x86_64") != std::string::npos &&
-                         filename.find("linux") != std::string::npos)) {
+#ifdef __WXMSW__
+                    const bool is_ours = filename.ends_with("win_amd64.whl");
+#else
+                    const bool is_ours = filename.ends_with(".whl") && filename.find("x86_64") != std::string::npos &&
+                                         filename.find("linux") != std::string::npos;
+#endif
+                    if (filename.ends_with("none-any.whl") || is_ours) {
                         m_size_mb = file.value("size", 0.0) / 1000000;
                         break;
                     }
@@ -678,10 +718,25 @@ void clAddPythonDlg::OnTerminated(clProcessEvent& event)
     RefreshNames(); // nothing waits now
 }
 
+bool clAddPythonDlg::IsListed() const
+{
+    wxString text;
+    const wxFileName file{m_project + "/" + clPython::kProjectFile};
+    if (!file.FileExists() || !FileUtils::ReadFileContent(file, text)) {
+        return false;
+    }
+    const auto listed = clPython::ParsePyproject(text.ToStdString(wxConvUTF8));
+    return std::ranges::any_of(listed, [this](const auto& r) { return clPython::Normalise(r.name) == m_selected; });
+}
+
 void clAddPythonDlg::Finish()
 {
     m_job = Job::kNone;
-    const bool is_ok = clPython::ReadInstalled(m_project).contains(m_selected);
+    // There is no exit code of uv, so look at the result: a library can be here from before
+    const auto installed = clPython::ReadInstalled(m_project);
+    const auto found = installed.find(m_selected);
+    const bool is_ok = found != installed.end() && (m_wanted.empty() || IsSameVersion(found->second, m_wanted)) &&
+                       (!wxFileName::FileExists(m_project + "/" + clPython::kProjectFile) || IsListed());
     m_status->SetLabel(is_ok ? wxString::Format(_("%s is in your project now."), ToWx(m_selected))
                              : wxString(_("It was not added. The lines below say why.")));
     if (is_ok) {

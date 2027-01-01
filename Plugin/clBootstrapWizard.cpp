@@ -115,6 +115,11 @@ clBootstrapWizard::clBootstrapWizard(wxWindow* parent, bool firstTime)
     , m_firstTime(firstTime)
     , m_developmentProfile(0)
 {
+    // The text of the .wxcp file names a menu that this program does not have
+    m_banner71->SetText(_("Customise colours"),
+                        _("Select the editor theme from the list below.\n"
+                          "You can change it later: File > Preferences > Theme and Fonts..."));
+
     // The first two entries are not the name of a colour scheme
     m_themePicker->Clear();
     m_themePicker->Append(_("Follow the system (dark or light)"));
@@ -130,6 +135,7 @@ clBootstrapWizard::clBootstrapWizard(wxWindow* parent, bool firstTime)
         m_themePicker->SetStringSelection(current);
     }
     SetSelectedTheme(current);
+    m_initialTheme = current;
 
     m_developmentProfile = clConfig::Get().Read("DevelopmentProfile", m_developmentProfile);
     m_radioBoxProfile->SetSelection(m_developmentProfile);
@@ -145,7 +151,6 @@ void clBootstrapWizard::SetSelectedTheme(const wxString& themeName)
 
 void clBootstrapWizard::OnThemeSelected(wxCommandEvent& event)
 {
-    m_globalThemeChanged = true;
     switch (m_themePicker->GetSelection()) {
     case 0:
         SetSelectedTheme(clThemeSettings::FOLLOW_SYSTEM);
@@ -176,6 +181,10 @@ void clBootstrapWizard::OnScanForCompilers(wxCommandEvent& event)
 
         m_compilers = detector.GetCompilersFound();
         for (size_t i = 0; i < m_compilers.size(); ++i) {
+            if (m_compilers.at(i)->GetInstallationPath().empty()) {
+                // An entry that only stands for a language (rustc): not a compiler that was found on this machine
+                continue;
+            }
             wxVector<wxVariant> cols;
             cols.push_back(m_compilers.at(i)->GetName());
             cols.push_back(m_compilers.at(i)->GetInstallationPath());
@@ -232,7 +241,8 @@ wxArrayString clBootstrapWizard::GetSelectedPlugins()
 
 bool clBootstrapWizard::IsRestartRequired()
 {
-    return m_firstTime || (m_developmentProfile != m_radioBoxProfile->GetSelection()) || m_globalThemeChanged;
+    // The first start needs no restart, unless the user chose something else than what runs now
+    return (m_developmentProfile != m_radioBoxProfile->GetSelection()) || m_selectedTheme != m_initialTheme;
 }
 
 void clBootstrapWizard::OnFinish(wxWizardEvent& event)

@@ -100,7 +100,7 @@ wxString GetXmakeVersion(const std::string& package)
         return {};
     }
     const wxString folder =
-        wxGetHomeDir() + "/.xmake/packages/" + wxString(wxTolower(wxUniChar(package[0]))) + "/" + ToWx(package);
+        clXmake::GetGlobalFolder() + "/packages/" + wxString(wxTolower(wxUniChar(package[0]))) + "/" + ToWx(package);
     wxString version;
     wxString other;
     if (wxDirExists(folder)) {
@@ -409,16 +409,15 @@ std::vector<clProjectLibraries::Library> clLibrariesPanel::Read(bool& has_projec
 {
     has_project = false;
     std::vector<clProjectLibraries::Library> result;
-    if (!clFileSystemWorkspace::Get().IsOpen()) {
-        return result;
-    }
-    // A folder can hold several projects: the one of the open file, as in the "Add Library" window
-    const wxString top = clFileSystemWorkspace::Get().GetDir();
+    // A folder can hold several projects: the one of the open file, as in the "Add Library" window. That window also
+    // works for a file alone, without an open folder
+    const auto& workspace = clFileSystemWorkspace::Get();
+    const wxString top = workspace.IsOpen() ? workspace.GetDir() : wxString();
     IEditor* editor = clGetManager()->GetActiveEditor();
     const wxString file = editor && !editor->IsRemoteFile() ? editor->GetFileName().GetFullPath() : wxString();
 
     wxString xmake = file.empty() ? wxString() : clXmake::FindProject(file, top);
-    if (xmake.empty() && clXmake::IsProject(top)) {
+    if (xmake.empty() && !top.empty() && clXmake::IsProject(top)) {
         xmake = top;
     }
     if (!xmake.empty()) {
@@ -428,7 +427,7 @@ std::vector<clProjectLibraries::Library> clLibrariesPanel::Read(bool& has_projec
     }
 
     wxString python = file.empty() ? wxString() : clPython::FindProject(file, top);
-    if (python.empty() && clPython::IsProject(top)) {
+    if (python.empty() && !top.empty() && clPython::IsProject(top)) {
         python = top;
     }
     if (!python.empty()) {
@@ -438,7 +437,7 @@ std::vector<clProjectLibraries::Library> clLibrariesPanel::Read(bool& has_projec
     }
 
     wxString cargo = file.empty() ? wxString() : clCargo::FindProject(file, top);
-    if (cargo.empty() && clCargo::IsProject(top)) {
+    if (cargo.empty() && !top.empty() && clCargo::IsProject(top)) {
         cargo = top;
     }
     if (!cargo.empty()) {
@@ -515,8 +514,8 @@ void clLibrariesPanel::UpdateEmptyText()
     const int padding = 2 * clTheme::Get(clThemeSize::kPadding);
     const int width = std::clamp(GetClientSize().x - padding, clTheme::Scale(80), clTheme::Scale(220));
     m_empty->SetLabel(m_has_project ? _("This project has no libraries yet.")
-                                    : _("The libraries of a project are listed here. Open a folder with a C++ "
-                                        "(Xmake) or Rust project."));
+                                    : _("The libraries of a project are listed here. Open a C++ (Xmake), Rust or "
+                                        "Python project, or a file of one."));
     // wxWidgets 3.3.2 does nothing for a width that it had before, also when the text is new
     m_empty->Wrap(-1);
     m_empty->Wrap(width);
@@ -562,7 +561,7 @@ void clLibrariesPanel::OnItemMenu(wxDataViewEvent& event)
     enum { kDetails = 1, kLine, kAdd };
     wxMenu menu;
     menu.Append(kDetails, _("Show Details"))->Enable(library.is_known);
-    menu.Append(kLine, wxString::Format(_("Go to Its Line in %s"), library.file.AfterLast('/')));
+    menu.Append(kLine, wxString::Format(_("Go to Its Line in %s"), wxFileName(library.file).GetFullName()));
     menu.AppendSeparator();
     menu.Append(kAdd, _("Add Library..."));
     switch (m_list->GetPopupMenuSelectionFromUser(menu)) {

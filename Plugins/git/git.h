@@ -243,6 +243,7 @@ private:
     void OnFolderMenu(clContextMenuEvent& event);
 
     void OnSideBarPageChanged(clCommandEvent& event);
+    void LookForNewRepository();
 
     void OnFileCreated(clFileSystemEvent& event);
     void OnReplaceInFiles(clFileSystemEvent& event);

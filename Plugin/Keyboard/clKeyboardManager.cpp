@@ -469,6 +469,18 @@ void clKeyboardManager::Initialize()
     if (config.IsBeforeSystemShortcuts()) {
         ReplaceSystemShortcuts(keymap_accels);
     }
+    // These two keys of a saved file change the comment: now each one has its own command
+    if (auto toggle = m_accelTable.find("comment_line");
+        toggle != m_accelTable.end() && !m_accelTable.count("comment_lines")) {
+        for (const char* name : {"comment_lines", "uncomment_lines"}) {
+            if (const auto iter = keymap_accels.find(name); iter != keymap_accels.end()) {
+                for (const auto& shortcut : iter->second.GetShortcuts()) {
+                    toggle->second.RemoveClashingShortcuts(shortcut);
+                }
+            }
+        }
+    }
+
     const MenuItemDataMap_t saved_accels = m_accelTable;
     for (const auto& [resource_id, keymap_item] : keymap_accels) {
         auto iter = m_accelTable.find(resource_id);

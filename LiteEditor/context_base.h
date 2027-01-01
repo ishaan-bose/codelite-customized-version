@@ -32,8 +32,15 @@
 #include <vector>
 #include <wx/stc/stc.h>
 #include <wx/string.h>
+#include <wx/xrc/xmlres.h>
 
 class clEditor;
+
+/// For clEditor::ToggleLineComment(), from the command of the menu
+inline int LineCommentMode(int command_id)
+{
+    return command_id == XRCID("comment_lines") ? 1 : command_id == XRCID("uncomment_lines") ? -1 : 0;
+}
 
 /**
  * \ingroup LiteEditor

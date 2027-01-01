@@ -17,6 +17,10 @@
 #include <wx/event.h>
 #include <wx/longlong.h>
 #include <wx/timer.h>
+#ifdef __WXMSW__
+#include <wx/msw/wrapwin.h>
+#undef AddJob // a macro of winspool.h, it would rename AgentTools::AddJob in some files only
+#endif
 
 /// What an agent reads before its first message: that it is in a lock, and how to use CodeLite
 wxString GetStartText(const AgentProject& project);

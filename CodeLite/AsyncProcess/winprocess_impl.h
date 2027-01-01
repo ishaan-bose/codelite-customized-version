@@ -89,6 +89,7 @@ public:
     void Terminate() override;
     void Detach() override;
     void Signal(wxSignal sig) override;
+    std::optional<int> GetExitCode() const override;
 
 private:
     // Creating process related handles
@@ -102,6 +103,9 @@ private:
     // Child process id & information
     DWORD dwProcessId = wxNOT_FOUND;
     PROCESS_INFORMATION piProcInfo = {};
+    /// For IProcessKillTree. The programs that are started by the process are in it too, also when their parent has
+    /// ended
+    HANDLE m_job = nullptr;
 };
 
 #endif

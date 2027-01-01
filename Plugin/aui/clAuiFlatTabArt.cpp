@@ -184,12 +184,12 @@ int clAuiFlatTabArt::DrawPageTab(wxDC& dc, wxWindow* wnd, wxAuiNotebookPage& pag
     }
 
     // Draw the icon, if any.
-    int xStart = rect.x + clTheme::Scale(wnd->FromDIP(Data::PADDING_X));
+    int xStart = rect.x + clTheme::Scale(Data::PADDING_X);
     if (page.bitmap.IsOk()) {
         const wxBitmap bmp = page.bitmap.GetBitmapFor(wnd);
         const wxSize bitmapSize = bmp.GetLogicalSize();
         dc.DrawBitmap(bmp, xStart, rect.y + (size.y - bitmapSize.y - 1) / 2, true /* use mask */);
-        xStart += bitmapSize.x + clTheme::Scale(wnd->FromDIP(Data::MARGIN));
+        xStart += bitmapSize.x + clTheme::Scale(Data::MARGIN);
     }
 
     // Draw buttons: start by computing their total width (note that we don't
@@ -205,7 +205,7 @@ int clAuiFlatTabArt::DrawPageTab(wxDC& dc, wxWindow* wnd, wxAuiNotebookPage& pag
     }
 
     // Now draw them and update their rectangles.
-    int xEnd = rect.x + size.x - clTheme::Scale(wnd->FromDIP(Data::PADDING_X));
+    int xEnd = rect.x + size.x - clTheme::Scale(Data::PADDING_X);
     if (buttonsWidth) {
         xEnd -= buttonsWidth;
         wxRect all_buttons_rect(xEnd, rect.GetY(), buttonsWidth, rect.GetHeight());
@@ -237,7 +237,7 @@ int clAuiFlatTabArt::DrawPageTab(wxDC& dc, wxWindow* wnd, wxAuiNotebookPage& pag
             buttonX += buttonSize.x;
         }
 
-        xEnd -= clTheme::Scale(wnd->FromDIP(Data::MARGIN));
+        xEnd -= clTheme::Scale(Data::MARGIN);
     }
 
     // Finally draw tab text.
@@ -269,7 +269,7 @@ wxSize clAuiFlatTabArt::GetPageTabSize(wxReadOnlyDC& dc, wxWindow* wnd, const wx
             continue;
 
         if (firstButton) {
-            size.x += clTheme::Scale(wnd->FromDIP(Data::MARGIN));
+            size.x += clTheme::Scale(Data::MARGIN);
             firstButton = false;
         }
 
@@ -293,7 +293,7 @@ wxSize clAuiFlatTabArt::GetPageTabSize(wxReadOnlyDC& dc, wxWindow* wnd, const wx
     // The width is dependant on the existing of the specific tab's bitmap
     if (page.bitmap.IsOk()) {
         const wxSize bitmapSize = page.bitmap.GetPreferredLogicalSizeFor(wnd);
-        size.x += bitmapSize.x + clTheme::Scale(wnd->FromDIP(Data::MARGIN));
+        size.x += bitmapSize.x + clTheme::Scale(Data::MARGIN);
 
         // Increase the height if necessary (the width is never affected here).
         size.IncTo(bitmapSize);

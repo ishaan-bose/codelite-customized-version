@@ -137,7 +137,10 @@ void WelcomePage::CreateContent()
     // The panels of the base class are replaced by two columns
     m_mainPanel->Hide();
     GetSizer()->Detach(m_mainPanel);
-    m_content = new wxPanel(this);
+    // Scrolls when the window is small or the zoom is large
+    auto* content = new wxScrolledWindow(this);
+    content->SetScrollRate(0, 10); // only downwards: the list of recent projects gets narrower
+    m_content = content;
     m_dvTreeCtrlWorkspaces->GetContainingSizer()->Detach(m_dvTreeCtrlWorkspaces);
     m_dvTreeCtrlWorkspaces->Reparent(m_content);
     m_closeButton->GetContainingSizer()->Detach(m_closeButton);
@@ -173,7 +176,7 @@ void WelcomePage::CreateContent()
     // The other ways to start are in the panel on the left side, see clStartPanel
     m_newFile = add_command("file_new", _("New File"), "new_file");
     add_command("file_open", _("Open File..."), "open_file");
-#ifdef __WXGTK__
+#if defined(__WXGTK__) || defined(__WXMSW__)
     add_command("tools", _("Set Up This Computer..."), "setup_computer");
 #endif
 

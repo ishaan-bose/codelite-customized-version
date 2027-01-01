@@ -9,11 +9,9 @@
 #include "globals.h"
 #include "imanager.h"
 
-#include <mutex>
 #include <optional>
 #include <wx/app.h>
 #include <wx/button.h>
-#include <wx/dialog.h>
 #include <wx/headerctrl.h>
 #include <wx/panel.h>
 #include <wx/settings.h>
@@ -167,38 +165,20 @@ void clSystemSettings::DoColourChangedEvent()
     EventNotifier::Get()->AddPendingEvent(evtColoursChanged);
 }
 
-namespace
-{
-class MyDialog : public wxDialog
-{
-public:
-    MyDialog(wxWindow* parent)
-        : wxDialog(parent, wxID_ANY, wxEmptyString)
-    {
-        Hide();
-    }
-    ~MyDialog() override = default;
-};
-std::once_flag once;
-} // namespace
-
 wxColour clSystemSettings::GetDefaultPanelColour()
 {
-    wxColour panel_colour;
-
+    // The colour scheme comes first. Never remember a colour here: the user can choose another scheme at any time
+    if (clTheme::IsSchemeActive()) {
+        return clTheme::Get(clThemeColour::kPanelBg);
+    }
 #if defined(__WXMAC__)
-    panel_colour = GetColour(wxSYS_COLOUR_3DFACE);
+    return GetColour(wxSYS_COLOUR_3DFACE);
 #elif defined(__WXMSW__)
-    static wxColour dlg_bg_colour;
-    std::call_once(once, []() {
-        MyDialog* dlg = new MyDialog(wxTheApp->GetTopWindow());
-        dlg_bg_colour = dlg->GetBackgroundColour();
-    });
-    panel_colour = dlg_bg_colour;
+    // The background of the dialogs, also in dark mode
+    return wxSystemSettings::GetColour(wxSYS_COLOUR_BTNFACE);
 #else
-    panel_colour = GetColour(wxSYS_COLOUR_WINDOW);
+    return GetColour(wxSYS_COLOUR_WINDOW);
 #endif
-    return panel_colour;
 }
 
 void clSystemSettings::OnAppActivated(wxActivateEvent& event)

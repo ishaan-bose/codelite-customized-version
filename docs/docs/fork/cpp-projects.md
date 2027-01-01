@@ -55,6 +55,9 @@ them by itself.
 CodeLite then writes the new lines into `xmake.lua`, installs the library, and completion knows its headers. Nothing is
 downloaded before the click. When the installation fails, `xmake.lua` gets its old text back.
 
+For a project that CodeLite did not make, it asks **Do you trust this project?** before the first build and before the
+first library, because both run the code in `xmake.lua`.
+
 A coloured tag below the name tells how much is downloaded. It counts everything that is still missing on your computer, also the
 other libraries that it needs. The exact size stands under `What is installed`.
 
@@ -101,8 +104,14 @@ to a library that is on this computer, when a change in `xmake.lua` needs anothe
 
 | Files that are copied | `libs/<name>` in your project | Nothing. This is for small libraries that no package manager has. They are a part of your project, so you can read and change them |
 
-CodeLite never runs `sudo` itself. Most libraries are built on your computer. A small one takes seconds, a very large one (VTK,
-OpenCV) can take an hour. Click `Hide` to go on with your work, a message tells you when it is ready. `Stop` ends it.
+CodeLite never runs `sudo` itself. Most libraries are built on your computer. A small one takes seconds, a very large one (VTK)
+can take an hour. Click `Hide` to go on with your work, a message tells you when it is ready. `Stop` ends it.
+
+Some big libraries are not built, CodeLite takes them ready: z3, ICU, RocksDB, OpenCV, GDAL, FFmpeg and v8 are packages of your
+system (the version can be older than the newest one). LibTorch (processor only) and DuckDB are downloaded ready from their
+makers.
+
+You can select and copy the texts of the `Add Library` window. On Windows, right-click a text and choose `Copy`.
 
 ### Libraries with parts
 

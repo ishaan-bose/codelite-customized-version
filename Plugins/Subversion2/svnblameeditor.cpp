@@ -25,6 +25,7 @@
 
 #include "svnblameeditor.h"
 
+#include "Theme/clTheme.hpp"
 #include "clSystemSettings.h"
 #include "drawingutils.h"
 
@@ -84,7 +85,7 @@ void SvnBlameEditor::SetText(const wxString& text)
     int s_style(MARGIN_FIRST_STYLE);
     std::map<wxString, int> authorsColorsMap;
 
-    wxFont defFont = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
+    wxFont defFont = clTheme::UIFont();
     wxFont font(defFont.GetPointSize(), wxFONTFAMILY_TELETYPE, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_NORMAL);
 
     wxArrayString lines = wxStringTokenize(text, wxT("\n"), wxTOKEN_RET_DELIMS);

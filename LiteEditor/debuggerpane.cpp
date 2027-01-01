@@ -31,6 +31,7 @@
 #include "DebuggerDisassemblyTab.h"
 #include "RunDebug/DebugConsolePanel.hpp"
 #include "RunDebug/InlineValuesView.hpp"
+#include "Theme/clTheme.hpp"
 #include "clStrings.h"
 #include "codelite_events.h"
 #include "debugger.h"
@@ -71,6 +72,7 @@ DebuggerPane::DebuggerPane(wxWindow* parent, const wxString& caption, wxAuiManag
     Hide();
     EventNotifier::Get()->Bind(wxEVT_EDITOR_CONFIG_CHANGED, &DebuggerPane::OnSettingsChanged, this);
     EventNotifier::Get()->Bind(wxEVT_DEBUGGER_CONSOLE_REPLY, &DebuggerPane::OnConsoleReply, this);
+    EventNotifier::Get()->Bind(wxEVT_DEBUG_STARTED, &DebuggerPane::OnDebugStarted, this);
     CreateGUIControls();
 }
 
@@ -78,6 +80,7 @@ DebuggerPane::~DebuggerPane()
 {
     EventNotifier::Get()->Unbind(wxEVT_EDITOR_CONFIG_CHANGED, &DebuggerPane::OnSettingsChanged, this);
     EventNotifier::Get()->Unbind(wxEVT_DEBUGGER_CONSOLE_REPLY, &DebuggerPane::OnConsoleReply, this);
+    EventNotifier::Get()->Unbind(wxEVT_DEBUG_STARTED, &DebuggerPane::OnDebugStarted, this);
 }
 
 void DebuggerPane::OnPageChanged(wxBookCtrlEvent& event)
@@ -111,7 +114,7 @@ void DebuggerPane::CreateGUIControls()
 
     // Calculate the widthest tab (the one with the 'Call Stack' label)
     int xx, yy;
-    wxFont fnt = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
+    wxFont fnt = clTheme::UIFont();
     wxWindow::GetTextExtent(_("Breakpoints"), &xx, &yy, nullptr, nullptr, &fnt);
 
     // load list of detached panes
@@ -264,6 +267,15 @@ void DebuggerPane::Clear()
     GetFrameListView()->Clear();
     GetThreadsView()->Clear();
     GetMemoryView()->Clear();
+}
+
+void DebuggerPane::OnDebugStarted(clDebugEvent& event)
+{
+    event.Skip();
+    // Each debug session starts with an empty Debug Console
+    if (m_console) {
+        m_console->Clear();
+    }
 }
 
 void DebuggerPane::OnConsoleExecute(clCommandEvent& event)

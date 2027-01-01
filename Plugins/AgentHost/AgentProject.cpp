@@ -8,6 +8,11 @@
 #include <algorithm>
 #include <array>
 #include <cstdlib>
+#ifdef __WXMSW__
+#include <windows.h>
+
+#include <wincred.h> // needs windows.h before it
+#endif
 #include <wx/filename.h>
 #include <wx/utils.h>
 
@@ -155,6 +160,7 @@ wxArrayString AgentProject::FindSharedFolders(const wxString& folder)
             found.Add(path);
         }
     }
+#ifndef __WXMSW__
     // The Python environment of the project points to the Python that it was made with
     for (const char* name : {".venv", "venv", "env"}) {
         wxFileName python(folder + "/" + name + "/bin/python3");
@@ -174,6 +180,7 @@ wxArrayString AgentProject::FindSharedFolders(const wxString& folder)
             }
         }
     }
+#endif
     return found;
 }
 
@@ -190,6 +197,36 @@ std::map<wxString, wxString>& GetMemory()
     return memory;
 }
 
+#ifdef __WXMSW__
+/// The same as secret-tool, in the Credential Manager of Windows
+AgentCommandResult
+RunSecretTool(const char* action, const wxString& group, const wxString& name, const std::string& value = {})
+{
+    const std::wstring target = L"codelite-agent/" + group.ToStdWstring() + L"/" + name.ToStdWstring();
+    AgentCommandResult result;
+    if (std::string(action) == "store") {
+        CREDENTIALW credential{};
+        credential.Type = CRED_TYPE_GENERIC;
+        credential.TargetName = const_cast<wchar_t*>(target.c_str());
+        credential.CredentialBlobSize = static_cast<DWORD>(value.size());
+        credential.CredentialBlob = reinterpret_cast<LPBYTE>(const_cast<char*>(value.data()));
+        credential.Persist = CRED_PERSIST_LOCAL_MACHINE;
+        result.code = CredWriteW(&credential, 0) ? 0 : 1;
+    } else if (std::string(action) == "lookup") {
+        PCREDENTIALW credential = nullptr;
+        result.code = 1;
+        if (CredReadW(target.c_str(), CRED_TYPE_GENERIC, 0, &credential)) {
+            result.output.assign(
+                reinterpret_cast<const char*>(credential->CredentialBlob), credential->CredentialBlobSize);
+            result.code = 0;
+            CredFree(credential);
+        }
+    } else {
+        result.code = CredDeleteW(target.c_str(), CRED_TYPE_GENERIC, 0) ? 0 : 1;
+    }
+    return result;
+}
+#else
 /// Run secret-tool. The user may have to unlock the password store first, so give it some time
 AgentCommandResult
 RunSecretTool(const char* action, const wxString& group, const wxString& name, const std::string& value = {})
@@ -202,6 +239,7 @@ RunSecretTool(const char* action, const wxString& group, const wxString& name, c
         args.end(), {"application", "codelite-agent", "group", group.ToStdString(), "name", name.ToStdString()});
     return RunAgentCommand(args, value);
 }
+#endif
 } // namespace
 
 bool AgentSecrets::IsValidName(const wxString& name)
