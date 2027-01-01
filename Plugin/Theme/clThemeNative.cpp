@@ -460,20 +460,31 @@ void ReplaceFont(wxWindow* window, const wxFont& old_font, const wxFont& new_fon
 }
 
 /// Give the entries of a menu the chosen font when the menu is opened: Windows itself always uses the font of the
-/// system in menus, whatever the zoom is. Only the names in the menu bar itself stay like that
+/// system in menus, whatever the zoom is. Only the names in the menu bar itself stay like that. The submenus are
+/// done at the same time: Windows does not tell wxWidgets when a submenu of a right-click menu opens
 void UpdateMenuFont(wxMenu* menu)
 {
+    // wxMenu::Remove() counts wrong in a right-click menu with a title
+    const bool has_title = !menu->GetMenuBar() && !menu->GetTitle().empty();
     const size_t count = menu->GetMenuItemCount();
     for (size_t position = 0; position < count; ++position) {
         wxMenuItem* item = menu->FindItemByPosition(position);
-        if (chosen_font.IsOk()) {
-            if (!item->GetFont().IsOk() || item->GetFont() != chosen_font) {
-                item->SetFont(chosen_font);
-            }
-        } else if (item->GetFont().IsOk()) {
-            // Back to the normal size: add it again, so that Windows measures it again
-            item->SetFont(wxNullFont);
-            menu->Insert(position, menu->Remove(item));
+        if (item->GetSubMenu()) {
+            UpdateMenuFont(item->GetSubMenu());
+        }
+        const bool has_font = item->GetFont().IsOk();
+        const bool wrong = chosen_font.IsOk() ? !has_font || item->GetFont() != chosen_font : has_font;
+        if (has_title || item->IsSeparator() || !wrong) {
+            continue;
+        }
+        const bool checked = item->IsCheckable() && item->IsChecked();
+        const bool enabled = item->IsEnabled();
+        item->SetFont(chosen_font);
+        // Windows only measures and draws an entry in a new way when it is added: take it out and add it again
+        menu->Insert(position, menu->Remove(item));
+        item->Enable(enabled);
+        if (checked) {
+            item->Check(true);
         }
     }
 }
