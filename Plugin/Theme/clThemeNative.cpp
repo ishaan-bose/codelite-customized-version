@@ -358,6 +358,7 @@ void clThemeNative::Apply(const clThemePalette* palette, bool dark, const clThem
 
 #include <wx/menu.h>
 #include <wx/msw/darkmode.h>
+#include <wx/msw/private.h>
 #include <wx/pen.h>
 #include <wx/window.h>
 
