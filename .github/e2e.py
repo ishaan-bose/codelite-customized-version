@@ -1,5 +1,5 @@
 from common import *
-VK.update({"f9": 0x78})
+VK.update({"f9": 0x78, "0": 0x30})
 import glob
 
 def text_of(hwnd):
@@ -49,6 +49,7 @@ def real_press(label, wait=30):
     return False
 
 # Like a computer without a compiler
+full_path = os.environ["PATH"]
 os.environ["PATH"] = ";".join(p for p in os.environ["PATH"].split(";") if not any(
     n in p.lower() for n in ("mingw", "strawberry", "llvm", "msys", "python")))
 tools = os.path.join(os.environ["LOCALAPPDATA"], "CodeLite", "tools")
@@ -77,25 +78,112 @@ def setup():
     print("\n".join(texts()), flush=True)
     kill()
 
+def cpu(pid):
+    h = kernel32.OpenProcess(0x1000, False, pid)
+    c, e, k, u = (wt.FILETIME() for _ in range(4))
+    kernel32.GetProcessTimes(h, ctypes.byref(c), ctypes.byref(e), ctypes.byref(k), ctypes.byref(u))
+    kernel32.CloseHandle(h)
+    return sum((f.dwHighDateTime << 32 | f.dwLowDateTime) for f in (k, u)) / 1e7
+
+def settle(pid, label):
+    began, at = time.time(), cpu(pid)
+    last, quiet, done = at, 0, began
+    while time.time() - began < 40 and quiet < 5:
+        time.sleep(0.2)
+        now = cpu(pid)
+        if now - last < 0.02:
+            quiet += 1
+        else:
+            quiet, done = 0, time.time()
+        last = now
+    print(f"TIMING {label}: {done - began:.1f} s, CPU {last - at:.1f} s", flush=True)
+
+def cpp_file(folder):
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, "main.cpp")
+    open(path, "w", newline="\n").write('#include <iostream>\n\nint main()\n{\n    std::cout << "hello" << std::endl;\n    return 0;\n}\n')
+    return path
+
+def own_compiler():
+    # C1 with the user's own MinGW on PATH, and the log with an accented folder
+    clean = os.environ["PATH"]
+    os.environ["PATH"] = full_path
+    configure()
+    start(cpp_file(os.path.join(work, "café app")))
+    time.sleep(30)
+    shot("c1-own-compiler")
+    kill()
+    os.environ["PATH"] = clean
+    raw = open(os.path.join(data, "logs", "codelite.log"), "rb").read()
+    print("ACCENT failed-to-open lines:", raw.count(b"Failed to open file"), flush=True)
+
+def zoom_and_menus():
+    configure()
+    files = sample_files()
+    p = start(*files)
+    time.sleep(10)
+    for n in range(3):
+        key("ctrl+=", 0.1)
+        settle(p.pid, f"zoom in {n + 1}")
+    shot("zoomed")
+    key("alt", 1)
+    key("f", 2)
+    shot("menu-file-zoomed")
+    key("esc")
+    key("esc")
+    click(600, 300, button="right")
+    time.sleep(2)
+    shot("menu-context-zoomed")
+    key("esc", 1)
+    key("ctrl+0", 0.1)
+    settle(p.pid, "reset")
+    key("alt", 1)
+    key("f", 2)
+    shot("menu-file-reset")
+    key("esc")
+    key("esc")
+    # split, restart
+    click(600, 300)
+    key("ctrl+\\", 3)
+    shot("split-before")
+    close()
+    start()
+    time.sleep(8)
+    shot("split-after")
+    kill()
+
+def theme():
+    configure({"theme/app_scheme": "<follow system>"})
+    subprocess.Popen([exe, *sample_files()])
+    time.sleep(25)
+    for h, _ in main_window():
+        user32.ShowWindow(h, 3)
+        user32.SetForegroundWindow(h)
+    click(600, 300)
+    key("ctrl+shift+f", 3)
+    shot("theme-dark")
+
+    def apps_light(value):
+        subprocess.run(["reg", "add", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "/v",
+                        "AppsUseLightTheme", "/t", "REG_DWORD", "/d", str(value), "/f"], capture_output=True)
+        time.sleep(3)
+        click(900, 745)  # the task bar, then back to CodeLite
+        click(500, 12)
+        time.sleep(15)
+
+    apps_light(1)
+    shot("theme-light")
+    apps_light(0)
+    shot("theme-dark-again")
+    kill()
+
 def cpp_project():
     configure()
     start()
     click(132, 207)
     time.sleep(5)
-    shot("new-cpp-dialog")
     real_press("Create", 10)
-    time.sleep(40)
-    shot("c1-new-project")
-    key("f7", 40)
-    shot("build")
-    key("ctrl+`", 5)
-    key("enter", 3)
-    type_text("g++ --version > c:\\clt\\gpp.txt & where g++ gdb xmake make git > c:\\clt\\where.txt\n")
-    time.sleep(6)
-    shot("c12-terminal")
-    for f in ("gpp", "where"):
-        path = rf"c:\clt\{f}.txt"
-        print("C12", f, open(path, errors="replace").read()[:500] if os.path.exists(path) else "NO FILE", flush=True)
+    time.sleep(30)
     click(700, 250)
     key("ctrl+g", 1)
     type_text("1\n")
@@ -105,13 +193,12 @@ def cpp_project():
     key("ctrl+s", 3)
     key("f7", 40)
     shot("build-error")
-    click(200, 447, 2)
+    click(700, 300)
+    key("ctrl+g", 1)
+    type_text("6\n")
+    click(200, 504, 2)
     time.sleep(2)
     shot("c9-doubleclick")
-    out = subprocess.run(["powershell", "-NoProfile", "-Command",
-                          "Get-CimInstance Win32_Process -Filter \"name='clangd.exe'\" | % CommandLine"],
-                         capture_output=True).stdout
-    print("CLANGD", out[:900], flush=True)
     kill()
 
 def python_project():
@@ -119,15 +206,41 @@ def python_project():
     start()
     click(151, 319)
     time.sleep(5)
-    shot("new-python-dialog")
     real_press("Create", 10)
     time.sleep(40)
-    shot("python-project")
     key("f5", 40)
     shot("d5-python-debug")
+    key("f5", 15)
+    shot("d5-python-continued")
+    kill()
+
+def files_work():
+    configure()
+    folder = os.path.join(work, "files")
+    path = cpp_file(folder)
+    start(path)
+    os.remove(path)
+    time.sleep(3)
+    click(600, 10)
+    time.sleep(3)
+    shot("b26-deleted")
+    key("ctrl+s", 3)
+    print("B26 saved again:", os.path.exists(path), flush=True)
+    key("ctrl+n", 3)
+    type_text("int x;")
+    key("ctrl+shift+s", 3)
+    new = os.path.join(folder, "fresh.cpp")
+    type_text(new + "\n")
+    time.sleep(4)
+    shot("b24-saved-as")
+    print("B24 saved:", os.path.exists(new), flush=True)
     kill()
 
 os.makedirs(r"C:\clt", exist_ok=True)
+step("own compiler", own_compiler)
+step("zoom", zoom_and_menus)
+step("theme", theme)
+step("files", files_work)
 step("setup", setup)
 step("cpp", cpp_project)
 step("python", python_project)
