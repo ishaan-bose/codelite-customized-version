@@ -7,6 +7,7 @@
 #include "file_logger.h"
 #include "fileutils.h"
 
+#include <wx/filefn.h>
 #include <wx/filename.h>
 #include <wx/tokenzr.h>
 #include <wx/utils.h>
@@ -202,9 +203,19 @@ void AddConfigToCommand(wxArrayString& command)
     }
 #elif defined(__WXMSW__)
     // clangd asks only these compilers where their headers are. Without it, the headers of g++ can be missing
-    const wxString mingw = clWindowsTools::GetMingwRoot();
-    if (!mingw.empty() && IsClangd(command)) {
-        const wxString bin = clWindowsTools::ToShellPath(mingw) + "/bin/";
+    wxString folder = clWindowsTools::GetMingwRoot();
+    if (!folder.empty()) {
+        folder << "\\bin";
+    } else {
+        // The user's own MinGW, such as C:\mingw64
+        wxPathList paths;
+        paths.AddEnvList("PATH");
+        if (const wxString gpp = paths.FindAbsoluteValidPath("g++.exe"); !gpp.empty()) {
+            folder = wxFileName(gpp).GetPath();
+        }
+    }
+    if (!folder.empty() && IsClangd(command)) {
+        const wxString bin = clWindowsTools::ToShellPath(folder) + "/";
         // Also the names with the target in front, such as x86_64-w64-mingw32-g++.exe, that Xmake and CMake write
         command.Insert("--query-driver=" + bin + "g*.exe," + bin + "c*.exe," + bin + "*-g*.exe," + bin + "*-c*.exe", 1);
     }

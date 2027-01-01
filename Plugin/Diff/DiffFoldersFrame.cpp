@@ -84,8 +84,8 @@ static bool CompareFilesCheckSum(const wxString& fn1, const wxString& fn2)
             fclose(f);
     };
 
-    std::unique_ptr<FILE, decltype(file_deleter)> fp1(fopen(fn1.mb_str(), "rb"), file_deleter);
-    std::unique_ptr<FILE, decltype(file_deleter)> fp2(fopen(fn2.mb_str(), "rb"), file_deleter);
+    std::unique_ptr<FILE, decltype(file_deleter)> fp1(wxFopen(fn1, "rb"), file_deleter);
+    std::unique_ptr<FILE, decltype(file_deleter)> fp2(wxFopen(fn2, "rb"), file_deleter);
 
     if (!fp1 || !fp2) {
         return false;

@@ -356,7 +356,9 @@ void clThemeNative::Apply(const clThemePalette* palette, bool dark, const clThem
 #include "globals.h"
 #include "imanager.h"
 
+#include <wx/menu.h>
 #include <wx/msw/darkmode.h>
+#include <wx/msw/private.h>
 #include <wx/pen.h>
 #include <wx/window.h>
 
@@ -457,13 +459,65 @@ void ReplaceFont(wxWindow* window, const wxFont& old_font, const wxFont& new_fon
     }
 }
 
+/// Give the entries of a menu the chosen font when the menu is opened: Windows itself always uses the font of the
+/// system in menus, whatever the zoom is. Only the names in the menu bar itself stay like that. The submenus are
+/// done at the same time: Windows does not tell wxWidgets when a submenu of a right-click menu opens
+void UpdateMenuFont(wxMenu* menu)
+{
+    // wxMenu::Remove() counts wrong in a right-click menu with a title
+    const bool has_title = !menu->GetMenuBar() && !menu->GetTitle().empty();
+    const size_t count = menu->GetMenuItemCount();
+    for (size_t position = 0; position < count; ++position) {
+        wxMenuItem* item = menu->FindItemByPosition(position);
+        if (item->GetSubMenu()) {
+            UpdateMenuFont(item->GetSubMenu());
+        }
+        const bool has_font = item->GetFont().IsOk();
+        const bool wrong = chosen_font.IsOk() ? !has_font || item->GetFont() != chosen_font : has_font;
+        if (has_title || item->IsSeparator() || !wrong) {
+            continue;
+        }
+        const bool checked = item->IsCheckable() && item->IsChecked();
+        const bool enabled = item->IsEnabled();
+        item->SetFont(chosen_font);
+        // Windows only measures and draws an entry in a new way when it is added: take it out and add it again
+        menu->Insert(position, menu->Remove(item));
+        item->Enable(enabled);
+        if (checked) {
+            item->Check(true);
+        }
+    }
+}
+
+/// To reach MSWSetDarkOrLightMode(), which is protected
+struct ThemeAccess : wxWindow {
+    static void Update(wxWindow* window) { (window->*&ThemeAccess::MSWSetDarkOrLightMode)(); }
+};
+
+/// The native controls and scroll bars take the dark or light look when they are created. Give the open windows the
+/// new look: wxWidgets only does it for the main window, and not after every change
+void UpdateNativeLook(wxWindow* window)
+{
+    for (wxWindow* child : window->GetChildren()) {
+        // Dialogs are also in wxTopLevelWindows
+        if (!child->IsTopLevel()) {
+            UpdateNativeLook(child);
+        }
+    }
+    ThemeAccess::Update(window);
+}
+
 /// Windows created later get the chosen font too. A font that is set after the creation still wins
 class FontFilter : public wxEventFilter
 {
 public:
     int FilterEvent(wxEvent& event) override
     {
-        if (event.GetEventType() == wxEVT_CREATE && chosen_font.IsOk()) {
+        if (event.GetEventType() == wxEVT_MENU_OPEN) {
+            if (wxMenu* menu = static_cast<wxMenuEvent&>(event).GetMenu()) {
+                UpdateMenuFont(menu);
+            }
+        } else if (event.GetEventType() == wxEVT_CREATE && chosen_font.IsOk()) {
             auto window = dynamic_cast<wxWindow*>(event.GetEventObject());
             // A parent with a font of its own gives it to its children
             const wxWindow* parent = window ? window->GetParent() : nullptr;
@@ -532,6 +586,19 @@ void clThemeNative::Apply(const clThemePalette* palette, bool dark, const clThem
     } else {
         wxTheApp->SetAppearance(palette ? wxApp::Appearance::Light : wxApp::Appearance::System);
     }
+
+    // After a change between dark and light (not at the start: then there are no windows yet)
+    static bool was_dark = false;
+    const bool is_dark = palette ? dark : IsDesktopDark();
+    if (is_dark != was_dark) {
+        for (wxWindow* window : wxTopLevelWindows) {
+            UpdateNativeLook(window);
+            // The frame too: it holds the scroll bars of many controls
+            ::RedrawWindow(
+                GetHwndOf(window), nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
+        }
+    }
+    was_dark = is_dark;
 }
 
 #else

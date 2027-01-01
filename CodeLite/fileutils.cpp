@@ -39,6 +39,7 @@
 #include <fstream>
 #include <random>
 #include <string>
+#include <wx/crt.h>
 #include <wx/dir.h>
 #include <wx/ffile.h>
 #include <wx/file.h>
@@ -49,6 +50,9 @@
 #include <wx/string.h>
 #include <wx/tokenzr.h>
 #include <wx/utils.h>
+#ifdef __WXMSW__
+#include <filesystem>
+#endif
 #ifdef __WXMSW__
 #include <shellapi.h>
 #include <windows.h>
@@ -418,9 +422,9 @@ bool FileUtils::SetFilePermissions(const wxFileName& filename, mode_t perm)
 
 bool FileUtils::GetFilePermissions(const wxFileName& filename, mode_t& perm)
 {
-    struct stat b;
-    wxString strFileName = filename.GetFullPath();
-    if (::stat(strFileName.mb_str(wxConvUTF8).data(), &b) == 0) {
+    // wxStat() and wxFopen(), not stat() and fopen() with UTF-8: Windows would not find a name such as "café"
+    wxStructStat b;
+    if (wxStat(filename.GetFullPath(), &b) == 0) {
         perm = b.st_mode;
         return true;
     }
@@ -434,9 +438,8 @@ time_t FileUtils::GetFileModificationTime(const wxFileName& filename)
 
 time_t FileUtils::GetFileModificationTime(const wxString& filename)
 {
-    struct stat buff;
-    const std::string s = filename.ToStdString(wxConvUTF8);
-    if (::stat(s.c_str(), &buff) < 0) {
+    wxStructStat buff;
+    if (wxStat(filename, &buff) != 0) {
         return 0;
     }
     return buff.st_mtime;
@@ -444,10 +447,9 @@ time_t FileUtils::GetFileModificationTime(const wxString& filename)
 
 size_t FileUtils::GetFileSize(const wxFileName& filename)
 {
-    struct stat b;
+    wxStructStat b;
     wxString file_name = filename.GetFullPath();
-    const std::string s = file_name.ToStdString(wxConvUTF8);
-    if (::stat(s.c_str(), &b) == 0) {
+    if (wxStat(file_name, &b) == 0) {
         return b.st_size;
     } else {
         clERROR() << "Failed to open file:" << file_name << "." << strerror(errno);
@@ -536,7 +538,11 @@ void FileUtils::RealPathSetModeResolveSymlinks(bool resolveSymlinks) { bRealPath
 
 bool FileUtils::ReadBufferFromFile(const wxFileName& fn, wxString& data, size_t bufferSize)
 {
+#ifdef __WXMSW__
+    std::wifstream fin(std::filesystem::path(fn.GetFullPath().ToStdWstring()), std::ios::binary);
+#else
     std::wifstream fin(fn.GetFullPath().ToStdString(), std::ios::binary);
+#endif
     if (fin.bad()) {
         clERROR() << "Failed to open file:" << fn;
         return false;
@@ -780,7 +786,7 @@ uint_fast32_t const crctab[256] = {
     0x84fbdbd0, 0x9abc8bd5, 0x9e7d9662, 0x933eb0bb, 0x97ffad0c, 0xafb010b1, 0xab710d06, 0xa6322bdf, 0xa2f33668,
     0xbcb4666d, 0xb8757bda, 0xb5365d03, 0xb1f740b4};
 
-bool cksum(const std::string& file, size_t* checksum)
+bool cksum(const wxString& file, size_t* checksum)
 {
     unsigned char buf[BUFLEN];
     uint_fast32_t crc = 0;
@@ -788,7 +794,7 @@ bool cksum(const std::string& file, size_t* checksum)
     size_t bytes_read;
     FILE* fp;
 
-    fp = fopen(file.c_str(), "rb");
+    fp = wxFopen(file, "rb");
     if (fp == nullptr) {
         return false;
     }
@@ -822,10 +828,7 @@ bool cksum(const std::string& file, size_t* checksum)
 }
 } // namespace
 
-bool FileUtils::GetChecksum(const wxString& filepath, size_t* checksum)
-{
-    return cksum(filepath.ToStdString(wxConvUTF8), checksum);
-}
+bool FileUtils::GetChecksum(const wxString& filepath, size_t* checksum) { return cksum(filepath, checksum); }
 
 bool FileUtils::IsBinaryExecutable(const wxString& filename)
 {
@@ -842,7 +845,7 @@ bool FileUtils::IsBinaryExecutable(const wxString& filename)
 #else
     // do ELF check by comparing the first 4 bytes of the file to the ELF magic string
     char buffer[4];
-    FILE* fp = ::fopen(filename.mb_str(wxConvUTF8).data(), "rb");
+    FILE* fp = wxFopen(filename, "rb");
     if (!fp) {
         return false;
     }
@@ -858,7 +861,7 @@ bool FileUtils::IsSmallTextFile(const wxString& filename)
     if (GetFileSize(wxFileName(filename)) > kMaxSize) {
         return false;
     }
-    FILE* fp = ::fopen(filename.mb_str(wxConvUTF8).data(), "rb");
+    FILE* fp = wxFopen(filename, "rb");
     if (!fp) {
         return false;
     }

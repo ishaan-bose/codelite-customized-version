@@ -119,6 +119,7 @@ void SessionEntry::DeSerialize(Archive& arch)
     arch.Read(wxT("m_workspaceName"), m_workspaceName);
     arch.Read(wxT("m_breakpoints"), (SerializedObject*)&m_breakpoints);
     arch.Read(wxT("m_findInFilesMask"), m_findInFilesMask);
+    arch.Read(wxT("m_tabLayout"), m_tabLayout);
 
     arch.Read(wxT("TabInfoArray"), m_vTabInfoArr);
     // initialize tab info array from m_tabs if in config file wasn't yet tab info array
@@ -143,6 +144,7 @@ void SessionEntry::Serialize(Archive& arch)
     arch.Write(wxT("TabInfoArray"), m_vTabInfoArr);
     arch.Write(wxT("m_breakpoints"), (SerializedObject*)&m_breakpoints);
     arch.Write("m_findInFilesMask", m_findInFilesMask);
+    arch.Write("m_tabLayout", m_tabLayout);
 }
 
 //---------------------------------------------
