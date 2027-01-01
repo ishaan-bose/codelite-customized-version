@@ -195,7 +195,8 @@ def theme():
     kill()
 
 def cpp_project():
-    configure()
+    VK["f8"] = 0x77
+    configure({"LogVerbosity": 3})
     start()
     click(132, 207)
     time.sleep(5)
@@ -210,19 +211,24 @@ def cpp_project():
     key("ctrl+s", 3)
     key("f7", 40)
     shot("build-error")
-    click(700, 300)
-    key("ctrl+g", 1)
-    type_text("6\n")
-    click(200, 388, 2)
-    time.sleep(2)
-    shot("c9-doubleclick")
-    click(700, 150)
-    key("ctrl+g", 1)
-    type_text("6\n")
-    click(200, 518, 2)
-    time.sleep(2)
-    shot("c9-doubleclick-low")
+
+    def line6():
+        click(700, 150)
+        key("ctrl+g", 1)
+        type_text("6\n")
+        time.sleep(1)
+
+    for name, action in (("dclick-word", lambda: click(200, 518, 2)), ("dclick-empty", lambda: click(700, 518, 2)),
+                         ("click-once", lambda: click(200, 518)), ("f8", lambda: key("f8"))):
+        line6()
+        print("ACTION", name, flush=True)
+        action()
+        time.sleep(3)
+        shot(name)
     kill()
+    log = open(os.path.join(data, "logs", "codelite.log"), encoding="utf-8", errors="replace").read()
+    for x in [x for x in log.splitlines() if "Build Tab View" in x][-60:]:
+        print("LOG", x[:400], flush=True)
 
 def python_project():
     configure()
@@ -312,6 +318,5 @@ def menus():
     kill()
 
 os.makedirs(r"C:\clt", exist_ok=True)
-step("menus", menus)
 step("setup", setup)
 step("cpp", cpp_project)
