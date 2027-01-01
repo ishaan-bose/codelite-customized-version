@@ -122,8 +122,10 @@ TEST_CASE("The headers of a project that declare a name")
     Write(root + "/widget.hpp", "struct Widget {};\n");
     Write(root + "/include/gui/button.hpp", "namespace gui { struct Button {}; }\n");
     Write(root + "/build/generated.hpp", "struct Widget {};\n");
+    wxString json_root = root;
+    json_root.Replace("\\", "/"); // as CMake writes it
     Write(root + "/compile_commands.json",
-          "[{\"command\": \"c++ -I" + root + "/include -c main.cpp\", \"file\": \"main.cpp\"}]");
+          "[{\"command\": \"c++ -I" + json_root + "/include -c main.cpp\", \"file\": \"main.cpp\"}]");
     const wxString main = root + "/src/main.cpp";
     Write(main, "");
 

@@ -453,6 +453,9 @@ std::vector<wxString> GetIncludeDirs(const wxString& root_dir)
             }
             wxString text = ReadFile(path);
             text.Replace("\\\\", "/"); // Windows paths in JSON
+            if (path.EndsWith(".txt")) {
+                text.Replace("\\", "/");
+            }
             for (size_t from = 0; from < text.length() && flag.Matches(text.Mid(from));) {
                 const wxString rest = text.Mid(from);
                 size_t start = 0, length = 0;
@@ -461,7 +464,11 @@ std::vector<wxString> GetIncludeDirs(const wxString& root_dir)
                 }
                 wxFileName include = wxFileName::DirName(flag.GetMatch(rest, 3));
                 include.MakeAbsolute(folder);
-                dirs.insert(include.GetPath());
+                // Only folders of the project: the headers that are looked for are nowhere else
+                wxFileName inside = include;
+                if (inside.MakeRelativeTo(root_dir) && (inside.GetDirCount() == 0 || inside.GetDirs()[0] != "..")) {
+                    dirs.insert(include.GetPath());
+                }
                 from += start + length;
             }
         }
