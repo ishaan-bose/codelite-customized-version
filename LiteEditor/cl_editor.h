@@ -50,6 +50,7 @@
 #include <map>
 #include <memory>
 #include <unordered_map>
+#include <set>
 #include <vector>
 #include <wx/bitmap.h>
 #include <wx/cmndata.h>
@@ -608,6 +609,13 @@ public:
     void InsertLineAbove();
     /// Change the indentation of the selected lines (or of the caret line) by one level
     void IndentLines(bool indent);
+    /// The lines of all the carets and selections, each one once
+    std::set<int> GetSelectedLines();
+    bool HasSelectionInsideLine();
+    /// The line commands, for one caret or several
+    void DeleteCaretLines();
+    void CopyCaretLines(bool cut);
+    void MoveCaretLines(bool down);
 
     /**
      * @brief find all occurrences of the selected text and select
@@ -629,7 +637,6 @@ public:
                         NavMgr* unused = nullptr) override; // The same but returns void, so usable with CallAfter()
     void DoFindAndSelectV(const wxArrayString& strings, int pos); // Called with CallAfter()
 
-    void RecalcHorizontalScrollbar();
 
     /**
      * Get editor options. Takes any workspace/project overrides into account
@@ -1152,6 +1159,12 @@ private:
     void OnMotion(wxMouseEvent& event);
     void OnCaptureLost(wxMouseCaptureLostEvent& event);
     void OnCalltipTimer(wxTimerEvent& event);
+    /// True while the mouse is still on the word (or margin line) that the hover tip is about
+    bool IsMouseOnHoveredText();
+    /// Smart indentation after Enter or `}`, at every caret
+    void IndentAtEveryCaret(wxChar ch);
+    void SetCarets(const std::vector<int>& positions);
+    void InsertTextKeepCarets(int pos, const wxString& text);
 
     /// The margin under `pt`, or wxNOT_FOUND if this is not a margin
     int GetMarginAt(const wxPoint& pt) const;
@@ -1249,7 +1262,6 @@ private:
     bool m_autoAddNormalBraces;
     bool m_smartParen = true;
     std::map<int, std::vector<clDebuggerBreakpoint>> m_breakpointsInfo;
-    bool m_autoAdjustHScrollbarWidth;
     bool m_reloadingFile;
     bool m_disableSmartIndent;
     bool m_disableSemicolonShift;
@@ -1287,7 +1299,6 @@ private:
     bool m_trackChanges = false;
     std::unordered_map<int, wxString> m_breakpoints_tooltips;
     size_t m_default_text_width = std::numeric_limits<size_t>::max();
-    bool m_scrollbar_recalc_is_required = false;
     std::unique_ptr<clBracketColouriser> m_bracketColouriser;
     // Owned by the main book, it deletes itself when the editor is destroyed
     wxWeakRef<clStickyScroll> m_stickyScroll;

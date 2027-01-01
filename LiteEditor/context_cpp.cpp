@@ -183,8 +183,7 @@ std::shared_ptr<ContextBase> ContextCpp::NewInstance(clEditor* container)
 
 void ContextCpp::OnDwellEnd(wxStyledTextEvent& event)
 {
-    clEditor& rCtrl = GetCtrl();
-    rCtrl.DoCancelCalltip();
+    // The editor closes its tip itself. Closing it here too took it away at the smallest mouse movement
     event.Skip();
 }
 

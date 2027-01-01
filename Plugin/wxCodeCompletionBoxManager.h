@@ -29,6 +29,7 @@
 #include "codelite_exports.h"
 #include "wxCodeCompletionBox.h"
 
+#include <unordered_set>
 #include <wx/event.h>
 
 class wxStyledTextCtrl;
@@ -45,6 +46,10 @@ protected:
     void InsertSelection(wxCodeCompletionBoxEntry::Ptr_t match, bool userTriggered);
     void InsertSelectionTemplateFunction(const wxString& selection);
     /// Insert an entry of a language server
+    void ReplaceWordAtEveryCaret(wxStyledTextCtrl* ctrl,
+                                 const wxString& text,
+                                 int caret_offset,
+                                 const std::unordered_set<wxChar>& allowed_delims);
     void InsertLSPSelection(wxStyledTextCtrl* ctrl, const wxCodeCompletionBoxEntry& entry);
 
     // Handle the current editor events

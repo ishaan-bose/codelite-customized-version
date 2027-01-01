@@ -201,6 +201,13 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
 - The horizontal scroll bar stopped before the end of a very long line.
 - After a change in `xmake.lua`, a library could show as added and ready while the code said `file not found`.
 - The main window could start very small.
+- A hover box closed at the smallest mouse movement.
+- `Tab` with part of a line selected deleted the text. Now it indents the line.
+- The scroll bar blinked when you clicked a line, and dragging it was jumpy in long files. The setting
+  `Auto-adjust horizontal scrollbar width` caused this and is removed: the scroll bar is now as long as the longest line
+  you have seen.
+- With several cursors, `Enter`, comment toggling, the line commands and accepting a completion worked only at one
+  cursor, and typing `)` could delete text at the other cursors.
 
 ## Known problems that are still open
 
@@ -208,7 +215,6 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
 
 - The window title can keep the name of the previous file after a click on a file that is already open.
 - Saving a UTF-16 file can damage it (base).
-- The completion list does not open while you type with several cursors.
 - lldb ignores logpoints and hit counts.
 - A new `pip` package can keep its error mark until a restart.
 - Once, after mixed zoom changes and a forced stop, the side bar started too narrow. This could not be repeated.

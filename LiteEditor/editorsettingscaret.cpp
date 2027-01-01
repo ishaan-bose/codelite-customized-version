@@ -56,9 +56,4 @@ EditorSettingsCaret::EditorSettingsCaret(clPropertiesPage* page, OptionsConfigPt
                 m_options->GetCaretUseCamelCase(),
                 UPDATE_BOOL_CB(SetCaretUseCamelCase));
     Describe(_("Ctrl+Left and Ctrl+Right stop inside names such as myLongName."), _("cursor camel case"));
-
-    AddProperty(_("Auto-adjust horizontal scrollbar width"),
-                m_options->GetAutoAdjustHScrollBarWidth(),
-                UPDATE_BOOL_CB(SetAutoAdjustHScrollBarWidth));
-    Describe(_("The scroll bar is only as long as the longest line needs."));
 }

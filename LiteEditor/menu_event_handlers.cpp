@@ -107,13 +107,13 @@ void EditHandler::ProcessCommandEvent(wxWindow* owner, wxCommandEvent& event)
         editor->DelLineLeft();
 
     } else if (event.GetId() == XRCID("delete_line")) {
-        editor->LineDelete();
+        editor->DeleteCaretLines();
 
     } else if (event.GetId() == XRCID("copy_line")) {
-        editor->LineCopy();
+        editor->CopyCaretLines(false);
 
     } else if (event.GetId() == XRCID("cut_line")) {
-        editor->LineCut();
+        editor->CopyCaretLines(true);
 
     } else if (event.GetId() == XRCID("trim_trailing")) {
         // trim from the menu ignores the settings defined in `Settings -> Preferences -> Trim`
@@ -127,6 +127,12 @@ void EditHandler::ProcessCommandEvent(wxWindow* owner, wxCommandEvent& event)
 
     } else if (event.GetId() == XRCID("transpose_lines")) {
         editor->LineTranspose();
+
+    } else if (event.GetId() == XRCID("move_line_down") && editor->GetSelections() > 1) {
+        editor->MoveCaretLines(true);
+
+    } else if (event.GetId() == XRCID("move_line_up") && editor->GetSelections() > 1) {
+        editor->MoveCaretLines(false);
 
     } else if (event.GetId() == XRCID("move_line_down")) {
 
