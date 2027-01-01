@@ -317,5 +317,16 @@
 "libavfilter-dev": {"pkgconfig": "libavfilter", "pacman": ["ffmpeg"], "msys2": ["mingw-w64-ucrt-x86_64-ffmpeg"]},
 "libavdevice-dev": {"pkgconfig": "libavdevice", "pacman": ["ffmpeg"], "msys2": ["mingw-w64-ucrt-x86_64-ffmpeg"]},
 "libswscale-dev": {"pkgconfig": "libswscale", "pacman": ["ffmpeg"], "msys2": ["mingw-w64-ucrt-x86_64-ffmpeg"]},
-"libswresample-dev": {"pkgconfig": "libswresample", "pacman": ["ffmpeg"], "msys2": ["mingw-w64-ucrt-x86_64-ffmpeg"]}
+"libswresample-dev": {"pkgconfig": "libswresample", "pacman": ["ffmpeg"], "msys2": ["mingw-w64-ucrt-x86_64-ffmpeg"]},
+"libgrpc++-dev": {"pkgconfig": "grpc++", "pacman": ["grpc"]},
+"protobuf-compiler-grpc": {"rpm": ["grpc-plugins"], "pacman": ["grpc"]},
+"protobuf-compiler": {"rpm": ["protobuf-compiler"], "pacman": ["protobuf"]},
+"libprotobuf-dev": {"pkgconfig": "protobuf", "pacman": ["protobuf"]},
+"libopenblas-dev": {"pkgconfig": "openblas", "pacman": ["openblas"]},
+"liblapacke-dev": {"pkgconfig": "lapacke", "pacman": ["lapacke"]},
+"libvips-dev": {"pkgconfig": "vips-cpp", "pacman": ["libvips"]},
+"libpoppler-cpp-dev": {"pkgconfig": "poppler-cpp", "pacman": ["poppler"]},
+"libmagick++-dev": {"pkgconfig": "Magick++", "pacman": ["imagemagick"]},
+"libcgal-dev": {"rpm": ["CGAL-devel"], "pacman": ["cgal"]},
+"libdlib-dev": {"pkgconfig": "dlib-1", "pacman": ["dlib"]}
 }

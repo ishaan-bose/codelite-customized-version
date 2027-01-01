@@ -301,7 +301,8 @@ std::string clLibraryCatalog::Load(const std::filesystem::path& folder, const st
 
 void clLibraryCatalog::UseSystem(const std::filesystem::path& folder, const std::string& system)
 {
-    if (system != "rpm" && system != "pacman" && system != "msys2") {
+    const bool is_linux = system == "apt" || system == "rpm" || system == "pacman";
+    if (!is_linux && system != "msys2") {
         return;
     }
     std::ifstream file{folder / "system-packages.json"};
@@ -332,36 +333,51 @@ void clLibraryCatalog::UseSystem(const std::filesystem::path& folder, const std:
         list = std::move(packages);
     };
 
-    // Windows: some libraries are taken ready from MSYS2, and others do not work
-    nlohmann::json windows;
-    if (system == "msys2") {
-        std::ifstream windows_file{folder / "windows-libraries.json"};
-        windows = nlohmann::json::parse(windows_file, nullptr, false);
-    }
-    const auto find_windows = [&windows](const char* list, const std::string& name) -> const nlohmann::json* {
-        if (!windows.is_object() || !windows.contains(list) || !windows[list].is_object()) {
+    // Some libraries are taken ready from the system or from MSYS2 instead of being built. On Windows others do not
+    // work
+    std::ifstream own_file{folder / (is_linux ? "linux-libraries.json" : "windows-libraries.json")};
+    const nlohmann::json own = nlohmann::json::parse(own_file, nullptr, false);
+    const auto find_own = [&own](const char* list, const std::string& name) -> const nlohmann::json* {
+        if (!own.is_object() || !own.contains(list) || !own[list].is_object()) {
             return nullptr;
         }
-        const auto item = windows[list].find(name);
-        return item == windows[list].end() ? nullptr : &*item;
+        const auto item = own[list].find(name);
+        return item == own[list].end() ? nullptr : &*item;
+    };
+    const auto take_ready = [](clCppLibrary& library, const nlohmann::json& ready) {
+        library.package = GetString(ready, "package");
+        library.system_packages = GetStrings(ready, "install");
+        library.links = GetStrings(ready, "links");
+        library.target_lines = GetStrings(ready, "target_lines");
+        library.root_lines.clear();
+        library.configs.clear();
+        library.parts.clear();
+        library.needs.clear();
+        library.copy.clear();
+        library.system_copy = !library.package.empty();
     };
 
     for (auto& library : m_libraries) {
+        const auto* ready = find_own("ready", library.name);
+        if (ready && ready->is_object()) {
+            const auto on = GetStrings(*ready, "on");
+            if (is_linux && std::ranges::find(on, system) == on.end()) {
+                ready = nullptr;
+            } else {
+                take_ready(library, *ready);
+                if (is_linux && ready->contains("note")) {
+                    library.note = GetString(*ready, "note");
+                }
+            }
+        }
+        if (system == "apt") {
+            continue; // the names are the ones of Ubuntu
+        }
         library.system = system;
-        if (const auto* ready = find_windows("ready", library.name); ready && ready->is_object()) {
-            library.package = GetString(*ready, "package");
-            library.system_packages = GetStrings(*ready, "install");
-            library.links = GetStrings(*ready, "links");
-            library.target_lines = GetStrings(*ready, "target_lines");
-            library.root_lines.clear();
-            library.configs.clear();
-            library.parts.clear();
-            library.needs.clear();
-            library.copy.clear();
-            library.system_copy = !library.package.empty();
+        if (ready && !is_linux) {
             continue;
         }
-        if (const auto* reason = find_windows("unavailable", library.name); reason && reason->is_string()) {
+        if (const auto* reason = find_own("unavailable", library.name); reason && reason->is_string()) {
             library.install = clCppLibrary::Install::kByHand;
             library.note = "CodeLite can not install it on Windows. " + reason->get<std::string>() +
                            (library.note.empty() ? "" : " " + library.note);

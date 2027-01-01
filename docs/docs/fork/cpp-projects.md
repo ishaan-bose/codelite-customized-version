@@ -104,12 +104,22 @@ to a library that is on this computer, when a change in `xmake.lua` needs anothe
 
 | Files that are copied | `libs/<name>` in your project | Nothing. This is for small libraries that no package manager has. They are a part of your project, so you can read and change them |
 
-CodeLite never runs `sudo` itself. Most libraries are built on your computer. A small one takes seconds, a very large one (VTK)
+CodeLite never runs `sudo` itself. Most libraries are built on your computer. A small one takes seconds, a very large one (AWS SDK)
 can take an hour. Click `Hide` to go on with your work, a message tells you when it is ready. `Stop` ends it.
 
 Some big libraries are not built, CodeLite takes them ready: z3, ICU, RocksDB, OpenCV, GDAL, FFmpeg and v8 are packages of your
 system (the version can be older than the newest one). LibTorch (processor only) and DuckDB are downloaded ready from their
 makers.
+
+These are packages of your system too: Dlib, OpenBLAS, GMP, gRPC, libvips, poppler, ImageMagick and CGAL on Ubuntu, Debian,
+Fedora, openSUSE and Arch. PCL, VTK, ITK and Open CASCADE are taken ready on Ubuntu and Debian only. On the other systems they are
+built as before. On Windows nothing changes for these twelve. The window shows the command with `sudo` and how big the download is,
+and you run it yourself. A project that got one of them before keeps its line in `xmake.lua` and builds it as before.
+
+Two things to know:
+
+- ITK: to read or write a picture file, first switch its format on, for example `itk::PNGImageIOFactory::RegisterOneFactory();`.
+- poppler: only the C++ part (`poppler/cpp/...`) comes with it, not the C part with `poppler.h`.
 
 You can select and copy the texts of the `Add Library` window. On Windows, right-click a text and choose `Copy`.
 
@@ -135,7 +145,8 @@ Thrift), `.y` (bison), `.l` (flex). `Good to know` in the window names the heade
 | CUDA Toolkit, cuDNN | Your programs need a graphics card of NVIDIA to run. Files with `.cu` are built with the compiler of NVIDIA |
 | ROCm HIP | Your programs need a graphics card of AMD that ROCm supports |
 | LLVM | From the Ubuntu packages. `libclang` is a part that you can tick |
-| gRPC, AWS SDK | Built on your computer, which takes long. For AWS, tick only the services that you use |
+| gRPC | From the packages of your system. Your `.proto` files go into `src` |
+| AWS SDK | Built on your computer, which takes long. Tick only the services that you use |
 | TensorFlow (C version) | This is the C version (`tensorflow/c/c_api.h`), not the C++ one. It works in C++ programs too |
 
 ### More choices

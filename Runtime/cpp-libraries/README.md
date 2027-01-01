@@ -47,6 +47,8 @@ You can also keep your own entries in `~/.codelite/cpp-libraries.json` (same for
   it. A package that is not in the file works too, the window then says that the size is not known.
 - `copied-files.json`: the files of the libraries with `copy`: the address of a fixed version, and for each file its place, its
   SHA-256 and its size. `copy-library.sh` downloads them, and takes only files that are exactly these.
+- `linux-libraries.json`: libraries that are taken ready from the packages of Linux instead of being built. `on` says on which
+  systems. Elsewhere the entry of `cpp-libraries.json` counts.
 - `system-packages.json`: what the Ubuntu packages are on Fedora, openSUSE and Arch. The list itself always has the Ubuntu names. For a
   new package, add the name of its `.pc` file (`pkgconfig`) and its name on Arch (`pacman`). Without an entry, the library is
   `by hand` on these systems.

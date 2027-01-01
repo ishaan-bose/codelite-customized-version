@@ -180,6 +180,54 @@ TEST_CASE("The packages of other Linux systems")
     CHECK(find(ubuntu, "I2C tools library").package == "apt::libi2c-dev");
 }
 
+TEST_CASE("The libraries that Linux has ready built")
+{
+    const std::vector<std::string> names{"PCL",
+                                         "VTK",
+                                         "gRPC",
+                                         "ITK",
+                                         "Open CASCADE",
+                                         "CGAL",
+                                         "OpenBLAS",
+                                         "GMP",
+                                         "libvips",
+                                         "poppler",
+                                         "Magick++ / ImageMagick",
+                                         "Dlib"};
+    for (const std::string system : {"apt", "rpm", "pacman"}) {
+        CAPTURE(system);
+        clLibraryCatalog catalog;
+        REQUIRE(catalog.Load(kData) == "");
+        catalog.UseSystem(kData, system);
+        std::string project = kProject;
+        std::vector<clCppLibrary> added;
+        for (const auto& name : names) {
+            CAPTURE(name);
+            const auto found = std::ranges::find(catalog.GetLibraries(), name, &clCppLibrary::name);
+            REQUIRE(found != catalog.GetLibraries().end());
+            // These four have folders of their own, which are only known for Debian and Ubuntu
+            const bool is_apt_only = name == "PCL" || name == "VTK" || name == "ITK" || name == "Open CASCADE";
+            CHECK((found->GetSource() == clCppLibrary::Source::kSystem) == (system == "apt" || !is_apt_only));
+            CHECK(found->install == clCppLibrary::Install::kAuto);
+            const auto text = clXmakeFile{project}.AddLibrary("app", *found, {});
+            REQUIRE(text);
+            project = *text;
+            added.push_back(*found);
+        }
+        // All of them in one target, and each is still found there
+        for (const auto& library : added) {
+            CAPTURE(library.name);
+            CHECK(clXmakeFile{project}.HasLibrary("app", library));
+        }
+    }
+
+    // Windows is as before
+    clLibraryCatalog windows;
+    REQUIRE(windows.Load(kData) == "");
+    windows.UseSystem(kData, "msys2");
+    CHECK(std::ranges::find(windows.GetLibraries(), std::string{"Dlib"}, &clCppLibrary::name)->package == "dlib");
+}
+
 TEST_CASE("The list of the libraries on Windows")
 {
     clLibraryCatalog catalog;

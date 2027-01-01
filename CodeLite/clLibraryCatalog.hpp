@@ -110,10 +110,10 @@ public:
     /// what is wrong
     std::string Load(const std::filesystem::path& folder, const std::filesystem::path& user_file = {});
 
-    /// The list has the package names of Ubuntu. Change them with `folder`/system-packages.json into the ones of
-    /// another system: "rpm" (Fedora, openSUSE), "pacman" (Arch) or "msys2" (Windows, which also reads
-    /// `folder`/windows-libraries.json). A library of which the name is not known is then installed by hand. Call it
-    /// once, after Load()
+    /// Take the ready versions of `folder`/linux-libraries.json ("apt", "rpm", "pacman") or of
+    /// `folder`/windows-libraries.json ("msys2", Windows). The list has the package names of Ubuntu: for "rpm" (Fedora,
+    /// openSUSE), "pacman" (Arch) and "msys2" they are changed with `folder`/system-packages.json, and a library of
+    /// which the name is not known is then installed by hand. Call it once, after Load()
     void UseSystem(const std::filesystem::path& folder, const std::string& system);
 
     const std::vector<clCppLibrary>& GetLibraries() const { return m_libraries; }
