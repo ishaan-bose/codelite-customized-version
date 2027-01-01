@@ -201,6 +201,8 @@ fixed before you saw them. The list is by area. "Base" marks bugs that base Code
 - The horizontal scroll bar stopped before the end of a very long line.
 - After a change in `xmake.lua`, a library could show as added and ready while the code said `file not found`.
 - The main window could start very small.
+- A name from a header of your own project sometimes had only a red error and no offer to include the header. CodeLite now looks in the project's headers itself.
+- The AI tab with OpenCode 2 closed at once when `Model` was filled in.
 
 ## Known problems that are still open
 

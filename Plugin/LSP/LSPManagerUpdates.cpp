@@ -2,9 +2,12 @@
 // and the changes on the disk
 #include "ClangdChecks.hpp"
 #include "EditorView/InlayHintsView.hpp"
+#include "HeaderIncludes.hpp"
 #include "LSPManager.hpp"
 #include "Rust/clCrates.hpp"
 #include "StringUtils.h"
+#include "clWorkspaceManager.h"
+#include "fileextmanager.h"
 #include "globals.h"
 #include "imanager.h"
 #include "macros.h"
@@ -65,6 +68,52 @@ bool Manager::HasMissingInclude() const
             return diagnostic.GetMessage().Contains("file not found");
         });
     });
+}
+
+std::vector<wxString> Manager::FindProjectIncludes(IEditor* editor, const LSP::Diagnostic& diagnostic) const
+{
+    const wxString file = editor->GetRemotePathOrLocal();
+    // rust-analyzer and basedpyright offer the imports of the whole project themselves
+    if (!FileExtManager::IsCxxFile(file) || editor->IsRemoteFile()) {
+        return {};
+    }
+    auto ctrl = editor->GetCtrl();
+    const int line = diagnostic.GetRange().GetStart().GetLine();
+    if (line >= ctrl->GetLineCount()) {
+        return {};
+    }
+    const int start = std::min(
+        ctrl->PositionRelativeCodeUnits(ctrl->PositionFromLine(line), diagnostic.GetRange().GetStart().GetCharacter()),
+        ctrl->GetLineEndPosition(line));
+    HeaderIncludes::UnknownName name;
+    if (start < 0 || !HeaderIncludes::ParseMessage(
+                         diagnostic.GetMessage(), ctrl->GetTextRange(start, ctrl->GetLineEndPosition(line)), &name)) {
+        return {};
+    }
+    wxString root = wxFileName(file).GetPath();
+    if (auto* workspace = clWorkspaceManager::Get().GetWorkspace()) {
+        const wxString dir = wxFileName(workspace->GetFileName()).GetPath();
+        if (file.StartsWith(dir)) {
+            root = dir;
+        }
+    } else if (root == wxGetHomeDir()) {
+        return {}; // a loose file: do not read all of the home folder
+    }
+    return HeaderIncludes::Find(root, file, ctrl->GetText(), name, line);
+}
+
+void Manager::AddInclude(IEditor* editor, const wxString& header)
+{
+    auto ctrl = editor->GetCtrl();
+    const int line = HeaderIncludes::GetIncludeLine(ctrl->GetText());
+    const wxString eol = ctrl->GetEOLMode() == wxSTC_EOL_CRLF ? "\r\n" : "\n";
+    wxString text = "#include \"" + header + "\"";
+    if (line < ctrl->GetLineCount()) {
+        ctrl->InsertText(ctrl->PositionFromLine(line), text + eol);
+    } else {
+        ctrl->InsertText(ctrl->GetLength(), eol + text);
+    }
+    clGetManager()->SetStatusMessage(wxString::Format(_("Added %s"), text), 3);
 }
 
 wxString Manager::GetMissingHeader(const LSP::Diagnostic& diagnostic)

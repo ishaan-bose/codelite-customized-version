@@ -2519,6 +2519,16 @@ void Manager::RequestCodeActions(IEditor* editor,
             }
         }
     }
+    for (const auto* problems : {&diags, &others}) {
+        for (const auto& diagnostic : *problems) {
+            for (const wxString& header : FindProjectIncludes(editor, diagnostic)) {
+                auto& includes = m_pendingCodeActions.includes;
+                if (std::ranges::find(includes, header) == includes.end()) {
+                    includes.push_back(header);
+                }
+            }
+        }
+    }
     wxArrayString only_fixes;
     only_fixes.Add("quickfix");
     for (const auto& server : GetServersForEditor(*editor)) {
@@ -2661,6 +2671,14 @@ int Manager::ChooseCodeAction(IEditor* editor, const PendingCodeActions& pending
                              pending.missing_header),
             "download");
     }
+    if (!pending.includes.empty()) {
+        add_title(_("Project Header"));
+        for (size_t i = 0; i < pending.includes.size(); ++i) {
+            add(kFirstId + count + 1 + static_cast<int>(i),
+                wxString::Format(_("Include \"%s\""), pending.includes[i]),
+                "lightbulb");
+        }
+    }
     std::optional<ActionGroup> last;
     for (int i = 0; i < count; ++i) {
         const auto& action = pending.actions[i].second;
@@ -2697,7 +2715,14 @@ void Manager::ShowCodeActions()
     auto& actions = pending.actions;
     // Not an action of a server, so it is not in the list of actions
     const bool can_add_library = !pending.missing_header.empty();
-    if (actions.empty() && !can_add_library) {
+    // A server that offers the same header is enough
+    std::erase_if(pending.includes, [&actions](const wxString& header) {
+        return std::ranges::any_of(actions, [&header](const auto& p) {
+            const wxString& title = p.second.GetTitle();
+            return title.Contains("nclude \"" + header + "\"") || title.Contains("/" + header + "\"");
+        });
+    });
+    if (actions.empty() && !can_add_library && pending.includes.empty()) {
         clGetManager()->SetStatusMessage(_("No code actions available"), 3);
         return;
     }
@@ -2718,7 +2743,13 @@ void Manager::ShowCodeActions()
     if (selected == wxNOT_FOUND) {
         return;
     }
-    if (selected >= static_cast<int>(actions.size())) {
+    if (selected > static_cast<int>(actions.size())) {
+        if (IsTextUnchanged(pending.path, pending.modification_count)) {
+            AddInclude(editor, pending.includes[selected - actions.size() - 1]);
+        }
+        return;
+    }
+    if (selected == static_cast<int>(actions.size())) {
         AddLibrary(pending.missing_header, pending.is_crate, pending.is_python);
         return;
     }
