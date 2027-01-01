@@ -515,6 +515,7 @@ protected:
         wxString missing_header;                                   // CodeLite can add its library
         bool is_crate = false;                                     // missing_header is the name of a Rust library
         bool is_python = false;                                    // missing_header is a module of Python
+        std::vector<wxString> includes; // headers of the project that CodeLite found by itself
     };
 
     /**
@@ -538,6 +539,10 @@ protected:
     void RequestActionsAtCaret(IEditor* editor, const wxArrayString& only = {});
     /// The same for another line: the caret goes to its first problem
     void RequestActionsInLine(IEditor* editor, int line, const wxArrayString& only = {});
+    /// Headers of the project that declare the unknown name of this problem of a C or C++ file
+    std::vector<wxString> FindProjectIncludes(IEditor* editor, const LSP::Diagnostic& diagnostic) const;
+    /// Add `#include "header"` to the file
+    void AddInclude(IEditor* editor, const wxString& header);
     /// Open the "Add Library" window for this header
     void AddLibrary(const wxString& header, bool is_crate, bool is_python);
 

@@ -73,6 +73,8 @@ starts with an OpenRouter key.
 `AI account` on the page of the agent, and enter the key and the model. `Remove Saved Key` deletes it again. The key goes to the password store of your desktop, not into
 a file.
 
+With OpenCode 2, a continued conversation keeps the model that it started with. To change it there, type `/models`.
+
 ## Start
 
 Switch AI on once: `AI` > `Use AI`. Then press ++ctrl+shift+c++, or the robot icon below the other icons of the left bar.

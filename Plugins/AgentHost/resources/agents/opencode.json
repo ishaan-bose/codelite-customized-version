@@ -18,35 +18,43 @@
       "id": "openrouter",
       "name": "OpenRouter (key)",
       "hosts": ["openrouter.ai"],
-      "env": { "OPENROUTER_API_KEY": "{key}" },
-      "args": ["-m", "openrouter/{model}"]
+      "env": {
+        "OPENROUTER_API_KEY": "{key}",
+        "OPENCODE_CONFIG_CONTENT": "{\"model\":\"openrouter/{model}\",\"provider\":{\"openrouter\":{\"models\":{\"{model}\":{}}}}}"
+      }
     },
     {
       "id": "anthropic",
       "name": "Anthropic (key)",
       "hosts": ["api.anthropic.com"],
-      "env": { "ANTHROPIC_API_KEY": "{key}" },
-      "args": ["-m", "anthropic/{model}"]
+      "env": {
+        "ANTHROPIC_API_KEY": "{key}",
+        "OPENCODE_CONFIG_CONTENT": "{\"model\":\"anthropic/{model}\",\"provider\":{\"anthropic\":{\"models\":{\"{model}\":{}}}}}"
+      }
     },
     {
       "id": "openai",
       "name": "OpenAI (key)",
       "hosts": ["api.openai.com"],
-      "env": { "OPENAI_API_KEY": "{key}" },
-      "args": ["-m", "openai/{model}"]
+      "env": {
+        "OPENAI_API_KEY": "{key}",
+        "OPENCODE_CONFIG_CONTENT": "{\"model\":\"openai/{model}\",\"provider\":{\"openai\":{\"models\":{\"{model}\":{}}}}}"
+      }
     },
     {
       "id": "deepseek",
       "name": "DeepSeek (key)",
       "hosts": ["api.deepseek.com"],
-      "env": { "DEEPSEEK_API_KEY": "{key}" },
-      "args": ["-m", "deepseek/{model}"]
+      "env": {
+        "DEEPSEEK_API_KEY": "{key}",
+        "OPENCODE_CONFIG_CONTENT": "{\"model\":\"deepseek/{model}\",\"provider\":{\"deepseek\":{\"models\":{\"{model}\":{}}}}}"
+      }
     },
     {
       "id": "",
       "name": "OpenCode Zen (its own login)",
       "hosts": ["opencode.ai"],
-      "args": ["-m", "{model}"]
+      "env": { "OPENCODE_CONFIG_CONTENT": "{\"model\":\"{model}\"}" }
     }
   ]
 }

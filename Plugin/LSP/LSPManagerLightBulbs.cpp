@@ -147,6 +147,11 @@ void Manager::AskForFixes(IEditor* editor)
             m_bulbs.fixable.insert(GetProblemKey(diagnostic));
             continue;
         }
+        if (!FindProjectIncludes(editor, diagnostic).empty()) {
+            m_bulbs.lines.insert(line); // CodeLite knows the header
+            m_bulbs.fixable.insert(GetProblemKey(diagnostic));
+            continue;
+        }
         for (const auto& server : servers) {
             if (!server->IsInitialized() || !server->IsCodeActionSupported()) {
                 continue;
