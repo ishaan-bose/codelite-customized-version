@@ -1,54 +1,88 @@
 from common import *
-files = sample_files()
-configure()
-p = start(*files)
-time.sleep(5)
-shot("start")
+VK.update({"f9": 0x78})
+import glob
 
-def cpu(pid):
-    h = kernel32.OpenProcess(0x1000, False, pid)
-    c, e, k, u = (wt.FILETIME() for _ in range(4))
-    kernel32.GetProcessTimes(h, ctypes.byref(c), ctypes.byref(e), ctypes.byref(k), ctypes.byref(u))
-    kernel32.CloseHandle(h)
-    return sum((f.dwHighDateTime << 32 | f.dwLowDateTime) for f in (k, u)) / 1e7
+def text_of(hwnd):
+    b = ctypes.create_unicode_buffer(512)
+    user32.SendMessageW(hwnd, 0x000D, 512, b)
+    return b.value
 
-def settle(pid, label):
-    began, last, quiet, at = time.time(), cpu(pid), 0, cpu(pid)
-    while time.time() - began < 40 and quiet < 5:
-        time.sleep(0.2)
-        now = cpu(pid)
-        quiet = quiet + 1 if now - last < 0.02 else 0
-        last = now
-    print(f"TIMING {label}: {time.time() - began - 1:.1f} s, CPU {last - at:.1f} s", flush=True)
-
-gdb = r"C:\msys64\clang64\bin\gdb.exe"
-count = [0]
-def windows_count():
-    n = [0]
+def all_windows():
+    found = []
     def child(h, _):
-        n[0] += 1
+        if user32.IsWindowVisible(h):
+            found.append(h)
         return True
     def top(h, _):
-        user32.EnumChildWindows(h, PROC(child), 0)
+        if user32.IsWindowVisible(h):
+            found.append(h)
+            user32.EnumChildWindows(h, PROC(child), 0)
         return True
-    for h, _ in main_window():
-        top(h, 0)
-    print("child windows", n[0], flush=True)
-windows_count()
-import collections, random
-for n in range(70):
-    key("ctrl+=" if n % 2 == 0 else "ctrl+-", 0.1)
-    time.sleep(0.3 + random.random() * 5.5)
-    out = subprocess.run([gdb, "-batch", "-p", str(p.pid), "-ex", "thread 1", "-ex", "bt 120"],
-                         capture_output=True, text=True, timeout=300)
-    frames = []
-    for line in out.stdout.splitlines():
-        if line.startswith("#") and frames[-1:] != [line]:
-            name = line.split(" in ", 1)[-1].split(" () from")[0]
-            name = name.split(" (")[0][:90]
-            module = line.rsplit("\\", 1)[-1].rsplit("/", 1)[-1]
-            frames.append(name + " @" + module if " from " in line else name)
-    print(f"S{n} " + " < ".join(f.replace("wxmsw334u_clang_x64_custom!", "wx!").replace(" @wxmsw334u_clang_x64_custom.dll", "") for f in frames[1:]
-                               if "ntdll" not in f), flush=True)
-    settle(p.pid, f"after sample {n}")
+    user32.EnumWindows(PROC(top), 0)
+    return found
+
+def press(label, wait=30):
+    for _ in range(wait):
+        for h in all_windows():
+            if text_of(h).replace("&", "") == label and user32.IsWindowEnabled(h):
+                user32.PostMessageW(h, 0x00F5, 0, 0)
+                print("clicked", label, flush=True)
+                return True
+        time.sleep(1)
+    print("no button", label, flush=True)
+    return False
+
+def texts():
+    return [t for t in (text_of(h) for h in all_windows()) if len(t) > 15][-40:]
+
+# 1. The C and C++ tools, like a new user
+configure({"setup/show-computer-window": True})
+p = subprocess.Popen([exe])
+time.sleep(25)
+press("Download and Install")
+for _ in range(90):
+    time.sleep(10)
+    if any(t.startswith("Everything that you ticked") or "was not installed" in t for t in texts()):
+        break
+shot("setup-done")
+kill()
+configure()
+os.makedirs(work, exist_ok=True)
+os.makedirs(r"C:\clt", exist_ok=True)
+
+# C1: a plain C++ file must not have false errors. C12: the terminal finds the tools
+app = os.path.join(work, "café app")
+os.makedirs(app, exist_ok=True)
+cpp = os.path.join(app, "main.cpp")
+open(cpp, "w", newline="\n").write('#include <iostream>\n\nint main()\n{\n    int total = 40;\n    total += 2;\n'
+                                   '    std::cout << "total " << total << std::endl;\n    return 0;\n}\n')
+p = start(cpp)
+time.sleep(25)
+shot("c1-file")
+key("ctrl+`", 5)
+key("enter", 4)
+type_text("g++ --version > c:\\clt\\gpp.txt & gdb --version > c:\\clt\\gdb.txt & where xmake make git > c:\\clt\\where.txt\n")
+time.sleep(8)
+shot("c12-terminal")
+for f in ("gpp", "gdb", "where"):
+    path = rf"c:\clt\{f}.txt"
+    print("C12", f, open(path, errors="replace").read()[:300] if os.path.exists(path) else "NO FILE", flush=True)
+
+# C5: a breakpoint in a folder with an accent
+key("ctrl+`", 2)
+click(600, 300)
+key("ctrl+g", 1)
+type_text("6\n")
+time.sleep(1)
+key("f9", 2)
+shot("c5-breakpoint")
+key("f5", 45)
+shot("c5-debug")
+key("shift+f5", 5)
+for log in glob.glob(os.path.join(data, "*.log")) + glob.glob(os.path.join(data, "logs", "*.log")):
+    raw = open(log, "rb").read()
+    print("LOG", log, len(raw), flush=True)
+    for line in [l for l in raw.split(b"\n") if b"caf" in l][:12]:
+        print("C2", line[:400], flush=True)
+print("files in data", os.listdir(data), flush=True)
 kill()
