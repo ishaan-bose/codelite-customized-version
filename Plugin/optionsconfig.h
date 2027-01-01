@@ -109,7 +109,6 @@ protected:
     bool m_foldPreprocessor;
     bool m_highlightMatchedBraces;
     wxColour m_foldBgColour;
-    bool m_autoAdjustHScrollBarWidth;
     int m_caretWidth;
     int m_caretBlinkPeriod;
     bool m_copyLineEmptySelection;
@@ -429,11 +428,6 @@ public:
     bool IsHighlightFoldWhenActive() const { return HasOption(Opt_FoldHighlightActiveBlock); }
     void SetFoldBgColour(const wxColour& foldBgColour) { this->m_foldBgColour = foldBgColour; }
     const wxColour& GetFoldBgColour() const { return m_foldBgColour; }
-    void SetAutoAdjustHScrollBarWidth(bool autoAdjustHScrollBarWidth)
-    {
-        this->m_autoAdjustHScrollBarWidth = autoAdjustHScrollBarWidth;
-    }
-    bool GetAutoAdjustHScrollBarWidth() const { return m_autoAdjustHScrollBarWidth; }
     void SetCaretBlinkPeriod(int caretBlinkPeriod) { this->m_caretBlinkPeriod = caretBlinkPeriod; }
     void SetCaretWidth(int caretWidth) { this->m_caretWidth = caretWidth; }
     int GetCaretBlinkPeriod() const { return m_caretBlinkPeriod; }

@@ -46,7 +46,6 @@
   "scroll-past-end": "Caret and scrolling > Allow caret to scroll beyond end of file",
   "caret-past-line-end": "Caret and scrolling > Allow caret to be placed beyond the end of line",
   "caret-stops-in-words": "Caret and scrolling > Caret jumps between word segments",
-  "adjust-scrollbar-width": "Caret and scrolling > Auto-adjust horizontal scrollbar width",
   "wheel-zoom": "Other > Enable zoom with mouse scroll",
   "indent-line-comments": "Other > Indent line comments",
   "folding-margin": "Folding > Show folding margin",

@@ -583,6 +583,11 @@ void wxCodeCompletionBox::StcModified(wxStyledTextEvent& event)
             DoUpdateList();
         }
     } else if (type & wxSTC_MOD_DELETETEXT) {
+        if (m_stc->GetSelections() > 1) {
+            // Scintilla deletes caret by caret: look when it is done with all of them
+            CallAfter(&wxCodeCompletionBox::DoUpdateList);
+            return;
+        }
         if (m_stc->GetCurrentPos() < m_startPos) {
             CallAfter(&wxCodeCompletionBox::DoDestroy);
             return;
@@ -983,6 +988,10 @@ wxString wxCodeCompletionBox::GetFilter()
 {
     if (!m_stc)
         return "";
+    if (m_stc->GetSelections() > 1) {
+        // Typing at a caret above moves the word of the main caret
+        m_startPos = m_stc->WordStartPosition(m_stc->GetCurrentPos(), true);
+    }
     int start = m_startPos;
     int end = m_stc->GetCurrentPos();
 

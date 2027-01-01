@@ -329,8 +329,6 @@ void wxCodeCompletionBoxManager::InsertSelection(wxCodeCompletionBoxEntry::Ptr_t
         entryText.Remove(0, 1);
     }
 
-    int start = wxNOT_FOUND, end = wxNOT_FOUND;
-    std::vector<std::pair<int, int>> ranges;
     std::unordered_set<wxChar> allowed_delims = {};
     if (entryText.Contains("'")) {
         allowed_delims.insert('\'');
@@ -341,21 +339,30 @@ void wxCodeCompletionBoxManager::InsertSelection(wxCodeCompletionBoxEntry::Ptr_t
     }
 
     if (ctrl->GetSelections() > 1) {
-        for (int i = 0; i < ctrl->GetSelections(); ++i) {
-            int nStart = GetWordStartPos(ctrl, ctrl->GetSelectionNCaret(i), allowed_delims);
-            int nEnd = ctrl->GetSelectionNCaret(i);
-            ranges.push_back(std::make_pair(nStart, nEnd));
+        // The same word at every caret. A snippet or a function call has one place for the caret, so with several
+        // carets only its text is inserted
+        wxString text = entryText;
+        int caret_offset = wxNOT_FOUND;
+        if (match->IsSnippet()) {
+            text = match->GetInsertText();
+            const int marker = text.Find('|');
+            if (marker != wxNOT_FOUND) {
+                caret_offset = static_cast<int>(text.Left(marker).utf8_str().length());
+                text.Remove(marker, 1);
+            }
+        } else if (match->IsFunction()) {
+            if (!userTriggered) {
+                return;
+            }
+            text = entryText.BeforeFirst('(');
         }
-        std::sort(ranges.begin(), ranges.end(), [&](const std::pair<int, int>& e1, const std::pair<int, int>& e2) {
-            return e1.first < e2.first;
-        });
-    } else {
-        // Default behaviour: remove the partial text from the editor and replace it
-        // with the selection
-        start = GetWordStartPos(ctrl, ctrl->GetCurrentPos(), allowed_delims);
-        end = ctrl->GetCurrentPos();
-        ctrl->SetSelection(start, end);
+        ReplaceWordAtEveryCaret(ctrl, text, caret_offset, allowed_delims);
+        return;
     }
+
+    // Default behaviour: remove the partial text from the editor and replace it with the selection
+    const int start = GetWordStartPos(ctrl, ctrl->GetCurrentPos(), allowed_delims);
+    ctrl->SetSelection(start, ctrl->GetCurrentPos());
 
     if (match->IsSnippet()) {
         clSnippetManager::Get().Insert(editor->GetCtrl(), match->GetInsertText());
@@ -370,32 +377,14 @@ void wxCodeCompletionBoxManager::InsertSelection(wxCodeCompletionBoxEntry::Ptr_t
             wxString funcSig = match->GetSignature();
             bool userProvidedSignature = (match->GetText().Find("(") != wxNOT_FOUND);
 
-            if (!ranges.empty()) {
-                // Multiple carets
-                int offset = 0;
-                const int length = static_cast<int>(textToInsert.utf8_str().length()); // in bytes
-                for (size_t i = 0; i < ranges.size(); ++i) {
-                    int from = ranges.at(i).first;
-                    int to = ranges.at(i).second;
-                    from += offset;
-                    to += offset;
-                    // Once we enter that text into the editor, it will change the original
-                    // offsets (in most cases the entered text is larger than that typed text)
-                    offset += length - (to - from);
-                    ctrl->Replace(from, to, textToInsert);
-                    ctrl->SetSelectionNStart(i, from + length);
-                    ctrl->SetSelectionNEnd(i, from + length);
-                }
-            } else {
-                ctrl->ReplaceSelection(textToInsert);
-                if (!userProvidedSignature || (!funcSig.IsEmpty() && (funcSig != "()"))) {
+            ctrl->ReplaceSelection(textToInsert);
+            if (!userProvidedSignature || (!funcSig.IsEmpty() && (funcSig != "()"))) {
 
-                    // Place the caret between the parenthesis
-                    int caretPos = start + static_cast<int>(textToInsert.utf8_str().length());
+                // Place the caret between the parenthesis
+                int caretPos = start + static_cast<int>(textToInsert.utf8_str().length());
 
-                    ctrl->SetCurrentPos(caretPos);
-                    ctrl->SetSelection(caretPos, caretPos);
-                }
+                ctrl->SetCurrentPos(caretPos);
+                ctrl->SetSelection(caretPos, caretPos);
             }
         } else {
             ctrl->SetSelectionStart(ctrl->GetCurrentPos());
@@ -403,27 +392,26 @@ void wxCodeCompletionBoxManager::InsertSelection(wxCodeCompletionBoxEntry::Ptr_t
         }
 
     } else {
-        if (!ranges.empty()) {
-            // Multiple carets
-            int offset = 0;
-            const int length = static_cast<int>(entryText.utf8_str().length()); // in bytes
-            for (size_t i = 0; i < ranges.size(); ++i) {
-                int from = ranges.at(i).first;
-                int to = ranges.at(i).second;
-                from += offset;
-                to += offset;
-                // Once we enter that text into the editor, it will change the original
-                // offsets (in most cases the entered text is larger than that typed text)
-                offset += length - (to - from);
-                ctrl->Replace(from, to, entryText);
-                ctrl->SetSelectionNStart(i, from + length);
-                ctrl->SetSelectionNEnd(i, from + length);
-            }
-        } else {
-            // Default
-            ctrl->ReplaceSelection(entryText);
-        }
+        ctrl->ReplaceSelection(entryText);
     }
+}
+
+void wxCodeCompletionBoxManager::ReplaceWordAtEveryCaret(wxStyledTextCtrl* ctrl,
+                                                         const wxString& text,
+                                                         int caret_offset,
+                                                         const std::unordered_set<wxChar>& allowed_delims)
+{
+    ctrl->BeginUndoAction();
+    for (int i = 0; i < ctrl->GetSelections(); ++i) {
+        const int to = ctrl->GetSelectionNCaret(i);
+        const int from = GetWordStartPos(ctrl, to, allowed_delims);
+        ctrl->SetTargetRange(from, to);
+        ctrl->ReplaceTarget(text);
+        const int caret = caret_offset == wxNOT_FOUND ? ctrl->GetTargetEnd() : from + caret_offset;
+        ctrl->SetSelectionNAnchor(i, caret);
+        ctrl->SetSelectionNCaret(i, caret);
+    }
+    ctrl->EndUndoAction();
 }
 
 void wxCodeCompletionBoxManager::InsertLSPSelection(wxStyledTextCtrl* ctrl, const wxCodeCompletionBoxEntry& entry)
@@ -694,6 +682,14 @@ void wxCodeCompletionBoxManager::InsertSelectionTemplateFunction(const wxString&
     IEditor* editor = manager->GetActiveEditor();
     if (editor) {
         wxStyledTextCtrl* ctrl = editor->GetCtrl();
+        if (ctrl->GetSelections() > 1) {
+            const bool is_function = selection.Find("(") != wxNOT_FOUND;
+            const wxString text = is_function ? selection.BeforeFirst('(') + "<>()" : selection;
+            // The caret goes between the angle brackets
+            const int caret_offset = is_function ? static_cast<int>(text.utf8_str().length()) - 3 : wxNOT_FOUND;
+            ReplaceWordAtEveryCaret(ctrl, text, caret_offset, {});
+            return;
+        }
         // Default behviour: remove the partial text from the editor and replace it
         // with the selection
         int start = ctrl->WordStartPosition(ctrl->GetCurrentPos(), true);

@@ -526,7 +526,6 @@ clEditor::clEditor(wxWindow* parent)
     , m_hightlightMatchedBraces(true)
     , m_autoAddMatchedCurlyBrace(false)
     , m_autoAddNormalBraces(false)
-    , m_autoAdjustHScrollbarWidth(true)
     , m_reloadingFile(false)
     , m_functionTip(nullptr)
     , m_calltip(nullptr)
@@ -798,7 +797,6 @@ void clEditor::SetProperties()
     m_autoAddMatchedCurlyBrace = options->GetAutoAddMatchedCurlyBraces();
     m_autoAddNormalBraces = options->GetAutoAddMatchedNormalBraces();
     m_smartParen = options->IsSmartParen();
-    m_autoAdjustHScrollbarWidth = options->GetAutoAdjustHScrollBarWidth();
     m_disableSmartIndent = options->GetDisableSmartIndent();
     m_disableSemicolonShift = options->GetDisableSemicolonShift();
     SetMultipleSelection(true);
@@ -1423,11 +1421,14 @@ void clEditor::OnCharAdded(wxStyledTextEvent& event)
     //-------------------------------------
     // Smart quotes management
     //-------------------------------------
-    if (!bJustAddedIndicator && IndicatorValueAt(INDICATOR_MATCH, pos) && event.GetKey() == GetCharAt(pos)) {
+    // Typing over a closing character moves every caret and deletes what is before it: only safe with one caret
+    if (hasSingleCaret && !bJustAddedIndicator && IndicatorValueAt(INDICATOR_MATCH, pos) &&
+        event.GetKey() == GetCharAt(pos)) {
         CharRight();
         DeleteBack();
 
-    } else if (m_smartParen && (event.GetKey() == ')' || event.GetKey() == ']') && event.GetKey() == GetCharAt(pos)) {
+    } else if (hasSingleCaret && m_smartParen && (event.GetKey() == ')' || event.GetKey() == ']') &&
+               event.GetKey() == GetCharAt(pos)) {
         // disable the auto brace adding when inside comment or string
         if (!m_context->IsCommentOrString(pos)) {
             CharRight();
@@ -1436,7 +1437,12 @@ void clEditor::OnCharAdded(wxStyledTextEvent& event)
     }
 
     wxChar matchChar(0);
-    switch (event.GetKey()) {
+    // The smart indentation below works at the main caret only. With several carets, do it at every caret
+    const bool indent_all_carets = !hasSingleCaret && (event.GetKey() == '\n' || event.GetKey() == '}');
+    if (indent_all_carets) {
+        IndentAtEveryCaret(event.GetKey());
+    }
+    switch (hasSingleCaret ? event.GetKey() : 0) {
     case ';':
         if (!m_disableSemicolonShift && !m_context->IsCommentOrString(pos))
             m_context->SemicolonShift();
@@ -1641,7 +1647,6 @@ void clEditor::OnSciUpdateUI(wxStyledTextEvent& event)
 {
     __PERF_DISABLE(BlockTimer timer{"OnSciUpdateUI"};)
     event.Skip();
-    m_scrollbar_recalc_is_required = true;
 
     // keep the last line we visited this method
     int lastLine = m_editorState.current_line;
@@ -2257,6 +2262,11 @@ void clEditor::OnDwellStart(wxStyledTextEvent& event)
         return;
     }
 
+    if (m_calltip && m_calltip->IsShown() && IsMouseOnHoveredText()) {
+        // The mouse rests on the same word again: keep the tip, do not draw it a second time
+        return;
+    }
+
     // Always cancel the previous tooltip...
     DoCancelCodeCompletionBox();
     m_dwellPt = ::wxGetMousePosition();
@@ -2324,6 +2334,30 @@ void clEditor::OnDwellEnd(wxStyledTextEvent& event)
     m_context->OnDbgDwellEnd(event);
 }
 
+bool clEditor::IsMouseOnHoveredText()
+{
+    const wxPoint then = ScreenToClient(m_dwellPt);
+    const wxPoint now = ScreenToClient(::wxGetMousePosition());
+    if (!GetClientRect().Contains(now)) {
+        return false;
+    }
+
+    int margins_width = 0;
+    for (int n = 0; n < LAST_MARGIN_ID; ++n) {
+        margins_width += GetMarginWidth(n);
+    }
+    if (then.x < margins_width) {
+        // A tip of a margin icon belongs to its line
+        return now.x < margins_width && GetLineAtY(now.y) == GetLineAtY(then.y);
+    }
+
+    const int pos_then = PositionFromPointClose(then.x, then.y);
+    const int pos_now = PositionFromPointClose(now.x, now.y);
+    return pos_then != wxNOT_FOUND && pos_now != wxNOT_FOUND &&
+           WordStartPosition(pos_then, true) == WordStartPosition(pos_now, true) &&
+           WordEndPosition(pos_then, true) == WordEndPosition(pos_now, true);
+}
+
 void clEditor::OnCalltipTimer(wxTimerEvent& event)
 {
     wxUnusedVar(event);
@@ -2337,7 +2371,7 @@ void clEditor::OnCalltipTimer(wxTimerEvent& event)
     const int dx = std::max({rect.GetLeft() - pt.x, 0, pt.x - rect.GetRight()});
     const int dy = std::max({rect.GetTop() - pt.y, 0, pt.y - rect.GetBottom()});
     const int distance = dx + dy;
-    const bool keep = distance == 0 || distance < m_calltipDistance;
+    const bool keep = distance == 0 || distance < m_calltipDistance || IsMouseOnHoveredText();
     m_calltipDistance = distance;
     if (keep) {
         m_calltipTicks = 0;
@@ -2523,13 +2557,6 @@ bool clEditor::MatchBraceBack(const wxChar& chCloseBrace, const long& pos, long&
         }
     }
     return false;
-}
-
-void clEditor::RecalcHorizontalScrollbar()
-{
-    if (m_autoAdjustHScrollbarWidth) {
-        clSTCHelper::UpdateScrollbarWidth(this, m_default_text_width);
-    }
 }
 
 //--------------------------------------------------------
@@ -3700,6 +3727,13 @@ void clEditor::OnKeyDown(wxKeyEvent& event)
     if (m_calltipTimer.IsRunning()) {
         // The tip is open only because the mouse may be on its way to it
         DoCancelCalltip();
+    }
+    // Scintilla replaces a selection inside one line with the Tab. Indent the line instead, and keep the selection.
+    // The completion list and the snippet fields got the key before us
+    if (event.GetKeyCode() == WXK_TAB && (event.GetModifiers() == wxMOD_NONE || event.GetModifiers() == wxMOD_SHIFT) &&
+        HasSelectionInsideLine()) {
+        IndentLines(!event.ShiftDown());
+        return;
     }
     if (event.GetKeyCode() == WXK_BACK) {
         bool is_pos_before_whitespace = wxIsspace(SafeGetChar(PositionBefore(GetCurrentPos())));
@@ -5837,6 +5871,23 @@ void clEditor::ChangeCase(bool toLower)
         // Simply change the case of the selection
         toLower ? LowerCase() : UpperCase();
 
+    } else if (GetSelections() > 1) {
+
+        // Change the character after every caret
+        for (int i = 0; i < GetSelections(); ++i) {
+            const int caret = GetSelectionNCaret(i);
+            if (caret < GetLineEndPosition(LineFromPosition(caret))) {
+                SetSelectionNAnchor(i, caret);
+                SetSelectionNCaret(i, PositionAfter(caret));
+            }
+        }
+        toLower ? LowerCase() : UpperCase();
+        for (int i = 0; i < GetSelections(); ++i) {
+            const int end = GetSelectionNEnd(i);
+            SetSelectionNAnchor(i, end);
+            SetSelectionNCaret(i, end);
+        }
+
     } else {
 
         if (GetCurrentPos() >= GetLength())
@@ -6328,8 +6379,218 @@ int clEditor::GetNumberFirstSpacesInLine(int line)
     return wxNOT_FOUND;
 }
 
+std::set<int> clEditor::GetSelectedLines()
+{
+    // Two carets can be on the same line: list it once
+    std::set<int> lines;
+    for (int i = 0; i < GetSelections(); ++i) {
+        const int first_line = LineFromPosition(GetSelectionNStart(i));
+        int last_line = LineFromPosition(GetSelectionNEnd(i));
+        if (last_line > first_line && GetSelectionNEnd(i) == PositionFromLine(last_line)) {
+            // The selection ends at the start of this line, so nothing on it is selected
+            --last_line;
+        }
+        for (int line = first_line; line <= last_line; ++line) {
+            lines.insert(line);
+        }
+    }
+    return lines;
+}
+
+bool clEditor::HasSelectionInsideLine()
+{
+    for (int i = 0; i < GetSelections(); ++i) {
+        const int start = GetSelectionNStart(i);
+        const int end = GetSelectionNEnd(i);
+        if (start != end && LineFromPosition(start) == LineFromPosition(end)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void clEditor::IndentAtEveryCaret(wxChar ch)
+{
+    if (m_disableSmartIndent) {
+        return;
+    }
+
+    const int step = GetIndent() > 0 ? GetIndent() : GetTabWidth();
+    for (int i = 0; i < GetSelections(); ++i) {
+        const int caret = GetSelectionNCaret(i);
+        const int line = LineFromPosition(caret);
+        int new_caret = wxNOT_FOUND;
+        if (ch == '\n') {
+            // Enter tells us once for every caret, so this must give the same result every time
+            if (line == 0) {
+                continue;
+            }
+            wxString previous = GetLine(line - 1);
+            previous.Trim();
+            const int indentation = GetLineIndentation(line - 1) + (previous.EndsWith("{") ? step : 0);
+            SetLineIndentation(line, indentation);
+            new_caret = GetLineIndentPosition(line);
+        } else {
+            // A `}` that is alone on its line goes back to the line of its `{`
+            long match = wxNOT_FOUND;
+            if (caret - 1 != GetLineIndentPosition(line) || !MatchBraceBack('}', PositionBefore(caret), match)) {
+                continue;
+            }
+            SetLineIndentation(line, GetLineIndentation(LineFromPosition(match)));
+            new_caret = GetLineIndentPosition(line) + 1;
+        }
+        SetSelectionNAnchor(i, new_caret);
+        SetSelectionNCaret(i, new_caret);
+    }
+}
+
+void clEditor::SetCarets(const std::vector<int>& positions)
+{
+    if (positions.empty()) {
+        return;
+    }
+    // SetSelection() alone changes only the main caret
+    ClearSelections();
+    SetSelection(positions.front(), positions.front());
+    for (size_t i = 1; i < positions.size(); ++i) {
+        // Carets that met are one caret now
+        if (positions[i] != positions[i - 1]) {
+            AddSelection(positions[i], positions[i]);
+        }
+    }
+}
+
+void clEditor::DeleteCaretLines()
+{
+    if (GetSelections() == 1) {
+        LineDelete();
+        return;
+    }
+
+    std::set<int> lines;
+    for (int i = 0; i < GetSelections(); ++i) {
+        lines.insert(LineFromPosition(GetSelectionNCaret(i)));
+    }
+    BeginUndoAction();
+    for (auto iter = lines.rbegin(); iter != lines.rend(); ++iter) {
+        const int start = PositionFromLine(*iter);
+        const int end = *iter + 1 < GetLineCount() ? PositionFromLine(*iter + 1) : GetLength();
+        DeleteRange(start, end - start);
+    }
+    EndUndoAction();
+
+    std::vector<int> carets;
+    int deleted = 0;
+    for (int line : lines) {
+        carets.push_back(PositionFromLine(std::min(line - deleted, GetLineCount() - 1)));
+        ++deleted;
+    }
+    SetCarets(carets);
+}
+
+void clEditor::CopyCaretLines(bool cut)
+{
+    if (GetSelections() == 1) {
+        cut ? LineCut() : LineCopy();
+        return;
+    }
+
+    std::set<int> lines;
+    for (int i = 0; i < GetSelections(); ++i) {
+        lines.insert(LineFromPosition(GetSelectionNCaret(i)));
+    }
+    wxString text;
+    for (int line : lines) {
+        wxString line_text = GetLine(line);
+        if (!line_text.EndsWith("\n") && !line_text.EndsWith("\r")) {
+            line_text << GetEolString();
+        }
+        text << line_text;
+    }
+    CopyText(static_cast<int>(text.utf8_str().length()), text);
+    if (cut) {
+        DeleteCaretLines();
+    }
+}
+
+void clEditor::MoveCaretLines(bool down)
+{
+    struct Caret {
+        int anchor_line, anchor_column, caret_line, caret_column;
+    };
+    std::vector<Caret> carets;
+    for (int i = 0; i < GetSelections(); ++i) {
+        const int anchor = GetSelectionNAnchor(i);
+        const int caret = GetSelectionNCaret(i);
+        carets.push_back({LineFromPosition(anchor),
+                          anchor - PositionFromLine(LineFromPosition(anchor)),
+                          LineFromPosition(caret),
+                          caret - PositionFromLine(LineFromPosition(caret))});
+    }
+
+    const std::set<int> lines = GetSelectedLines();
+    if (lines.empty() || (down ? *lines.rbegin() >= GetLineCount() - 1 : *lines.begin() == 0)) {
+        return;
+    }
+
+    // Move each block of lines: take the line on the other side of it and put it back behind the block
+    BeginUndoAction();
+    std::vector<std::pair<int, int>> blocks;
+    for (int line : lines) {
+        if (!blocks.empty() && blocks.back().second == line - 1) {
+            blocks.back().second = line;
+        } else {
+            blocks.push_back({line, line});
+        }
+    }
+    for (const auto& [first, last] : blocks) {
+        const int from = down ? last + 1 : first - 1;
+        const int to = down ? first : last;
+        const int from_start = PositionFromLine(from);
+        const wxString text = GetTextRange(from_start, GetLineEndPosition(from));
+        // Delete the line with the line ending that belongs to it
+        if (from + 1 < GetLineCount()) {
+            DeleteRange(from_start, PositionFromLine(from + 1) - from_start);
+        } else {
+            const int previous_end = GetLineEndPosition(from - 1);
+            DeleteRange(previous_end, GetLength() - previous_end);
+        }
+        if (down) {
+            InsertText(PositionFromLine(to), text + GetEolString());
+        } else {
+            // After the block, which is now one line higher
+            InsertText(GetLineEndPosition(to - 1), GetEolString() + text);
+        }
+    }
+    EndUndoAction();
+
+    ClearSelections();
+    const int shift = down ? 1 : -1;
+    for (size_t i = 0; i < carets.size(); ++i) {
+        const Caret& c = carets[i];
+        const int anchor_line = std::min(c.anchor_line + shift, GetLineCount() - 1);
+        const int caret_line = std::min(c.caret_line + shift, GetLineCount() - 1);
+        const int anchor = PositionFromLine(anchor_line) + c.anchor_column;
+        const int caret = PositionFromLine(caret_line) + c.caret_column;
+        if (i == 0) {
+            SetSelection(anchor, caret);
+        } else {
+            AddSelection(caret, anchor);
+        }
+    }
+    EnsureCaretVisible();
+}
+
+void clEditor::InsertTextKeepCarets(int pos, const wxString& text)
+{
+    // InsertText() would leave only one caret
+    SetTargetRange(pos, pos);
+    ReplaceTarget(text);
+}
+
 void clEditor::ToggleLineComment(const wxString& commentSymbol, int commentStyle, int mode)
 {
+    const bool several_carets = GetSelections() > 1;
     int start = GetSelectionStart();
     int end = GetSelectionEnd();
 
@@ -6349,6 +6610,17 @@ void clEditor::ToggleLineComment(const wxString& commentSymbol, int commentStyle
 
     bool indentedComments = GetOptions()->GetIndentedComments();
 
+    std::set<int> lines;
+    if (several_carets) {
+        lines = GetSelectedLines();
+        lineStart = *lines.begin();
+        start = PositionFromLine(lineStart);
+    } else {
+        for (int i = lineStart; i <= lineEnd; ++i) {
+            lines.insert(i);
+        }
+    }
+
     bool doingComment;
     int indent = 0;
     if (indentedComments) {
@@ -6360,7 +6632,7 @@ void clEditor::ToggleLineComment(const wxString& commentSymbol, int commentStyle
             // The comments will be indented with the found number of characters
             indent = 100000;
             bool indentFound = false;
-            for (int i = lineStart; i <= lineEnd; i++) {
+            for (int i : lines) {
                 int indentThisLine = GetNumberFirstSpacesInLine(i);
                 if ((indentThisLine != wxNOT_FOUND) && (indentThisLine < indent)) {
                     indent = indentThisLine;
@@ -6377,40 +6649,56 @@ void clEditor::ToggleLineComment(const wxString& commentSymbol, int commentStyle
     }
 
     BeginUndoAction();
-    for (; lineStart <= lineEnd; ++lineStart) {
-        start = PositionFromLine(lineStart);
+    for (int line : lines) {
+        start = PositionFromLine(line);
         if (doingComment) {
             if (indentedComments) {
-                if (indent < LineLength(lineStart)) {
+                if (indent < LineLength(line)) {
                     // Shift the position of the comment by the 'indent' number of characters
-                    InsertText(start + indent, commentSymbol);
+                    InsertTextKeepCarets(start + indent, commentSymbol);
                 }
             } else {
-                InsertText(start, commentSymbol);
+                InsertTextKeepCarets(start, commentSymbol);
             }
 
         } else {
             int firstCommentPos = GetFirstSingleLineCommentPos(start, commentStyle);
             if (firstCommentPos != wxNOT_FOUND) {
                 if (GetStyleAt(firstCommentPos) == commentStyle) {
-                    SetAnchor(firstCommentPos);
-                    for (std::size_t i = 0; i != commentSymbol.size(); ++i) {
-                        firstCommentPos = PositionAfter(firstCommentPos);
-                    }
-                    SetCurrentPos(firstCommentPos);
-                    DeleteBackNotLine();
+                    // The comment symbol is plain ASCII. Deleting a range keeps the other carets
+                    DeleteRange(firstCommentPos, static_cast<int>(commentSymbol.size()));
                 }
             }
         }
     }
     EndUndoAction();
 
-    SetCaretAt(PositionFromLine(lineEnd + 1));
-    ChooseCaretX();
+    if (!several_carets) {
+        SetCaretAt(PositionFromLine(lineEnd + 1));
+        ChooseCaretX();
+    }
 }
 
 void clEditor::CommentBlockSelection(const wxString& commentBlockStart, const wxString& commentBlockEnd)
 {
+    if (GetSelections() > 1) {
+        std::vector<std::pair<int, int>> ranges;
+        for (int i = 0; i < GetSelections(); ++i) {
+            if (GetSelectionNStart(i) != GetSelectionNEnd(i)) {
+                ranges.push_back({GetSelectionNStart(i), GetSelectionNEnd(i)});
+            }
+        }
+        // From the end, so the other positions stay right
+        std::sort(ranges.rbegin(), ranges.rend());
+        BeginUndoAction();
+        for (const auto& [from, to] : ranges) {
+            InsertTextKeepCarets(to, commentBlockEnd);
+            InsertTextKeepCarets(from, commentBlockStart);
+        }
+        EndUndoAction();
+        return;
+    }
+
     const int start = GetSelectionStart();
     int end = GetSelectionEnd();
     if (LineFromPosition(PositionBefore(end)) != LineFromPosition(end)) {
@@ -6510,6 +6798,29 @@ void clEditor::InsertLineBelow()
 
 void clEditor::InsertLineAbove()
 {
+    if (GetSelections() > 1) {
+        std::set<int> lines;
+        for (int i = 0; i < GetSelections(); ++i) {
+            lines.insert(LineFromPosition(GetSelectionNCaret(i)));
+        }
+        std::vector<int> carets;
+        int added = 0;
+        BeginUndoAction();
+        for (int line : lines) {
+            const int where = line + added++;
+            const int indentation = GetLineIndentation(where);
+            InsertText(PositionFromLine(where), GetEolString());
+            SetLineIndentation(where, indentation);
+        }
+        EndUndoAction();
+        added = 0;
+        for (int line : lines) {
+            carets.push_back(GetLineIndentPosition(line + added++));
+        }
+        SetCarets(carets);
+        return;
+    }
+
     const int line = GetCurrentLine();
     const int indentation = GetLineIndentation(line);
     BeginUndoAction();
@@ -6521,19 +6832,7 @@ void clEditor::InsertLineAbove()
 
 void clEditor::IndentLines(bool indent)
 {
-    // Two carets can be on the same line: change it once
-    std::set<int> lines;
-    for (int i = 0; i < GetSelections(); ++i) {
-        const int first_line = LineFromPosition(GetSelectionNStart(i));
-        int last_line = LineFromPosition(GetSelectionNEnd(i));
-        if (last_line > first_line && GetSelectionNEnd(i) == PositionFromLine(last_line)) {
-            // The selection ends at the start of this line, so nothing on it is selected
-            --last_line;
-        }
-        for (int line = first_line; line <= last_line; ++line) {
-            lines.insert(line);
-        }
-    }
+    const std::set<int> lines = GetSelectedLines();
 
     const int step = GetIndent() > 0 ? GetIndent() : GetTabWidth();
     BeginUndoAction();
@@ -7161,11 +7460,6 @@ void clEditor::OnIdle(wxIdleEvent& event)
 
     if (!m_event_throttler.CanHandle()) {
         return;
-    }
-
-    if (m_scrollbar_recalc_is_required) {
-        m_scrollbar_recalc_is_required = false;
-        RecalcHorizontalScrollbar();
     }
 
     // Optimization: do we need to update anything here?
