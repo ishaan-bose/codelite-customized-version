@@ -77,6 +77,8 @@ real_press("Not Now", 5)
 time.sleep(3)
 click(700, 200)
 key("ctrl+`", 5)
+real_press("OK", 5)
+time.sleep(5)
 combos("100")
 shot("z100")
 for n in range(6):
