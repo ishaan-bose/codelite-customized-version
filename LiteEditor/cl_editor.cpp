@@ -56,6 +56,7 @@
 #include "clFileSystemWatcher.h"
 #include "clIdleEventThrottler.hpp"
 #include "clPrintout.h"
+#include "Problems/ProblemTipWindow.hpp"
 #include "clResizableTooltip.h"
 #include "clSFTPManager.hpp"
 #include "clSTCHelper.hpp"
@@ -552,6 +553,8 @@ clEditor::clEditor(wxWindow* parent)
     Bind(wxEVT_STC_CHARADDED, &clEditor::OnCharAdded, this);
     Bind(wxEVT_STC_MARGINCLICK, &clEditor::OnMarginClick, this);
     Bind(wxEVT_STC_CALLTIP_CLICK, &clEditor::OnCallTipClick, this);
+    Bind(wxEVT_PROBLEM_TIP_FIX, &clEditor::OnProblemTipFix, this);
+    Bind(wxEVT_PROBLEM_TIP_GOTO, &clEditor::OnProblemTipGoTo, this);
     Bind(wxEVT_STC_DWELLEND, &clEditor::OnDwellEnd, this);
     Bind(wxEVT_STC_START_DRAG, &clEditor::OnDragStart, this);
     Bind(wxEVT_STC_DO_DROP, &clEditor::OnDragEnd, this);
@@ -4587,29 +4590,36 @@ void clEditor::ToggleBreakpoint(int lineno)
     }
 }
 
-void clEditor::ShowProblemTip(const wxString& tip, int fix_line)
+void clEditor::ShowProblemTip(const std::vector<ProblemCard>& cards, int fix_line)
 {
-    DoShowCalltip(wxNOT_FOUND, wxEmptyString, tip, false);
+    DoCancelCalltip();
     m_problemTipLine = fix_line;
-    if (fix_line == wxNOT_FOUND) {
-        return;
-    }
-    // The text of the tip is drawn on its child
-    for (wxWindow* child : m_calltip->GetChildren()) {
-        child->SetCursor(wxCURSOR_HAND);
-        child->Bind(wxEVT_LEFT_UP, &clEditor::OnProblemTipClicked, this);
-    }
+    m_calltip = new ProblemTipWindow(this, cards, fix_line != wxNOT_FOUND);
+    wxPoint pt = ::wxGetMousePosition();
+    DoAdjustCalltipPos(pt);
+    m_calltip->CallAfter(&CCBoxTipWindow::PositionAt, pt, this);
 }
 
-void clEditor::OnProblemTipClicked(wxMouseEvent& event)
+void clEditor::OnProblemTipFix(clCommandEvent& event)
 {
     wxUnusedVar(event);
-    // The tip that sent this event is destroyed by the click: do it after the event
-    CallAfter(&clEditor::DoCancelCalltip);
+    DoCancelCalltip();
     clEditorEvent event_clicked{wxEVT_EDITOR_LIGHT_BULB_CLICKED};
     event_clicked.SetFileName(GetRemotePathOrLocal());
     event_clicked.SetLineNumber(m_problemTipLine);
     EventNotifier::Get()->QueueEvent(event_clicked.Clone());
+}
+
+void clEditor::OnProblemTipGoTo(clCommandEvent& event)
+{
+    DoCancelCalltip();
+    const LSP::Position position{event.GetLineNumber(), event.GetInt()};
+    const LSP::Range range{position, position};
+    clGetManager()->OpenFileAndAsyncExecute(event.GetFileName(), [range](IEditor* editor) {
+        editor->GetCtrl()->ClearSelections();
+        editor->SelectRangeAfter(range);
+        editor->SetActive();
+    });
 }
 
 void clEditor::SetWarningMarker(int lineno, CompilerMessage&& msg)

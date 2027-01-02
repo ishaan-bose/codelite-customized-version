@@ -44,6 +44,9 @@ protected:
     wxPanel* m_mainPanel{nullptr};
 
 protected:
+    /// For a tip that draws itself: only the popup and its panel
+    explicit CCBoxTipWindow(wxWindow* parent);
+
     void OnPaint(wxPaintEvent& e);
     void OnEraseBG(wxEraseEvent& e);
     void DoInitialize(size_t numOfTips);

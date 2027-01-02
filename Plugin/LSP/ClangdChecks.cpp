@@ -37,6 +37,7 @@ Options ReadOptions()
 {
     Options options;
     options.unused_code = clConfig::Get().Read(kConfigGreyUnusedCode, options.unused_code);
+    options.common_mistakes = clConfig::Get().Read(kConfigCheckCommonMistakes, options.common_mistakes);
     options.bugs = clConfig::Get().Read(kConfigCheckBugs, options.bugs);
     options.performance = clConfig::Get().Read(kConfigCheckPerformance, options.performance);
     options.modernize = clConfig::Get().Read(kConfigCheckModernize, options.modernize);
@@ -48,16 +49,31 @@ wxString BuildConfig(const Options& options, const wxString& user_config)
 {
     wxString config = "# CodeLite writes this file again when it starts clangd: do not edit it.\n"
                       "# Use File > Preferences > Settings > Code, or your own file: ~/.config/clangd/config.yaml\n";
+    // Without these flags, clang finds unused names only in a project that is built with -Wall. They stay warnings
+    // when the project uses -Werror
+    wxString flags;
     if (options.unused_code) {
-        // Without this flag, clang finds unused names only in a project that is built with -Wall. They stay warnings
-        // when the project uses -Werror
+        flags << ", -Wunused, -Wno-error=unused";
+    }
+    if (options.common_mistakes) {
+        for (const char* name : {"shadow", "implicit-fallthrough", "sign-compare", "float-conversion"}) {
+            flags << ", -W" << name << ", -Wno-error=" << name;
+        }
+    }
+    if (!flags.empty()) {
         config << "CompileFlags:\n"
-                  "  Add: [-Wunused, -Wno-error=unused]\n";
+               << "  Add: [" << flags.Mid(2) << "]\n";
     }
 
     // The checks that are left out report normal code on almost every page
     wxString add;
     wxString remove;
+    if (options.common_mistakes) {
+        // Checks that are quiet on normal code
+        add << ", bugprone-branch-clone, bugprone-infinite-loop, bugprone-string-constructor, "
+               "bugprone-string-integer-assignment, cppcoreguidelines-slicing, misc-redundant-expression, "
+               "readability-suspicious-call-argument";
+    }
     if (options.bugs) {
         add << ", bugprone-*";
         remove << ", bugprone-easily-swappable-parameters";

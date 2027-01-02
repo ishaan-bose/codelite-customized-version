@@ -2,6 +2,7 @@
 
 #include "BlockTimer.hpp"
 #include "ClangdChecks.hpp"
+#include "Problems/LiveChecks.hpp"
 #include "LSP/CallHierarchyRequest.hpp"
 #include "LSP/CodeActionRequest.hpp"
 #include "LSP/CodeActionResolveRequest.hpp"
@@ -1105,6 +1106,9 @@ void LanguageServerProtocol::HandleResponse(LSP::ResponseMessage& response, LSP:
         std::vector<LSP::Diagnostic> diags = response.GetDiagnostics();
         if (diags.empty() || IsDisplayDiagnostics()) {
             diags = LSP::Manager::GetInstance().MergeDiagnostics(GetName(), fn, diags);
+        }
+        if (IsDisplayDiagnostics()) {
+            LiveChecks::Add(fn, diags);
         }
         if (!diags.empty() && IsDisplayDiagnostics()) {
             // report the diagnostics

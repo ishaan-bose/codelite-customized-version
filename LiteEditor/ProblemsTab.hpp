@@ -1,6 +1,7 @@
 #pragma once
 
 #include "LSP/LSPEvent.h"
+#include "AsyncProcess/processreaderthread.h"
 #include "Problems/ProblemsModel.hpp"
 #include "clWorkspaceEvent.hpp"
 #include "cl_command_event.h"
@@ -9,6 +10,7 @@
 #include <wx/panel.h>
 
 class BuildTab;
+class IProcess;
 class clThemedListCtrl;
 class wxAuiToolBar;
 class wxSearchCtrl;
@@ -31,6 +33,13 @@ private:
     void OnActiveEditorChanged(wxCommandEvent& event);
     void OnWorkspaceClosed(clWorkspaceEvent& event);
     void OnShowProblems(wxCommandEvent& event);
+    /// Run the slow checks of clang-tidy on the current file
+    void OnCheckMyCode(wxCommandEvent& event);
+    void OnCheckOutput(clProcessEvent& event);
+    void OnCheckEnded(clProcessEvent& event);
+    void OnAddLibrary(const wxString& header);
+    /// A linker error has no place: look for the class or the template in the files of the project
+    void FindPlace(Problem& problem) const;
     void OnThemeChanged(clCommandEvent& event);
     void OnLeftUp(wxMouseEvent& event);
 
@@ -55,6 +64,9 @@ private:
 
     ProblemsModel m_model;
     std::vector<Problem> m_rows; // the problems in the list
+    IProcess* m_checkProcess = nullptr;
+    wxString m_checkOutput;
+    wxString m_checkFile;
     bool m_updateScheduled = false;
     bool m_showErrors = true;
     bool m_showWarnings = true;

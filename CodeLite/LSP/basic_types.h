@@ -588,6 +588,12 @@ enum DiagnosticSeverity {
     Hint = 4,
 };
 
+/// Another place that belongs to a problem, for example where the function is declared
+struct WXDLLIMPEXP_CL DiagnosticPlace {
+    Location location;
+    wxString message;
+};
+
 class WXDLLIMPEXP_CL Diagnostic
 {
     Range m_range;
@@ -595,6 +601,10 @@ class WXDLLIMPEXP_CL Diagnostic
     DiagnosticSeverity m_severity = DiagnosticSeverity::Error;
     wxString m_source;
     bool m_unnecessary = false;
+    wxString m_code; // the name of the kind of problem, for example "ovl_deleted_init"
+    std::vector<DiagnosticPlace> m_places;
+    wxString m_note; // added by CodeLite, for example "Follows from line 4"
+    bool m_startHere = false;
     // raw JSON, sent back unchanged in `codeAction`. It keeps the fields that are not parsed above: `code`,
     // `codeDescription`, `source`, `tags`, `relatedInformation` and `data`
     wxString m_json;
@@ -613,7 +623,8 @@ public:
     // The raw JSON is not compared
     bool operator==(const Diagnostic& other) const
     {
-        return m_range == other.m_range && m_message == other.m_message && m_severity == other.m_severity;
+        return m_range == other.m_range && m_message == other.m_message && m_severity == other.m_severity &&
+               m_note == other.m_note && m_startHere == other.m_startHere;
     }
 
     // The setters drop the raw JSON, so ToJSON() sends the changed values
@@ -641,6 +652,22 @@ public:
     const wxString& GetSource() const { return m_source; }
     /// The code is not needed: an unused name, an unused include...
     bool IsUnnecessary() const { return m_unnecessary; }
+    const wxString& GetCode() const { return m_code; }
+    Diagnostic& SetCode(const wxString& code)
+    {
+        m_code = code;
+        return *this;
+    }
+    void SetSource(const wxString& source) { m_source = source; }
+    const std::vector<DiagnosticPlace>& GetPlaces() const { return m_places; }
+    const wxString& GetNote() const { return m_note; }
+    bool IsStartHere() const { return m_startHere; }
+    /// The first cause of other problems, or a problem that follows from another one. The raw JSON is kept
+    void SetNote(const wxString& note, bool start_here)
+    {
+        m_note = note;
+        m_startHere = start_here;
+    }
 };
 
 class WXDLLIMPEXP_CL Command

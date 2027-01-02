@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Problems/ProblemCard.hpp"
 #include "ClangdConfigWatcher.hpp"
 #include "CodeLiteRemoteHelper.hpp"
 #include "LSP/LSPEvent.h"
@@ -307,6 +308,14 @@ public:
      */
     void SemanticTokens(IEditor* editor);
 
+    /// An error of the last build that has a place in the user's code. It is underlined in the editor
+    struct BuildProblem {
+        ProblemCard card;
+        wxString line_text; // trimmed. Another text in this line means that the problem is old
+    };
+    /// Replace the errors of the last build, by file
+    void SetBuildProblems(std::map<wxString, std::vector<BuildProblem>> problems);
+
     /**
      * @brief apply a workspace edit, in order. Stops at the first change that fails
      * @param prompt ask the user before changing the files
@@ -449,6 +458,10 @@ protected:
     static std::pair<int, int> GetProblemRange(wxStyledTextCtrl* ctrl, const LSP::Diagnostic& diagnostic);
     /// The mouse is on an underline: show the messages. False when it is not
     bool ShowProblemTip(IEditor* editor);
+    static ProblemCard MakeProblemCard(IEditor* editor, const LSP::Diagnostic& diagnostic);
+    /// The errors of the build that still fit the text, with the characters to underline
+    std::vector<std::pair<std::pair<int, int>, const BuildProblem*>> GetBuildProblems(IEditor* editor) const;
+    std::map<wxString, std::vector<BuildProblem>> m_buildProblems; // by real path
     void ShowFixBulbs();
     bool HasCodeActions(IEditor* editor) const;
     void OnCodeActionResolved(LSPEvent& event);

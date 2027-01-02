@@ -6,6 +6,7 @@
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "FileSystemWorkspace/clFileSystemWorkspaceView.hpp"
 #include "LSP/DiagnosticsData.hpp"
+#include "Problems/ErrorText.hpp"
 #include "LSP/LSPEvent.h"
 #include "LSP/PythonTools.hpp"
 #include "LSP/RustAnalyzer.hpp"
@@ -1853,7 +1854,13 @@ void Manager::OnSetDiagnostics(LSPEvent& event)
                 continue;
             }
             // LSP uses 1 based line numbers
-            CompilerMessage cm{d.GetMessage(), std::make_unique<DiagnosticsData>(d)};
+            wxString text = wxString::FromUTF8(ErrorText::LineAndColumn(d.GetRange().GetStart().GetLine() + 1,
+                                                                        d.GetRange().GetStart().GetCharacter() + 1));
+            text << "\n\n" << wxString::FromUTF8(ErrorText::CleanMessage(d.GetMessage().ToStdString(wxConvUTF8)));
+            if (!d.GetNote().empty()) {
+                text << "\n" << d.GetNote();
+            }
+            CompilerMessage cm{text, std::make_unique<DiagnosticsData>(d)};
             switch (d.GetSeverity()) {
             case LSP::DiagnosticSeverity::Error:
                 editor->SetErrorMarker(d.GetRange().GetStart().GetLine(), std::move(cm));
@@ -1945,6 +1952,11 @@ void Manager::UnderlineProblems(IEditor* editor)
         ctrl->IndicatorClearRange(0, ctrl->GetLength());
     }
 
+    for (const auto& [range, _] : GetBuildProblems(editor)) {
+        ctrl->SetIndicatorCurrent(INDICATOR_PROBLEM_ERROR);
+        ctrl->IndicatorFillRange(range.first, range.second - range.first);
+    }
+
     auto iter = m_diagnostics.find(editor->GetRemotePathOrLocal());
     if (iter == m_diagnostics.end()) {
         return;
@@ -1966,6 +1978,43 @@ void Manager::UnderlineProblems(IEditor* editor)
     }
 }
 
+std::vector<std::pair<std::pair<int, int>, const Manager::BuildProblem*>>
+Manager::GetBuildProblems(IEditor* editor) const
+{
+    std::vector<std::pair<std::pair<int, int>, const BuildProblem*>> result;
+    if (m_buildProblems.empty() || editor->IsRemoteFile()) {
+        return result;
+    }
+    const auto iter = m_buildProblems.find(FileUtils::RealPath(editor->GetFileName().GetFullPath()));
+    if (iter == m_buildProblems.end()) {
+        return result;
+    }
+    auto ctrl = editor->GetCtrl();
+    for (const BuildProblem& problem : iter->second) {
+        const int line = problem.card.place.line - 1;
+        if (line < 0 || line >= ctrl->GetLineCount() ||
+            ctrl->GetLine(line).Trim().Trim(false) != problem.line_text) {
+            continue;
+        }
+        const int start = ctrl->GetLineIndentPosition(line);
+        const int end = ctrl->GetLineEndPosition(line);
+        if (end > start) {
+            result.push_back({{start, end}, &problem});
+        }
+    }
+    return result;
+}
+
+void Manager::SetBuildProblems(std::map<wxString, std::vector<BuildProblem>> problems)
+{
+    m_buildProblems = std::move(problems);
+    IEditor::List_t editors;
+    clGetManager()->GetAllEditors(editors);
+    for (IEditor* editor : editors) {
+        UnderlineProblems(editor);
+    }
+}
+
 std::pair<int, int> Manager::GetProblemRange(wxStyledTextCtrl* ctrl, const LSP::Diagnostic& diagnostic)
 {
     int start = clSTCHelper::PositionFromLSP(ctrl, diagnostic.GetRange().GetStart());
@@ -1981,44 +2030,103 @@ std::pair<int, int> Manager::GetProblemRange(wxStyledTextCtrl* ctrl, const LSP::
     return {start, end};
 }
 
+ProblemCard Manager::MakeProblemCard(IEditor* editor, const LSP::Diagnostic& diagnostic)
+{
+    const wxString path = editor->GetRemotePathOrLocal();
+    const auto& start = diagnostic.GetRange().GetStart();
+    const auto clean = [](const wxString& text) {
+        return wxString::FromUTF8(ErrorText::CleanMessage(text.ToStdString(wxConvUTF8)));
+    };
+
+    ProblemCard card;
+    card.is_error = diagnostic.GetSeverity() == LSP::DiagnosticSeverity::Error;
+    card.place.path = path;
+    card.place.line = start.GetLine() + 1;
+    card.place.column = start.GetCharacter() + 1;
+    card.message = clean(diagnostic.GetMessage());
+    card.hint = wxString::FromUTF8(ErrorText::PlainHint(
+        diagnostic.GetCode().ToStdString(wxConvUTF8), diagnostic.GetMessage().ToStdString(wxConvUTF8), {}));
+    card.note = diagnostic.GetNote();
+    card.start_here = diagnostic.IsStartHere();
+
+    std::map<wxString, wxArrayString> files; // the lines of the files that are not open
+    const auto line_of = [&files](const wxString& file, int line) {
+        if (auto* open = clGetManager()->FindEditor(file)) {
+            return line < open->GetCtrl()->GetLineCount() ? open->GetCtrl()->GetLine(line) : wxString();
+        }
+        auto [iter, is_new] = files.try_emplace(file);
+        if (is_new && wxFileName::FileExists(file) && wxFileName::GetSize(file) < 1024 * 1024) {
+            wxString content;
+            if (FileUtils::ReadFileContent(file, content)) {
+                iter->second = ::wxStringTokenize(content, "\n", wxTOKEN_RET_EMPTY_ALL);
+            }
+        }
+        return line < static_cast<int>(iter->second.size()) ? iter->second[line] : wxString();
+    };
+
+    wxString full = diagnostic.GetMessage();
+    for (const auto& related : diagnostic.GetPlaces()) {
+        ProblemPlace place;
+        place.path = related.location.GetPath();
+        const auto& at = related.location.GetRange().GetStart();
+        place.line = at.GetLine() + 1;
+        place.column = at.GetCharacter() + 1;
+        place.text = clean(related.message);
+        if (!ErrorText::IsSystemFile(place.path.ToStdString(wxConvUTF8))) {
+            place.code = line_of(place.path, at.GetLine());
+        }
+        full << "\n" << place.path << ":" << place.line << ":" << place.column << ": note: " << related.message;
+        card.steps.push_back(std::move(place));
+    }
+    // Nothing is hidden when the message is short and has no other places
+    if (!card.steps.empty() || card.message.length() + 20 < diagnostic.GetMessage().length()) {
+        card.full = full;
+    }
+    return card;
+}
+
 bool Manager::ShowProblemTip(IEditor* editor)
 {
     const int pos = editor->GetPosAtMousePointer();
-    const auto iter = m_diagnostics.find(editor->GetRemotePathOrLocal());
-    if (pos == wxNOT_FOUND || iter == m_diagnostics.end()) {
+    if (pos == wxNOT_FOUND) {
         return false;
     }
 
     auto ctrl = editor->GetCtrl();
-    wxString tip;
+    std::vector<ProblemCard> cards;
     int fix_line = wxNOT_FOUND;
-    for (const LSP::Diagnostic& diagnostic : iter->second) {
-        if (diagnostic.GetSeverity() == LSP::DiagnosticSeverity::Hint) {
-            continue;
-        }
-        const auto [start, end] = GetProblemRange(ctrl, diagnostic);
-        if (pos < start || pos >= end) {
-            continue;
-        }
-        wxString message = diagnostic.GetMessage();
-        message.Replace(" (fix available)", wxEmptyString);
-        message.Replace(" (fixes available)", wxEmptyString);
-        StringUtils::DisableMarkdownStyling(message);
-        tip << (tip.empty() ? "" : "\n\n") << message;
-        const int line = diagnostic.GetRange().GetStart().GetLine();
-        const auto fixable = m_fixable.find(editor->GetRemotePathOrLocal());
-        if ((m_bulbs.path == editor->GetRemotePathOrLocal() && m_bulbs.lines.contains(line)) ||
-            (fixable != m_fixable.end() && fixable->second.contains(GetProblemKey(diagnostic)))) {
-            fix_line = line;
+    const auto iter = m_diagnostics.find(editor->GetRemotePathOrLocal());
+    if (iter != m_diagnostics.end()) {
+        for (const LSP::Diagnostic& diagnostic : iter->second) {
+            if (diagnostic.GetSeverity() == LSP::DiagnosticSeverity::Hint || IsNote(diagnostic)) {
+                continue;
+            }
+            const auto [start, end] = GetProblemRange(ctrl, diagnostic);
+            if (pos < start || pos >= end) {
+                continue;
+            }
+            cards.push_back(MakeProblemCard(editor, diagnostic));
+            const int line = diagnostic.GetRange().GetStart().GetLine();
+            const auto fixable = m_fixable.find(editor->GetRemotePathOrLocal());
+            if ((m_bulbs.path == editor->GetRemotePathOrLocal() && m_bulbs.lines.contains(line)) ||
+                (fixable != m_fixable.end() && fixable->second.contains(GetProblemKey(diagnostic)))) {
+                fix_line = line;
+            }
         }
     }
-    if (tip.empty()) {
+    // The errors first, and the cause before what follows from it
+    std::ranges::stable_sort(cards, std::greater<>{}, [](const ProblemCard& card) {
+        return std::pair{card.start_here, card.is_error};
+    });
+    for (const auto& [range, problem] : GetBuildProblems(editor)) {
+        if (pos >= range.first && pos < range.second) {
+            cards.push_back(problem->card);
+        }
+    }
+    if (cards.empty()) {
         return false;
     }
-    if (fix_line != wxNOT_FOUND) {
-        tip << "\n---\n" << _("Click here for a quick fix (Alt+Enter)");
-    }
-    editor->ShowProblemTip(tip, fix_line);
+    editor->ShowProblemTip(cards, fix_line);
     return true;
 }
 
@@ -2625,7 +2733,9 @@ enum class ActionGroup {
 ActionGroup GetActionGroup(const LSP::CodeAction& action)
 {
     const wxString& title = action.GetTitle();
-    if (title.Contains("# pyright: ignore") || title.EndsWith("Disable for this line")) {
+    // "add parentheses around the assignment to silence this warning" changes nothing that the program does
+    if (title.Contains("# pyright: ignore") || title.EndsWith("Disable for this line") ||
+        title.Contains(" to silence ")) {
         return ActionGroup::kHide;
     }
     const wxString& kind = action.GetKind();

@@ -252,6 +252,16 @@ CCBoxTipWindow::CCBoxTipWindow(wxWindow* parent, const wxString& tip, bool strip
     StylePopupWindow(this);
 }
 
+CCBoxTipWindow::CCBoxTipWindow(wxWindow* parent)
+    : wxPopupWindow(parent)
+{
+    m_mainPanel = new wxPanel(this);
+    m_mainPanel->SetBackgroundStyle(wxBG_STYLE_PAINT);
+    SetSizer(new wxBoxSizer(wxVERTICAL));
+    GetSizer()->Add(m_mainPanel, wxSizerFlags(1).Expand());
+    StylePopupWindow(this);
+}
+
 void CCBoxTipWindow::DoInitialize(size_t numOfTips)
 {
     m_numOfTips = numOfTips;

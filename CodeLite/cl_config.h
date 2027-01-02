@@ -97,6 +97,7 @@ inline bool clDefaultSingleInstance()
 #define kConfigGreyUnusedCode "GreyUnusedCode"
 #define kConfigShowLightBulbs "ShowLightBulbs"
 #define kConfigShowMissingLibraries "ShowMissingLibraries"
+#define kConfigCheckCommonMistakes "ClangdCommonMistakes"
 #define kConfigCheckBugs "ClangTidyBugs"
 #define kConfigCheckPerformance "ClangTidyPerformance"
 #define kConfigCheckModernize "ClangTidyModernize"

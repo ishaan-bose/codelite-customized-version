@@ -74,6 +74,7 @@ wxString GetPackages(const wxString& program, Manager manager)
                                                            {"cc", "gcc"},
                                                            {"make", "make"},
                                                            {"clangd", "clang-tools-extra"},
+                                                           {"clang-tidy", "clang-tools-extra"},
                                                            {"gdb", "gdb"},
                                                            {"git", "git"},
                                                            {"python3", "python"},
@@ -93,6 +94,7 @@ wxString GetPackages(const wxString& program, Manager manager)
         {"cc", {"build-essential", "gcc make", "gcc make", "base-devel"}},
         {"make", {"build-essential", "make", "make", "base-devel"}},
         {"clangd", {"clangd", "clang-tools-extra", "clang-tools", "clang"}},
+        {"clang-tidy", {"clang-tidy", "clang-tools-extra", "clang-tools", "clang"}},
         {"python3", {"python3", "python3", "python3", "python"}},
         {"debugpy", {"python3-debugpy", "", "python3-debugpy", "python-debugpy"}},
     };

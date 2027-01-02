@@ -124,6 +124,11 @@ EditorSettingsComments::EditorSettingsComments(clPropertiesPage* page, OptionsCo
                 clConfig::Get().Read(kConfigGreyUnusedCode, true),
                 UPDATE_CLCONFIG_BOOL_CB(kConfigGreyUnusedCode));
     Describe(_("Names and includes that nothing uses."), _("gray dead"));
+    AddProperty(_("C++: common mistakes"),
+                clConfig::Get().Read(kConfigCheckCommonMistakes, true),
+                UPDATE_CLCONFIG_BOOL_CB(kConfigCheckCommonMistakes));
+    Describe(_("Warn about silly mistakes: a hidden variable, a missing break, swapped arguments and more."),
+             _("shadow fallthrough lint"));
     AddProperty(_("Light bulb for fixes"),
                 clConfig::Get().Read(kConfigShowLightBulbs, true),
                 UPDATE_CLCONFIG_BOOL_CB(kConfigShowLightBulbs));

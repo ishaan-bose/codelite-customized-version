@@ -1,6 +1,15 @@
 #include "ProblemsTab.hpp"
 
+#include "AsyncProcess/asyncprocess.h"
 #include "BuildTab.hpp"
+#include "LSP/LSPManager.hpp"
+#include "Platform/Platform.hpp"
+#include "Problems/ErrorText.hpp"
+#include "Theme/clTheme.hpp"
+#include "Keyboard/clKeyboardManager.h"
+#include "clSystemPackages.hpp"
+#include "clWorkspaceManager.h"
+#include "fileextmanager.h"
 #include "Problems/RunErrors.hpp"
 #include "RunDebugManager.h"
 #include "Rust/clCargoProject.hpp"
@@ -25,6 +34,10 @@
 #include <optional>
 #include <set>
 #include <wx/app.h>
+#include <wx/dir.h>
+#include <wx/msgdlg.h>
+#include <wx/regex.h>
+#include <wx/tokenzr.h>
 #include <wx/filename.h>
 #include <wx/menu.h>
 #include <wx/sizer.h>
@@ -93,9 +106,10 @@ ProblemsTab::ProblemsTab(wxWindow* parent, BuildTab* build_tab)
     m_list = new clThemedListCtrl(this);
     m_list->SetBitmaps(&m_bitmaps);
     m_list->AppendIconTextColumn(_("Type"));
-    m_list->AppendTextColumn(_("File"));
-    m_list->AppendTextColumn(_("From"));
+    // The place comes first and is highlighted: it is what the eye looks for
+    m_list->AppendTextColumn(_("Place"));
     m_list->AppendTextColumn(_("Message"));
+    m_list->AppendTextColumn(_("From"));
     m_list->SetShowHeader(true);
     GetSizer()->Add(m_list, 1, wxEXPAND);
 
@@ -114,6 +128,11 @@ ProblemsTab::ProblemsTab(wxWindow* parent, BuildTab* build_tab)
     notifier->Bind(wxEVT_WORKSPACE_CLOSED, &ProblemsTab::OnWorkspaceClosed, this);
     notifier->Bind(wxEVT_SYS_COLOURS_CHANGED, &ProblemsTab::OnThemeChanged, this);
     wxTheApp->Bind(wxEVT_MENU, &ProblemsTab::OnShowProblems, this, XRCID("problems_pane"));
+    wxTheApp->Bind(wxEVT_MENU, &ProblemsTab::OnCheckMyCode, this, XRCID("check_my_code"));
+    Bind(wxEVT_ASYNC_PROCESS_OUTPUT, &ProblemsTab::OnCheckOutput, this);
+    Bind(wxEVT_ASYNC_PROCESS_STDERR, &ProblemsTab::OnCheckOutput, this);
+    Bind(wxEVT_ASYNC_PROCESS_TERMINATED, &ProblemsTab::OnCheckEnded, this);
+    clKeyboardManager::Get()->AddAccelerator(_("Code"), {{"check_my_code", _("Check My Code")}});
     UpdateList();
 }
 
@@ -130,6 +149,11 @@ ProblemsTab::~ProblemsTab()
     notifier->Unbind(wxEVT_WORKSPACE_CLOSED, &ProblemsTab::OnWorkspaceClosed, this);
     notifier->Unbind(wxEVT_SYS_COLOURS_CHANGED, &ProblemsTab::OnThemeChanged, this);
     wxTheApp->Unbind(wxEVT_MENU, &ProblemsTab::OnShowProblems, this, XRCID("problems_pane"));
+    wxTheApp->Unbind(wxEVT_MENU, &ProblemsTab::OnCheckMyCode, this, XRCID("check_my_code"));
+    if (m_checkProcess) {
+        m_checkProcess->Detach();
+        wxDELETE(m_checkProcess);
+    }
 }
 
 void ProblemsTab::LoadBitmaps()
@@ -208,14 +232,70 @@ void ProblemsTab::OnBuildStarted(clBuildEvent& event)
     event.Skip();
     m_model.SetBuild({});
     m_model.SetRun({});
+    LSP::Manager::GetInstance().SetBuildProblems({});
     ScheduleUpdate();
 }
 
 void ProblemsTab::OnBuildEnded(clBuildEvent& event)
 {
     event.Skip();
-    std::vector<Problem> problems;
-    for (const auto& [_, info] : m_buildTab->GetLineInfo()) {
+    // All the lines of the log: the lines around an error say more about it
+    std::vector<std::string> lines;
+    for (const wxString& line : ::wxStringTokenize(m_buildTab->GetBuildOutput(), "\n", wxTOKEN_RET_EMPTY_ALL)) {
+        wxString text;
+        StringUtils::StripTerminalColouring(line, text);
+        text.Trim();
+        lines.push_back(text.ToStdString(wxConvUTF8));
+    }
+
+    const auto full_path = [](const wxString& path, const wxString& build_dir) {
+        wxFileName filename(path);
+        if (!build_dir.empty() && filename.IsRelative()) {
+            filename.MakeAbsolute(build_dir);
+        }
+        // The same path as the live problems: links are followed. A remote file does not exist here
+        return filename.FileExists() ? FileUtils::RealPath(filename.GetFullPath()) : path;
+    };
+
+    std::map<size_t, Problem> by_line;
+    std::map<wxString, std::vector<LSP::Manager::BuildProblem>> underlines;
+    const auto underline = [&underlines](const Problem& problem, const ErrorText::BuildExplanation& explained) {
+        wxString content;
+        if (problem.GetLine() < 0 || !wxFileName::FileExists(problem.path) ||
+            wxFileName::GetSize(problem.path) > 1024 * 1024 || !FileUtils::ReadFileContent(problem.path, content)) {
+            return;
+        }
+        const wxArrayString file_lines = ::wxStringTokenize(content, "\n", wxTOKEN_RET_EMPTY_ALL);
+        if (problem.GetLine() >= static_cast<int>(file_lines.size())) {
+            return;
+        }
+        LSP::Manager::BuildProblem build_problem;
+        build_problem.line_text = file_lines[problem.GetLine()];
+        build_problem.line_text.Trim().Trim(false);
+        ProblemCard& card = build_problem.card;
+        card.is_error = problem.kind == Problem::Kind::ERROR_KIND;
+        card.place.path = problem.path;
+        card.place.line = problem.GetLine() + 1;
+        card.place.column = problem.range.GetStart().GetCharacter() + 1;
+        card.message = problem.message;
+        card.hint = problem.hint;
+        card.full = wxString::FromUTF8(explained.full);
+        for (const auto& step : explained.steps) {
+            ProblemPlace place;
+            place.path = wxString::FromUTF8(step.file);
+            place.line = step.line;
+            place.column = step.column;
+            place.text = wxString::FromUTF8(ErrorText::ShortTypeNames(step.text));
+            // The place of the card is not said twice
+            if (place.line != card.place.line || wxFileName(place.path).GetFullName() !=
+                                                     wxFileName(card.place.path).GetFullName()) {
+                card.steps.push_back(std::move(place));
+            }
+        }
+        underlines[problem.path].push_back(std::move(build_problem));
+    };
+
+    for (const auto& [index, info] : m_buildTab->GetLineInfo()) {
         const auto& match = info->match_pattern;
         if (match.sev != Compiler::kSevError && match.sev != Compiler::kSevWarning) {
             continue;
@@ -229,18 +309,252 @@ void ProblemsTab::OnBuildEnded(clBuildEvent& event)
         Problem problem;
         problem.kind = match.sev == Compiler::kSevError ? Problem::Kind::ERROR_KIND : Problem::Kind::WARNING;
         problem.origin = Problem::Origin::BUILD;
-        // The same path as the live problems: links are followed. A remote file does not exist here
-        problem.path = wxFileName::FileExists(match.file_path) ? FileUtils::RealPath(match.file_path) : match.file_path;
+        problem.path = full_path(match.file_path, info->root_dir);
         // The compilers count from 1
         problem.range = MakeRange(match.line_number > 0 ? match.line_number - 1 : -1, match.column - 1);
-        problem.message = ProblemsModel::GetBuildMessage(text);
+        const std::string message = ProblemsModel::GetBuildMessage(text).ToStdString(wxConvUTF8);
+        problem.message = wxString::FromUTF8(ErrorText::CleanMessage(message));
+        problem.hint = wxString::FromUTF8(ErrorText::PlainHint({}, message, {}));
         problem.source = _("Build log");
         problem.build_dir = info->root_dir;
         problem.project = info->project_name;
+
+        const auto explained = ErrorText::ExplainBuildError(lines, index);
+        if (explained.place.line > 0) {
+            // The error is in a file of a library: show the line of the user that leads to it
+            problem.path = full_path(wxString::FromUTF8(explained.place.file), info->root_dir);
+            problem.range = MakeRange(explained.place.line - 1, explained.place.column - 1);
+            problem.message = wxString::FromUTF8(explained.message);
+            problem.hint = wxString::FromUTF8(explained.hint);
+            underline(problem, explained);
+        }
+        by_line[index] = std::move(problem);
+    }
+
+    // The linker does not use the patterns of the compiler
+    for (size_t index = 0; index < lines.size(); ++index) {
+        const auto explained = ErrorText::ExplainLinkerError(lines, index);
+        if (explained.message.empty()) {
+            continue;
+        }
+        const auto known = by_line.find(index);
+        Problem problem = known != by_line.end() ? known->second : Problem{};
+        problem.kind = Problem::Kind::ERROR_KIND;
+        problem.origin = Problem::Origin::BUILD;
+        problem.source = _("Linker");
+        problem.message = wxString::FromUTF8(explained.message);
+        problem.hint.clear();
+        problem.symbol = wxString::FromUTF8(explained.symbol);
+        problem.class_name = wxString::FromUTF8(explained.class_name);
+        problem.library = wxString::FromUTF8(explained.library);
+        if (known == by_line.end()) {
+            problem.path.clear();
+            problem.range = MakeRange(-1, 0);
+        }
+        if (explained.place.line > 0) {
+            problem.path = full_path(wxString::FromUTF8(explained.place.file), problem.build_dir);
+            problem.range = MakeRange(explained.place.line - 1, 0);
+        } else if (known == by_line.end()) {
+            FindPlace(problem);
+        }
+        underline(problem, explained);
+        by_line[index] = std::move(problem);
+    }
+
+    std::vector<Problem> problems;
+    problems.reserve(by_line.size());
+    for (auto& [_, problem] : by_line) {
         problems.push_back(std::move(problem));
     }
     m_model.SetBuild(std::move(problems));
+    LSP::Manager::GetInstance().SetBuildProblems(std::move(underlines));
     ScheduleUpdate();
+}
+
+void ProblemsTab::FindPlace(Problem& problem) const
+{
+    if (problem.class_name.empty()) {
+        return;
+    }
+    // The files of the project, or of the folder of the current file
+    wxArrayString files;
+    if (auto workspace = clWorkspaceManager::Get().GetWorkspace()) {
+        workspace->GetWorkspaceFiles(files);
+    } else if (IEditor* editor = clGetManager()->GetActiveEditor()) {
+        wxDir::GetAllFiles(editor->GetFileName().GetPath(), &files, wxEmptyString, wxDIR_FILES);
+    }
+
+    wxString name = problem.class_name;
+    name = name.AfterLast(':');
+    if (name.empty()) {
+        name = problem.class_name;
+    }
+    const bool is_template = problem.symbol.Contains("<");
+    const bool is_class = problem.symbol.StartsWith("vtable for ") || problem.symbol.StartsWith("typeinfo for ");
+    wxRegEx definition;
+    const wxString word = "([^A-Za-z0-9_]|$)";
+    if (is_class) {
+        definition.Compile("^[ \t]*(class|struct)[ \t]+" + name + "([ \t]*(:[^:]|\\{|final|$))", wxRE_ADVANCED);
+    } else {
+        definition.Compile("(^|[^A-Za-z0-9_.>])" + name + "[ \t]*\\(", wxRE_ADVANCED);
+    }
+    if (!definition.IsValid()) {
+        return;
+    }
+
+    constexpr size_t kMaxFiles = 500;
+    size_t count = 0;
+    for (const wxString& file : files) {
+        const auto type = FileExtManager::GetType(file);
+        const bool is_source = type == FileExtManager::TypeSourceC || type == FileExtManager::TypeSourceCpp;
+        if (!is_source && type != FileExtManager::TypeHeader) {
+            continue;
+        }
+        // The body of a template is in a source file, a class and a declaration are mostly in a header
+        if (is_template && !is_source) {
+            continue;
+        }
+        wxString content;
+        if (++count > kMaxFiles || wxFileName::GetSize(file) > 512 * 1024 ||
+            !FileUtils::ReadFileContent(file, content)) {
+            continue;
+        }
+        const wxArrayString file_lines = ::wxStringTokenize(content, "\n", wxTOKEN_RET_EMPTY_ALL);
+        for (size_t i = 0; i < file_lines.size(); ++i) {
+            if (definition.Matches(file_lines[i])) {
+                problem.path = FileUtils::RealPath(file);
+                problem.range = MakeRange(static_cast<int>(i), 0);
+                return;
+            }
+        }
+    }
+}
+
+void ProblemsTab::OnCheckMyCode(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    IEditor* editor = clGetManager()->GetActiveEditor();
+    const auto type = editor ? FileExtManager::GetType(editor->GetFileName().GetFullName()) : FileExtManager::TypeOther;
+    if (!editor || editor->IsRemoteFile() ||
+        (type != FileExtManager::TypeSourceC && type != FileExtManager::TypeSourceCpp &&
+         type != FileExtManager::TypeHeader)) {
+        clGetManager()->SetStatusMessage(_("Check My Code works with C and C++ files"), 5);
+        return;
+    }
+    if (m_checkProcess) {
+        clGetManager()->SetStatusMessage(_("The check is still running"), 5);
+        return;
+    }
+    wxArrayString names;
+    names.Add("clang-tidy");
+    for (int version = 22; version >= 14; --version) {
+        names.Add(wxString::Format("clang-tidy-%d", version));
+    }
+    const wxString program = ThePlatform->AnyWhich(names).value_or(wxString());
+    if (program.empty()) {
+        ::wxMessageBox(_("Check My Code needs the program clang-tidy, and it is not installed.") + "\n\n" +
+                           clSystemPackages::GetInstallHint({"clang-tidy"}),
+                       "CodeLite",
+                       wxICON_INFORMATION | wxOK,
+                       clMainFrame::Get());
+        return;
+    }
+    if (!editor->Save()) {
+        return;
+    }
+
+    m_checkFile = editor->GetFileName().GetFullPath();
+    wxArrayString command;
+    command.Add(program);
+    command.Add("--quiet");
+    command.Add("--checks=-*,clang-analyzer-*,bugprone-*,-bugprone-easily-swappable-parameters,"
+                "-bugprone-narrowing-conversions,-bugprone-reserved-identifier,misc-redundant-expression");
+    // With the flags of the project when it has them, else as a single file
+    wxString database;
+    wxFileName folder = wxFileName::DirName(editor->GetFileName().GetPath());
+    while (database.empty() && folder.GetDirCount() > 0) {
+        for (const char* sub : {"", "/build", "/.build"}) {
+            if (wxFileName::FileExists(folder.GetPath() + sub + "/compile_commands.json")) {
+                database = folder.GetPath() + sub;
+                break;
+            }
+        }
+        folder.RemoveLastDir();
+    }
+    if (!database.empty()) {
+        command.Add("-p");
+        command.Add(database);
+        command.Add(m_checkFile);
+    } else {
+        command.Add(m_checkFile);
+        command.Add("--");
+        if (type == FileExtManager::TypeSourceC) {
+            command.Add("-std=c17");
+        } else {
+            command.Add("-xc++");
+            command.Add("-std=c++20");
+        }
+    }
+
+    m_checkOutput.clear();
+    m_checkProcess = ::CreateAsyncProcess(
+        this, command, IProcessCreateDefault, wxFileName(m_checkFile).GetPath());
+    if (!m_checkProcess) {
+        clGetManager()->SetStatusMessage(_("Could not start clang-tidy"), 5);
+        return;
+    }
+    clGetManager()->SetStatusMessage(_("Checking your code. This can take a minute..."), 30);
+    ManagerST::Get()->ShowOutputPane(PROBLEMS_TAB, true, false);
+}
+
+void ProblemsTab::OnCheckOutput(clProcessEvent& event) { m_checkOutput << event.GetOutput(); }
+
+void ProblemsTab::OnCheckEnded(clProcessEvent& event)
+{
+    wxUnusedVar(event);
+    wxDELETE(m_checkProcess);
+
+    wxString output;
+    StringUtils::StripTerminalColouring(m_checkOutput, output);
+    // "/path/a.cpp:3:7: warning: 'a' used after it was moved [bugprone-use-after-move]"
+    static const wxRegEx re("^(.+):([0-9]+):([0-9]+): (warning|error): (.*) \\[([^]]+)\\]$", wxRE_ADVANCED);
+    std::vector<Problem> problems;
+    for (wxString line : ::wxStringTokenize(output, "\n", wxTOKEN_STRTOK)) {
+        line.Trim();
+        if (!re.Matches(line)) {
+            continue;
+        }
+        long line_number = 0;
+        long column = 0;
+        re.GetMatch(line, 2).ToCLong(&line_number);
+        re.GetMatch(line, 3).ToCLong(&column);
+        Problem problem;
+        problem.kind = re.GetMatch(line, 4) == "error" ? Problem::Kind::ERROR_KIND : Problem::Kind::WARNING;
+        problem.origin = Problem::Origin::CHECK;
+        problem.path = FileUtils::RealPath(re.GetMatch(line, 1));
+        problem.range = MakeRange(line_number - 1, column - 1);
+        problem.message = wxString::FromUTF8(
+            ErrorText::CleanMessage(re.GetMatch(line, 5).ToStdString(wxConvUTF8)));
+        problem.source = _("Check My Code");
+        problems.push_back(std::move(problem));
+    }
+    const size_t count = problems.size();
+    m_model.SetCheck(std::move(problems));
+    ScheduleUpdate();
+    if (count > 0) {
+        clGetManager()->SetStatusMessage(wxString::Format(_("Check My Code found %zu problems"), count), 10);
+    } else if (output.Contains("error:")) {
+        clGetManager()->SetStatusMessage(_("Check My Code could not read the file"), 10);
+    } else {
+        clGetManager()->SetStatusMessage(_("Check My Code found nothing"), 10);
+    }
+}
+
+void ProblemsTab::OnAddLibrary(const wxString& header)
+{
+    wxCommandEvent event{wxEVT_MENU, XRCID("add_library")};
+    event.SetString(header);
+    EventNotifier::Get()->TopFrame()->GetEventHandler()->AddPendingEvent(event);
 }
 
 void ProblemsTab::OnRunOutputChanged(clCommandEvent& event)
@@ -259,8 +573,8 @@ void ProblemsTab::OnRunOutputChanged(clCommandEvent& event)
                 problem.path = FileUtils::RealPath(path);
             }
         }
-        problem.range = MakeRange(error.line - 1, error.column - 1);
-        problem.message = wxString::FromUTF8(error.message);
+        problem.range = MakeRange(error.line > 0 ? error.line - 1 : -1, error.column - 1);
+        problem.message = wxString::FromUTF8(ErrorText::CleanMessage(error.message));
         problem.source = _("Last run");
         problems.push_back(std::move(problem));
     }
@@ -281,6 +595,8 @@ void ProblemsTab::OnWorkspaceClosed(clWorkspaceEvent& event)
     event.Skip();
     m_model.SetBuild({});
     m_model.SetRun({});
+    m_model.SetCheck({});
+    LSP::Manager::GetInstance().SetBuildProblems({});
     ScheduleUpdate();
 }
 
@@ -400,12 +716,31 @@ void ProblemsTab::UpdateList()
         wxVector<wxVariant> cols;
         cols.push_back(::MakeBitmapIndexText(kind.label, kind.bitmap));
         if (problem.GetLine() >= 0) {
-            name << ":" << (problem.GetLine() + 1);
+            name << "   "
+                 << wxString::FromUTF8(ErrorText::LineAndColumn(
+                        problem.GetLine() + 1,
+                        problem.origin == Problem::Origin::RUN && problem.range.GetStart().GetCharacter() == 0
+                            ? 0
+                            : problem.range.GetStart().GetCharacter() + 1));
         }
         cols.push_back(name);
+        wxString message = problem.message.BeforeFirst('\n');
+        if (!problem.note.empty()) {
+            message = problem.note + ":  " + message;
+        }
+        if (!problem.hint.empty()) {
+            message << "     " << _("Try this: ") << problem.hint;
+        }
+        cols.push_back(message);
         cols.push_back(problem.source);
-        cols.push_back(problem.message.BeforeFirst('\n'));
-        m_list->AppendItem(cols);
+        const wxDataViewItem item = m_list->AppendItem(cols);
+        if (problem.GetLine() >= 0) {
+            m_list->SetItemTextColour(
+                item,
+                clTheme::Readable(clTheme::Get(clThemeColour::kLink), clTheme::Get(clThemeColour::kPanelBg)),
+                1);
+            m_list->SetItemBold(item, true, 1);
+        }
         // The line changes while the user types above the problem: use the nearest one with the same text
         if (old_selection && old_selection->path == problem.path && old_selection->message == problem.message &&
             old_selection->origin == problem.origin) {
@@ -437,10 +772,9 @@ void ProblemsTab::UpdateList()
     if (!note.empty()) {
         wxVector<wxVariant> cols;
         cols.push_back(::MakeBitmapIndexText(wxEmptyString, wxNOT_FOUND));
-        for (int i = 0; i < 2; ++i) {
-            cols.push_back(wxString());
-        }
+        cols.push_back(wxString());
         cols.push_back(note);
+        cols.push_back(wxString());
         m_list->AppendItem(cols);
     }
 }
@@ -470,9 +804,15 @@ void ProblemsTab::OpenSelectedProblem()
         return;
     }
     const Problem problem = *selected;
+    if (!problem.library.empty() && problem.path.empty()) {
+        OnAddLibrary(problem.library);
+        return;
+    }
     if (problem.path.empty() || problem.GetLine() < 0) {
         // For example an error of the linker
-        ManagerST::Get()->ShowOutputPane(BUILD_WIN, true, false);
+        if (problem.origin == Problem::Origin::BUILD) {
+            ManagerST::Get()->ShowOutputPane(BUILD_WIN, true, false);
+        }
         return;
     }
 
@@ -514,9 +854,13 @@ wxString ProblemsTab::FormatProblem(const Problem& problem) const
 {
     wxString text = problem.path;
     if (problem.GetLine() >= 0) {
-        text << ":" << (problem.GetLine() + 1);
+        text << ":" << (problem.GetLine() + 1) << ":" << (problem.range.GetStart().GetCharacter() + 1);
     }
-    return text << ": " << GetKindInfo(problem.kind).label.Lower() << ": " << problem.message;
+    text << ": " << GetKindInfo(problem.kind).label.Lower() << ": " << problem.message;
+    if (!problem.hint.empty()) {
+        text << " (" << _("Try this: ") << problem.hint << ")";
+    }
+    return text;
 }
 
 void ProblemsTab::ShowItemMenu()
@@ -526,12 +870,18 @@ void ProblemsTab::ShowItemMenu()
     }
     wxMenu menu;
     menu.Append(XRCID("problems_open"), _("Go to Code"));
+    const wxString library = GetSelectedProblem()->library;
+    if (!library.empty()) {
+        menu.Append(XRCID("problems_add_library"), _("Add Library..."));
+    }
     menu.AppendSeparator();
     menu.Append(XRCID("problems_copy"), _("Copy"));
     menu.Append(XRCID("problems_copy_all"), _("Copy All"));
     const int selection = m_list->GetPopupMenuSelectionFromUser(menu);
     if (selection == XRCID("problems_open")) {
         OpenSelectedProblem();
+    } else if (selection == XRCID("problems_add_library")) {
+        OnAddLibrary(library);
     } else if (selection == XRCID("problems_copy")) {
         // The list can change while the menu is open
         if (const Problem* problem = GetSelectedProblem()) {

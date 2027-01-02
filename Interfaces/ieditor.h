@@ -26,6 +26,7 @@
 #pragma once
 
 #include "LSP/basic_types.h"
+#include "Problems/ProblemCard.hpp"
 #include "browse_record.h"
 #include "cl_calltip.h"
 #include "database/entry.h"
@@ -524,9 +525,9 @@ public:
     /**
      * @brief set a warning marker in the editor with a given text
      */
-    /// Show the message of a problem as a tooltip. A click on it asks for the fixes of the line `fix_line`,
+    /// Show problems in a tooltip. A click on a place goes there, and one on "quick fix" asks for the fixes of the line `fix_line`,
     /// wxNOT_FOUND: there is nothing to click
-    virtual void ShowProblemTip(const wxString& tip, int fix_line) = 0;
+    virtual void ShowProblemTip(const std::vector<ProblemCard>& cards, int fix_line) = 0;
 
     virtual void SetWarningMarker(int lineno, CompilerMessage&& msg) = 0;
 

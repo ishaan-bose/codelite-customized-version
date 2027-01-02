@@ -247,6 +247,7 @@ RunDebugManager::RunDebugManager()
     frame->Bind(wxEVT_MENU, &RunDebugManager::OnRunConfigurations, this, XRCID("run_configurations"));
     frame->Bind(wxEVT_MENU, &RunDebugManager::OnRunFile, this, XRCID("run_current_file"));
     frame->Bind(wxEVT_MENU, &RunDebugManager::OnDebugFile, this, XRCID("debug_current_file"));
+    frame->Bind(wxEVT_MENU, &RunDebugManager::OnRunSafetyChecks, this, XRCID("run_safety_checks"));
     frame->Bind(wxEVT_MENU, &RunDebugManager::OnLogpoint, this, XRCID("insert_logpoint"));
     frame->Bind(wxEVT_MENU, &RunDebugManager::OnHitCount, this, XRCID("set_breakpoint_hit_count"));
     frame->Bind(wxEVT_MENU, &RunDebugManager::OnToggleStepMyCode, this, XRCID("toggle_step_my_code_only"));
@@ -263,7 +264,9 @@ RunDebugManager::RunDebugManager()
     // No default keys: F5, Ctrl-F5 and F7 already work on the current file when there is no
     // workspace, or only a folder
     clKeyboardManager::Get()->AddAccelerator(
-        _("Run"), {{"run_configurations", _("Run Configurations...")}, {"run_current_file", _("Run Current File")}});
+        _("Run"), {{"run_configurations", _("Run Configurations...")},
+                  {"run_current_file", _("Run Current File")},
+                  {"run_safety_checks", _("Run with Safety Checks")}});
     clKeyboardManager::Get()->AddAccelerator(_("Debug"),
                                              {{"debug_current_file", _("Debug Current File")},
                                               {"insert_logpoint", _("Add or Edit Logpoint...")},
@@ -287,6 +290,7 @@ RunDebugManager::~RunDebugManager()
     frame->Unbind(wxEVT_MENU, &RunDebugManager::OnRunConfigurations, this, XRCID("run_configurations"));
     frame->Unbind(wxEVT_MENU, &RunDebugManager::OnRunFile, this, XRCID("run_current_file"));
     frame->Unbind(wxEVT_MENU, &RunDebugManager::OnDebugFile, this, XRCID("debug_current_file"));
+    frame->Unbind(wxEVT_MENU, &RunDebugManager::OnRunSafetyChecks, this, XRCID("run_safety_checks"));
     frame->Unbind(wxEVT_MENU, &RunDebugManager::OnLogpoint, this, XRCID("insert_logpoint"));
     frame->Unbind(wxEVT_MENU, &RunDebugManager::OnHitCount, this, XRCID("set_breakpoint_hit_count"));
     frame->Unbind(wxEVT_MENU, &RunDebugManager::OnToggleStepMyCode, this, XRCID("toggle_step_my_code_only"));
@@ -460,6 +464,13 @@ wxArrayString RunDebugManager::GetCompileCommand(const Session& session, wxStrin
     for (const wxString& option : StringUtils::BuildArgv(options)) {
         command.Add(option);
     }
+    if (session.safety_checks) {
+        // The program stops with a report at the first wrong use of memory, and at other undefined behaviour
+        for (const char* option :
+             {"-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-D_GLIBCXX_ASSERTIONS"}) {
+            command.Add(option);
+        }
+    }
     if (IsC(session.language)) {
         command.Add("-lm");
         command.Add("-pthread");
@@ -523,6 +534,7 @@ bool RunDebugManager::DoStart(clEditor* editor, Action action, const wxString& t
     session.action = action;
     session.config = GetConfiguration(session.filename);
     session.test = test;
+    session.safety_checks = m_safetyChecks && IsC(session.language);
     if (!test.empty() && session.language == Lang::RUST) {
         session.config.args = test + " --exact --nocapture --test-threads=1";
     }
@@ -689,7 +701,12 @@ void RunDebugManager::DoRun()
     } else {
         program = {m_session.executable.ToStdString(wxConvUTF8)};
     }
-    const auto env = ShellText::ParseEnvironment(m_session.config.environment.ToStdString(wxConvUTF8));
+    auto env = ShellText::ParseEnvironment(m_session.config.environment.ToStdString(wxConvUTF8));
+    if (m_session.safety_checks) {
+        // The report then shows the line also when the program stops by itself (a failed check of the library)
+        env.insert(env.begin(),
+                   {{"ASAN_OPTIONS", "handle_abort=1:print_legend=0"}, {"UBSAN_OPTIONS", "print_stacktrace=1"}});
+    }
     wxString command = BuildTypedCommand(env, program, m_session.config.args.ToStdString(wxConvUTF8));
     if (wxString why; !clProcessLock::ApplyToShellCommand(command, GetWorkingDirectory(), why)) {
         ShowError(why);
@@ -893,6 +910,9 @@ void RunDebugManager::OnRunIconClicked(clEditorEvent& event)
     if (test.empty()) {
         menu.Append(XRCID("run_current_file"), _("Run"));
         menu.Append(XRCID("debug_current_file"), _("Debug"));
+        if (IsC(GetLanguage(editor->GetFileName().GetFullName()))) {
+            menu.Append(XRCID("run_safety_checks"), _("Run with Safety Checks"));
+        }
         menu.Append(XRCID("run_configurations"), _("Run Configurations..."));
     } else {
         menu.Append(ID_RUN_TEST, _("Run Test"));
@@ -997,6 +1017,27 @@ void RunDebugManager::OnRunFile(wxCommandEvent& event)
     if (!StartProjectOfFile("execute_no_debug")) {
         DoStart(GetActiveEditor(), Action::RUN);
     }
+}
+
+void RunDebugManager::OnRunSafetyChecks(wxCommandEvent& event)
+{
+    wxUnusedVar(event);
+    clEditor* editor = GetActiveEditor();
+    CHECK_PTR_RET(editor);
+    if (!IsC(GetLanguage(editor->GetFileName().GetFullName()))) {
+        SetStatusMessage(_("Safety checks work with C and C++ files"));
+        return;
+    }
+#ifdef __WXMSW__
+    wxString toolchain;
+    if (!GetCompilerCommand(Lang::CXX, &toolchain).Lower().Contains("clang")) {
+        ShowError(_("On Windows, the safety checks need the Clang compiler. GCC for Windows does not have them."));
+        return;
+    }
+#endif
+    m_safetyChecks = true;
+    DoStart(editor, Action::RUN);
+    m_safetyChecks = false;
 }
 
 void RunDebugManager::OnDebugFile(wxCommandEvent& event)

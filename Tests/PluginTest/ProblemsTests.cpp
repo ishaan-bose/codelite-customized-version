@@ -180,6 +180,7 @@ TEST_CASE("ClangdChecks::BuildConfig")
 {
     ClangdChecks::Options options;
     options.unused_code = false;
+    options.common_mistakes = false;
     CHECK_FALSE(ClangdChecks::BuildConfig(options, "").Contains("\nDiagnostics"));
 
     options.unused_code = true;

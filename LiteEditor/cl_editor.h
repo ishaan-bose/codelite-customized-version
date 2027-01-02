@@ -788,7 +788,7 @@ public:
     void UnHighlightAll() override;
 
     // compiler warnings and errors
-    void ShowProblemTip(const wxString& tip, int fix_line) override;
+    void ShowProblemTip(const std::vector<ProblemCard>& cards, int fix_line) override;
     void SetWarningMarker(int lineno, CompilerMessage&& msg) override;
     void SetErrorMarker(int lineno, CompilerMessage&& msg) override;
     void DelAllCompilerMarkers() override;
@@ -1181,7 +1181,8 @@ private:
     bool ClickRunIcon(int line);
     /// The click on the icon of the run margin or of the light bulb margin
     void ClickMarginIcon(int margin, int line);
-    void OnProblemTipClicked(wxMouseEvent& event);
+    void OnProblemTipFix(clCommandEvent& event);
+    void OnProblemTipGoTo(clCommandEvent& event);
     void MoveBreakpoint(int from_line, int to_line);
     void EndBreakpointDrag();
     /// Find the link under the mouse, a click slightly beside the word is accepted. Return its position or wxNOT_FOUND

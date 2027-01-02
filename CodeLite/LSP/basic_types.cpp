@@ -284,6 +284,17 @@ void Diagnostic::FromJSON(const JSONItem& json)
         m_severity = DiagnosticSeverity::Error;
     }
     m_source = json.namedObject("source").toString();
+    // A number for some servers
+    m_code = json.namedObject("code").isString() ? json.namedObject("code").toString() : wxString();
+    const JSONItem places = json.namedObject("relatedInformation");
+    m_places.clear();
+    for (int i = 0; i < places.arraySize(); ++i) {
+        const JSONItem item = places.arrayItem(i);
+        DiagnosticPlace place;
+        place.location.FromJSON(item.namedObject("location"));
+        place.message = item.namedObject("message").toString();
+        m_places.push_back(std::move(place));
+    }
     const JSONItem tags = json.namedObject("tags");
     m_unnecessary = false;
     for (int i = 0; i < tags.arraySize(); ++i) {

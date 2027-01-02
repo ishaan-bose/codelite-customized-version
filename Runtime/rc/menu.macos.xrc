@@ -797,6 +797,9 @@
       <object class="wxMenuItem" name="run_current_file">
         <label>Run Current &amp;File</label>
       </object>
+      <object class="wxMenuItem" name="run_safety_checks">
+        <label>Run with Safety Checks</label>
+      </object>
       <object class="wxMenuItem" name="build_n_run_active_project">
         <label>Bui&amp;ld and Run Project</label>
       </object>
@@ -1095,6 +1098,9 @@
     </object>
     <object class="wxMenuItem" name="lsp_code_actions">
       <label>Quick Fix...</label>
+    </object>
+    <object class="wxMenuItem" name="check_my_code">
+      <label>Check My Code</label>
     </object>
     <object class="wxMenu" name="code_refactor_menu">
       <label>Refactor</label>

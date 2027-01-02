@@ -1,5 +1,7 @@
 #include "Problems/ProblemsModel.hpp"
 
+#include "Problems/ErrorText.hpp"
+
 #include <algorithm>
 #include <iterator>
 #include <tuple>
@@ -11,7 +13,11 @@ Problem FromDiagnostic(const wxString& path, const LSP::Diagnostic& diagnostic)
     Problem problem;
     problem.path = path;
     problem.range = diagnostic.GetRange();
-    problem.message = diagnostic.GetMessage();
+    const std::string message = diagnostic.GetMessage().ToStdString(wxConvUTF8);
+    problem.message = wxString::FromUTF8(ErrorText::CleanMessage(message));
+    problem.hint = wxString::FromUTF8(
+        ErrorText::PlainHint(diagnostic.GetCode().ToStdString(wxConvUTF8), message, std::string()));
+    problem.note = diagnostic.GetNote();
     problem.source = diagnostic.GetSource();
     switch (diagnostic.GetSeverity()) {
     case LSP::DiagnosticSeverity::Error:
@@ -41,7 +47,8 @@ auto SortKey(const Problem& problem)
 bool Problem::operator==(const Problem& other) const
 {
     return kind == other.kind && origin == other.origin && path == other.path && range == other.range &&
-           message == other.message && source == other.source;
+           message == other.message && source == other.source && hint == other.hint &&
+           note == other.note;
 }
 
 void ProblemsModel::SetLive(const wxString& path, const std::vector<LSP::Diagnostic>& diagnostics)
@@ -94,6 +101,8 @@ void ProblemsModel::SetBuild(std::vector<Problem> problems)
 
 void ProblemsModel::SetRun(std::vector<Problem> problems) { m_run = std::move(problems); }
 
+void ProblemsModel::SetCheck(std::vector<Problem> problems) { m_check = std::move(problems); }
+
 void ProblemsModel::ReplaceBuildProblems(const wxString& path, const std::vector<Problem>& live)
 {
     auto has_live_problem = [&live](const Problem& build) {
@@ -112,6 +121,7 @@ std::vector<Problem> ProblemsModel::GetProblems() const
 {
     std::vector<Problem> problems = m_build;
     problems.insert(problems.end(), m_run.begin(), m_run.end());
+    problems.insert(problems.end(), m_check.begin(), m_check.end());
     for (const auto& [_, live] : m_live) {
         problems.insert(problems.end(), live.begin(), live.end());
     }

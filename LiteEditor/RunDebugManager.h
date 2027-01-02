@@ -74,6 +74,8 @@ private:
     /// When this file is a part of the open Xmake or Cargo project: run this command for the project
     bool StartProjectOfFile(const char* command);
     void OnRunFile(wxCommandEvent& event);
+    /// Build the current C or C++ file with the run time checks of the compiler, and run it
+    void OnRunSafetyChecks(wxCommandEvent& event);
     void OnDebugFile(wxCommandEvent& event);
     void OnLogpoint(wxCommandEvent& event);
     void OnHitCount(wxCommandEvent& event);
@@ -105,6 +107,7 @@ private:
         SourceScan::Language language = SourceScan::Language::NONE;
         Action action = Action::RUN;
         RunConfiguration config;
+        bool safety_checks = false;
     };
 
     Session m_session;
@@ -115,5 +118,6 @@ private:
     wxTimer m_run_timer;
     bool m_use_current_file = false;
     wxString m_offered_project;
+    bool m_safetyChecks = false; // for the next start
     std::map<wxString, RunConfiguration> m_configurations; // by file name
 };

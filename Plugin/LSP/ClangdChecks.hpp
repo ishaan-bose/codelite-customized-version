@@ -18,6 +18,7 @@ namespace ClangdChecks
 {
 struct Options {
     bool unused_code = true;
+    bool common_mistakes = true; // warnings for silly mistakes, and CodeLite's own checks
     bool bugs = false;
     bool performance = false;
     bool modernize = false;
