@@ -1,0 +1,44 @@
+name: gtk-trial
+on:
+  push:
+    branches: ['claude/project-thread-c2j2t7']
+    paths: ['.github/gtk-trial/**', '.github/workflows/gtk-trial.yml']
+jobs:
+  tiny:
+    runs-on: windows-latest
+    steps:
+    - uses: msys2/setup-msys2@v2
+      with:
+        msystem: clang64
+        update: false
+        release: false
+        pacboy: >-
+          clang:p
+          pkgconf:p
+          wxwidgets3.4-gtk3:p
+          wxwidgets3.4-msw:p
+          ntldd:p
+          adwaita-icon-theme:p
+    - uses: actions/checkout@v4
+    - name: Build the tiny app twice
+      shell: msys2 {0}
+      run: |
+        cd .github/gtk-trial
+        pacman -Ql mingw-w64-clang-x86_64-wxwidgets3.4-gtk3 mingw-w64-clang-x86_64-wxwidgets3.4-msw | grep -E 'wx-config|bin/' | head -40
+        ls /clang64/bin/wx-config* /clang64/lib/wx/config
+        for kind in gtk3 msw; do
+          cfg=$(ls /clang64/lib/wx/config/*${kind}*unicode*3.4* | head -1)
+          echo "$kind uses $cfg"
+          clang++ -std=c++20 tiny.cpp -o tiny-$kind.exe $($cfg --cxxflags) $($cfg --libs stc,aui,core,base)
+        done
+        echo "libraries the GTK build needs:"; ntldd -R tiny-gtk3.exe | grep -i clang64 | awk '{print $3}' | sort -u > deps.txt; wc -l < deps.txt
+        du -ch $(cygpath -u -f deps.txt) | tail -1
+        cygpath -w /clang64/bin > bindir.txt
+    - name: Take the pictures
+      shell: pwsh
+      run: |
+        cd .github\gtk-trial
+        pip install --quiet pillow
+        Set-DisplayResolution -Width 1920 -Height 1080 -Force
+        $env:PATH = "$(Get-Content bindir.txt);$env:PATH"
+        python shots.py .\tiny-msw.exe .\tiny-gtk3.exe
