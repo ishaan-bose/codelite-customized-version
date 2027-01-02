@@ -17,7 +17,7 @@ jobs:
       with:
         name: codelite-fork-installer
         path: inst
-        run-id: 53168267867
+        run-id: 53282411540
         github-token: ${{ github.token }}
     - shell: pwsh
       run: |
