@@ -84,7 +84,7 @@ if(UNIX AND NOT APPLE)
                                              BUILD_WITH_INSTALL_RPATH FALSE)
 endif(UNIX AND NOT APPLE)
 
-if(MINGW)
+if(MINGW AND NOT CL_WIN_GTK)
   execute_process(
     COMMAND sh -c
             'ls ${WXWIN}/lib/clang*_dll/wxmsw*u_clang*custom.dll|tail -1'
@@ -107,7 +107,7 @@ if(MINGW)
     COMMAND cmake -E copy_if_different $<TARGET_RUNTIME_DLLS:wxcrafter>
             $<TARGET_FILE_DIR:wxcrafter>
     COMMAND_EXPAND_LISTS)
-endif(MINGW)
+endif()
 
 if(WXC_APP AND NOT MINGW)
   set(CPACK_DEB_COMPONENT_INSTALL 1)

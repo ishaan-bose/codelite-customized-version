@@ -48,7 +48,7 @@ if(UNIX AND NOT APPLE)
 endif(UNIX AND NOT APPLE)
 
 # Copy Dlls near executable
-if(MINGW)
+if(MINGW AND NOT CL_WIN_GTK)
   execute_process(
     COMMAND sh -c
             'ls ${WXWIN}/lib/clang*_dll/wxmsw*u_clang*custom.dll|tail -1'

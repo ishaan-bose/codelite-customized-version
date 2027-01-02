@@ -55,6 +55,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+option(CL_WIN_GTK "Trial: build on Windows with wxGTK" OFF)
 option(BUILD_TESTING "Build test executables" OFF)
 
 # Set this option to "ON" in order to get CMake standard/expected behavior
@@ -1142,7 +1143,7 @@ if(NOT WXC_APP)
   codelite_install_svgs()
 endif()
 
-if(MINGW)
+if(MINGW AND NOT CL_WIN_GTK)
   # determine MSYS2 path
   file(WRITE ${CMAKE_BINARY_DIR}/msys2-environment "export WXWIN=${WXWIN}\n")
   file(APPEND ${CMAKE_BINARY_DIR}/msys2-environment

@@ -29,7 +29,13 @@ jobs:
         for kind in gtk3 msw; do
           cfg=$(ls /clang64/lib/wx/config/*${kind}*unicode*3.4* | head -1)
           echo "$kind uses $cfg"
-          clang++ -std=c++20 tiny.cpp -o tiny-$kind.exe $($cfg --cxxflags) $($cfg --libs stc,aui,core,base)
+          res=
+          if [ $kind = msw ]; then
+            echo '#include "wx/msw/wx.rc"' > app.rc
+            windres app.rc -o app.res.o $($cfg --cxxflags | tr ' ' '\n' | grep -E '^-(I|D)')
+            res=app.res.o
+          fi
+          clang++ -std=c++20 tiny.cpp $res -o tiny-$kind.exe $($cfg --cxxflags) $($cfg --libs stc,aui,core,base) 2>/dev/null
         done
         echo "libraries the GTK build needs:"; ntldd -R tiny-gtk3.exe | grep -i clang64 | awk '{print $3}' | sort -u > deps.txt; wc -l < deps.txt
         du -ch $(cygpath -u -f deps.txt) | tail -1
