@@ -361,6 +361,7 @@ void clThemeNative::Apply(const clThemePalette* palette, bool dark, const clThem
 #include <cwchar>
 #include <optional>
 #include <string>
+#include <wx/aui/auibar.h>
 #include <wx/frame.h>
 #include <wx/menu.h>
 #include <wx/msw/darkmode.h>
@@ -726,7 +727,9 @@ public:
             auto window = dynamic_cast<wxWindow*>(event.GetEventObject());
             // A parent with a font of its own gives it to its children
             const wxWindow* parent = window ? window->GetParent() : nullptr;
-            if (window && (!parent || window->IsTopLevel() || parent->GetFont() == chosen_font)) {
+            // A toolbar takes a font of its own, also for the controls in it: they need the chosen one too
+            if (window && (!parent || window->IsTopLevel() || parent->GetFont() == chosen_font ||
+                           dynamic_cast<const wxAuiToolBar*>(parent))) {
                 window->SetFont(chosen_font);
             }
         }

@@ -121,8 +121,22 @@ jobs:
           if (-not (Test-Path "C:\codelite-fork-test\$name")) { throw "$name is not installed" }
         }
 
+    - name: Show content of installation
+      shell: bash
+      run: ls -lR /c/codelite-fork-test
+
+    # Last, so that a failing test does not keep the installer from being made and tried. A test that waits for a window
+    # nobody can see would otherwise run for hours
+    - name: Test
+      timeout-minutes: 20
+      shell: msys2 {0}
+      run: |
+        cd .build-release
+        ctest --output-on-failure --timeout 120
+
     # CodeLite at several zoom levels: fails when a text is cut off or did not follow the zoom
     - name: Check the layout at several zoom levels
+      if: success() || failure()
       shell: pwsh
       run: |
         pip install --quiet pillow
@@ -136,16 +150,3 @@ jobs:
       with:
         name: codelite-ui-check
         path: ${{ runner.temp }}/ui-check
-
-    - name: Show content of installation
-      shell: bash
-      run: ls -lR /c/codelite-fork-test
-
-    # Last, so that a failing test does not keep the installer from being made and tried. A test that waits for a window
-    # nobody can see would otherwise run for hours
-    - name: Test
-      timeout-minutes: 20
-      shell: msys2 {0}
-      run: |
-        cd .build-release
-        ctest --output-on-failure --timeout 120
