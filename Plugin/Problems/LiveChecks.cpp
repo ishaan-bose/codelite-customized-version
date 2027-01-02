@@ -122,9 +122,9 @@ void Add(const wxString& path, std::vector<LSP::Diagnostic>& diagnostics)
 
     if (ClangdChecks::ReadOptions().common_mistakes) {
         for (const auto& finding : SillyChecks::Check(text, type == FileExtManager::TypeHeader)) {
-            LSP::Diagnostic diagnostic{LSP::Range{{finding.line, finding.column},
-                                                  {finding.line, finding.column + finding.length}},
-                                       wxString::FromUTF8(finding.message)};
+            LSP::Diagnostic diagnostic{
+                LSP::Range{{finding.line, finding.column}, {finding.line, finding.column + finding.length}},
+                wxString::FromUTF8(finding.message)};
             diagnostic.SetSeverity(LSP::DiagnosticSeverity::Warning);
             diagnostic.SetCode(wxString::FromUTF8(finding.code));
             diagnostic.SetSource("CodeLite");

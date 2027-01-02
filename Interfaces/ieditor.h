@@ -525,8 +525,8 @@ public:
     /**
      * @brief set a warning marker in the editor with a given text
      */
-    /// Show problems in a tooltip. A click on a place goes there, and one on "quick fix" asks for the fixes of the line `fix_line`,
-    /// wxNOT_FOUND: there is nothing to click
+    /// Show problems in a tooltip. A click on a place goes there, and one on "quick fix" asks for the fixes of the line
+    /// `fix_line`, wxNOT_FOUND: there is nothing to click
     virtual void ShowProblemTip(const std::vector<ProblemCard>& cards, int fix_line) = 0;
 
     virtual void SetWarningMarker(int lineno, CompilerMessage&& msg) = 0;

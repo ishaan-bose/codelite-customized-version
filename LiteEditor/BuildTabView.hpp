@@ -71,6 +71,8 @@ protected:
     void OpenEditor(const wxString& filename, int line, int col, const wxString& wd = {});
     void OpenEditor(std::shared_ptr<LineClientData> line_info);
     void InitialiseView();
+    /// Mark the "file:line:column" of the errors and warnings, from this line of the view
+    void HighlightPlaces(size_t from_line);
     void OnThemeChanged(wxCommandEvent& e);
 
     /// Find the errors in a line of Rust. `clean_line` has no colours. Returns nullptr when it is another line

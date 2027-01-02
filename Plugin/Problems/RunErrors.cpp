@@ -59,7 +59,8 @@ void ParseCrashes(const std::string& text, std::vector<Error>& errors)
                     said += ": " + lines[i + 1].substr(lines[i + 1].find_first_not_of(" ", what + 7));
                 }
             }
-        } else if (line.find("double free") != std::string::npos && line.find("AddressSanitizer") == std::string::npos) {
+        } else if (line.find("double free") != std::string::npos &&
+                   line.find("AddressSanitizer") == std::string::npos) {
             said = "The same memory was deleted twice: two owners delete it";
         } else if (line.find("Assertion '__n < this->size()' failed") != std::string::npos) {
             said = "An index is past the end of a vector or a string";

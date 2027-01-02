@@ -2,7 +2,6 @@
 
 #include "BlockTimer.hpp"
 #include "ClangdChecks.hpp"
-#include "Problems/LiveChecks.hpp"
 #include "LSP/CallHierarchyRequest.hpp"
 #include "LSP/CodeActionRequest.hpp"
 #include "LSP/CodeActionResolveRequest.hpp"
@@ -41,6 +40,7 @@
 #include "LSP/WorkspaceExecuteCommand.hpp"
 #include "LSP/WorkspaceSymbolRequest.hpp"
 #include "Platform/Platform.hpp"
+#include "Problems/LiveChecks.hpp"
 #include "Rust/clCargoProject.hpp"
 #include "StringUtils.h"
 #include "clWorkspaceManager.h"

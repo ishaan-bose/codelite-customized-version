@@ -6,12 +6,12 @@
 #include "FileSystemWorkspace/clFileSystemWorkspace.hpp"
 #include "FileSystemWorkspace/clFileSystemWorkspaceView.hpp"
 #include "LSP/DiagnosticsData.hpp"
-#include "Problems/ErrorText.hpp"
 #include "LSP/LSPEvent.h"
 #include "LSP/PythonTools.hpp"
 #include "LSP/RustAnalyzer.hpp"
 #include "LSPOutlineViewDlg.h"
 #include "LanguageServerConfig.h"
+#include "Problems/ErrorText.hpp"
 #include "Python/clPython.hpp"
 #include "Rust/clCargoProject.hpp"
 #include "StringUtils.h"
@@ -1834,49 +1834,72 @@ void Manager::OnSetDiagnostics(LSPEvent& event)
     IEditor* editor = FindEditor(event);
     if (editor) {
         LSP_DEBUG() << "Setting diagnostics for file:" << editor->GetRemotePathOrLocal() << endl;
-        // always clear old markers
-        editor->DelAllCompilerMarkers();
         m_diagnostics[editor->GetRemotePathOrLocal()] = event.GetDiagnostics();
-        ShowUnusedCode(editor);
-        UnderlineProblems(editor);
-
-        // The editor keeps one message for each line: the last one. So the errors come last
-        std::vector<LSP::Diagnostic> diagnostics = event.GetDiagnostics();
-        std::ranges::stable_sort(diagnostics, std::ranges::greater{}, [](const LSP::Diagnostic& d) {
-            return static_cast<int>(d.GetSeverity());
-        });
-        for (const LSP::Diagnostic& d : diagnostics) {
-            if (d.IsUnnecessary() && d.GetSeverity() == LSP::DiagnosticSeverity::Hint) {
-                // The grey text is enough
-                continue;
-            }
-            if (IsNote(d)) {
-                continue;
-            }
-            // LSP uses 1 based line numbers
-            wxString text = wxString::FromUTF8(ErrorText::LineAndColumn(d.GetRange().GetStart().GetLine() + 1,
-                                                                        d.GetRange().GetStart().GetCharacter() + 1));
-            text << "\n\n" << wxString::FromUTF8(ErrorText::CleanMessage(d.GetMessage().ToStdString(wxConvUTF8)));
-            if (!d.GetNote().empty()) {
-                text << "\n" << d.GetNote();
-            }
-            CompilerMessage cm{text, std::make_unique<DiagnosticsData>(d)};
-            switch (d.GetSeverity()) {
-            case LSP::DiagnosticSeverity::Error:
-                editor->SetErrorMarker(d.GetRange().GetStart().GetLine(), std::move(cm));
-                break;
-            case LSP::DiagnosticSeverity::Warning:
-            case LSP::DiagnosticSeverity::Information:
-            case LSP::DiagnosticSeverity::Hint:
-                editor->SetWarningMarker(d.GetRange().GetStart().GetLine(), std::move(cm));
-                break;
-            }
-        }
+        RedrawMarkers(editor);
         m_bulbs.new_problems.insert(editor->GetRemotePathOrLocal());
         // The server parsed the file: the types may be different now
         RequestInlayHints(editor);
     } else {
         LSP_DEBUG() << "Setting diagnostics: could not locate editor for file:" << event.GetFileName() << endl;
+    }
+}
+
+void Manager::RedrawMarkers(IEditor* editor)
+{
+    // always clear old markers
+    editor->DelAllCompilerMarkers();
+    ShowUnusedCode(editor);
+    UnderlineProblems(editor);
+
+    // The lines with an error of the last build. A message of the server for the same line wins
+    for (const auto& [range, problem] : GetBuildProblems(editor)) {
+        const ProblemCard& card = problem->card;
+        wxString text = wxString::FromUTF8(ErrorText::LineAndColumn(card.place.line, card.place.column));
+        text << "\n\n" << card.message;
+        CompilerMessage cm{text, nullptr};
+        const int line = card.place.line - 1;
+        if (card.is_error) {
+            editor->SetErrorMarker(line, std::move(cm));
+        } else {
+            editor->SetWarningMarker(line, std::move(cm));
+        }
+    }
+
+    // The editor keeps one message for each line: the last one. So the errors come last
+    const auto iter = m_diagnostics.find(editor->GetRemotePathOrLocal());
+    if (iter == m_diagnostics.end()) {
+        return;
+    }
+    std::vector<LSP::Diagnostic> diagnostics = iter->second;
+    std::ranges::stable_sort(diagnostics, std::ranges::greater{}, [](const LSP::Diagnostic& d) {
+        return static_cast<int>(d.GetSeverity());
+    });
+    for (const LSP::Diagnostic& d : diagnostics) {
+        if (d.IsUnnecessary() && d.GetSeverity() == LSP::DiagnosticSeverity::Hint) {
+            // The grey text is enough
+            continue;
+        }
+        if (IsNote(d)) {
+            continue;
+        }
+        // LSP uses 1 based line numbers
+        wxString text = wxString::FromUTF8(ErrorText::LineAndColumn(
+            d.GetRange().GetStart().GetLine() + 1, d.GetRange().GetStart().GetCharacter() + 1));
+        text << "\n\n" << wxString::FromUTF8(ErrorText::CleanMessage(d.GetMessage().ToStdString(wxConvUTF8)));
+        if (!d.GetNote().empty()) {
+            text << "\n" << d.GetNote();
+        }
+        CompilerMessage cm{text, std::make_unique<DiagnosticsData>(d)};
+        switch (d.GetSeverity()) {
+        case LSP::DiagnosticSeverity::Error:
+            editor->SetErrorMarker(d.GetRange().GetStart().GetLine(), std::move(cm));
+            break;
+        case LSP::DiagnosticSeverity::Warning:
+        case LSP::DiagnosticSeverity::Information:
+        case LSP::DiagnosticSeverity::Hint:
+            editor->SetWarningMarker(d.GetRange().GetStart().GetLine(), std::move(cm));
+            break;
+        }
     }
 }
 
@@ -1992,8 +2015,7 @@ Manager::GetBuildProblems(IEditor* editor) const
     auto ctrl = editor->GetCtrl();
     for (const BuildProblem& problem : iter->second) {
         const int line = problem.card.place.line - 1;
-        if (line < 0 || line >= ctrl->GetLineCount() ||
-            ctrl->GetLine(line).Trim().Trim(false) != problem.line_text) {
+        if (line < 0 || line >= ctrl->GetLineCount() || ctrl->GetLine(line).Trim().Trim(false) != problem.line_text) {
             continue;
         }
         const int start = ctrl->GetLineIndentPosition(line);
@@ -2011,7 +2033,7 @@ void Manager::SetBuildProblems(std::map<wxString, std::vector<BuildProblem>> pro
     IEditor::List_t editors;
     clGetManager()->GetAllEditors(editors);
     for (IEditor* editor : editors) {
-        UnderlineProblems(editor);
+        RedrawMarkers(editor);
     }
 }
 
@@ -2115,9 +2137,8 @@ bool Manager::ShowProblemTip(IEditor* editor)
         }
     }
     // The errors first, and the cause before what follows from it
-    std::ranges::stable_sort(cards, std::greater<>{}, [](const ProblemCard& card) {
-        return std::pair{card.start_here, card.is_error};
-    });
+    std::ranges::stable_sort(
+        cards, std::greater<>{}, [](const ProblemCard& card) { return std::pair{card.start_here, card.is_error}; });
     for (const auto& [range, problem] : GetBuildProblems(editor)) {
         if (pos >= range.first && pos < range.second) {
             cards.push_back(problem->card);

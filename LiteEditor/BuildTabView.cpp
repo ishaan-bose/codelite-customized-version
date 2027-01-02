@@ -63,6 +63,7 @@ wxString GetSelectedRange(wxStyledTextCtrl* ctrl, int start_pos, int end_pos)
 constexpr int LINE_MARKER = 7;
 constexpr int NUMBER_MARGIN_ID = 1;
 constexpr int SYMBOLS_MARGIN_SEP_ID = 4;
+constexpr int INDICATOR_PLACE = 8; // the "file:line:column" of an error or a warning
 
 /// Provide a helper that strips ANSI codes from the text
 class MyEventsHandler : public clEditEventsHandler
@@ -86,6 +87,48 @@ public:
         ::CopyToClipboard(text);
     }
 };
+
+/// Where the "file:12:5" or "file(12,5)" of a line is, in bytes: {start, length}. {0, 0} when it has none
+std::pair<int, int> FindPlaceInLine(std::string_view line, int line_number)
+{
+    if (line_number <= 0) {
+        return {0, 0};
+    }
+    const std::string number = std::to_string(line_number);
+    size_t at = std::string_view::npos;
+    for (const char separator : {':', '('}) {
+        at = std::min(at, line.find(separator + number));
+    }
+    if (at == std::string_view::npos) {
+        return {0, 0};
+    }
+
+    // The column after the line
+    size_t end = at + 1 + number.size();
+    if (end + 1 < line.size() && (line[end] == ':' || line[end] == ',') && isdigit((unsigned char)line[end + 1])) {
+        ++end;
+        while (end < line.size() && isdigit((unsigned char)line[end])) {
+            ++end;
+        }
+    }
+    if (line[at] == '(' && end < line.size() && line[end] == ')') {
+        ++end;
+    }
+
+    // The file name before it: up to a space or a colour code
+    size_t start = at;
+    while (start > 0 && line[start - 1] != ' ' && line[start - 1] != '\t') {
+        --start;
+    }
+    for (size_t escape = line.find("\x1b[", start); escape < at; escape = line.find("\x1b[", start)) {
+        size_t last = escape + 2;
+        while (last < at && !isalpha((unsigned char)line[last])) {
+            ++last;
+        }
+        start = last + 1;
+    }
+    return {static_cast<int>(start), static_cast<int>(end - start)};
+}
 
 } // namespace
 
@@ -141,6 +184,13 @@ void BuildTabView::InitialiseView()
 
         IndicatorSetStyle(INDICATOR_HYPERLINK, wxSTC_INDIC_COMPOSITIONTHICK);
         IndicatorSetForeground(INDICATOR_HYPERLINK, clColours::Blue(lexer->IsDark()));
+        // The place of a problem: where the eye finds it at once
+        IndicatorSetStyle(INDICATOR_PLACE, wxSTC_INDIC_ROUNDBOX);
+        IndicatorSetForeground(INDICATOR_PLACE, clColours::Blue(lexer->IsDark()));
+        IndicatorSetAlpha(INDICATOR_PLACE, 90);
+        IndicatorSetOutlineAlpha(INDICATOR_PLACE, 200);
+        IndicatorSetUnder(INDICATOR_PLACE, true);
+
         // Mark current line
         MarkerDefine(LINE_MARKER, wxSTC_MARK_BACKGROUND);
         MarkerSetBackground(LINE_MARKER, lexer->IsDark() ? *wxWHITE : wxColour("GRAY"));
@@ -167,6 +217,7 @@ wxString BuildTabView::Add(const wxString& output, bool process_last_line)
     size_t cur_line_number = GetLineCount() - 1;
 
     wxString textToAppend;
+    const size_t first_new_line = cur_line_number;
     for (size_t i = 0; i < line_count; i++, cur_line_number++) {
         auto& line = lines[i];
         if (!process_last_line && !line.EndsWith("\n")) {
@@ -304,10 +355,26 @@ wxString BuildTabView::Add(const wxString& output, bool process_last_line)
 
     if (!textToAppend.empty()) {
         AppendText(textToAppend);
+        HighlightPlaces(first_new_line);
     }
 
     SetEditable(false);
     return remainder;
+}
+
+void BuildTabView::HighlightPlaces(size_t from_line)
+{
+    SetIndicatorCurrent(INDICATOR_PLACE);
+    for (const auto* lines : {&m_lineInfo, &m_places}) {
+        for (auto iter = lines->lower_bound(from_line); iter != lines->end(); ++iter) {
+            const wxCharBuffer raw = GetLineRaw(static_cast<int>(iter->first));
+            const auto [start, length] =
+                FindPlaceInLine({raw.data(), raw.length()}, iter->second->match_pattern.line_number);
+            if (length > 0) {
+                IndicatorFillRange(PositionFromLine(static_cast<int>(iter->first)) + start, length);
+            }
+        }
+    }
 }
 
 void BuildTabView::Clear()

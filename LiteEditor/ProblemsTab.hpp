@@ -1,7 +1,7 @@
 #pragma once
 
-#include "LSP/LSPEvent.h"
 #include "AsyncProcess/processreaderthread.h"
+#include "LSP/LSPEvent.h"
 #include "Problems/ProblemsModel.hpp"
 #include "clWorkspaceEvent.hpp"
 #include "cl_command_event.h"

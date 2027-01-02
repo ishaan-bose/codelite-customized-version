@@ -25,6 +25,8 @@ struct WXDLLIMPEXP_SDK Problem {
     wxString symbol;
     wxString class_name;
     wxString library;
+    /// the tool named a line, but no column
+    bool no_column{false};
 
     // Only for the errors of a build. The plugins may need them to find the file
     wxString build_dir;

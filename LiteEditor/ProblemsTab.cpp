@@ -2,25 +2,25 @@
 
 #include "AsyncProcess/asyncprocess.h"
 #include "BuildTab.hpp"
+#include "Keyboard/clKeyboardManager.h"
 #include "LSP/LSPManager.hpp"
 #include "Platform/Platform.hpp"
 #include "Problems/ErrorText.hpp"
-#include "Theme/clTheme.hpp"
-#include "Keyboard/clKeyboardManager.h"
-#include "clSystemPackages.hpp"
-#include "clWorkspaceManager.h"
-#include "fileextmanager.h"
 #include "Problems/RunErrors.hpp"
 #include "RunDebugManager.h"
 #include "Rust/clCargoProject.hpp"
 #include "StringUtils.h"
+#include "Theme/clTheme.hpp"
 #include "aui/clAuiToolBarArt.h"
 #include "bitmap_loader.h"
 #include "clStatusBar.h"
 #include "clStrings.h"
+#include "clSystemPackages.hpp"
 #include "clThemedListCtrl.h"
+#include "clWorkspaceManager.h"
 #include "codelite_events.h"
 #include "event_notifier.h"
+#include "fileextmanager.h"
 #include "fileutils.h"
 #include "frame.h"
 #include "globals.h"
@@ -35,13 +35,13 @@
 #include <set>
 #include <wx/app.h>
 #include <wx/dir.h>
-#include <wx/msgdlg.h>
-#include <wx/regex.h>
-#include <wx/tokenzr.h>
 #include <wx/filename.h>
 #include <wx/menu.h>
+#include <wx/msgdlg.h>
+#include <wx/regex.h>
 #include <wx/sizer.h>
 #include <wx/srchctrl.h>
+#include <wx/tokenzr.h>
 #include <wx/wupdlock.h>
 #include <wx/xrc/xmlres.h>
 
@@ -276,7 +276,7 @@ void ProblemsTab::OnBuildEnded(clBuildEvent& event)
         card.is_error = problem.kind == Problem::Kind::ERROR_KIND;
         card.place.path = problem.path;
         card.place.line = problem.GetLine() + 1;
-        card.place.column = problem.range.GetStart().GetCharacter() + 1;
+        card.place.column = problem.no_column ? 0 : problem.range.GetStart().GetCharacter() + 1;
         card.message = problem.message;
         card.hint = problem.hint;
         card.full = wxString::FromUTF8(explained.full);
@@ -287,8 +287,8 @@ void ProblemsTab::OnBuildEnded(clBuildEvent& event)
             place.column = step.column;
             place.text = wxString::FromUTF8(ErrorText::ShortTypeNames(step.text));
             // The place of the card is not said twice
-            if (place.line != card.place.line || wxFileName(place.path).GetFullName() !=
-                                                     wxFileName(card.place.path).GetFullName()) {
+            if (place.line != card.place.line ||
+                wxFileName(place.path).GetFullName() != wxFileName(card.place.path).GetFullName()) {
                 card.steps.push_back(std::move(place));
             }
         }
@@ -312,6 +312,7 @@ void ProblemsTab::OnBuildEnded(clBuildEvent& event)
         problem.path = full_path(match.file_path, info->root_dir);
         // The compilers count from 1
         problem.range = MakeRange(match.line_number > 0 ? match.line_number - 1 : -1, match.column - 1);
+        problem.no_column = match.column <= 0;
         const std::string message = ProblemsModel::GetBuildMessage(text).ToStdString(wxConvUTF8);
         problem.message = wxString::FromUTF8(ErrorText::CleanMessage(message));
         problem.hint = wxString::FromUTF8(ErrorText::PlainHint({}, message, {}));
@@ -324,6 +325,7 @@ void ProblemsTab::OnBuildEnded(clBuildEvent& event)
             // The error is in a file of a library: show the line of the user that leads to it
             problem.path = full_path(wxString::FromUTF8(explained.place.file), info->root_dir);
             problem.range = MakeRange(explained.place.line - 1, explained.place.column - 1);
+            problem.no_column = explained.place.column <= 0;
             problem.message = wxString::FromUTF8(explained.message);
             problem.hint = wxString::FromUTF8(explained.hint);
             underline(problem, explained);
@@ -357,6 +359,7 @@ void ProblemsTab::OnBuildEnded(clBuildEvent& event)
         } else if (known == by_line.end()) {
             FindPlace(problem);
         }
+        problem.no_column = true;
         underline(problem, explained);
         by_line[index] = std::move(problem);
     }
@@ -497,13 +500,12 @@ void ProblemsTab::OnCheckMyCode(wxCommandEvent& event)
     }
 
     m_checkOutput.clear();
-    m_checkProcess = ::CreateAsyncProcess(
-        this, command, IProcessCreateDefault, wxFileName(m_checkFile).GetPath());
+    m_checkProcess = ::CreateAsyncProcess(this, command, IProcessCreateDefault, wxFileName(m_checkFile).GetPath());
     if (!m_checkProcess) {
         clGetManager()->SetStatusMessage(_("Could not start clang-tidy"), 5);
         return;
     }
-    clGetManager()->SetStatusMessage(_("Checking your code. This can take a minute..."), 30);
+    clGetManager()->SetStatusMessage(_("Checking your code. This can take a minute..."), 3);
     ManagerST::Get()->ShowOutputPane(PROBLEMS_TAB, true, false);
 }
 
@@ -533,8 +535,7 @@ void ProblemsTab::OnCheckEnded(clProcessEvent& event)
         problem.origin = Problem::Origin::CHECK;
         problem.path = FileUtils::RealPath(re.GetMatch(line, 1));
         problem.range = MakeRange(line_number - 1, column - 1);
-        problem.message = wxString::FromUTF8(
-            ErrorText::CleanMessage(re.GetMatch(line, 5).ToStdString(wxConvUTF8)));
+        problem.message = wxString::FromUTF8(ErrorText::CleanMessage(re.GetMatch(line, 5).ToStdString(wxConvUTF8)));
         problem.source = _("Check My Code");
         problems.push_back(std::move(problem));
     }
@@ -719,7 +720,8 @@ void ProblemsTab::UpdateList()
             name << "   "
                  << wxString::FromUTF8(ErrorText::LineAndColumn(
                         problem.GetLine() + 1,
-                        problem.origin == Problem::Origin::RUN && problem.range.GetStart().GetCharacter() == 0
+                        problem.no_column ||
+                                (problem.origin == Problem::Origin::RUN && problem.range.GetStart().GetCharacter() == 0)
                             ? 0
                             : problem.range.GetStart().GetCharacter() + 1));
         }
@@ -736,9 +738,7 @@ void ProblemsTab::UpdateList()
         const wxDataViewItem item = m_list->AppendItem(cols);
         if (problem.GetLine() >= 0) {
             m_list->SetItemTextColour(
-                item,
-                clTheme::Readable(clTheme::Get(clThemeColour::kLink), clTheme::Get(clThemeColour::kPanelBg)),
-                1);
+                item, clTheme::Readable(clTheme::Get(clThemeColour::kLink), clTheme::Get(clThemeColour::kPanelBg)), 1);
             m_list->SetItemBold(item, true, 1);
         }
         // The line changes while the user types above the problem: use the nearest one with the same text
@@ -854,7 +854,10 @@ wxString ProblemsTab::FormatProblem(const Problem& problem) const
 {
     wxString text = problem.path;
     if (problem.GetLine() >= 0) {
-        text << ":" << (problem.GetLine() + 1) << ":" << (problem.range.GetStart().GetCharacter() + 1);
+        text << ":" << (problem.GetLine() + 1);
+        if (!problem.no_column) {
+            text << ":" << (problem.range.GetStart().GetCharacter() + 1);
+        }
     }
     text << ": " << GetKindInfo(problem.kind).label.Lower() << ": " << problem.message;
     if (!problem.hint.empty()) {

@@ -14,6 +14,5 @@ namespace LiveChecks
 WXDLLIMPEXP_SDK void Add(const wxString& path, std::vector<LSP::Diagnostic>& diagnostics);
 
 /// Mark "Start here" on a problem that others follow from. `lines` are the lines of the file
-WXDLLIMPEXP_SDK void MarkFirstCauses(const std::vector<std::string>& lines,
-                                     std::vector<LSP::Diagnostic>& diagnostics);
+WXDLLIMPEXP_SDK void MarkFirstCauses(const std::vector<std::string>& lines, std::vector<LSP::Diagnostic>& diagnostics);
 } // namespace LiveChecks

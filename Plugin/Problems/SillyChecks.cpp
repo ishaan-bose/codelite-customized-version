@@ -29,9 +29,8 @@ bool IsNameChar(char c) { return std::isalnum(static_cast<unsigned char>(c)) || 
 /// The words of the file, without comments and preprocessor lines
 std::vector<Token> Tokenize(const std::string& text)
 {
-    static const char* operators[] = {"<<=", ">>=", "<=>", "->*", "...", "::", "->", "++", "--", "<<", ">>",
-                                      "<=",  ">=",  "==",  "!=",  "&&",  "||", "+=", "-=", "*=", "/=", "%=",
-                                      "&=",  "|=",  "^="};
+    static const char* operators[] = {"<<=", ">>=", "<=>", "->*", "...", "::", "->", "++", "--", "<<", ">>", "<=", ">=",
+                                      "==",  "!=",  "&&",  "||",  "+=",  "-=", "*=", "/=", "%=", "&=", "|=", "^="};
     std::vector<Token> tokens;
     const size_t size = text.size();
     bool line_start = true;
@@ -154,7 +153,8 @@ private:
     void Add(size_t from, size_t to, const char* code, const std::string& message)
     {
         const size_t start = m_tokens[from].pos;
-        const size_t end = m_tokens[std::min(to, m_tokens.size() - 1)].pos + At(std::min(to, m_tokens.size() - 1)).size();
+        const size_t end =
+            m_tokens[std::min(to, m_tokens.size() - 1)].pos + At(std::min(to, m_tokens.size() - 1)).size();
         Finding finding;
         finding.line = static_cast<int>(std::count(m_text.begin(), m_text.begin() + start, '\n'));
         const size_t newline = start == 0 ? std::string::npos : m_text.rfind('\n', start - 1);
@@ -190,8 +190,9 @@ private:
             Add(i + 3,
                 i + 3,
                 "codelite-always-true",
-                "This is always true: " + value + " is not compared with anything. Write the comparison again, as in "
-                                                  "c == 'y' || c == 'Y'");
+                "This is always true: " + value +
+                    " is not compared with anything. Write the comparison again, as in "
+                    "c == 'y' || c == 'Y'");
         }
     }
 

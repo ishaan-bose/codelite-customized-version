@@ -161,8 +161,8 @@ std::string ShortTypeNames(const std::string& message)
         const std::string name = text.substr(open + 1, pos - open - 2);
         const std::string aka = text.substr(pos + 7, end - pos - 7);
         // An aka with a long template name inside says nothing that helps
-        if (WithoutStd(name) == WithoutStd(aka) || (name.find("std::string") != std::string::npos &&
-                                                    aka.find("string<") != std::string::npos)) {
+        if (WithoutStd(name) == WithoutStd(aka) ||
+            (name.find("std::string") != std::string::npos && aka.find("string<") != std::string::npos)) {
             text.erase(pos, end + 2 - pos);
         } else {
             pos = end + 2;
@@ -268,8 +268,15 @@ bool IsSystemFile(const std::string& file_in)
 {
     std::string file = file_in;
     std::replace(file.begin(), file.end(), '\\', '/');
-    for (const char* part : {"/include/c++/", "/lib/gcc/", "/lib/clang/", "/mingw64/include/", "/mingw32/include/",
-                             "/clang64/include/", "/ucrt64/include/", "/Program Files", "/Xcode.app/"}) {
+    for (const char* part : {"/include/c++/",
+                             "/lib/gcc/",
+                             "/lib/clang/",
+                             "/mingw64/include/",
+                             "/mingw32/include/",
+                             "/clang64/include/",
+                             "/ucrt64/include/",
+                             "/Program Files",
+                             "/Xcode.app/"}) {
         if (file.find(part) != std::string::npos) {
             return true;
         }
@@ -308,9 +315,17 @@ bool IsErrorLine(const std::string& line)
 /// A line that GCC prints before the error that it belongs to
 bool IsContextLine(const std::string& line)
 {
-    for (const char* part : {"required from", "required by", "In instantiation of", "In substitution of",
-                             "In member function", "In function", "In constructor", "In lambda function",
-                             "At global scope", "In file included from", "In destructor"}) {
+    for (const char* part : {"required from",
+                             "required by",
+                             "In instantiation of",
+                             "In substitution of",
+                             "In member function",
+                             "In function",
+                             "In constructor",
+                             "In lambda function",
+                             "At global scope",
+                             "In file included from",
+                             "In destructor"}) {
         if (line.find(part) != std::string::npos) {
             return true;
         }
@@ -346,8 +361,8 @@ void ExplainSystemError(const std::string& error, const std::string& context, Bu
              in_context("__tree")) &&
             !type.empty()) {
             result.message = ShortTypeNames(type) + " cannot be a key of a map or a set: it has no operator <.";
-            result.hint = "Write bool operator<(const " + ShortTypeNames(type) + "& a, const " +
-                          ShortTypeNames(type) + "& b), or use std::unordered_map with a hash.";
+            result.hint = "Write bool operator<(const " + ShortTypeNames(type) + "& a, const " + ShortTypeNames(type) +
+                          "& b), or use std::unordered_map with a hash.";
         } else if (!type.empty()) {
             result.message = ShortTypeNames(type) + " cannot be compared with <.";
         }
@@ -389,8 +404,7 @@ BuildExplanation ExplainBuildError(const std::vector<std::string>& lines, size_t
     }
     size_t to = index + 1;
     while (to < lines.size() && to - index < kMaxContext && !IsErrorLine(lines[to])) {
-        if (IsContextLine(lines[to]) && lines[to].find(": note:") == std::string::npos &&
-            !lines[to].starts_with(" ")) {
+        if (IsContextLine(lines[to]) && lines[to].find(": note:") == std::string::npos && !lines[to].starts_with(" ")) {
             break; // the next error starts here
         }
         ++to;
@@ -461,10 +475,15 @@ std::string OwnerName(const std::string& symbol)
 
 std::string LibraryOfSymbol(const std::string& symbol)
 {
-    static const std::pair<const char*, const char*> libraries[] = {
-        {"SDL_", "SDL2/SDL.h"}, {"curl_", "curl/curl.h"}, {"sqlite3_", "sqlite3.h"}, {"glfw", "GLFW/glfw3.h"},
-        {"deflate", "zlib.h"},  {"inflate", "zlib.h"},    {"compress", "zlib.h"},     {"SSL_", "openssl/ssl.h"},
-        {"EVP_", "openssl/evp.h"}};
+    static const std::pair<const char*, const char*> libraries[] = {{"SDL_", "SDL2/SDL.h"},
+                                                                    {"curl_", "curl/curl.h"},
+                                                                    {"sqlite3_", "sqlite3.h"},
+                                                                    {"glfw", "GLFW/glfw3.h"},
+                                                                    {"deflate", "zlib.h"},
+                                                                    {"inflate", "zlib.h"},
+                                                                    {"compress", "zlib.h"},
+                                                                    {"SSL_", "openssl/ssl.h"},
+                                                                    {"EVP_", "openssl/evp.h"}};
     for (const auto& [prefix, header] : libraries) {
         if (symbol.starts_with(prefix)) {
             return header;
@@ -523,10 +542,10 @@ BuildExplanation ExplainLinkerError(const std::vector<std::string>& lines, size_
             first.text = "first defined here";
             result.steps.push_back(first);
         }
-        result.message = "'" + symbol + "' is defined in two places. If it is in a header that two files include, " +
-                         (symbol.find('(') == std::string::npos
-                              ? "write 'inline' before it."
-                              : "write 'inline' before it, or move its body to one .cpp file.");
+        result.message =
+            "'" + symbol + "' is defined in two places. If it is in a header that two files include, " +
+            (symbol.find('(') == std::string::npos ? "write 'inline' before it."
+                                                   : "write 'inline' before it, or move its body to one .cpp file.");
         return result;
     }
     for (const char* prefix : {"vtable for ", "typeinfo for "}) {
@@ -545,14 +564,16 @@ BuildExplanation ExplainLinkerError(const std::vector<std::string>& lines, size_
         result.message = "The body of the template '" + shown.substr(shown.rfind(' ') + 1) +
                          "' is not seen where it is used. Move the body from the .cpp file to the header.";
     } else if (!result.library.empty()) {
-        result.message = "'" + name + "' is a function of a library that is not linked. Add the library with Add "
-                                      "Library.";
+        result.message = "'" + name +
+                         "' is a function of a library that is not linked. Add the library with Add "
+                         "Library.";
     } else if (name == "main") {
         result.message = "The program has no main() function.";
     } else {
         result.class_name = owner;
-        result.message = "'" + name + "' is declared, but no file that is built has its body. Write the body, or add "
-                                      "its .cpp file to the project.";
+        result.message = "'" + name +
+                         "' is declared, but no file that is built has its body. Write the body, or add "
+                         "its .cpp file to the project.";
     }
     return result;
 }

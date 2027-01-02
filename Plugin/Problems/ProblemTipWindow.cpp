@@ -151,12 +151,15 @@ void ProblemTipWindow::Build()
         }
         if (!library.empty()) {
             const bool open = m_openSteps.count(i) > 0;
-            AddText(wxString(open ? L"\u25BE " : L"\u25B8 ") +
-                        wxString::Format(_("%zu places inside the libraries"), library.size()),
-                    Style::DIM,
-                    big,
-                    Action::STEPS,
-                    i);
+            AddText(
+                wxString(open ? L"\u25BE " : L"\u25B8 ") +
+                    wxString::Format(
+                        wxPLURAL("%zu place inside the libraries", "%zu places inside the libraries", library.size()),
+                        library.size()),
+                Style::DIM,
+                big,
+                Action::STEPS,
+                i);
             for (const ProblemPlace* step : library) {
                 if (open) {
                     AddPlace(*step, "    " + PlaceText(*step) + "    " + step->text, Style::LINK, small);
@@ -242,8 +245,8 @@ void ProblemTipWindow::OnPaintTip(wxPaintEvent& event)
         case Style::PLACE:
         case Style::START_HERE: {
             // The highlighted spot that the eye looks for
-            const wxColour fill = clTheme::Get(row.style == Style::PLACE ? clThemeColour::kAccent
-                                                                         : clThemeColour::kWarning);
+            const wxColour fill =
+                clTheme::Get(row.style == Style::PLACE ? clThemeColour::kAccent : clThemeColour::kWarning);
             dc.SetPen(*wxTRANSPARENT_PEN);
             dc.SetBrush(fill);
             dc.DrawRoundedRectangle(r, radius);
@@ -255,8 +258,7 @@ void ProblemTipWindow::OnPaintTip(wxPaintEvent& event)
         case Style::ERROR_BAR:
         case Style::WARNING_BAR:
             dc.SetPen(*wxTRANSPARENT_PEN);
-            dc.SetBrush(
-                clTheme::Get(row.style == Style::ERROR_BAR ? clThemeColour::kError : clThemeColour::kWarning));
+            dc.SetBrush(clTheme::Get(row.style == Style::ERROR_BAR ? clThemeColour::kError : clThemeColour::kWarning));
             dc.DrawRectangle(Margin(), r.y, clTheme::Scale(3), r.height);
             break;
         case Style::DIM:

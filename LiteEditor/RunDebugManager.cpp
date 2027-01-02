@@ -263,10 +263,10 @@ RunDebugManager::RunDebugManager()
 
     // No default keys: F5, Ctrl-F5 and F7 already work on the current file when there is no
     // workspace, or only a folder
-    clKeyboardManager::Get()->AddAccelerator(
-        _("Run"), {{"run_configurations", _("Run Configurations...")},
-                  {"run_current_file", _("Run Current File")},
-                  {"run_safety_checks", _("Run with Safety Checks")}});
+    clKeyboardManager::Get()->AddAccelerator(_("Run"),
+                                             {{"run_configurations", _("Run Configurations...")},
+                                              {"run_current_file", _("Run Current File")},
+                                              {"run_safety_checks", _("Run with Safety Checks")}});
     clKeyboardManager::Get()->AddAccelerator(_("Debug"),
                                              {{"debug_current_file", _("Debug Current File")},
                                               {"insert_logpoint", _("Add or Edit Logpoint...")},
@@ -704,8 +704,8 @@ void RunDebugManager::DoRun()
     auto env = ShellText::ParseEnvironment(m_session.config.environment.ToStdString(wxConvUTF8));
     if (m_session.safety_checks) {
         // The report then shows the line also when the program stops by itself (a failed check of the library)
-        env.insert(env.begin(),
-                   {{"ASAN_OPTIONS", "handle_abort=1:print_legend=0"}, {"UBSAN_OPTIONS", "print_stacktrace=1"}});
+        env.insert(
+            env.begin(), {{"ASAN_OPTIONS", "handle_abort=1:print_legend=0"}, {"UBSAN_OPTIONS", "print_stacktrace=1"}});
     }
     wxString command = BuildTypedCommand(env, program, m_session.config.args.ToStdString(wxConvUTF8));
     if (wxString why; !clProcessLock::ApplyToShellCommand(command, GetWorkingDirectory(), why)) {

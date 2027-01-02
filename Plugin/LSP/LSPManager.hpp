@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Problems/ProblemCard.hpp"
 #include "ClangdConfigWatcher.hpp"
 #include "CodeLiteRemoteHelper.hpp"
 #include "LSP/LSPEvent.h"
@@ -8,6 +7,7 @@
 #include "LSP/RustAnalyzer.hpp"
 #include "LSP/basic_types.h"
 #include "LanguageServerEntry.h"
+#include "Problems/ProblemCard.hpp"
 #include "clWorkspaceEvent.hpp"
 #include "cl_command_event.h"
 #include "codelite_exports.h"
@@ -416,6 +416,8 @@ protected:
     void ShowUnusedCode(IEditor* editor);
     /// Draw a wavy line under the errors and warnings of the editor
     void UnderlineProblems(IEditor* editor);
+    /// The margin marks and underlines of the server and of the last build
+    void RedrawMarkers(IEditor* editor);
     void OnShowQuickOutlineDlg(LSPEvent& event);
     void OnOulineViewSymbols(LSPEvent& event);
     void OnSemanticTokens(LSPEvent& event);

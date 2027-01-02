@@ -15,8 +15,8 @@ Problem FromDiagnostic(const wxString& path, const LSP::Diagnostic& diagnostic)
     problem.range = diagnostic.GetRange();
     const std::string message = diagnostic.GetMessage().ToStdString(wxConvUTF8);
     problem.message = wxString::FromUTF8(ErrorText::CleanMessage(message));
-    problem.hint = wxString::FromUTF8(
-        ErrorText::PlainHint(diagnostic.GetCode().ToStdString(wxConvUTF8), message, std::string()));
+    problem.hint =
+        wxString::FromUTF8(ErrorText::PlainHint(diagnostic.GetCode().ToStdString(wxConvUTF8), message, std::string()));
     problem.note = diagnostic.GetNote();
     problem.source = diagnostic.GetSource();
     switch (diagnostic.GetSeverity()) {
@@ -47,8 +47,7 @@ auto SortKey(const Problem& problem)
 bool Problem::operator==(const Problem& other) const
 {
     return kind == other.kind && origin == other.origin && path == other.path && range == other.range &&
-           message == other.message && source == other.source && hint == other.hint &&
-           note == other.note;
+           message == other.message && source == other.source && hint == other.hint && note == other.note;
 }
 
 void ProblemsModel::SetLive(const wxString& path, const std::vector<LSP::Diagnostic>& diagnostics)

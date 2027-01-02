@@ -118,6 +118,6 @@ private:
     wxTimer m_run_timer;
     bool m_use_current_file = false;
     wxString m_offered_project;
-    bool m_safetyChecks = false; // for the next start
+    bool m_safetyChecks = false;                           // for the next start
     std::map<wxString, RunConfiguration> m_configurations; // by file name
 };
