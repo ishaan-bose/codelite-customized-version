@@ -1,5 +1,6 @@
 // Temporary trial: the same small wxWidgets window built with wxMSW and with wxGTK, on Windows
 #include <wx/wx.h>
+#include <wx/ffile.h>
 #include <wx/aui/auibook.h>
 #include <wx/splitter.h>
 #include <wx/treectrl.h>
