@@ -60,6 +60,7 @@ private:
     /// Look again which project is open and what is in it
     void ReadProject();
     void UpdateProjectText();
+    void WrapProjectText();
     void UpdateList();
     void SelectLibrary(const clCppLibrary* library);
     /// The selected library with the parts that are ticked

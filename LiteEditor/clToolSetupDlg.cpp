@@ -462,7 +462,8 @@ void clToolSetupDlg::UpdateLayout()
     m_install->Show(m_state != State::kDone && !IsInstalled());
     m_install->Enable(m_can_install && m_state != State::kRunning);
 
-    const int width = GetCharWidth() * 66;
+    // Never wider than the screen, which matters at a large zoom
+    const int width = std::min(GetCharWidth() * 66, wxDisplay(this).GetClientArea().width - clTheme::Scale(64));
     // wxWidgets 3.3.2 does nothing for a width that it had before, also when the text is new
     m_text->Wrap(-1);
     m_text->Wrap(width);

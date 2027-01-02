@@ -210,6 +210,11 @@ wxWindow* clAddLibraryDlg::CreateChoosePage(wxWindow* parent)
         EventNotifier::Get()->TopFrame()->GetEventHandler()->AddPendingEvent(event);
     });
     project->Add(m_project_label, wxSizerFlags(1).CenterVertical());
+    page->Bind(wxEVT_SIZE, [this](wxSizeEvent& event) {
+        event.Skip();
+        // After the sizer gave the text its new width
+        CallAfter(&clAddLibraryDlg::WrapProjectText);
+    });
     project->Add(m_setup_button, wxSizerFlags().CenterVertical());
     page->GetSizer()->Add(project, wxSizerFlags().Expand().Border(wxTOP | wxBOTTOM, 8));
 
@@ -335,6 +340,16 @@ void clAddLibraryDlg::ReadProject()
     UpdateProjectText();
 }
 
+void clAddLibraryDlg::WrapProjectText()
+{
+    // The whole text is also the tip. At a large zoom it needs more than one line
+    m_project_label->SetLabel(m_project_label->GetToolTipText());
+    if (const int width = m_project_label->GetSize().GetWidth(); width > 0) {
+        m_project_label->Wrap(width);
+    }
+    m_project_label->GetParent()->Layout();
+}
+
 void clAddLibraryDlg::UpdateProjectText()
 {
     wxString text;
@@ -348,8 +363,8 @@ void clAddLibraryDlg::UpdateProjectText()
     } else {
         text << _("Project: ") << m_project;
     }
-    m_project_label->SetLabel(text);
     m_project_label->SetToolTip(text);
+    WrapProjectText();
     m_setup_button->SetLabel(m_project.empty() ? _("New C++ Project...") : _("Set Up Xmake..."));
     m_setup_button->Show(m_project.empty() || m_xmake.empty());
     m_setup_button->GetParent()->Layout();

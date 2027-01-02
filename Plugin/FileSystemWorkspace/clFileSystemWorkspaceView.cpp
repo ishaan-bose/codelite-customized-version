@@ -42,8 +42,6 @@ clFileSystemWorkspaceView::clFileSystemWorkspaceView(wxWindow* parent, const wxS
 
 #if defined(__WXMAC__)
     m_choiceConfigs->SetWindowVariant(wxWINDOW_VARIANT_MINI);
-#elif defined(__WXMSW__)
-    m_choiceConfigs->SetWindowVariant(wxWINDOW_VARIANT_SMALL);
 #endif
 
     GetToolBar()->AddSeparator();

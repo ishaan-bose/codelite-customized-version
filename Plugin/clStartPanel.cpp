@@ -163,9 +163,11 @@ void clLinkButton::Click()
 }
 
 clStartPanel::clStartPanel(wxWindow* parent)
-    : wxPanel(parent)
+    : wxScrolledWindow(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL | wxTAB_TRAVERSAL)
 {
     SetBackgroundColour(clSystemSettings::GetDefaultPanelColour());
+    // At a large zoom the links do not all fit into the side bar
+    SetScrollRate(0, clTheme::Scale(10));
 
     auto* sizer = new wxBoxSizer(wxVERTICAL);
     const int padding = clTheme::Get(clThemeSize::kPadding);
@@ -221,6 +223,7 @@ void clStartPanel::WrapText()
     // Else the sizer can keep the height of fewer lines, and the last words are cut off
     m_text->SetMinSize(wxDefaultSize);
     m_text->SetMinSize(m_text->GetBestSize());
+    FitInside();
     Layout();
 }
 

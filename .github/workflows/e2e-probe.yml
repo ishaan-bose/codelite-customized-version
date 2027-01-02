@@ -12,6 +12,5 @@ jobs:
     - uses: actions/checkout@v7
     - shell: pwsh
       run: |
-        g++ -municode -mconsole -DUNICODE -D_UNICODE .github/menutest.cpp -o menutest.exe -lcomctl32 -Wl,--subsystem,console
-        if ($LASTEXITCODE) { g++ -DUNICODE -D_UNICODE .github/menutest.cpp -o menutest.exe -lcomctl32 -lgdi32 }
+        g++ -municode -DUNICODE -D_UNICODE .github/menutest.cpp -o menutest.exe -lcomctl32 -lgdi32
         .\menutest.exe

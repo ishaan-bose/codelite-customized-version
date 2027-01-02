@@ -61,11 +61,8 @@ void clInfoBar::DisplayMessage(const wxString& message,
 {
     m_flags = flags;
     UpdateIcon();
-    // It is not a menu label: "&" is only a letter
-    m_text->SetLabelText(message);
-    // wxWidgets 3.3.2 does nothing for a width that it had before, also when the text is new
-    m_text->Wrap(-1);
-    m_text->Wrap(clTheme::Scale(kTextWidth));
+    m_message = message;
+    m_wrapWidth = 0; // Place() wraps the text
 
     // This can be called from the event of one of the old buttons: destroy them later
     for (wxSizerItem* item : m_buttons->GetChildren()) {
@@ -127,6 +124,7 @@ void clInfoBar::Place()
 {
     const int margin = 2 * clTheme::Get(clThemeSize::kPadding);
     const wxSize area = GetParent()->GetClientSize();
+    FitToWidth(area.x - 2 * margin);
     wxSize size = GetSizer()->ComputeFittingWindowSize(this);
     size.x = std::min(size.x, std::max(1, area.x - 2 * margin));
 
@@ -148,6 +146,35 @@ void clInfoBar::Place()
         Layout();
         Refresh();
     }
+}
+
+/// At a large zoom the editor can be narrower than the message: wrap the text more, and put the buttons in a column
+void clInfoBar::FitToWidth(int width)
+{
+    const int padding = clTheme::Get(clThemeSize::kPadding);
+    const int border = 2 * (padding + clTheme::Get(clThemeSize::kGap));
+    const int room = width - border - padding - m_icon->GetSize().x;
+    const int text_width = std::max(clTheme::Scale(80), std::min(room, clTheme::Scale(kTextWidth)));
+
+    int buttons_width = 0;
+    for (wxSizerItem* item : m_buttons->GetChildren()) {
+        buttons_width += item->GetWindow()->GetBestSize().x + clTheme::Get(clThemeSize::kGap);
+    }
+    const int orientation = buttons_width > width - 2 * padding ? wxVERTICAL : wxHORIZONTAL;
+
+    if (text_width == m_wrapWidth && orientation == m_buttons->GetOrientation()) {
+        return;
+    }
+    m_wrapWidth = text_width;
+    m_buttons->SetOrientation(orientation);
+    // It is not a menu label: "&" is only a letter
+    m_text->SetLabelText(m_message);
+    // wxWidgets 3.3.2 does nothing for a width that it had before, also when the text is new
+    m_text->Wrap(-1);
+    m_text->Wrap(text_width);
+    m_text->InvalidateBestSize();
+    InvalidateBestSize();
+    Layout();
 }
 
 void clInfoBar::UpdateColours()
@@ -205,6 +232,7 @@ void clInfoBar::OnThemeChanged(clCommandEvent& event)
     UpdateColours();
     if (IsShown()) {
         UpdateIcon();
+        m_wrapWidth = 0; // the zoom may be new
         Place();
     }
 }

@@ -29,6 +29,7 @@ public:
 
 private:
     void Place();
+    void FitToWidth(int width);
     void OnPaint(wxPaintEvent& event);
     void OnParentSize(wxSizeEvent& event);
     void OnTimer(wxTimerEvent& event);
@@ -38,6 +39,8 @@ private:
     void RememberFocus();
 
     int m_flags = 0;
+    wxString m_message;
+    int m_wrapWidth = 0; // what the text is wrapped to, 0: not yet
     wxStaticBitmap* m_icon = nullptr;
     wxStaticText* m_text = nullptr;
     wxBoxSizer* m_buttons = nullptr;

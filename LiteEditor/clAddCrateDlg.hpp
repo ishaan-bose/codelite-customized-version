@@ -65,6 +65,7 @@ private:
     // The project
     void ReadProject();
     void UpdateProjectText();
+    void WrapProjectText();
     const clCrates::Package* GetPackage() const;
     /// The library is in the Cargo.toml already
     const clCrates::Dependency* FindInProject(const std::string& name) const;

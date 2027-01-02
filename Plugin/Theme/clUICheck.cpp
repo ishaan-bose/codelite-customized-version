@@ -113,12 +113,13 @@ private:
         }
         const int zoom = clTheme::ScaleDIP(100);
         const wxSize size = window->GetSize();
-        const wxSize needed = Needed(window);
+        // Nothing at all: a sizer does not use it at the moment
+        const bool laid_out = size.x > 0 || size.y > 0;
+        const wxSize needed = laid_out ? Needed(window) : wxSize();
         auto* control = dynamic_cast<wxControl*>(window);
-        const wxString what = wxString::Format("%s %s '%s'",
-                                               where,
-                                               window->GetClassInfo()->GetClassName(),
-                                               control ? control->GetLabelText().Left(40) : wxString());
+        wxString label = control ? control->GetLabelText().Left(40) : wxString();
+        label.Replace("\n", " ");
+        const wxString what = wxString::Format("%s %s '%s'", where, window->GetClassInfo()->GetClassName(), label);
         // One pixel of difference is rounding
         if (needed.x > size.x + 1) {
             Report(wxString::Format("zoom=%d CUT_WIDTH %s is %d, needs %d", zoom, what, size.x, needed.x));
@@ -142,12 +143,15 @@ private:
                                             room.y));
                 }
             }
-            // Small text is about 0.75 of the normal one, so less than that did not follow the zoom
+#ifdef __WXMSW__
+            // Only Windows: Linux keeps the points and draws each of them bigger. Small text is about 0.75 of the
+            // normal one, so less than that did not follow the zoom
             const double normal = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT).GetFractionalPointSize();
             const double points = window->GetFont().GetFractionalPointSize();
             if (zoom > 100 && window->GetFont().IsOk() && points < normal * zoom / 100.0 * 0.72) {
                 Report(wxString::Format("zoom=%d UNZOOMED %s has %.1f points", zoom, what, points));
             }
+#endif
         }
         if (auto* editor = dynamic_cast<wxStyledTextCtrl*>(window)) {
             Report(wxString::Format("zoom=%d INFO editor font %.2f points",

@@ -4,7 +4,7 @@
 #include "codelite_exports.h"
 
 #include <vector>
-#include <wx/panel.h>
+#include <wx/scrolwin.h>
 #include <wx/stattext.h>
 
 /// A row with an icon and a text that works like a link: it is highlighted under the mouse and sends wxEVT_BUTTON.
@@ -38,7 +38,7 @@ private:
 };
 
 /// What an empty side bar view shows: buttons to open a folder or a workspace, and the last folders
-class WXDLLIMPEXP_SDK clStartPanel : public wxPanel
+class WXDLLIMPEXP_SDK clStartPanel : public wxScrolledWindow
 {
 public:
     clStartPanel(wxWindow* parent);

@@ -126,6 +126,8 @@ jobs:
       shell: pwsh
       run: |
         pip install --quiet pillow
+        # The screen of the runner is 1024x768, too small to hold the windows at 200 percent
+        Set-DisplayResolution -Width 1920 -Height 1080 -Force
         python scripts\windows\ui_check.py C:\codelite-fork-test "$env:RUNNER_TEMP\ui-check"
 
     - name: Upload the pictures of the layout check
