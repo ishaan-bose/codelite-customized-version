@@ -356,6 +356,12 @@ void clThemeNative::Apply(const clThemePalette* palette, bool dark, const clThem
 #include "globals.h"
 #include "imanager.h"
 
+#include <algorithm>
+#include <commctrl.h>
+#include <cwchar>
+#include <optional>
+#include <string>
+#include <wx/frame.h>
 #include <wx/menu.h>
 #include <wx/msw/darkmode.h>
 #include <wx/msw/private.h>
@@ -460,7 +466,7 @@ void ReplaceFont(wxWindow* window, const wxFont& old_font, const wxFont& new_fon
 }
 
 /// Give the entries of a menu the chosen font when the menu is opened: Windows itself always uses the font of the
-/// system in menus, whatever the zoom is. Only the names in the menu bar itself stay like that. The submenus are
+/// system in menus, whatever the zoom is. The names in the menu bar itself: see MenuBarProc(). The submenus are
 /// done at the same time: Windows does not tell wxWidgets when a submenu of a right-click menu opens
 void UpdateMenuFont(wxMenu* menu)
 {
@@ -489,6 +495,192 @@ void UpdateMenuFont(wxMenu* menu)
     }
 }
 
+/// The colours of the menus that CodeLite draws itself, while a dark scheme is used
+std::optional<clThemePalette> dark_palette;
+
+COLORREF MenuColour(clThemeColour colour) { return (*dark_palette)[static_cast<size_t>(colour)].GetPixel(); }
+
+// Windows draws the names in the menu bar with the font of the system, whatever the zoom is. It asks the window how big
+// each one is and lets the window draw it, with messages that it does not document. The layout of their data is the one
+// that wxWidgets (src/msw/darkmode.cpp) and https://github.com/adzm/win32-custom-menubar-aero-theme use
+constexpr UINT WM_UAH_DRAW_ITEM = 0x0092;
+constexpr UINT WM_UAH_MEASURE_ITEM = 0x0094;
+
+struct UahMenu {
+    HMENU menu;
+    HDC dc;
+    DWORD flags;
+};
+struct UahMenuItem {
+    int position;
+    DWORD item_metrics[8];
+    DWORD popup_widths[4];
+    DWORD update_max_widths : 2;
+};
+struct UahDrawItem {
+    DRAWITEMSTRUCT dis;
+    UahMenu menu;
+    UahMenuItem item;
+};
+struct UahMeasureItem {
+    MEASUREITEMSTRUCT mis;
+    UahMenu menu;
+    UahMenuItem item;
+};
+
+std::wstring MenuBarName(HMENU menu, int position)
+{
+    wchar_t text[128] = {};
+    ::GetMenuStringW(menu, position, text, WXSIZEOF(text), MF_BYPOSITION);
+    return text;
+}
+
+SIZE TextSize(HWND hwnd, HFONT font, const std::wstring& text)
+{
+    HDC dc = ::GetDC(hwnd);
+    const HGDIOBJ old = ::SelectObject(dc, font);
+    RECT rect{};
+    ::DrawTextW(dc, text.c_str(), -1, &rect, DT_SINGLELINE | DT_CALCRECT);
+    ::SelectObject(dc, old);
+    ::ReleaseDC(hwnd, dc);
+    return {rect.right, rect.bottom};
+}
+
+void DrawMenuBarName(const UahDrawItem& draw)
+{
+    const UINT state = draw.dis.itemState;
+    const bool hot = (state & (ODS_HOTLIGHT | ODS_SELECTED)) != 0;
+    const bool disabled = (state & (ODS_GRAYED | ODS_INACTIVE)) != 0;
+    const COLORREF background = dark_palette ? MenuColour(hot ? clThemeColour::kHoverBg : clThemeColour::kBarBg)
+                                             : ::GetSysColor(hot ? COLOR_MENUHILIGHT : COLOR_MENUBAR);
+    const COLORREF text = dark_palette ? MenuColour(disabled ? clThemeColour::kDisabledText : clThemeColour::kText)
+                                       : ::GetSysColor(disabled ? COLOR_GRAYTEXT
+                                                       : hot    ? COLOR_HIGHLIGHTTEXT
+                                                                : COLOR_MENUTEXT);
+    HDC dc = draw.menu.dc;
+    RECT rect = draw.dis.rcItem;
+    const HBRUSH brush = ::CreateSolidBrush(background);
+    ::FillRect(dc, &rect, brush);
+    ::DeleteObject(brush);
+
+    const std::wstring name = MenuBarName(draw.menu.menu, draw.item.position);
+    const HGDIOBJ old = ::SelectObject(dc, GetHfontOf(chosen_font));
+    const int mode = ::SetBkMode(dc, TRANSPARENT);
+    const COLORREF old_text = ::SetTextColor(dc, text);
+    ::DrawTextW(dc,
+                name.c_str(),
+                -1,
+                &rect,
+                DT_CENTER | DT_VCENTER | DT_SINGLELINE | ((state & ODS_NOACCEL) ? DT_HIDEPREFIX : 0));
+    ::SetTextColor(dc, old_text);
+    ::SetBkMode(dc, mode);
+    ::SelectObject(dc, old);
+}
+
+LRESULT CALLBACK MenuBarProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR, DWORD_PTR)
+{
+    if (message == WM_NCDESTROY) {
+        ::RemoveWindowSubclass(hwnd, MenuBarProc, 1);
+    } else if (chosen_font.IsOk() && message == WM_UAH_DRAW_ITEM) {
+        const auto& draw = *reinterpret_cast<const UahDrawItem*>(lparam);
+        if (draw.menu.menu == ::GetMenu(hwnd)) {
+            DrawMenuBarName(draw);
+            return TRUE;
+        }
+    } else if (chosen_font.IsOk() && message == WM_UAH_MEASURE_ITEM) {
+        const LRESULT result = ::DefSubclassProc(hwnd, message, wparam, lparam);
+        auto& measure = *reinterpret_cast<UahMeasureItem*>(lparam);
+        if (measure.menu.menu == ::GetMenu(hwnd)) {
+            NONCLIENTMETRICSW metrics{};
+            metrics.cbSize = sizeof(metrics);
+            ::SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0);
+            const HFONT system_font = ::CreateFontIndirectW(&metrics.lfMenuFont);
+            const std::wstring name = MenuBarName(measure.menu.menu, measure.item.position);
+            const SIZE wanted = TextSize(hwnd, GetHfontOf(chosen_font), name);
+            const SIZE normal = TextSize(hwnd, system_font, name);
+            ::DeleteObject(system_font);
+            measure.mis.itemWidth = std::max<int>(1, measure.mis.itemWidth + wanted.cx - normal.cx);
+            measure.mis.itemHeight = std::max<int>(measure.mis.itemHeight, wanted.cy + 4);
+        }
+        return result;
+    }
+    return ::DefSubclassProc(hwnd, message, wparam, lparam);
+}
+
+/// Make the names in the menu bar of `window` follow the chosen font. Safe to call again
+void UpdateMenuBar(wxWindow* window)
+{
+    auto* frame = dynamic_cast<wxFrame*>(window);
+    if (!frame || !frame->GetMenuBar()) {
+        return;
+    }
+    const HWND hwnd = GetHwndOf(frame);
+    ::SetWindowSubclass(hwnd, MenuBarProc, 1, 0);
+    // Windows measures the names only when the menu bar is set
+    if (const HMENU menu = ::GetMenu(hwnd)) {
+        ::SetMenu(hwnd, nullptr);
+        ::SetMenu(hwnd, menu);
+        ::DrawMenuBar(hwnd);
+    }
+}
+
+/// A menu with entries that the program draws (the zoom does that) gets the old border of Windows: white. Paint it in
+/// the colours of the scheme
+void DrawMenuBorder(HWND hwnd, HDC dc)
+{
+    RECT window_rect{};
+    RECT client{};
+    ::GetWindowRect(hwnd, &window_rect);
+    ::GetClientRect(hwnd, &client);
+    POINT origin{0, 0};
+    ::ClientToScreen(hwnd, &origin);
+    ::OffsetRect(&client, origin.x - window_rect.left, origin.y - window_rect.top);
+    ::OffsetRect(&window_rect, -window_rect.left, -window_rect.top);
+
+    const int saved = ::SaveDC(dc);
+    ::ExcludeClipRect(dc, client.left, client.top, client.right, client.bottom);
+    const HBRUSH background = ::CreateSolidBrush(MenuColour(clThemeColour::kBarBg));
+    const HBRUSH border = ::CreateSolidBrush(MenuColour(clThemeColour::kBorder));
+    ::FillRect(dc, &window_rect, background);
+    ::FrameRect(dc, &window_rect, border);
+    ::DeleteObject(background);
+    ::DeleteObject(border);
+    ::RestoreDC(dc, saved);
+}
+
+LRESULT CALLBACK PopupMenuProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR, DWORD_PTR)
+{
+    if (message == WM_NCDESTROY) {
+        ::RemoveWindowSubclass(hwnd, PopupMenuProc, 1);
+        return ::DefSubclassProc(hwnd, message, wparam, lparam);
+    }
+    const LRESULT result = ::DefSubclassProc(hwnd, message, wparam, lparam);
+    if (dark_palette && chosen_font.IsOk()) {
+        if (message == WM_NCPAINT) {
+            HDC dc = ::GetWindowDC(hwnd);
+            DrawMenuBorder(hwnd, dc);
+            ::ReleaseDC(hwnd, dc);
+        } else if (message == WM_PRINT && (lparam & PRF_NONCLIENT)) {
+            DrawMenuBorder(hwnd, reinterpret_cast<HDC>(wparam));
+        }
+    }
+    return result;
+}
+
+/// Windows does not tell which window a menu is in: watch for new windows of the menu class
+LRESULT CALLBACK NewWindowHook(int code, WPARAM wparam, LPARAM lparam)
+{
+    if (code == HCBT_CREATEWND) {
+        const HWND hwnd = reinterpret_cast<HWND>(wparam);
+        wchar_t name[16] = {};
+        ::GetClassNameW(hwnd, name, WXSIZEOF(name));
+        if (wcscmp(name, L"#32768") == 0) {
+            ::SetWindowSubclass(hwnd, PopupMenuProc, 1, 0);
+        }
+    }
+    return ::CallNextHookEx(nullptr, code, wparam, lparam);
+}
+
 /// To reach MSWSetDarkOrLightMode(), which is protected
 struct ThemeAccess : wxWindow {
     static void Update(wxWindow* window) { (window->*&ThemeAccess::MSWSetDarkOrLightMode)(); }
@@ -513,7 +705,14 @@ class FontFilter : public wxEventFilter
 public:
     int FilterEvent(wxEvent& event) override
     {
-        if (event.GetEventType() == wxEVT_MENU_OPEN) {
+        if (event.GetEventType() == wxEVT_ACTIVATE && chosen_font.IsOk()) {
+            // The main window got its menu bar after it was created
+            auto* frame = dynamic_cast<wxFrame*>(event.GetEventObject());
+            DWORD_PTR data = 0;
+            if (frame && !::GetWindowSubclass(GetHwndOf(frame), MenuBarProc, 1, &data)) {
+                UpdateMenuBar(frame);
+            }
+        } else if (event.GetEventType() == wxEVT_MENU_OPEN) {
             if (wxMenu* menu = static_cast<wxMenuEvent&>(event).GetMenu()) {
                 UpdateMenuFont(menu);
             }
@@ -536,6 +735,7 @@ void clThemeNative::Initialise()
 {
     // Never deleted: it is used until the program ends
     wxEvtHandler::AddFilter(new FontFilter());
+    ::SetWindowsHookExW(WH_CBT, NewWindowHook, nullptr, ::GetCurrentThreadId());
     desktop_was_dark = IsDesktopDark();
     // Windows does not tell wxWidgets when the user changes between dark and light: look when the user comes back
     wxTheApp->Bind(wxEVT_ACTIVATE_APP, [](wxActivateEvent& event) {
@@ -569,6 +769,8 @@ void clThemeNative::Apply(const clThemePalette* palette, bool dark, const clThem
         }
     }
 
+    dark_palette = palette && dark ? std::make_optional(*palette) : std::nullopt;
+
     // The first call is at the start of the program. Later, say it when a restart is needed
     static bool first = true;
     static bool started_dark = false;
@@ -599,6 +801,11 @@ void clThemeNative::Apply(const clThemePalette* palette, bool dark, const clThem
         }
     }
     was_dark = is_dark;
+
+    // Last, with the new colours and font
+    for (wxWindow* window : wxTopLevelWindows) {
+        UpdateMenuBar(window);
+    }
 }
 
 #else

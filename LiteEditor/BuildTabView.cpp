@@ -466,13 +466,11 @@ void BuildTabView::DoPatternClicked(const wxString& pattern, int pattern_line)
 void BuildTabView::OnNextBuildError(wxCommandEvent& event)
 {
     event.Skip();
-    // get the next line to select
-    int mask = (1 << LINE_MARKER);
-    size_t from = MarkerNext(GetFirstVisibleLine(), mask);
-    if (from == wxString::npos) {
+    // Go on from the marked line, and start again from the top after the last one
+    const int marked_line = MarkerNext(0, 1 << LINE_MARKER);
+    size_t from = marked_line == wxNOT_FOUND ? 0 : marked_line + 1;
+    if (!GetNextLineWithErrorOrWarning(from, m_onlyErrors).has_value()) {
         from = 0;
-    } else {
-        ++from;
     }
     clDEBUG() << "(Build Tab View) searching error from line:" << from << endl;
     SelectFirstErrorOrWarning(from, m_onlyErrors, true);
@@ -481,10 +479,13 @@ void BuildTabView::OnNextBuildError(wxCommandEvent& event)
 void BuildTabView::OnPreviousBuildError(wxCommandEvent& event)
 {
     event.Skip();
-    // Go back from the marked line. If there is none, start from the end
+    // Go back from the marked line. If there is none, start from the end. Before the first one comes the last one
     const int marked_line = MarkerNext(0, 1 << LINE_MARKER);
     auto iter = marked_line == wxNOT_FOUND ? m_lineInfo.end() : m_lineInfo.lower_bound(marked_line);
-    while (iter != m_lineInfo.begin()) {
+    for (size_t i = 0; i < m_lineInfo.size(); ++i) {
+        if (iter == m_lineInfo.begin()) {
+            iter = m_lineInfo.end();
+        }
         --iter;
         if (m_onlyErrors && iter->second->match_pattern.sev != Compiler::kSevError) {
             continue;

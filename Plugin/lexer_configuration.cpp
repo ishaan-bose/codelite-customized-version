@@ -26,6 +26,7 @@
 
 #include "ConsoleLexer.hpp"
 #include "FontUtils.hpp"
+#include "Theme/clTheme.hpp"
 #include "clSystemSettings.h"
 #include "cl_config.h"
 #include "drawingutils.h"
@@ -312,9 +313,18 @@ void LexerConf::Apply(wxStyledTextCtrl* ctrl, bool applyKeywords)
         }
     }
 
+#ifdef __WXMSW__
+    // The code follows the zoom of the whole program, as on Linux. Every style has its font from above here
+    if (const int percent = clTheme::ScaleDIP(100); percent != 100) {
+        for (int i = 0; i < wxSTC_STYLE_MAX; ++i) {
+            ctrl->StyleSetSizeFractional(i, ctrl->StyleGetSizeFractional(i) * percent / 100);
+        }
+    }
+#endif
+
     // set the calltip font
     if (!tooltip) {
-        wxFont font = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
+        wxFont font = clTheme::UIFont();
         ctrl->StyleSetFont(wxSTC_STYLE_CALLTIP, font);
     }
 

@@ -3,6 +3,7 @@
 #include "ColoursAndFontsManager.h"
 #include "Theme/clDialogStyle.hpp"
 #include "Theme/clThemeSchemes.hpp"
+#include "Theme/clUICheck.hpp"
 #include "aui/clAuiToolBarArt.h"
 #include "bitmap_loader.h"
 #include "clSystemSettings.h"
@@ -10,6 +11,7 @@
 #include "codelite_events.h"
 #include "drawingutils.h"
 #include "event_notifier.h"
+#include "file_logger.h"
 #include "globals.h"
 
 #include <algorithm>
@@ -21,9 +23,11 @@
 #include <wx/dataview.h>
 #include <wx/eventfilter.h>
 #include <wx/settings.h>
+#include <wx/stopwatch.h>
 #include <wx/timer.h>
 #include <wx/toplevel.h>
 #include <wx/utils.h>
+#include <wx/weakref.h>
 #include <wx/window.h>
 
 const wxString clThemeSettings::FOLLOW_SYSTEM = "<follow system>";
@@ -250,6 +254,31 @@ public:
     }
 };
 
+/// A toolbar remembers the size that a control had when it was added, and would keep forcing it on the control: after a
+/// zoom step the text of a drop down list was cut off
+void UpdateToolBarControls(wxAuiToolBar* toolbar)
+{
+    for (size_t i = 0; i < toolbar->GetToolCount(); ++i) {
+        wxAuiToolBarItem* item = toolbar->FindToolByIndex(static_cast<int>(i));
+        // Only the controls in a toolbar have a window
+        wxWindow* control = item ? item->GetWindow() : nullptr;
+        if (!control) {
+            continue;
+        }
+        // A width that somebody chose stays, the height follows the font
+        const int width = control->GetMinSize().x;
+        control->SetMinSize(wxDefaultSize);
+        control->InvalidateBestSize();
+        wxSize size = control->GetBestSize();
+        if (width > 0) {
+            size.x = width;
+        }
+        control->SetMinSize(size);
+        control->SetSize(size);
+        item->SetMinSize(size);
+    }
+}
+
 /// The controls keep the size that they computed for the old font and icons
 void UpdateSizes(wxWindow* window)
 {
@@ -258,6 +287,7 @@ void UpdateSizes(wxWindow* window)
     }
     window->InvalidateBestSize();
     if (auto* toolbar = dynamic_cast<wxAuiToolBar*>(window)) {
+        UpdateToolBarControls(toolbar);
         toolbar->Realize();
     }
     if (window->GetSizer()) {
@@ -283,6 +313,39 @@ public:
 };
 #endif
 #ifdef __WXMSW__
+/// Keeps the windows from painting while their fonts, colours and sizes change one after the other: without this a
+/// zoom step shows many half-done pictures. Thaw() is queued, so that it comes after the work that is queued already
+class FrozenWindows
+{
+public:
+    FrozenWindows()
+    {
+        for (wxWindow* window : wxTopLevelWindows) {
+            if (window->IsShown() && !window->IsFrozen()) {
+                window->Freeze();
+                m_windows.push_back(window);
+            }
+        }
+    }
+
+    void ThawLater()
+    {
+        wxTheApp->CallAfter([windows = m_windows, watch = m_watch]() {
+            for (const wxWeakRef<wxWindow>& window : windows) {
+                if (window) {
+                    window->Thaw();
+                    window->Refresh();
+                }
+            }
+            clSYSTEM() << "The windows were changed in" << watch.Time() << "ms" << endl;
+        });
+    }
+
+private:
+    std::vector<wxWeakRef<wxWindow>> m_windows;
+    wxStopWatch m_watch;
+};
+
 /// Applies the zoom that the last key press asked for
 class ZoomTimer : public wxTimer
 {
@@ -333,6 +396,18 @@ int clTheme::Scale(int pixels)
 }
 
 wxFont clTheme::UIFont() { return clThemeNative::GetUIFont(); }
+
+wxFont clTheme::CodeFont(const wxFont& font)
+{
+#ifdef __WXMSW__
+    if (active_zoom != 100 && font.IsOk()) {
+        wxFont zoomed = font;
+        zoomed.SetFractionalPointSize(font.GetFractionalPointSize() * active_zoom / 100.0);
+        return zoomed;
+    }
+#endif
+    return font;
+}
 
 int clTheme::ScaleDIP(int pixels)
 {
@@ -409,6 +484,7 @@ void clThemeManager::Initialise()
     // Never deleted: it is used until the end of the program, and wxWidgets does not allow to delete a filter in use
     wxEvtHandler::AddFilter(new ToolBarFilter());
     ApplyColours();
+    clUICheck::Start();
 }
 
 void clThemeManager::Load()
@@ -517,11 +593,17 @@ void clThemeManager::SetSettings(const clThemeSettings& settings)
     }
 
     wxBusyCursor busy;
+#ifdef __WXMSW__
+    FrozenWindows frozen;
+#endif
     const wxString old_editor_scheme = GetEditorScheme();
     m_settings = wanted;
     Save();
     ApplyColours();
     NotifyChanged(old_editor_scheme != GetEditorScheme());
+#ifdef __WXMSW__
+    frozen.ThawLater();
+#endif
 }
 
 void clThemeManager::NotifyChanged(bool editor_changed)

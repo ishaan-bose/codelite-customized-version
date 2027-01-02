@@ -349,6 +349,8 @@ void clFileSystemWorkspaceView::OnThemeChanged(clCommandEvent& event)
 {
     event.Skip();
     SetBackgroundColour(clSystemSettings::GetDefaultPanelColour());
+    // The text of the list may have another size now
+    m_choiceConfigs->SetMinSize(wxSize(GetTextExtent(wxT("ReleaseWithDebugInfo")).GetWidth(), wxNOT_FOUND));
     Refresh();
 }
 

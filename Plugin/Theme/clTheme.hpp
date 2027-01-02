@@ -89,6 +89,10 @@ public:
     static int ScaleDIP(int pixels);
     /// The font of menus, lists and buttons. Use it instead of wxSYS_DEFAULT_GUI_FONT
     static wxFont UIFont();
+
+    /// A font of the code (editor, terminal) after the zoom of the program. Linux and macOS zoom all text by
+    /// themselves, so only Windows changes the font
+    static wxFont CodeFont(const wxFont& font);
     static bool IsDark();
     /// False when the user chose the colours of the desktop (or on a platform without colour schemes)
     static bool IsSchemeActive();

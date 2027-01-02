@@ -1355,7 +1355,7 @@ void clBuiltinTerminalPane::UpdateFont()
 {
     auto lexer = ColoursAndFontsManager::Get().GetLexer("text");
     if (lexer) {
-        m_activeFont = lexer->GetFontForStyle(0, this);
+        m_activeFont = clTheme::CodeFont(lexer->GetFontForStyle(0, this));
     }
 }
 

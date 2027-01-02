@@ -6,6 +6,7 @@
 #include "drawingutils.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <wx/dcbuffer.h>
 #include <wx/settings.h>
 
@@ -300,7 +301,7 @@ void clStickyScroll::DrawLine(wxDC& dc, int line, int y, int height)
 
     auto select_style = [this, &dc](int style) {
         wxFont font = m_ctrl->StyleGetFont(style);
-        font.SetPointSize(std::max(2, m_ctrl->StyleGetSize(style) + m_ctrl->GetZoom()));
+        font.SetFractionalPointSize(std::max(2.0, m_ctrl->StyleGetSizeFractional(style) / 100.0 + m_ctrl->GetZoom()));
         dc.SetFont(font);
         // The editor can draw this font narrower (on Windows with a scaled screen): the words would be drawn over each
         // other. Make the font as wide as the one of the editor
@@ -338,9 +339,9 @@ void clStickyScroll::DrawLine(wxDC& dc, int line, int y, int height)
                 select_style(style);
                 const int text_y = y + (height - dc.GetCharHeight()) / 2;
                 const wxPoint after = m_ctrl->PointFromPosition(run_end);
-                if (after.y == row_y && dc.GetTextExtent(text).x > after.x - pt.x + 1) {
-                    // The editor draws this text narrower than we can (Windows): the words would be drawn over each
-                    // other. Put each letter where the editor has it
+                if (after.y == row_y && std::abs(dc.GetTextExtent(text).x - (after.x - pt.x)) > 1) {
+                    // The editor draws this text with another width than we would (Windows): the words would be drawn
+                    // over each other, or with holes between them. Put each letter where the editor has it
                     for (int pos = run_start + static_cast<int>(blanks); pos < run_end;
                          pos = m_ctrl->PositionAfter(pos)) {
                         const wxString letter = m_ctrl->GetTextRange(pos, m_ctrl->PositionAfter(pos));

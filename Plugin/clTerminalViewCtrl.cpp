@@ -1,6 +1,7 @@
 #include "clTerminalViewCtrl.hpp"
 
 #include "ColoursAndFontsManager.h"
+#include "Theme/clTheme.hpp"
 #include "clAnsiEscapeCodeHandler.hpp"
 #include "clSystemSettings.h"
 #include "event_notifier.h"
@@ -120,7 +121,7 @@ void clTerminalViewCtrl::ApplyStyle()
         MyAnsiCodeRenderer* r = static_cast<MyAnsiCodeRenderer*>(m_renderer);
         wxFont f = m_rendererFont;
         if (!f.IsOk()) {
-            f = lexer->GetFontForStyle(0, this);
+            f = clTheme::CodeFont(lexer->GetFontForStyle(0, this));
         }
 
         r->SetFont(f);
