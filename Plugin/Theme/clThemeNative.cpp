@@ -616,10 +616,16 @@ void UpdateMenuBar(wxWindow* window)
     }
     const HWND hwnd = GetHwndOf(frame);
     ::SetWindowSubclass(hwnd, MenuBarProc, 1, 0);
-    // Windows measures the names only when the menu bar is set
+    // Windows remembers the size of each name until the name is set: set each one to what it is already
     if (const HMENU menu = ::GetMenu(hwnd)) {
-        ::SetMenu(hwnd, nullptr);
-        ::SetMenu(hwnd, menu);
+        for (int position = 0; position < ::GetMenuItemCount(menu); ++position) {
+            std::wstring name = MenuBarName(menu, position);
+            MENUITEMINFOW info{};
+            info.cbSize = sizeof(info);
+            info.fMask = MIIM_STRING;
+            info.dwTypeData = name.data();
+            ::SetMenuItemInfoW(menu, position, TRUE, &info);
+        }
         ::DrawMenuBar(hwnd);
     }
 }

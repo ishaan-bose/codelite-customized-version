@@ -9,6 +9,7 @@
 #include <wx/choice.h>
 #include <wx/combobox.h>
 #include <wx/ffile.h>
+#include <wx/menuitem.h>
 #include <wx/radiobut.h>
 #include <wx/scrolwin.h>
 #include <wx/settings.h>
@@ -185,6 +186,23 @@ private:
                                 static_cast<long>(rect.right - rect.left)));
         if (height < window->FromDIP(16) * zoom / 100) {
             Report(wxString::Format("zoom=%d UNZOOMED menu bar is %d high", zoom, height));
+        }
+        // Each name must have room for its text in the zoomed font, else the names are drawn over each other
+        for (int i = 0; i < ::GetMenuItemCount(menu); ++i) {
+            wchar_t name[128] = {};
+            ::GetMenuStringW(menu, i, name, WXSIZEOF(name), MF_BYPOSITION);
+            const wxString label = wxMenuItem::GetLabelText(name);
+            wxFont font = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
+            font.SetFractionalPointSize(font.GetFractionalPointSize() * zoom / 100.0);
+            int text_width = 0;
+            window->GetTextExtent(label, &text_width, nullptr, nullptr, nullptr, &font);
+            if (::GetMenuItemRect(hwnd, menu, i, &rect) && rect.right - rect.left < text_width) {
+                Report(wxString::Format("zoom=%d CUT_WIDTH menu bar '%s' is %ld, needs %d",
+                                        zoom,
+                                        label,
+                                        static_cast<long>(rect.right - rect.left),
+                                        text_width));
+            }
         }
 #else
         wxUnusedVar(window);
