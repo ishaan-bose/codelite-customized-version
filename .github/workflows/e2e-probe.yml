@@ -1,27 +1,17 @@
-# Temporary: checks of the installer on a real Windows. Removed afterwards
+# Temporary: checks on a real Windows. Removed afterwards
 name: e2e-probe
 on:
   push:
     branches: [claude/project-thread-pf8aj0]
-    paths: ['.github/workflows/e2e-probe.yml', '.github/probe.py', '.github/probe_common.py']
-permissions:
-  actions: read
-  contents: read
+    paths: ['.github/workflows/e2e-probe.yml', '.github/menutest.cpp']
 jobs:
   shot:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
     - uses: actions/checkout@v7
-    - uses: actions/download-artifact@v4
-      with:
-        name: codelite-fork-installer
-        path: inst
-        run-id: 53282411540
-        github-token: ${{ github.token }}
     - shell: pwsh
       run: |
-        $setup = Get-ChildItem inst -Recurse -Filter codelite-fork-*.exe | Select-Object -First 1
-        Start-Process -Wait -FilePath $setup.FullName -ArgumentList '/VERYSILENT /SP- /SUPPRESSMSGBOXES /CURRENTUSER /NORESTART /DIR="C:\codelite-fork-test"'
-        pip install --quiet pillow
-        python .github/probe.py
+        g++ -municode -mconsole -DUNICODE -D_UNICODE .github/menutest.cpp -o menutest.exe -lcomctl32 -Wl,--subsystem,console
+        if ($LASTEXITCODE) { g++ -DUNICODE -D_UNICODE .github/menutest.cpp -o menutest.exe -lcomctl32 -lgdi32 }
+        .\menutest.exe
